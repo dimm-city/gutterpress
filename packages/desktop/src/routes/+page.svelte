@@ -409,6 +409,13 @@
     refreshProblems();
   }
 
+  function onDraftChanged(dir: string): void {
+    if (lifecycle.currentDir !== dir) return;
+    onSnapshotRestored();
+    void projectSession.classify(dir);
+    void syncController.refreshSyncDiag(dir);
+  }
+
   // A loose markdown folder opens fine (no manifest = defaults), but has no
   // editable styles or version history. When the OPENED folder has no manifest,
   // offer a non-blocking "set it up as a book" affordance. Default true (on the
@@ -3449,6 +3456,9 @@
     {forceSaving}
     forceSyncing={syncController.forceSyncing}
     {readerMode}
+    canSwitchDrafts={projectSession.projectCapabilities?.canSnapshot === true}
+    onBeforeDraftChange={() => leaveEditorBuffer()}
+    {onDraftChanged}
     books={projectSession.books}
     activeBookDir={projectSession.activeBookDir}
     backup={syncController.backup}

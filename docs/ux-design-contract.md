@@ -548,31 +548,31 @@ buttons.
   Cancel — the one modal in the saving flow, and only when auto-save is
   off. The status control itself stays subtle (no modal) — see
   Anti-Patterns.
+- **Quick Drafts picker, Authors only:** when version history is on, the status
+  bar shows the open draft's name beside the book switcher. It uses the same
+  names as Book setup → Online: **Main draft**, the author's own draft names,
+  and **You are here**. Clicking the name opens a searchable picker above the
+  bar; choose a draft or **New draft**, name it, then **Create draft**. The
+  existing editor save/leave gate runs before either action; cancelling or a
+  failed save stops it. Failures stay in the picker without claiming a switch.
+  Escape closes it and returns focus to the name; arrows and Tab reach its
+  choices. **Manage drafts…** opens the full Drafts card. Plain folders, URL
+  sources and Readers have no picker. No Git terms are introduced.
 - **One status control, Authors only** (#448, reshaped in 0.11.24): the status
-  bar's one control reads as two clauses, this computer and then the online
-  copy — "Saved here · Backed up 3 mins ago" (the time follows the clock, one
-  tick a minute, and is never announced). The states, by precedence: "Couldn't
-  save · see why", "Unsaved changes", "Saving…", "Versions need attention",
-  "N passages to decide", then the online copy (Offline, Sign in to back up,
-  Can't find the online copy, Backup paused), "New changes online", "Online has
-  changes · you have changes", "N changes not backed up", Backing up…,
-  "Checking online…" (never a bare "Saved" while the online copy's state is
-  unknown), Backed up, "Not backed up online", "No version history". A shape
-  (check, cloud, warning, error) carries the tone, not colour alone. A click does the
-  one thing that fixes the state: "Unsaved changes" saves, "to decide" opens
-  the Problems list, "Sign in to back up" opens the sign-in; every other state
-  opens a small popover (one sentence, one primary action, and **Backup &
-  history…**). Tooltips say what the state means and what a click does. One
-  **Update** button replaces Get latest and Sync: it shows when there is
-  something to get (**Update**) or only to send (**Back up**), and always with
-  automatic backing up off. Under 820px the "Saved here" clause moves into the
-  tooltip. "New changes are online for this book." stays a toast with **Get the
-  changes**, replaced by the next outcome and dismissed once a pass succeeds;
-  one outcome toast per action. The Online tab offers **Back up now** (after
-  a failure, **Try again**) whenever the book can back up, whatever the
-  setting, with **Get latest** beside it when versions are waiting online
-  (#485). A Reader sees none of it: no control, no buttons, no online
-  toasts (a Reader gets the latest changes automatically).
+  bar shows one status message, such as "Saving…", "Backed up 3 minutes ago"
+  or "New changes online". It does not repeat "Saved here" beside it. Local-save
+  context stays in the tooltip or popover. The time follows the clock, one tick
+  a minute, and is never announced. Unsaved work and failed saves take priority,
+  followed by version-history problems, passages to decide and online-copy news.
+  A shape carries the tone, not colour alone. A click does the useful next thing:
+  save unsaved work, open passages to decide, or explain the state in the existing
+  small popover. Tooltips explain the state and any action.
+  One contextual button shows when there is something to get or send:
+  **Get changes**, **Send now**, or **Update** when both places have changes.
+  There is no redundant idle button. At narrow widths the message ellipsizes;
+  the draft name and action controls remain reachable. The Online tab keeps
+  **Back up now** and **Get latest**. A Reader sees no status or draft controls
+  and no online toasts; latest changes arrive automatically.
 - **Drafts are SHIPPED in Book setup → Online** (#448, which replaced
   #273's switcher in Settings → Saving): the list names each draft, marks
   the one the author is working on (**You are here**), and says when each was

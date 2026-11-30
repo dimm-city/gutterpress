@@ -7,24 +7,29 @@ description: How Gutterpress saves your edits, keeps a version history you can g
 
 ## The status control
 
-The status bar has one status control, on the left after the book switcher. It shows whether your
-edits are saved and where the book
-stands in its online copy: **Saving…**, **Saved on this computer**, **Saved · Backed up**,
-**Saved · Backing up…**, **Saved · Not backed up yet**, **Saved · Offline — backs up when you're
-back**, **Saved · Sign in to back up**, **Saved · Backing up paused**, **Unsaved changes**,
-**Couldn't save** or **Versions need attention**. A shape beside the words (a check, a cloud, a
-warning) says the same thing without colour.
+The status bar shows one message about your book, such as **Saving…**, **Unsaved changes**,
+**Couldn't save**, **Backed up 3 minutes ago** or **New changes online**. Unsaved work and
+problems take priority. A check, cloud or warning icon carries the same meaning without colour.
+Hover for an explanation, or click for the relevant action or a small panel with more detail.
 
-Click it to open **Setup → Online copy**, the one place for everything below. It has three
-cards:
+**Online…** in that panel opens **Setup → Online**, where you can keep versions and manage
+the online copy. A plain folder offers **Turn on version history**. **Save** stays on Ctrl+S
+(Cmd+S on a Mac) and the editor's Save button.
 
-- **Status**, at the top: where the book is kept, in one line, with the one next step beside it.
-- **Revisions**: the book's separate lines of work (see [Revisions](#revisions)).
-- **Version history**: the newest versions of the revision you're working on, with **Save a
-  version** (keep the book as it is now) and **Browse versions** in its header.
+### Switch or start a draft
 
-If the book is a plain folder, the status card offers **Turn on version history** instead. **Save now**
-stays on Ctrl+S (Cmd+S on a Mac) and the editor's Save button.
+When version history is on, the status bar also shows the draft you are working on, such as
+**Main draft**. Click its name to open **Drafts**. Use **Find a draft** to narrow the list, then
+choose one to switch to it. **You are here** marks the open draft.
+
+For a separate line of work, choose **New draft**, give it a name such as "Second edition",
+then **Create draft**. It starts from your book as it is now and switches to the new draft.
+Your current edits are kept first; with automatic saving off, Save / Don't Save / Cancel works
+the same way as leaving a file. A cancelled or failed save stops the change.
+
+Escape closes the picker and returns to the draft name. **Manage drafts…** opens the full
+Drafts card in Book setup, including rename and delete. A Reader or a plain folder has no
+Drafts picker.
 
 ## See what each version changed
 
@@ -144,7 +149,7 @@ the revisions on this computer.
      online copies are listed. To make one, click **Open github.com to create one…** and leave "Add
      a README" off (GitHub calls it a repository).
 5. Click **Back up to GitHub**. Gutterpress sends the book and all its earlier versions to the
-   online copy. When it finishes, the status bar shows **Saved · Backed up** and the book works
+   online copy. When it finishes, the status bar shows **Backed up** and the book works
    like one opened from GitHub.
 
 If something goes wrong, Gutterpress says what happened in plain words and leaves your book as it
@@ -208,19 +213,17 @@ the sign-in itself, while **Test connection** here checks this book's online cop
 
 ### Get and send changes yourself
 
-To get changes from the online copy and send yours only when you choose, turn off **Back up
-online automatically** in Settings. The status bar then shows two buttons next to the status:
+To get changes from the online copy and send yours only when you choose, turn off **Send
+changes online automatically** in Settings → Saving. One button beside the status says what
+is waiting: **Get changes** brings in the online copy's changes without sending yours,
+**Send now** sends yours, and **Update** does both. There is no extra button when neither
+place has anything new.
 
-- **Get latest** (an arrow pointing down) brings in the changes from the online copy and sends
-  nothing. Your own versions stay on this computer until you back up, and the status says **Not
-  backed up yet** if there are any.
-- **Sync** gets the latest changes from the online copy, then backs up yours.
+**Back up now** in **Setup → Online** runs the full pass; **Get latest** there brings in online
+changes without sending yours. Gutterpress checks for new online changes every few minutes
+and when you return to the window. The status says **New changes online** when some are
+waiting. A Reader gets the latest changes automatically and sees none of these controls.
 
-**Get latest** and **Sync now** in **Setup → Online copy** do the same. While automatic backing up
-is off, Gutterpress checks for new changes in the online copy every few minutes and when you come
-back to the window. When it finds some, **Get latest** reads **New online**, **Sync** is
-highlighted, and a message says **New changes are online for this book**, with a **Get latest**
-button. In Reader mode none of this shows: a reader gets the latest changes on their own.
 
 ### When your changes and the online copy overlap
 

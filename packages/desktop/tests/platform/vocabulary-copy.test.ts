@@ -50,6 +50,7 @@ describe("the screens that were reshaped use the product's words", () => {
     "lib/components/RevisionsList.svelte",
     "lib/components/VersionHistoryView.svelte",
     "lib/components/StatusBar.svelte",
+    "lib/components/DraftPicker.svelte",
     "lib/components/SettingsView.svelte",
     "lib/components/CrashRecoveryDialog.svelte",
     "lib/components/TwoVersionsPanel.svelte",

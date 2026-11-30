@@ -3,9 +3,9 @@
  * status control, and the "Saved · last version 10 minutes ago" line in Book
  * setup → Online copy.
  *
- * The control folds two clocks into one line: your typing written to this
- * computer ("Saved"), and where the book stands in its online copy ("Backed
- * up"). A shape carries the tone, never colour alone. Vocabulary:
+ * The control shows one status, prioritising unsaved work and failures over
+ * online-copy news. Local-save context stays in the tooltip and popover.
+ * A shape carries the tone, never colour alone. Vocabulary:
  * docs/ux-design-contract.md.
  *
  * Pure: no DOM, no host imports, no clock reads (callers pass `now`). Never
@@ -123,12 +123,8 @@ export interface StatusAction {
 
 export interface StatusLine {
   key: StatusKey;
-  /** The whole line as one string ("Saved here · Backed up 3 minutes ago"). */
+  /** The single status message, such as "Backed up 3 minutes ago". */
   text: string;
-  /** The "this computer" clause; absent when the state is the whole story (Saving…, Unsaved changes). */
-  left?: string;
-  /** The "online copy" clause, or the whole text when there is no left clause. */
-  right: string;
   /** The same line without a time, so a minute ticking over is not announced. */
   announce: string;
   /** The popover's short headline: a sentence-case line, not an echo of the bar. */
@@ -154,13 +150,11 @@ export interface StatusLine {
   button?: { label: "Get changes" | "Send now" | "Update"; action: "update" | "back-up" | "get-changes" };
 }
 
-const HERE = "Saved here";
+const SAVED = "Saved";
 
 interface Spec {
   key: StatusKey;
   right: string;
-  /** Without the left clause. */
-  whole?: boolean;
   announce?: string;
   headline?: string;
   title: string;
@@ -176,12 +170,10 @@ interface Spec {
 }
 
 function make(s: Spec): StatusLine {
-  const text = s.whole ? s.right : `${HERE} · ${s.right}`;
+  const text = s.right;
   return {
     key: s.key,
     text,
-    ...(s.whole ? {} : { left: HERE }),
-    right: s.right,
     announce: s.announce ?? text,
     headline: s.headline ?? s.right,
     title: s.title,
@@ -246,7 +238,6 @@ export function statusLine(i: StatusLineInput): StatusLine {
     return make({
       key: "save-failed",
       right: "Couldn't save",
-      whole: true,
       title: "Your latest changes couldn't be saved to this computer. Click to see why and try again.",
       detail: i.saveError ? `${i.saveError}` : "Your latest changes couldn't be saved to this computer.",
       icon: "circle-x",
@@ -272,10 +263,9 @@ export function statusLine(i: StatusLineInput): StatusLine {
     const key = i.saveKey ?? "Ctrl+S";
     return make({
       key: "unsaved",
-      right: `Unsaved changes · ${key} to save`,
+      right: "Unsaved changes",
       announce: "Unsaved changes",
       headline: "Unsaved changes",
-      whole: true,
       title: `Your changes aren't saved to this computer yet. Click to save now (${key}).`,
       icon: "pen-line",
       tone: "warn",
@@ -288,7 +278,6 @@ export function statusLine(i: StatusLineInput): StatusLine {
     return make({
       key: "saving",
       right: "Saving…",
-      whole: true,
       title: "Saving your latest changes to this computer.",
       icon: "refresh-cw",
       tone: "pending",
@@ -467,9 +456,9 @@ export function statusLine(i: StatusLineInput): StatusLine {
       const when = lastKnown === null ? "" : ` ${ago(lastKnown, now)}`;
       return make({
         key: "backed-up",
-        right: `Saved online${when}`,
-        headline: `Saved online${when}`,
-        announce: `${HERE} · Saved online`,
+        right: `Backed up${when}`,
+        headline: `Backed up${when}`,
+        announce: "Backed up",
         title: `Your latest work is in the online copy${lastKnown === null ? "" : ` (last sent ${ago(lastKnown, now)})`}.${b?.local ? " Checking online in the background." : ""} Click for details.`,
         detail: "Your latest work is in the online copy.",
         icon: "circle-check",
@@ -517,8 +506,7 @@ export function statusLine(i: StatusLineInput): StatusLine {
   // Not classified yet: claim nothing beyond what was written.
   return make({
     key: "unknown",
-    right: HERE,
-    whole: true,
+    right: SAVED,
     title: "Your changes are saved on this computer.",
     icon: "circle-check",
     tone: "ok",

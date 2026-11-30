@@ -57,8 +57,8 @@
  *      runs. New changes online raise a toast whose action is Get the changes
  *      (a pass with `push: false`), the bar reads "New changes online", and
  *      both clear once the changes are in. Online then still offers Back up
- *      now. The bar still fits, with "Saved here" moved into the
- *      tooltip and the online clause ellipsized, at 700px and 260px.
+ *      now. The bar still fits with one status message and a quick Drafts picker,
+ *      at 700px and 260px.
  *   7. The Settings, Accounts and Open from GitHub controls 0.11.22 had are
  *      back (#481). Settings is How you use Gutterpress, Appearance, Preview,
  *      Editor, Saving and Accounts, with a Reset on each group of settings.
@@ -81,6 +81,7 @@
  * troubleshooting,github-dialog,accounts-token-link,reader}.png.
  *
  * Usage: node tests/integration/online-copy.pw.mjs [exe-or-main-js] [fixture-dir]
+ * GUTTERPRESS_DRAFT_PICKER_ONLY=1 runs the real draft-action scene without the Online-copy fakes.
  * Exit 0 on pass, 1 on fail.
  */
 import { execFileSync, spawn } from "node:child_process";
@@ -94,6 +95,7 @@ const here = dirname(fileURLToPath(import.meta.url));
 const desktopDir = resolve(here, "..", "..");
 const require_ = createRequire(join(desktopDir, "package.json"));
 const PORT = 9800 + Math.floor(Math.random() * 150);
+const draftsOnly = process.env.GUTTERPRESS_DRAFT_PICKER_ONLY === "1";
 
 const log = (m) => console.log(`[online-copy] ${m}`);
 let child = null;
@@ -131,6 +133,7 @@ const git = (...args) => execFileSync("git", ["-c", "user.name=Ada", "-c", "user
 git("init", "-q", "-b", "main");
 git("add", "-A");
 git("commit", "-q", "-m", "First version");
+if (draftsOnly) git("branch", "alternate-draft");
 // Enough versions that the list runs past the screen, so cards below it wait to be seen (#484).
 for (let i = 1; i <= 24; i++) {
   writeFileSync(join(bookDir, "01-alpha.md"), `${readFileSync(join(bookDir, "01-alpha.md"), "utf8")}\nAlpha revision ${i}.\n`);
@@ -261,7 +264,7 @@ const type = (selector, value) =>
   })()`);
 /** Press a key the way a person does: through the browser, to whatever has focus. */
 const press = async (key, code = key, keyCode = 0) => {
-  await send("Input.dispatchKeyEvent", { type: "keyDown", key, code, windowsVirtualKeyCode: keyCode });
+  await send("Input.dispatchKeyEvent", { type: "keyDown", key, code, windowsVirtualKeyCode: keyCode, ...(key === "Enter" ? { text: "\r", unmodifiedText: "\r" } : {}) });
   await send("Input.dispatchKeyEvent", { type: "keyUp", key, code, windowsVirtualKeyCode: keyCode });
 };
 await send("Page.bringToFront");
@@ -284,6 +287,76 @@ await evalJs(`(async () => {
   return true;
 })()`);
 check(await waitFor(`!!(document.querySelector('.toc-item') || document.querySelector('.file-item'))`, 120000), "the book opened");
+
+const draftToggle = '.status-bar .draft-toggle';
+
+// Real actions are a separate scene: its host status must not race the online scene's fakes.
+if (draftsOnly) {
+  // Quick Drafts picker: real host routes and real working-tree changes, before the fakes.
+  await waitFor(`!document.querySelector('.toast')`, 10000);
+  check(await waitFor(`document.querySelector('${draftToggle}')?.textContent.includes('Main draft')`), "the status bar names the checked-out Main draft");
+  await click(draftToggle);
+  check(await waitFor(`!!document.querySelector('.draft-panel input[type="search"]')`), "the name opens the quick Drafts picker");
+  check(await evalJs(`document.activeElement === document.querySelector('.draft-panel input')`), "opening the picker focuses its search field");
+  await screenshot(join(tmpdir(), 'draft-picker-list.png'));
+  for (const width of [700, 260]) {
+    await send('Emulation.setDeviceMetricsOverride', { width, height: 900, deviceScaleFactor: 1, mobile: false });
+    await sleep(300);
+    const bounds = await evalJs(`(() => { const p = document.querySelector('.draft-panel').getBoundingClientRect(); return { left:p.left, right:p.right, bottom:p.bottom, height:innerHeight }; })()`);
+    check(bounds.left >= 0 && bounds.right <= width && bounds.bottom <= bounds.height, `the quick picker stays inside a ${width}px window`);
+    if (width === 260) await screenshot(join(tmpdir(), 'draft-picker-narrow.png'));
+  }
+  await send('Emulation.clearDeviceMetricsOverride');
+  await sleep(300);
+
+  await type('.find-draft', 'alternate');
+  check(await waitFor(`document.querySelectorAll('.draft-option').length === 1`), "the picker filters draft names");
+  await press('ArrowDown', 'ArrowDown', 40);
+  check(await evalJs(`document.activeElement?.classList.contains('draft-option')`), "ArrowDown selects the matching draft");
+  await press('Enter', 'Enter', 13);
+  const switchedDraft = await waitFor(`!document.querySelector('.draft-panel') && document.querySelector('${draftToggle}')?.textContent.includes('alternate draft')`);
+  if (!switchedDraft) {
+    log('draft switch diagnostic: ' + JSON.stringify(await evalJs(`({panel:document.querySelector('.draft-panel')?.innerText,toggle:document.querySelector('${draftToggle}')?.textContent,focus:document.activeElement?.outerHTML})`)));
+    await screenshot(join(tmpdir(), 'draft-picker-failure.png'));
+  }
+  check(switchedDraft, "the keyboard switches drafts and updates the displayed name");
+  check(execFileSync('git', ['branch', '--show-current'], { cwd: bookDir, encoding: 'utf8' }).trim() === 'alternate-draft', "the actual checked-out draft changed");
+  check(readFileSync(join(bookDir, '02-beta.md'), 'utf8').includes('Beta opening paragraph.'), "switching brings in the selected draft's actual files");
+  await click(draftToggle);
+  await click('.draft-panel .new-draft');
+  check(await waitFor(`!!document.querySelector('.draft-panel form input')`), "New draft opens a name field in the quick picker");
+  check(await evalJs(`document.querySelector('.draft-panel button[type="submit"]').disabled`), "an empty name cannot create a draft");
+  await type('.draft-panel form input', 'Second proof');
+  await screenshot(join(tmpdir(), 'draft-picker-new.png'));
+  await click('.draft-panel button[type="submit"]');
+  check(await waitFor(`!document.querySelector('.draft-panel') && document.querySelector('${draftToggle}')?.textContent.includes('Second proof')`), "creating a draft switches to it and shows its name");
+  check(execFileSync('git', ['branch', '--show-current'], { cwd: bookDir, encoding: 'utf8' }).trim() === 'Second-proof', "the new draft really exists and is checked out");
+  await click(draftToggle);
+  await type('.find-draft', 'Main draft');
+  check(await waitFor(`document.querySelectorAll('.draft-option').length === 1`), "Main draft is found by its friendly name");
+  await click('.draft-option');
+  check(await waitFor(`!document.querySelector('.draft-panel') && document.querySelector('${draftToggle}')?.textContent.includes('Main draft')`), "switching back returns to the Main draft");
+  check(readFileSync(join(bookDir, '02-beta.md'), 'utf8').includes('A tighter beta opening.'), "switching back restores the Main draft's file content");
+  await click(draftToggle);
+  await click('.draft-panel .new-draft');
+  await type('.draft-panel form input', 'Second proof');
+  await click('.draft-panel button[type="submit"]');
+  check(await waitFor(`!!document.querySelector('.draft-panel [role="alert"]')`), "a duplicate name shows the host's error in the picker");
+  check(execFileSync('git', ['branch', '--show-current'], { cwd: bookDir, encoding: 'utf8' }).trim() === 'main', "a failed action leaves the actual draft unchanged");
+  await click('.draft-panel button[type="button"]', 'Cancel');
+  await press('Escape', 'Escape', 27);
+
+  await click(draftToggle);
+  await press('Escape', 'Escape', 27);
+  check(await evalJs(`!document.querySelector('.draft-panel') && document.activeElement === document.querySelector('${draftToggle}')`), "Escape closes the picker and returns focus to the draft name");
+
+  await click(draftToggle);
+  await click('.draft-panel .manage');
+  check(await waitFor(`!!document.querySelector('#project-settings-panel .revisions')`), "Manage drafts opens the existing Drafts card in Book setup");
+  log("PASS: current draft, filtering, keyboard switch, real files, create, duplicate-name failure, Escape and narrow picker verified");
+  cleanup();
+  process.exit(0);
+}
 
 // ── 5. the revision calls, stubbed in the page ───────────────────────────────
 await evalJs(`(() => {
@@ -370,6 +443,12 @@ async function openTabFromBar() {
   if (await evalJs(`!!document.querySelector('.status-popover')`)) await click(".status-popover .link");
 }
 
+await click(draftToggle);
+const pickerRefreshed = await waitFor(`document.querySelectorAll('.draft-option').length === 7`);
+if (!pickerRefreshed) log('picker refresh diagnostic: ' + JSON.stringify(await evalJs(`({open:document.querySelector('.draft-toggle')?.getAttribute('aria-expanded'),panel:document.querySelector('.draft-panel')?.innerText,find:document.querySelector('.find-draft')?.value,rows:document.querySelectorAll('.draft-option').length,calls:window.__revisions.calls})`)));
+check(pickerRefreshed, "the picker refreshes its list when reopened");
+await press('Escape', 'Escape', 27);
+
 // ── 6. one status control, which opens Book setup on Online copy ─────────────
 check(await waitFor(`!!document.querySelector('.status-bar .status-control')`), "the status bar has a status control");
 const bar = await evalJs(`(() => ({
@@ -378,7 +457,7 @@ const bar = await evalJs(`(() => ({
   oldIndicator: !!document.querySelector('.status-bar .save-indicator, .status-bar .sync-pill'),
 }))()`);
 check(bar.controls === 1 && !bar.oldIndicator, `exactly one status control, no save indicator or sync pill (${JSON.stringify(bar)})`);
-check(/^Saved here/.test(bar.text), `the control starts with "Saved here" (${bar.text})`);
+check(!bar.text.includes("Saved here") && !bar.text.includes(" · "), `one status message replaces the duplicated saved status (${bar.text})`);
 await screenshot(join(tmpdir(), "online-copy-bar.png"));
 await openTabFromBar();
 check(await waitFor(`document.querySelector('#project-settings-tab-online-copy')?.getAttribute('aria-selected') === 'true'`), "clicking it (or its popover's Online link) opens Book setup on the Online tab");
@@ -811,7 +890,9 @@ check(!(await evalJs(`!!(${updateBtn})`)), "online, even with automatic sending 
 // Changes online: the toast, the bar line and the one button all name the same action.
 await evalJs(`window.__sync.updatesOnline = true; window.dispatchEvent(new Event('focus')); true`);
 const prompt = `[...document.querySelectorAll('.toast')].find((t) => t.querySelector('.toast-message')?.textContent.trim() === 'New changes are online for this book.')`;
-check(await waitFor(`!!(${prompt}) && !!(${updateBtn})`), "new changes online raise the toast and the bar's button");
+const newsReady = await waitFor(`!!(${prompt}) && !!(${updateBtn})`);
+if (!newsReady) log('online news diagnostic: ' + JSON.stringify(await evalJs(`({state:document.querySelector('.status-control')?.dataset.state,text:document.querySelector('.status-control')?.textContent,toasts:[...document.querySelectorAll('.toast')].map(t=>t.textContent),sync:window.__sync})`)));
+check(newsReady, "new changes online raise the toast and the bar's button");
 const shape = await evalJs(`(() => {
   const bar = document.querySelector('.status-bar');
   const btn = ${updateBtn};
@@ -831,7 +912,7 @@ const shape = await evalJs(`(() => {
 log(`bar with its button: ${JSON.stringify(shape)}`);
 check(shape.text === "Get changes" && shape.hasIcon && !shape.disabled, "the button is an icon and the words Get changes");
 check(shape.action === "Get changes", `the toast names the same action (${shape.action})`);
-check(shape.bar === "Saved here · New changes online", `the bar says so (${shape.bar})`);
+check(shape.bar === "New changes online", `the bar says so (${shape.bar})`);
 check(shape.title === "Get the changes from the online copy. Your own changes stay as they are.", `its tooltip says what it does (${shape.title})`);
 check(shape.order.every((x, i) => i === 0 || x > shape.order[i - 1]), `the bar reads Books, status, button, then settings (${shape.order.map(Math.round)})`);
 check(!shape.labels.some((l) => /Update|Get latest|^Sync/.test(l)), `no Update, Get latest or Sync in the bar (${shape.labels.join(", ")})`);
@@ -841,7 +922,7 @@ await click(".status-bar button.labelled");
 check(await waitFor(`${updateBtn}?.textContent.trim() === 'Updating…' && ${updateBtn}.disabled`), "while it runs the button reads Updating…, and waits");
 check(await evalJs(`window.__sync.calls.length === 1 && window.__sync.calls[0].push === false`), "Get changes asked for the pass that sends nothing (push: false)");
 await evalJs(`window.__sync.release(); true`);
-check(await waitFor(`!(${prompt}) && !(${updateBtn}) && /^Saved here · (?!New changes)/.test(document.querySelector('.status-bar .status-control').innerText.replace(/\\s+/g, ' ').trim())`), "the cue, the button and the stale toast clear once the changes are in");
+check(await waitFor(`!(${prompt}) && !(${updateBtn}) && /^(?!New changes)/.test(document.querySelector('.status-bar .status-control').innerText.replace(/\\s+/g, ' ').trim())`), "the cue, the button and the stale toast clear once the changes are in");
 
 // Online, with automatic backing up off: the same Back up now (#485), and the switch says off.
 await evalJs(`window.__sync.unsaved = 1; true`);
@@ -857,8 +938,7 @@ check(await waitFor(`${statusActions}.map((b) => b.textContent.trim()).join('|')
 await closeDialog();
 check(await waitFor(`!document.querySelector('#project-settings-panel')`), "Book setup closed");
 
-// Narrow: under 820px the "Saved here" clause moves into the tooltip, the online clause gives way
-// (ellipsis) and everything stays on the bar.
+// Narrow: the single message gives way (ellipsis); the draft and action controls still fit.
 for (const width of [700, 260]) {
   await send("Emulation.setDeviceMetricsOverride", { width, height: 900, deviceScaleFactor: 1, mobile: false });
   await sleep(800);
@@ -872,12 +952,12 @@ for (const width of [700, 260]) {
     return {
       spill: rects.some((r) => r.right > bar.right + 1 || r.left < bar.left - 1),
       hereHidden: !here || here.getClientRects().length === 0,
-      tooltipHasHere: control.title.startsWith('Saved here.'),
+      tooltipHasContext: control.title.length > control.textContent.trim().length,
       ellipsis: getComputedStyle(text).textOverflow === 'ellipsis' && getComputedStyle(text).overflow === 'hidden',
       updateBeforeSettings: control.getBoundingClientRect().right <= document.querySelector('.status-bar button[aria-label="Settings"]').getBoundingClientRect().left,
     };
   })()`);
-  check(!narrow.spill && narrow.hereHidden && narrow.tooltipHasHere && narrow.ellipsis && narrow.updateBeforeSettings, `at ${width}px it still fits, with "Saved here" in the tooltip (${JSON.stringify(narrow)})`);
+  check(!narrow.spill && narrow.hereHidden && narrow.tooltipHasContext && narrow.ellipsis && narrow.updateBeforeSettings, `at ${width}px it still fits, with one message and its explanatory tooltip (${JSON.stringify(narrow)})`);
   if (width === 260) await screenshot(join(tmpdir(), "online-copy-bar-narrow.png"));
 }
 await send("Emulation.clearDeviceMetricsOverride");
@@ -1110,6 +1190,7 @@ await evalJs(`document.querySelector('input[name="settings-role"][value="reader"
 await closeDialog();
 check(await waitFor(`!document.querySelector('input[name="settings-role"]')`), "Settings closed");
 check(await waitFor(`!document.querySelector('.status-bar .status-control')`), "a Reader has no status control");
+check(await evalJs(`!document.querySelector('.status-bar .draft-toggle')`), "a Reader has no Drafts picker");
 const readerBar = await evalJs(`[...document.querySelectorAll('.status-bar button')].map((b) => b.getAttribute('aria-label') ?? b.textContent.trim())`);
 check(!readerBar.some((l) => /Sync|Get latest|Send now|Back up now/.test(l)), `a Reader has no Get latest, Sync, Send now or Back up now, even with automatic sending off (${readerBar.join(", ")})`);
 // New changes online again: a Reader is never asked (they get the latest on their own).

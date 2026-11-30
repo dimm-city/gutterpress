@@ -33,8 +33,8 @@ table, an image or a [snippet](04-snippets.md).
 
 **Save** (Ctrl+S) saves now; it turns blue when there are unsaved changes. Edits are also saved
 automatically unless you turn that off in Settings → Saving. The status control in the
-status bar starts with **Saved** (for example **Saved on this computer**) and reads **Saving…**
-or **Unsaved changes** while edits are not written yet; [more on it here](09-versions-and-backup.md#the-status-control).
+status bar shows one message: **Saving…** or **Unsaved changes** while edits are not written
+yet, then the status of the online copy when there is one; [more on it here](09-versions-and-backup.md#the-status-control).
 
 ### Pick a class from a list
 

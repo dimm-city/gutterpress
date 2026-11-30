@@ -71,6 +71,7 @@ describe("status bar structure", () => {
     const order = [
       at('<Icon name="folder"'),
       at("<BookSwitcher"),
+      at("<DraftPicker"),
       at('class="status-control'),
       at('class="status-icon-btn labelled"'),
       at('class="shell-actions"'),
@@ -122,7 +123,7 @@ describe("status bar structure", () => {
       /\{#if showBookSwitcher\}\s*<span class="divider" aria-hidden="true"><\/span>\s*<BookSwitcher[^\n]*\n\s*\{\/if\}/,
     );
     expect(markup).toMatch(/\{#if showStatus\}\s*<span class="divider" aria-hidden="true"><\/span>\s*<div class="status-wrap">\s*<button[^>]*class="status-control/);
-    expect(markup.match(/class="divider"/g)).toHaveLength(2);
+    expect(markup.match(/class="divider"/g)).toHaveLength(3);
   });
 
   test("aria-live carries only the time-free line, so the minute tick is silent", () => {

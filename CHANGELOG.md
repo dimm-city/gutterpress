@@ -5,8 +5,20 @@ This project follows [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Added
+
+- The status bar shows the open draft's name. Click it to find and switch
+  drafts or create a new one, using the same safe actions as Book setup.
+  Pending editor changes are handled before the draft changes, and errors
+  leave the current draft in place. Keyboard navigation and narrow windows
+  are supported.
+
+
 ### Fixed
 
+- The status bar now shows one status message instead of repeating the local
+  save status beside the online status. Save context remains in its tooltip
+  and panel; unsaved work and failures still take priority.
 - Removed the remaining size cap on npm extension metadata. Large registry
   responses now install through the normal CLI and desktop paths without a
   download-limit override. Package and combined downloads remain uncapped;
