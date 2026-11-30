@@ -5,6 +5,8 @@ This project follows [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.11.30] - 2026-11-30
+
 ### Added
 
 - The status bar shows the open draft's name. Click it to find and switch
@@ -12,7 +14,6 @@ This project follows [Semantic Versioning](https://semver.org/).
   Pending editor changes are handled before the draft changes, and errors
   leave the current draft in place. Keyboard navigation and narrow windows
   are supported.
-
 
 ### Fixed
 

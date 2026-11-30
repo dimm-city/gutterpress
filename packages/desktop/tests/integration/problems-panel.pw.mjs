@@ -458,7 +458,7 @@ await evalJs(`document.querySelector('#mobile-tab-markdown')?.click(); true`);
 await sleep(600);
 
 // ── 9. #316: the save state keeps its words at 700px ─────────────────────────
-// The status control's line ("Saved on this computer", in the status bar) must
+// The status control's single message (in the status bar) must
 // not collapse to a bare icon at this width; the Problems control on the editor toolbar is a compact
 // badge (icon + count, no text label) with an accessible name that carries the
 // breakdown.
@@ -496,6 +496,7 @@ const sb = await evalJs(`(() => {
   }
   return {
     labels: rects.map((x) => x.label),
+    statusIndex: els.findIndex((el) => el.classList.contains('status-control')),
     lefts: rects.map((x) => Math.round(x.r.left)),
     overlaps,
     spill: rects.filter((x) => x.r.right > bar.right + 1 || x.r.left < bar.left - 1).map((x) => x.label),
@@ -503,7 +504,7 @@ const sb = await evalJs(`(() => {
 })()`);
 console.log(`[problems-panel] 700px status bar: ${JSON.stringify(sb)}`);
 if (sb.overlaps.length > 0 || sb.spill.length > 0) fail(`status bar controls overlap or spill at 700px: ${JSON.stringify(sb)}`);
-if (!/^Books/.test(sb.labels[0]) || !/^Saved/.test(sb.labels[1]) || sb.labels.slice(-2).join() !== "Settings,Help" || sb.lefts.some((x, i) => i > 0 && x <= sb.lefts[i - 1])) {
+if (!/^Books/.test(sb.labels[0]) || sb.statusIndex !== 1 || sb.labels.slice(-2).join() !== "Settings,Help" || sb.lefts.some((x, i) => i > 0 && x <= sb.lefts[i - 1])) {
   fail(`status bar order at 700px should be Books, status, Settings, Help: ${JSON.stringify(sb)}`);
 }
 
