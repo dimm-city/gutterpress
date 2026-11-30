@@ -441,6 +441,9 @@ Add an extension. What `SOURCE` is decides what happens:
 Adding something already listed re-pins or updates that entry instead of
 adding a second one.
 
+Npm metadata and package downloads have no per-response or combined size cap.
+Registry integrity verification and archive-extraction checks still apply.
+
 An npm install also makes sure the book's `.gitignore` ignores `extensions/npm/`
 (append-only; an author's own `!extensions/npm/` re-include is respected and the
 install warns that downloaded extensions shouldn't be committed). The manifest

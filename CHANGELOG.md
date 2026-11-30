@@ -5,6 +5,13 @@ This project follows [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Fixed
+
+- Removed the remaining size cap on npm extension metadata. Large registry
+  responses now install through the normal CLI and desktop paths without a
+  download-limit override. Package and combined downloads remain uncapped;
+  registry integrity verification and archive-extraction checks are unchanged.
+
 ## [0.11.29] - 2026-11-16
 
 ### Fixed

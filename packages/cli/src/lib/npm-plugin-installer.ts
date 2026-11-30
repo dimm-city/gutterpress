@@ -3,8 +3,8 @@
  * `addExtension`). Every required production dependency is resolved to an
  * exact registry version, its tarball is checked against the registry's SRI
  * integrity hash, and it is extracted into a plain nested `node_modules` tree
- * under the project's `extensions/npm/<name>/<version>/`. Downloads, archive
- * paths, file sizes and total expansion are bounded; package scripts are never
+ * under the project's `extensions/npm/<name>/<version>/`. Downloads have no
+ * size cap. Archive paths and entries are checked; package scripts are never
  * run and bundled `node_modules` are refused. Once published, the tree is an
  * ordinary npm layout that Node's own module resolution loads — nothing is
  * recorded about it and nothing re-verifies it afterwards.
@@ -46,14 +46,12 @@ import {
 import { npmRegistryUrl } from "./npm-registry.ts";
 
 interface NpmPluginInstallLimits {
-  metadataBytes: number;
   totalFiles: number;
   totalPackages: number;
   dependencyDepth: number;
 }
 
 const DEFAULT_LIMITS: NpmPluginInstallLimits = {
-  metadataBytes: 15 * 1024 * 1024,
   totalFiles: 50_000,
   totalPackages: 512,
   dependencyDepth: 64,
@@ -68,7 +66,7 @@ export interface NpmPluginInstallOptions {
   /** Dependency injection for focused tests; production uses global fetch. */
   fetch?: FetchFn;
   signal?: AbortSignal;
-  /** Test/specialized-host limits; production defaults stay deliberately hard. */
+  /** Test/specialized-host dependency-graph limits. */
   limits?: Partial<NpmPluginInstallLimits>;
 }
 
@@ -149,10 +147,6 @@ function stringMap(value: unknown): Record<string, string> {
   return result;
 }
 
-function mb(bytes: number): string {
-  return `${Math.ceil(bytes / 1024 / 1024)}MB`;
-}
-
 function isContained(root: string, candidate: string): boolean {
   const relative = path.relative(root, candidate);
   return relative === "" || (!relative.startsWith("..") && !path.isAbsolute(relative));
@@ -168,35 +162,22 @@ function mergeLimits(overrides?: Partial<NpmPluginInstallLimits>): NpmPluginInst
   return limits;
 }
 
-/** Stream a registry response through `onChunk`. Only metadata is capped
- * (`maxBytes`): a plugin's own size is the author's business. */
+/** Stream a registry response through `onChunk` without a size cap. */
 async function streamResponse(
   response: Response,
-  maxBytes: number,
   onChunk: (chunk: Uint8Array) => void | Promise<void>,
-): Promise<number> {
+): Promise<void> {
   if (!response.body) throw new Error("Registry response had no body.");
-  const declared = Number(response.headers.get("content-length"));
-  if (Number.isFinite(declared) && declared > maxBytes) {
-    throw new SecurityInstallError(`Registry response is too large (max ${mb(maxBytes)}).`);
-  }
   const reader = response.body.getReader();
-  let total = 0;
   try {
     while (true) {
       const { done, value } = await reader.read();
       if (done) break;
-      total += value.length;
-      if (total > maxBytes) {
-        await reader.cancel("size limit exceeded").catch(() => {});
-        throw new SecurityInstallError(`Registry response is too large (max ${mb(maxBytes)}).`);
-      }
       await onChunk(value);
     }
   } finally {
     reader.releaseLock();
   }
-  return total;
 }
 
 async function fetchPackument(ctx: InstallContext, name: string): Promise<Record<string, unknown>> {
@@ -222,23 +203,10 @@ async function fetchPackument(ctx: InstallContext, name: string): Promise<Record
       if (!response.ok) {
         throw new FriendlyHttpError(`Looking up ${name} on npm failed (HTTP ${response.status}).`);
       }
-      const chunks: Uint8Array[] = [];
-      const size = await streamResponse(
-        response,
-        ctx.limits.metadataBytes,
-        (chunk) => {
-          chunks.push(chunk);
-        },
-      );
-      const bytes = new Uint8Array(size);
-      let offset = 0;
-      for (const chunk of chunks) {
-        bytes.set(chunk, offset);
-        offset += chunk.length;
-      }
+      const text = await response.text();
       let metadata: Record<string, unknown> | null = null;
       try {
-        metadata = object(JSON.parse(new TextDecoder().decode(bytes)));
+        metadata = object(JSON.parse(text));
       } catch {
         // Mapped below.
       }
@@ -387,7 +355,6 @@ async function downloadTarball(
         }
         await streamResponse(
           response,
-          Number.POSITIVE_INFINITY,
           async (chunk) => {
             hash.update(chunk);
             try {

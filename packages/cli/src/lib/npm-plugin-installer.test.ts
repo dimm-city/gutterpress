@@ -126,10 +126,10 @@ function registryFixture(
   name: string,
   version: string,
   entries: TarEntry[],
-  options: { badIntegrity?: boolean; registry?: string } = {},
+  options: { badIntegrity?: boolean; registry?: string; archive?: Uint8Array } = {},
 ): { fetch: typeof globalThis.fetch; calls: string[]; archive: Uint8Array } {
   const registry = options.registry ?? "https://registry.npmjs.org";
-  const archive = gzipSync(tar(entries), { mtime: 0 });
+  const archive = options.archive ?? gzipSync(tar(entries), { mtime: 0 });
   const tarball = `${registry}/${name}/-/${name.split("/").at(-1)}-${version}.tgz`;
   const integrity = options.badIntegrity
     ? `sha512-${Buffer.alloc(64, 7).toString("base64")}`
@@ -988,14 +988,13 @@ describe("npm plugin installation", () => {
     );
   });
 
-  test("enforces metadata, file-count, and package-count limits", async () => {
+  test("enforces file-count and package-count limits", async () => {
     const cases: Array<{
       suffix: string;
       limits: Record<string, number>;
       expected: RegExp;
       packages?: GraphPackageFixture[];
     }> = [
-      { suffix: "metadata-limit", limits: { metadataBytes: 32 }, expected: /too large/i },
       { suffix: "count-limit", limits: { totalFiles: 1 }, expected: /exceeds 1 files/i },
     ];
     for (const item of cases) {
@@ -1021,6 +1020,61 @@ describe("npm plugin installation", () => {
       limits: { totalPackages: 1 },
     })).rejects.toThrow(/exceeds 1 packages/i);
   });
+
+  test("installs with registry metadata larger than the former 15 MiB cap", async () => {
+    const dir = await projectDir();
+    const name = "markdown-it-large-metadata-fixture";
+    const fixture = registryFixture(name, "1.0.0", packageEntries(name, "1.0.0"));
+    const metadataUrl = `${NPM_REGISTRY_FOR_TESTS}/${encodeURIComponent(name)}`;
+    const metadataResponse = await fixture.fetch(metadataUrl);
+    // Trailing JSON whitespace keeps the fixture's package metadata unchanged.
+    const metadata = await metadataResponse.text() + " ".repeat(16 * 1024 * 1024);
+    const fetch = (async (input: string | URL | Request, init?: RequestInit) => {
+      const url = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
+      return url === metadataUrl
+        ? new Response(metadata, { headers: { "content-length": String(Buffer.byteLength(metadata)) } })
+        : fixture.fetch(input, init);
+    }) as typeof globalThis.fetch;
+
+    await addNpmPlugin(dir, name, { fetch });
+    expect((await listProjectPlugins(dir))[0]?.version).toBe("1.0.0");
+  });
+
+  for (const declaredSize of [true, false]) {
+    test(`installs a tarball above the former package and total download caps (${declaredSize ? "content-length" : "chunked"})`, async () => {
+      const dir = await projectDir();
+      const name = "markdown-it-large-download-fixture";
+      // Six assets produce a stored gzip archive above both former download
+      // caps (50 and 250 MiB).
+      const asset = new Uint8Array(44 * 1024 * 1024);
+      const archive = gzipSync(tar([
+        ...packageEntries(name, "1.0.0"),
+        ...Array.from({ length: 6 }, (_, i) => ({ name: `package/asset-${i}.bin`, body: asset })),
+      ]), { level: 0, mtime: 0 });
+      expect(archive.length).toBeGreaterThan(250 * 1024 * 1024);
+      const fixture = registryFixture(name, "1.0.0", [], { archive });
+      const metadataUrl = `${NPM_REGISTRY_FOR_TESTS}/${encodeURIComponent(name)}`;
+      const fetch = (async (input: string | URL | Request) => {
+        const url = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
+        if (url === metadataUrl) return fixture.fetch(input);
+        return new Response(new ReadableStream<Uint8Array>({
+          start(controller) {
+            for (let offset = 0; offset < archive.length; offset += 1024 * 1024) {
+              controller.enqueue(archive.subarray(offset, offset + 1024 * 1024));
+            }
+            controller.close();
+          },
+        }), {
+          headers: declaredSize
+            ? { "content-length": String(archive.length) }
+            : {},
+        });
+      }) as typeof globalThis.fetch;
+
+      await addNpmPlugin(dir, name, { fetch });
+      expect(await loadedMarker(dir, name, "1.0.0", "__npmPluginLoaded")).toBe(true);
+    }, 30_000);
+  }
 
   test("uses the strongest registry integrity and warns when only legacy SHA-1 exists", async () => {
     const badDir = await projectDir();
