@@ -33,7 +33,11 @@
     onSelect,
     error = null,
     toggleEl = null,
-    onOpenPublish,
+    onRunPrintChecks,
+    onStopPrintChecks,
+    printChecking = false,
+    printChecksDisabled = false,
+    printCheckMessage = null,
   }: {
     problems: ProblemEntry[];
     loading?: boolean;
@@ -49,7 +53,11 @@
     error?: string | null;
     /** The toolbar badge that opens this list — Escape and Close return focus here. */
     toggleEl?: HTMLButtonElement | null;
-    onOpenPublish?: () => void;
+    onRunPrintChecks?: () => void;
+    onStopPrintChecks?: () => void;
+    printChecking?: boolean;
+    printChecksDisabled?: boolean;
+    printCheckMessage?: string | null;
   } = $props();
 
   let groups = $derived(groupProblems(problems));
@@ -139,11 +147,14 @@
         <Icon name="x" size={15} />
       </button>
     </div>
-    {#if onOpenPublish}
-      <p class="pdf-checks-note">
-        Ink coverage and other PDF checks run when you choose <strong>Check only</strong> in Publish.
-        <button class="app-btn app-btn-ghost" onclick={onOpenPublish}>Open Publish</button>
-      </p>
+    {#if onRunPrintChecks}
+      <div class="pdf-checks-note">
+        <button class="app-btn app-btn-ghost" onclick={onRunPrintChecks} disabled={printChecksDisabled}>
+          {#if printChecking}<Spinner size={12} />{/if}Run print checks
+        </button>
+        {#if printChecking}<button class="app-btn app-btn-ghost" onclick={onStopPrintChecks}>Stop</button>{/if}
+        <p role="status">{printCheckMessage ?? "Check ink coverage, image resolution and other print rules. Nothing is sent."}</p>
+      </div>
     {/if}
     {#if error}
       <div class="empty-state" role="status">

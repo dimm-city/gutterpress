@@ -67,11 +67,13 @@ export interface PublishSectionDeps {
   /** Fired after Save settings succeeds (the panel wires this to a toast). */
   onSaved?: () => void;
   /** Fired with each run's result (the page lists its findings in Problems). */
-  onResult?: (result: PublishBookResult) => void;
+  onResult?: (result: PublishBookResult, projectDir: string) => void;
 }
 
 /** What a Publish (or Check only) asks the run for. */
 export interface PublishIntent {
+  /** Direct print check: main chooses the print targets; no settings are saved. */
+  printCheck?: boolean;
   /** Make and check the files; send nothing. */
   checkOnly?: boolean;
   /** Just these targets (default: the ones this person sends); the result is merged into the last one. */
@@ -457,22 +459,25 @@ export class PublishSectionController {
     this.publishError = null;
     this.progress = [];
     const off = this.deps.onProgress((p) => {
-      this.progress = [...this.progress, p];
+      if (this.deps.projectDir() === projectDir) this.progress = [...this.progress, p];
     });
     try {
-      await this.flushAllDrafts();
+      if (!intent.printCheck) await this.flushAllDrafts();
       const result = await this.deps.publish({
         projectDir,
         targets,
+        ...(intent.printCheck ? { printCheck: true, checkOnly: true } : {}),
         ...(intent.checkOnly ? { checkOnly: true } : {}),
-        ...(this.skipChecks ? { skipChecks: true } : {}),
+        ...(this.skipChecks && !intent.printCheck ? { skipChecks: true } : {}),
         ...(intent.sendAnyway ? { sendAnyway: intent.sendAnyway } : {}),
         ...(intent.allowShrink ? { allowShrink: true } : {}),
       });
-      this.result = intent.targets && this.result ? merge(this.result, result) : result;
-      this.deps.onResult?.(this.result);
+      if (this.deps.projectDir() === projectDir) {
+        this.result = intent.targets && this.result ? merge(this.result, result) : result;
+        this.deps.onResult?.(this.result, projectDir);
+      }
     } catch (e) {
-      this.publishError = messageOf(e);
+      if (this.deps.projectDir() === projectDir) this.publishError = messageOf(e);
     } finally {
       off();
       this.running = false;

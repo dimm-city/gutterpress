@@ -15,12 +15,19 @@ This project follows [Semantic Versioning](https://semver.org/).
   leave the current draft in place. Keyboard navigation and narrow windows
   are supported.
 
+- Problems has a Run print checks button with progress, Stop and inline
+  results, including for books with no publishing destinations. It checks
+  the current files without changing publishing settings or sending anything.
+- Accounts opens directly from its icon between Settings and Help in the
+  status bar.
+
 ### Fixed
 
 - The live Problems list now includes image and font checks, including large
   image files, and keeps target labels. Image and font findings show the file
-  in its folder. The panel points to Publish's Check only action for ink
-  coverage and other PDF checks, and avoids duplicate live/publish findings.
+  in its folder. Print-check findings join the same list without duplicate rows.
+- Sending and getting changes show one progress message in the status bar,
+  without a second Updating message beside it.
 - The status bar now shows one status message instead of repeating the local
   save status beside the online status. Save context remains in its tooltip
   and panel; unsaved work and failures still take priority.

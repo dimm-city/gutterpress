@@ -146,7 +146,7 @@ export interface StatusLine {
   primaryQuiet?: boolean;
   /** A second, quieter popover action. */
   secondary?: StatusAction;
-  /** The bar's own button, only when there is something to get or send (or a pass is running). */
+  /** The bar's own action button, only when there is something to get or send and no pass is running. */
   button?: { label: "Get changes" | "Send now" | "Update"; action: "update" | "back-up" | "get-changes" };
 }
 
@@ -315,7 +315,6 @@ export function statusLine(i: StatusLineInput): StatusLine {
   const behind = !!b?.behind || !!i.updatesAvailable;
   const ahead = (b?.ahead ?? 0) > 0 || st === "unsent";
   const hasOnline = i.hasRemote || (st !== null && st !== "local");
-  const manual = i.autoBackup === false && !!i.canSync;
   const sinceBackup = lastKnown === null ? "" : `Last sent ${ago(lastKnown, now)}.`;
 
   if (hasOnline && !inFlight) {
@@ -423,8 +422,6 @@ export function statusLine(i: StatusLineInput): StatusLine {
       detail: "Gutterpress is talking to the online copy. Your work is safe on this computer.",
       icon: "refresh-cw",
       tone: "pending",
-      // With nothing automatic, the button stays (disabled, "Updating…") so it does not vanish under the author's click.
-      ...(manual ? { button: { label: "Update", action: "update" } as const } : {}),
     });
   }
   if (hasOnline) {

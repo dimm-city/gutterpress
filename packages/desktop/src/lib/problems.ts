@@ -211,8 +211,9 @@ export function canExpandProblems(
   problems: ProblemEntry[],
   error: string | null,
   open: boolean,
+  canRunPrintChecks = false,
 ): boolean {
-  return problems.length > 0 || !!error || open;
+  return canRunPrintChecks || problems.length > 0 || !!error || open;
 }
 
 /**

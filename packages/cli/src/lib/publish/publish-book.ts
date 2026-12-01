@@ -260,7 +260,7 @@ export async function publishBook(options: PublishBookOptions, deps: PublishBook
 
     // ── 2. Get the latest ───────────────────────────────────────────────────
     stopIfCanceled();
-    await (deps.getLatest ?? ((dir) => getLatestChanges(dir, deps, () => say("latest", "Getting the latest changes…"))))(
+    if (!options.checkOnly) await (deps.getLatest ?? ((dir) => getLatestChanges(dir, deps, () => say("latest", "Getting the latest changes…"))))(
       options.projectDir,
     ).catch((e: unknown) => deps.onProgress?.(`Could not get the latest changes; publishing what is here: ${String(e)}`));
 

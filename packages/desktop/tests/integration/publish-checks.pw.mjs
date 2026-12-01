@@ -1,36 +1,16 @@
 #!/usr/bin/env node
 /**
- * Real-Electron acceptance check for #399: the publish run checks each
- * target's file, and what the checks find reaches the wizard and the Problems
- * panel.
- *
- * A purpose-built book publishes to DriveThruRPG print (`publish:
- * drivethrurpg-print:`) and pushes its body text to 0.15in from the trim,
- * inside the target's 0.5in text safe area. "Check only" from the Publish
- * wizard (checks are on by default; the whole hop runs: wizard → main's
- * publish run → the lib's checks → result → wizard → Problems) must:
- *
- *   1. report `pdf.print.safe-margins`'s finding — the page, the words and the
- *      edge — under its writer-facing label "Safe margins", file-less (no
- *      source jump), counted on the badge as an error;
- *   2. verify the target's required PDF/X markers check: the
- *      lib's synthetic "requires check … skipped because required tools are
- *      not available" when qpdf is absent, or the check's own findings when
- *      it is present, or a clean result for a valid PDF/X. Never a silent skip;
- *   3. show the target held back in the wizard, with the safe-margins finding.
- *   4. measure TAC on the PDF/X and report the dark panel exceeding this
- *      fixture's deliberately tight ink limit, with its page breakdown.
- *
- * No fixture or preference mutation survives the run. Every panel entry is
- * logged, and `PUBLISH_CHECKS_SHOT=<png path>` saves a screenshot of the
- * panel at the end for a reviewer.
- *
- * Usage:
- *   node tests/integration/publish-checks.pw.mjs <exe-or-main-js>
+ * Real-Electron print-check acceptance: a clean book can open Problems and
+ * run the full PDF/X checks directly, without a publishing wizard or settings
+ * changes. Safe margins and measured TAC reach the real Problems panel.
+ * PRINT_CHECKS_NO_TARGETS=1 covers the book-rule fallback with no destinations.
+ * PRINT_CHECK_FROM_WIZARD=1 also exercises the original publishing workflow.
+ * PUBLISH_CHECKS_SHOT saves on-disk evidence; temporary books are removed.
+ * Usage: node tests/integration/publish-checks.pw.mjs <exe-or-main-js>
  */
 import { _electron as electron } from "playwright-core";
 import { spawnSync } from "node:child_process";
-import { existsSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdtempSync, rmSync, writeFileSync, readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
@@ -41,6 +21,7 @@ const here = dirname(fileURLToPath(import.meta.url));
 const desktopDir = resolve(here, "..", "..");
 const require_ = createRequire(join(desktopDir, "package.json"));
 const [, , targetArg] = process.argv;
+const noTargets = process.env.PRINT_CHECKS_NO_TARGETS === "1";
 
 function fail(message) {
   throw new Error(message);
@@ -119,8 +100,7 @@ try {
       // regardless of the output profile's black separation.
       "checks:",
       "  pdf.print.ink-coverage: { maxTac: 50 }",
-      "publish:",
-      "  drivethrurpg-print:",
+      ...(noTargets ? ["preset: book", "publish: {}"] : ["publish:", "  drivethrurpg-print:"]),
       "source:",
       "  files:",
       "    - 01-edge.md",
@@ -158,32 +138,47 @@ try {
   await page.locator(".toc-item").first().waitFor({ state: "visible", timeout: 120_000 });
   log("throwaway dtrpg project opened and preview rendered");
 
-  // Targets (the book's one, sending, checks on) → Set up → Publish: Check only.
-  await page.locator("button.publish-btn").click();
-  const wizard = page.locator(".app-view.wizard");
-  await wizard.waitFor({ state: "visible", timeout: 5_000 });
-  if (!(await wizard.locator(".setting input").isChecked())) fail("checks were not on by default");
-  const nextStep = async (label) => {
-    await wizard.locator(".steps li.current").filter({ hasText: label }).waitFor({ timeout: 10_000 });
-    await wizard.locator(".view-actions .app-btn-primary").click();
-  };
-  await nextStep("Targets");
-  await nextStep("Set up");
-  await wizard.locator(".steps li.current").filter({ hasText: "Publish" }).waitFor({ timeout: 10_000 });
-  await wizard.locator(".view-actions button", { hasText: "Check only" }).click();
+  const manifestBefore = readFileSync(join(projectDir, "manifest.yaml"), "utf8");
+  if (process.env.PRINT_CHECK_FROM_WIZARD === "1") {
+    // Retain the wizard's original check-only acceptance path as an optional run.
+    await page.locator("button.publish-btn").click();
+    const wizard = page.locator(".app-view.wizard");
+    await wizard.waitFor({ state: "visible", timeout: 5_000 });
+    if (!(await wizard.locator(".setting input").isChecked())) fail("checks were not on by default");
+    const nextStep = async (label) => {
+      await wizard.locator(".steps li.current").filter({ hasText: label }).waitFor({ timeout: 10_000 });
+      await wizard.locator(".view-actions .app-btn-primary").click();
+    };
+    await nextStep("Targets");
+    await nextStep("Set up");
+    await wizard.locator(".steps li.current").filter({ hasText: "Publish" }).waitFor({ timeout: 10_000 });
+    await wizard.locator(".view-actions button", { hasText: "Check only" }).click();
 
-  // 3. The target is held back, with the safe-margins finding.
-  const row = wizard.locator(".pub-row").filter({ hasText: "DriveThruRPG" });
-  const held = row.locator(".warn").filter({ hasText: "Held back" });
-  await held.waitFor({ state: "visible", timeout: 180_000 });
-  const rowText = (await row.textContent())?.replace(/\s+/g, " ").trim() ?? "";
-  if (!/too close to the/.test(rowText)) fail(`the held target did not show the safe-margins finding: "${rowText}"`);
-  log(`wizard: ${rowText}`);
-  await wizard.locator(".view-actions button", { hasText: "Done" }).click();
-  await wizard.waitFor({ state: "hidden", timeout: 5_000 });
-  await page.locator(".toggle-strip").click();
+    // 3. The target is held back, with the safe-margins finding.
+    const row = wizard.locator(".pub-row").filter({ hasText: "DriveThruRPG" });
+    const held = row.locator(".warn").filter({ hasText: "Held back" });
+    await held.waitFor({ state: "visible", timeout: 180_000 });
+    const rowText = (await row.textContent())?.replace(/\s+/g, " ").trim() ?? "";
+    if (!/too close to the/.test(rowText)) fail(`the held target did not show the safe-margins finding: "${rowText}"`);
+    log(`wizard: ${rowText}`);
+    await wizard.locator(".view-actions button", { hasText: "Done" }).click();
+    await wizard.waitFor({ state: "hidden", timeout: 5_000 });
+    await page.locator(".toggle-strip").click();
+  } else {
+    // A clean source pass still offers Problems, so print checks need one
+    // button and no publishing setup, even with no publishing targets at all.
+    await page.locator("button.toggle-strip").click();
+    const run = page.locator(".pdf-checks-note button", { hasText: "Run print checks" });
+    await run.click();
+    if (await page.locator(".app-view.wizard").count()) fail("direct checks opened the publishing wizard");
+    await page.locator(".problems-panel .entry").filter({ hasText: "Total ink coverage too high" }).first().waitFor({ state: "visible", timeout: 180_000 });
+    await page.waitForFunction(() => !document.querySelector('.pdf-checks-note button')?.disabled, undefined, { timeout: 10_000 });
+    if (readFileSync(join(projectDir, "manifest.yaml"), "utf8") !== manifestBefore) fail("print checks changed the book's settings");
+    log(`direct print check finished without wizard or settings changes (no targets: ${noTargets})`);
+  }
 
   // 1. Safe margins, with its page, words and edge, under its label.
+  if (!noTargets) {
   const marginEntry = page
     .locator(".problems-panel .entry")
     .filter({ hasText: "too close to the" })
@@ -213,6 +208,7 @@ try {
     fail(`safe-margins finding grouped under ${marginEvidence.group}, expected Book`);
   }
   log(`safe-margins finding arrived: ${JSON.stringify(marginEvidence)}`);
+  }
 
   // Ink coverage is checked on the actual PDF/X, not inferred from source.
   // The dark panel exceeds this fixture's deliberately tight total-ink limit.
@@ -259,11 +255,11 @@ try {
 
   // The badge counts these as errors, like any source error.
   const badgeLabel = await page.locator(".toggle-strip").getAttribute("aria-label");
-  if (!/Problems: \d+ errors?/.test(badgeLabel ?? "")) {
+  if (!(noTargets ? /Problems: .*warnings?/ : /Problems: \d+ errors?/).test(badgeLabel ?? "")) {
     fail(`Problems badge did not count the PDF-check errors: ${badgeLabel}`);
   }
   log(`badge: ${badgeLabel}`);
-  log("PASS: the publish run checked the target's file and its findings reached the wizard and the real Problems panel");
+  log("PASS: print checks measured the PDF/X and reached the real Problems panel");
 } catch (error) {
   console.error(`[publish-checks] FAIL: ${error.stack ?? error.message}`);
   exitCode = 1;

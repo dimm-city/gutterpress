@@ -2,16 +2,16 @@
   /**
    * StatusBar — slim bottom bar hosting the start-screen (Books) button, the
    * book switcher, the one status control with its Update button, and the
-   * settings and help buttons.
+   * Settings, Accounts and Help buttons.
    *
    * Layout (left → right):
-   *   [folder → start screen Books] | [book switcher] | [status ▾] [Update] ··· [settings] [help]
+   *   [folder → start screen Books] | [book switcher] | [draft] | [status ▾] [action] ··· [settings] [accounts] [help]
    *
    * One status message shows the most useful next thing. The current draft
    * opens a quick picker; local-save detail stays in the status tooltip/panel.
    * The Update button replaces Get latest and Sync: it shows only when there is
-   * something to get or send (and always in manual mode, where nothing happens
-   * on its own). A reader sees none of this: they get the latest on their own.
+   * something to get or send. During a pass only the status names its progress.
+   * A reader sees none of this: they get the latest on their own.
    * The words come from the pure `statusLine` (#lib/save-status); the live
    * state comes from the sync controller. The Problems badge stays on the
    * editor toolbar.
@@ -101,6 +101,7 @@
     onSaveVersion = undefined as (() => void | Promise<unknown>) | undefined,
     onOpenSettings = undefined as (() => void) | undefined,
     onOpenHelp = undefined as (() => void) | undefined,
+    onOpenAccounts = undefined as (() => void) | undefined,
     /** Called by the folder button: opens the start screen's Books tab. */
     onOpenBooks = undefined as (() => void) | undefined,
   }: {
@@ -141,6 +142,7 @@
     onSaveVersion?: () => void | Promise<unknown>;
     onOpenSettings?: () => void;
     onOpenHelp?: () => void;
+    onOpenAccounts?: () => void;
     onOpenBooks?: () => void;
   } = $props();
 
@@ -302,7 +304,7 @@
           onclick={() => run(line.button!.action, false)}
           disabled={busy}
           title={buttonTitle}
-        ><Icon name="refresh-cw" size={14} /><span>{forceSyncing || gettingLatest ? "Updating…" : line.button.label}</span></button>
+        ><Icon name="refresh-cw" size={14} /><span>{line.button.label}</span></button>
       {/if}
     {/if}
   </div>
@@ -310,6 +312,9 @@
   <div class="shell-actions" aria-label="Application actions">
     <button class="status-icon-btn" onclick={() => onOpenSettings?.()} title="Settings (Ctrl+,)" aria-label="Settings">
       <Icon name="settings" size={14} />
+    </button>
+    <button class="status-icon-btn" onclick={onOpenAccounts} title="Accounts" aria-label="Accounts">
+      <Icon name="circle-user" size={14} />
     </button>
     <button class="status-icon-btn" onclick={onOpenHelp} title="Help" aria-label="Help">
       <Icon name="circle-help" size={14} />

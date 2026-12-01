@@ -116,8 +116,8 @@ describe("statusLine: where it stands with the online copy", () => {
     expect(text({ ...online, gettingLatest: true })).toBe("Getting changes…");
   });
 
-  test("in manual mode the Update button stays while a pass runs (the bar shows it disabled)", () => {
-    expect(statusLine(input({ ...online, canSync: true, autoBackup: false, backingUp: true })).button).toEqual({ label: "Update", action: "update" });
+  test("a running pass has one progress message and no second Update status", () => {
+    expect(statusLine(input({ ...online, canSync: true, autoBackup: false, backingUp: true })).button).toBeUndefined();
     expect(statusLine(input({ ...online, canSync: true, autoBackup: true, backingUp: true })).button).toBeUndefined();
   });
 

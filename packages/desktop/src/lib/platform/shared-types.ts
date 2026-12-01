@@ -645,6 +645,8 @@ export interface PublishRunArgs {
   targets: string[];
   /** Make and check the files; send nothing. */
   checkOnly?: boolean;
+  /** Check the book's print targets (or its own print rules) from Problems. */
+  printCheck?: boolean;
   skipChecks?: boolean;
   /** Send these targets (`true`: every one) even when their file broke their rules. */
   sendAnyway?: string[] | true;

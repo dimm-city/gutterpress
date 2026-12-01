@@ -384,6 +384,13 @@ describe("sending", () => {
 });
 
 describe("the run as the person sees it", () => {
+  test("a check-only run checks the current files without fetching or combining online changes", async () => {
+    await writeBook("publish:\n  local:\n    dir: out\n");
+    let fetched = false;
+    await publishBook({ projectDir: book, checkOnly: true }, deps({ getLatest: async () => { fetched = true; } }));
+    expect(fetched).toBe(false);
+    expect(checks.length).toBeGreaterThan(0);
+  });
   test("each step says what it is doing, in order", async () => {
     await writeBook("publish:\n  local:\n    dir: out\n");
     const seen: PublishProgress[] = [];

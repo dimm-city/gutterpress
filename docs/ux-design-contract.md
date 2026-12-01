@@ -1134,21 +1134,28 @@ Raw rule-ID columns and rule-ID-first presentation are anti-patterns here.
   fonts. The live pass runs the source and asset categories against the book's
   targets. An asset row reveals its file in its folder instead of opening
   binary data in the text editor.
-- PDF checks (including ink coverage/TAC and placed-image resolution) come
-  from **Publish → Check only**, on each target's actual finished file. They
-  join the live findings without duplicate rows. The panel explains this
-  scope and offers **Open Publish**; it does not infer ink coverage from a
-  preview or run a PDF build on every edit.
+- **Run print checks** starts the existing check-only publishing runner directly
+  from Problems, with inline progress, Stop and results. It checks the book's
+  PDF/X targets regardless of this person's sending selections. With none,
+  it makes a PDF/X and applies the book's own rules through the local provider,
+  using an unsaved format override. No wizard, destination setup, folder
+  dialog, settings write, online merge or send is required. Checks are always
+  on for this action. Ink coverage/TAC and placed-image resolution are measured
+  on that finished file, never inferred from the preview. Findings join the
+  live list without duplicate rows; a result for another book is discarded.
 - **Proposed print-specific checks** (layout-time — these need a
   post-pagination audit pass, are located by page number + nearest mapped
   source block, and refresh only after a pagination pass, never per
   keystroke): widows/orphans, image aspect-ratio mismatch, page overflow
   (see §5).
 - Rule explanations open the in-app help drawer, not an external browser.
-- Empty state: nothing to open. The status bar reads "No problems" beside a
-  tick and the toggle gives way to that plain label (#307). A list already open
-  when its last problem is fixed says "No problems found by the checks run so
-  far." until dismissed. A live check is not a print-file all-clear.
+- The Problems toggle remains available with no live findings, so Run print
+  checks is reachable. The empty list says "No problems found by the checks
+  run so far." A live check is not a print-file all-clear.
+
+The footer's application buttons read **Settings, Accounts, Help**, left to
+right. A send or update in progress has one status message; its adjacent
+action button gives way while that pass runs instead of repeating the progress.
 
 ### 11. Looks and the Look tab
 

@@ -80,8 +80,8 @@ describe("status bar structure", () => {
     expect(at('class="shell-actions"')).toBeGreaterThan(at('class="status-left"'));
   });
 
-  test("right side: only settings then help", () => {
-    const order = [at('class="shell-actions"'), at('name="settings"'), at('name="circle-help"')];
+  test("right side: Settings, Accounts, Help", () => {
+    const order = [at('class="shell-actions"'), at('name="settings"'), at('name="circle-user"'), at('name="circle-help"')];
     expect([...order].sort((a, b) => a - b)).toEqual(order);
     expect(markup).not.toContain("status-right");
   });
@@ -108,10 +108,11 @@ describe("status bar structure", () => {
     expect(markup.match(/class="status-icon-btn labelled"/g)).toHaveLength(1);
   });
 
-  test("the Update button is disabled while a pass runs, shows Updating…, and its tooltip says what it does", () => {
+  test("the action button names its action without a second in-progress status", () => {
     const block = update();
     expect(block).toContain("disabled={busy}");
-    expect(block).toContain('"Updating…"');
+    expect(block).not.toContain("Updating…");
+    expect(block).toContain("{line.button.label}");
     expect(block).toContain("title={buttonTitle}");
     expect(src).toContain("const busy = $derived(forceSyncing || gettingLatest || forceSaving)");
     // Back up now lives in the status popover and Book setup, not as a second button in the bar.

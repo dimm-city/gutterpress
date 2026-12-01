@@ -160,10 +160,12 @@ The **Problems** badge in the editor toolbar checks your book as you work and re
 grouped by file, and clicking one opens the file at the line it is about. Esc closes the list.
 
 The live checks include image file sizes, image transparency and font files. Clicking an image
-or font finding shows the file in its folder. PDF checks need a finished file: for ink coverage
-(TAC), resolution and other print checks, open **Publish**, choose your print target and use
-**Check only**. Nothing is sent. The results join the Problems list; the panel's **Open Publish**
-button takes you to that workflow.
+or font finding shows the file in its folder. Choose **Run print checks** inside Problems to
+check ink coverage (TAC), image resolution and other print rules. Progress and results stay
+in the panel; **Stop** cancels the check. Nothing is sent, no online changes are brought in,
+and publishing settings stay as they are. If the book has print destinations, their rules
+apply; otherwise its own print rules apply. You can open Problems to run this check even
+when the live checks have found nothing.
 
 ![The Problems panel under the editor, reporting a missing image](images/problems-panel.jpg)
 

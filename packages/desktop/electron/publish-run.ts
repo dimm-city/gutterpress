@@ -65,8 +65,23 @@ export class PublishRunner {
       // name a path to write to).
       let runSettings: Record<string, Record<string, string>> | undefined;
       const settings = await lib.readPublishSettings(args.projectDir, publishDeps.selections);
-      for (const info of await lib.listBookPublishProviders({ projectDir: args.projectDir })) {
-        if (!args.targets.includes(info.id)) continue;
+      const providers = await lib.listBookPublishProviders({ projectDir: args.projectDir });
+      const printCheck = args.printCheck === true;
+      const checkOnly = printCheck || args.checkOnly === true;
+      let targets = args.targets;
+      if (printCheck) {
+        const plan = await lib.publishPlan({ projectDir: args.projectDir }, publishDeps.selections);
+        targets = providers.filter((info) => plan.targets.includes(info.id)
+          && lib.resolvePublishFormat(info, settings[info.id] ?? {}) === "pdfx").map((info) => info.id);
+        // No print destination is required just to check a book. The local
+        // provider applies the book's own rules; this format override is never saved.
+        if (!targets.length) {
+          targets = ["local"];
+          runSettings = { local: { format: "pdfx" } };
+        }
+      }
+      for (const info of checkOnly ? [] : providers) {
+        if (!targets.includes(info.id)) continue;
         for (const field of info.configFields) {
           const value = String(settings[info.id]?.[field.key] ?? "").trim();
           if (field.kind !== "folder" || !value) continue;
@@ -79,14 +94,14 @@ export class PublishRunner {
         }
       }
 
-      this.deps.log.event(`[publish] ${args.targets.join(", ")} started`);
+      this.deps.log.event(`[publish] ${targets.join(", ")} started`);
       const result = await lib.publishBook(
         {
           projectDir: args.projectDir,
-          targets: args.targets,
-          ...(args.checkOnly ? { checkOnly: true } : {}),
-          ...(args.skipChecks ? { skipChecks: true } : {}),
-          ...(args.sendAnyway ? { sendAnyway: args.sendAnyway } : {}),
+          targets,
+          ...(checkOnly ? { checkOnly: true } : {}),
+          ...(args.skipChecks && !printCheck ? { skipChecks: true } : {}),
+          ...(args.sendAnyway && !printCheck ? { sendAnyway: args.sendAnyway } : {}),
           ...(args.allowShrink ? { allowShrink: true } : {}),
           ...(runSettings ? { runSettings } : {}),
           engineBrowser: async () => {

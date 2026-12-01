@@ -167,6 +167,12 @@ The quick PDF (Ctrl+Shift+E, `gutterpress build`) is not a publish run. It
 checks the book's source, as every build does, and makes the plain PDF; no
 target's rules apply to it.
 
+Problems offers **Run print checks** as a direct check-only entry point to
+this same runner. It checks the book's PDF/X targets, or a PDF/X against the
+book's own rules when it has no print destination. It saves no publishing
+settings and asks for no destination folder. Check-only runs use the files
+on this computer, skipping step 2's online changes, and never send anything.
+
 ### 6. The two views
 
 | To do this | App | Terminal |

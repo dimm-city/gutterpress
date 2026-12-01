@@ -220,7 +220,8 @@
     onSaved: () => toast?.success?.("Publish settings saved."),
     // The run's findings join the Problems list, held apart from the source
     // lint like an export's (see `buildProblems`).
-    onResult: (result) => {
+    onResult: (result, dir) => {
+      if (lifecycle.currentDir !== dir) return;
       buildProblemEntries = [
         ...buildProblems(result.diagnostics ?? []),
         ...checkProblems([...result.sourceFindings, ...result.targets.flatMap((t) => t.findings)], lifecycle.currentDir ?? ""),
@@ -228,6 +229,29 @@
     },
   });
   let publishOpen = $state(false);
+  let printCheckStarting = $state(false);
+  let printCheckDir = $state<string | null>(null);
+  let printCheckMessage = $state<string | null>(null);
+
+  async function runPrintChecks(): Promise<void> {
+    const dir = lifecycle.currentDir;
+    if (!dir || printCheckStarting || publishController.running || publishController.publishBusyId
+      || lifecycle.busy || exportController.exporting) return;
+    printCheckStarting = true;
+    printCheckDir = dir;
+    printCheckMessage = null;
+    try {
+      if (!(await leaveEditorBuffer()) || lifecycle.currentDir !== dir) return;
+      await publishController.publish({ printCheck: true });
+      if (lifecycle.currentDir === dir) {
+        printCheckMessage = publishController.publishError
+          || (publishController.result?.failure?.code === "CANCELED" ? "Print checks stopped." : publishController.result?.failure?.message)
+          || "Print checks finished.";
+      }
+    } finally {
+      printCheckStarting = false;
+    }
+  }
 
   // ── Left panel (#workspace-restructure) ───────────────────────────────────
   // State persisted via DesktopPrefs. Keyed separately from per-project state.
@@ -3303,7 +3327,13 @@
               bind:open={problemsOpen}
               onSelect={openProblem}
               toggleEl={problemsToggleEl}
-              onOpenPublish={() => (publishOpen = true)}
+              onRunPrintChecks={() => void runPrintChecks()}
+              onStopPrintChecks={publishController.cancel}
+              printChecking={publishController.running && printCheckDir === lifecycle.currentDir}
+              printChecksDisabled={printCheckStarting || publishController.running || !!publishController.publishBusyId || lifecycle.busy || exportController.exporting}
+              printCheckMessage={printCheckDir === lifecycle.currentDir
+                ? (publishController.running ? publishController.progress.at(-1)?.message ?? "Checking print files…" : printCheckMessage)
+                : null}
             />
           {/if}
         </section>
@@ -3486,6 +3516,7 @@
         .catch(() => {})}
     onOpenSettings={() => openSettings()}
     onOpenHelp={openHelp}
+    onOpenAccounts={() => (accountsOpen = true)}
     onOpenBooks={openBooks}
   />
   {/if}

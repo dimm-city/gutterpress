@@ -51,6 +51,7 @@ test("problemsSummary: the badge counts in words, singular/plural, empty when ne
 test("canExpandProblems: nothing to list means nothing to expand", () => {
   // The #307 case: a clean, closed list offers no expander.
   expect(canExpandProblems([], null, false)).toBe(false);
+  expect(canExpandProblems([], null, false, true)).toBe(true);
   // Entries to list (an info-only list still has entries).
   expect(canExpandProblems([make({ severity: "error" })], null, false)).toBe(true);
   expect(canExpandProblems([make({ severity: "info" })], null, false)).toBe(true);

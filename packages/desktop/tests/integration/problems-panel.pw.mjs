@@ -6,7 +6,7 @@
  *
  * What it verifies against the BUILT app (out/main/main.js or a packaged exe):
  *   1. Opens a temp COPY of the multichapter fixture seeded with three
- *      deliberate lint findings: a broken local image ref (error,
+ *      deliberate lint findings: a broken local image ref (warning,
  *      source.links.local-refs) and a `filter:` declaration in a CSS file
  *      (warning, source.stylelint / printsafe risky-props), and oversized art.
  *   2. After the preview renders, the toolbar Problems button shows counts.
@@ -277,7 +277,7 @@ if (!hasCounts(stripCounts)) {
 }
 log(`strip counts: ${JSON.stringify(stripCounts)}`);
 
-// ── 6. open the panel; verify both findings render ───────────────────────────
+// ── 6. open the panel; verify the seeded findings render ───────────────────────────
 await evalJs(`document.querySelector('.toggle-strip').click(); true`);
 await sleep(500);
 const panel = await evalJs(`(() => {
@@ -318,7 +318,7 @@ if (!largeArt || largeArt.file !== "large-art.png" || !/warning/.test(largeArt.s
   fail(`live asset warning missing or misplaced: ${JSON.stringify(largeArt)}`);
 }
 const pdfNotice = await evalJs(`document.querySelector('.pdf-checks-note')?.textContent ?? ''`);
-if (!/Ink coverage.*Check only.*Publish/s.test(pdfNotice)) fail(`PDF check scope not explained: ${pdfNotice}`);
+if (!/Run print checks.*ink coverage.*Nothing is sent/s.test(pdfNotice)) fail(`Direct print checks not offered: ${pdfNotice}`);
 log("source and live image findings listed with correct file/severity; PDF check scope explained");
 // The list lives at the bottom of the editor pane, in normal flow: inside the
 // editor's column, never over the preview, never over the status bar (#307).
@@ -514,8 +514,8 @@ const sb = await evalJs(`(() => {
 })()`);
 console.log(`[problems-panel] 700px status bar: ${JSON.stringify(sb)}`);
 if (sb.overlaps.length > 0 || sb.spill.length > 0) fail(`status bar controls overlap or spill at 700px: ${JSON.stringify(sb)}`);
-if (!/^Books/.test(sb.labels[0]) || sb.statusIndex !== 1 || sb.labels.slice(-2).join() !== "Settings,Help" || sb.lefts.some((x, i) => i > 0 && x <= sb.lefts[i - 1])) {
-  fail(`status bar order at 700px should be Books, status, Settings, Help: ${JSON.stringify(sb)}`);
+if (!/^Books/.test(sb.labels[0]) || sb.statusIndex !== 1 || sb.labels.slice(-3).join() !== "Settings,Accounts,Help" || sb.lefts.some((x, i) => i > 0 && x <= sb.lefts[i - 1])) {
+  fail(`status bar order at 700px should be Books, status, Settings, Accounts, Help: ${JSON.stringify(sb)}`);
 }
 
 // ── 10. #307: at 700px the left-panel drawer overlays the workspace but stops
@@ -542,12 +542,10 @@ if (Math.abs(drawer.bottom - drawer.barTop) > 1) {
   fail(`left-panel drawer does not stop at the status bar's top edge: ${JSON.stringify(drawer)}`);
 }
 
-await evalJs(`document.querySelector('.toggle-strip').click(); true`);
-await sleep(250);
-await evalJs(`document.querySelector('.pdf-checks-note button').click(); true`);
+await evalJs(`document.querySelector('.status-bar button[aria-label="Accounts"]').click(); true`);
 await sleep(500);
-if (!(await evalJs(`!!document.querySelector('.app-view.wizard')`))) fail("Open Publish did not open the check-only workflow");
+if (!(await evalJs(`!!document.querySelector('button[aria-label="Close accounts"]')`))) fail("Accounts icon did not open Accounts");
 
-log("PASS: live image warnings, source findings, PDF-check guidance, Open Publish, navigation, focus and narrow layout verified");
+log("PASS: live image warnings, direct print-check button, Accounts, navigation, focus and narrow layout verified");
 cleanup();
 process.exit(0);
