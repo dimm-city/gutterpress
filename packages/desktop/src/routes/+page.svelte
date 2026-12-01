@@ -21,7 +21,7 @@
   import type { ToastController } from "#lib/components/Toast.svelte";
   import type { MarkdownFileLaunchEvent } from "#lib/platform/contract.ts";
   import type { ProblemEntry } from "#lib/platform/dtos.ts";
-  import { buildProblems, checkProblems, problemCounts } from "#lib/problems.ts";
+  import { buildProblems, checkProblems, mergeProblems, problemCounts } from "#lib/problems.ts";
   import { NOTHING_NEW_NOTICE, saveFailureReason } from "#lib/save-status.ts";
   import StatusBar from "#lib/components/StatusBar.svelte";
   import ProblemsPanel from "#lib/components/ProblemsPanel.svelte";
@@ -1866,10 +1866,9 @@
             message: `${previewErrorDisplay.title} ${previewErrorDisplay.message}`,
             source: "desktop.preview",
           },
-          ...problems,
-          ...buildProblemEntries,
+          ...mergeProblems(problems, buildProblemEntries),
         ]
-      : [...problems, ...buildProblemEntries],
+      : mergeProblems(problems, buildProblemEntries),
   );
   let problemBadge = $derived(problemCounts(displayedProblems).badge);
 
@@ -1956,6 +1955,10 @@
    */
   function openProblem(p: ProblemEntry) {
     if (!p.filePath || !lifecycle.currentDir) return;
+    if (p.source.startsWith("asset.")) {
+      void api.shell.showInFolder(p.filePath).catch(() => toast?.error("Couldn't show this file in its folder."));
+      return;
+    }
     // A Two takes entry opens its file under the two-takes panel,
     // which is that file's own list of these problems: closing the Problems
     // list keeps the editor from being squeezed between the two.
@@ -3300,6 +3303,7 @@
               bind:open={problemsOpen}
               onSelect={openProblem}
               toggleEl={problemsToggleEl}
+              onOpenPublish={() => (publishOpen = true)}
             />
           {/if}
         </section>

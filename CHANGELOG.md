@@ -17,6 +17,10 @@ This project follows [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 
+- The live Problems list now includes image and font checks, including large
+  image files, and keeps target labels. Image and font findings show the file
+  in its folder. The panel points to Publish's Check only action for ink
+  coverage and other PDF checks, and avoids duplicate live/publish findings.
 - The status bar now shows one status message instead of repeating the local
   save status beside the online status. Save context remains in its tooltip
   and panel; unsaved work and failures still take priority.

@@ -130,6 +130,17 @@ export function checkProblems(
   }));
 }
 
+/** Live checks and a publish run can report the same finding. Show it once. */
+export function mergeProblems(...groups: ProblemEntry[][]): ProblemEntry[] {
+  const seen = new Set<string>();
+  return groups.flat().filter((p) => {
+    const key = JSON.stringify([p.source, p.filePath, p.line, p.column, p.severity, p.message]);
+    if (seen.has(key)) return false;
+    seen.add(key);
+    return true;
+  });
+}
+
 /**
  * `source.markdownlint` (writer-first copy) emits `"<description> (<code>)"` —
  * the human-readable description leads, the rule code is a demotable trailing

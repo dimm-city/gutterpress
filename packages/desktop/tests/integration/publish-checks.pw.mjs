@@ -13,11 +13,13 @@
  *   1. report `pdf.print.safe-margins`'s finding — the page, the words and the
  *      edge — under its writer-facing label "Safe margins", file-less (no
  *      source jump), counted on the badge as an error;
- *   2. report the target's required PDF/X check as an ERROR either way: the
+ *   2. verify the target's required PDF/X markers check: the
  *      lib's synthetic "requires check … skipped because required tools are
  *      not available" when qpdf is absent, or the check's own findings when
- *      it is present. Never a silent pass;
+ *      it is present, or a clean result for a valid PDF/X. Never a silent skip;
  *   3. show the target held back in the wizard, with the safe-margins finding.
+ *   4. measure TAC on the PDF/X and report the dark panel exceeding this
+ *      fixture's deliberately tight ink limit, with its page breakdown.
  *
  * No fixture or preference mutation survives the run. Every panel entry is
  * logged, and `PUBLISH_CHECKS_SHOT=<png path>` saves a screenshot of the
@@ -108,11 +110,15 @@ try {
   );
   // Standard CSS Paged Media: the page margin is the author's to set, and
   // 0.15in puts every line inside the dtrpg preset's 0.5in text safe area.
-  writeFileSync(join(projectDir, "e2e.css"), "@page { margin: 0.15in; }\n");
+  writeFileSync(join(projectDir, "e2e.css"), "@page { margin: 0.15in; }\np { background: #000; color: #fff; padding: 1in; }\n");
   writeFileSync(
     join(projectDir, "manifest.yaml"),
     [
       'title: "Publish checks fixture"',
+      // A deliberately tight limit makes the measured dark panel a warning
+      // regardless of the output profile's black separation.
+      "checks:",
+      "  pdf.print.ink-coverage: { maxTac: 50 }",
       "publish:",
       "  drivethrurpg-print:",
       "source:",
@@ -207,6 +213,15 @@ try {
     fail(`safe-margins finding grouped under ${marginEvidence.group}, expected Book`);
   }
   log(`safe-margins finding arrived: ${JSON.stringify(marginEvidence)}`);
+
+  // Ink coverage is checked on the actual PDF/X, not inferred from source.
+  // The dark panel exceeds this fixture's deliberately tight total-ink limit.
+  const inkEntry = page.locator(".problems-panel .entry")
+    .filter({ has: page.locator(".entry-source", { hasText: /^Ink coverage$/ }) });
+  await inkEntry.first().waitFor({ state: "visible", timeout: 15_000 });
+  const inkMessage = await inkEntry.first().locator(".entry-message").textContent();
+  if (!/Total ink coverage too high/.test(inkMessage ?? "")) fail(`TAC was not measured: ${inkMessage}`);
+  log(`TAC finding reached Problems: ${inkMessage}`);
 
   // 2. The print target's file is the PDF/X itself, checked against its PDF/X
   //    rule: it passes where qpdf can read it, and is an error, never a silent

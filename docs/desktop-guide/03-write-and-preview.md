@@ -159,6 +159,12 @@ The **Problems** badge in the editor toolbar checks your book as you work and re
 **No problems** or a summary. Click it to open the list at the bottom of the editor: problems are
 grouped by file, and clicking one opens the file at the line it is about. Esc closes the list.
 
+The live checks include image file sizes, image transparency and font files. Clicking an image
+or font finding shows the file in its folder. PDF checks need a finished file: for ink coverage
+(TAC), resolution and other print checks, open **Publish**, choose your print target and use
+**Check only**. Nothing is sent. The results join the Problems list; the panel's **Open Publish**
+button takes you to that workflow.
+
 ![The Problems panel under the editor, reporting a missing image](images/problems-panel.jpg)
 
 Next: [insert snippets and components](04-snippets.md).

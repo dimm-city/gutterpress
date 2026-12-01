@@ -33,6 +33,7 @@
     onSelect,
     error = null,
     toggleEl = null,
+    onOpenPublish,
   }: {
     problems: ProblemEntry[];
     loading?: boolean;
@@ -48,6 +49,7 @@
     error?: string | null;
     /** The toolbar badge that opens this list — Escape and Close return focus here. */
     toggleEl?: HTMLButtonElement | null;
+    onOpenPublish?: () => void;
   } = $props();
 
   let groups = $derived(groupProblems(problems));
@@ -137,6 +139,12 @@
         <Icon name="x" size={15} />
       </button>
     </div>
+    {#if onOpenPublish}
+      <p class="pdf-checks-note">
+        Ink coverage and other PDF checks run when you choose <strong>Check only</strong> in Publish.
+        <button class="app-btn app-btn-ghost" onclick={onOpenPublish}>Open Publish</button>
+      </p>
+    {/if}
     {#if error}
       <div class="empty-state" role="status">
         <span class="empty-icon neutral-icon"><Icon name="info" size={18} /></span>
@@ -148,7 +156,7 @@
           {#if loading}<Spinner size={16} />{:else}<Icon name="circle-check" size={18} />{/if}
         </span>
         <p class="empty-text">
-          {loading ? "Checking your book…" : "No problems found — your book looks good!"}
+          {loading ? "Checking your book…" : "No problems found by the checks run so far."}
         </p>
       </div>
     {:else}
@@ -168,7 +176,7 @@
                     <button
                       class="entry clickable"
                       onclick={() => selectEntry(entry)}
-                      title="Open this file at the problem"
+                      title={entry.source.startsWith("asset.") ? "Show this file in its folder" : "Open this file at the problem"}
                     >
                       <span class="entry-severity sev-{entry.severity}">
                         <Icon name={SEVERITY_ICON[entry.severity]} size={14} />
@@ -203,6 +211,12 @@
 </section>
 
 <style>
+  .pdf-checks-note {
+    margin: 0;
+    padding: 8px 12px;
+    color: var(--app-text-muted);
+    font-size: 12px;
+  }
   /* In normal flow at the bottom of the editor pane: opening the list makes
      the editor above it shorter instead of drawing over anything (#307). The
      section holds only the body, so collapsed it takes no space at all. */

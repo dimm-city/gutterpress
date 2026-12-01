@@ -1130,7 +1130,15 @@ Raw rule-ID columns and rule-ID-first presentation are anti-patterns here.
   before any "navigate-and-resolve" quality gate can be measured).
 - **Existing checks** (source-time): broken local links, print-safety CSS,
   markdownlint, htmlhint, missing image alt text, heading order, missing
-  shared assets.
+  shared assets, plus the asset checks for image file sizes/transparency and
+  fonts. The live pass runs the source and asset categories against the book's
+  targets. An asset row reveals its file in its folder instead of opening
+  binary data in the text editor.
+- PDF checks (including ink coverage/TAC and placed-image resolution) come
+  from **Publish → Check only**, on each target's actual finished file. They
+  join the live findings without duplicate rows. The panel explains this
+  scope and offers **Open Publish**; it does not infer ink coverage from a
+  preview or run a PDF build on every edit.
 - **Proposed print-specific checks** (layout-time — these need a
   post-pagination audit pass, are located by page number + nearest mapped
   source block, and refresh only after a pagination pass, never per
@@ -1139,8 +1147,8 @@ Raw rule-ID columns and rule-ID-first presentation are anti-patterns here.
 - Rule explanations open the in-app help drawer, not an external browser.
 - Empty state: nothing to open. The status bar reads "No problems" beside a
   tick and the toggle gives way to that plain label (#307). A list already open
-  when its last problem is fixed says "No problems found — your project looks
-  good!" until dismissed.
+  when its last problem is fixed says "No problems found by the checks run so
+  far." until dismissed. A live check is not a print-file all-clear.
 
 ### 11. Looks and the Look tab
 

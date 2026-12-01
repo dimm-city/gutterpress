@@ -5,12 +5,12 @@
  * --remote-debugging-port).
  *
  * What it verifies against the BUILT app (out/main/main.js or a packaged exe):
- *   1. Opens a temp COPY of the multichapter fixture seeded with two
+ *   1. Opens a temp COPY of the multichapter fixture seeded with three
  *      deliberate lint findings: a broken local image ref (error,
  *      source.links.local-refs) and a `filter:` declaration in a CSS file
- *      (warning, source.stylelint / printsafe risky-props).
- *   2. After the preview renders, the toolbar Problems button shows badge "2".
- *   3. Opening the panel lists both findings (file, line, message), in a row of
+ *      (warning, source.stylelint / printsafe risky-props), and oversized art.
+ *   2. After the preview renders, the toolbar Problems button shows counts.
+ *   3. Opening the panel lists source and image findings (file, line, message), in a row of
  *      its own between the workspace and the status bar (never over either, #307).
  *      Keyboard: opening moves focus into the list, Escape closes it and puts
  *      focus back on the toggle, Enter on the toggle re-opens it (#307).
@@ -78,6 +78,10 @@ if (!existsSync(srcFixture)) fail(`fixture not found: ${srcFixture}`);
 cpSync(srcFixture, bookDir, { recursive: true });
 // Error: local image reference that does not exist on disk (source.links.local-refs).
 appendFileSync(join(bookDir, "01-alpha.md"), "\n![Missing art](./missing-art.png)\n");
+// Asset warnings must appear during editing, before any PDF or publish run.
+const png = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jRZkAAAAASUVORK5CYII=", "base64");
+writeFileSync(join(bookDir, "large-art.png"), Buffer.concat([png, Buffer.alloc(11_000_000)]));
+appendFileSync(join(bookDir, "01-alpha.md"), "\n![Large art](./large-art.png)\n");
 // Warning: risky print property (source.stylelint → printsafe/no-risky-print-effects).
 // The CSS lint runs over the manifest's `styles` list, so add extra.css to the
 // EXISTING styles array — appending a new `styles:` key would produce a
@@ -309,7 +313,13 @@ const risky = allEntries.find((e) => (e.message ?? "").includes("filter"));
 if (!risky) fail("risky print-property (filter) finding not listed");
 if (risky.file !== "extra.css") fail(`risky finding grouped under ${risky.file}, expected extra.css`);
 if (!/warning/.test(risky.severity)) fail(`risky severity class ${risky.severity}, expected sev-warning`);
-log("both seeded findings listed with correct file/severity");
+const largeArt = allEntries.find((e) => e.source === "Image file size");
+if (!largeArt || largeArt.file !== "large-art.png" || !/warning/.test(largeArt.severity)) {
+  fail(`live asset warning missing or misplaced: ${JSON.stringify(largeArt)}`);
+}
+const pdfNotice = await evalJs(`document.querySelector('.pdf-checks-note')?.textContent ?? ''`);
+if (!/Ink coverage.*Check only.*Publish/s.test(pdfNotice)) fail(`PDF check scope not explained: ${pdfNotice}`);
+log("source and live image findings listed with correct file/severity; PDF check scope explained");
 // The list lives at the bottom of the editor pane, in normal flow: inside the
 // editor's column, never over the preview, never over the status bar (#307).
 const rows = await evalJs(`(() => {
@@ -532,6 +542,12 @@ if (Math.abs(drawer.bottom - drawer.barTop) > 1) {
   fail(`left-panel drawer does not stop at the status bar's top edge: ${JSON.stringify(drawer)}`);
 }
 
-log("PASS: badge, panel contents, click-through navigation, keyboard focus, 700px toolbar audit, status-bar text and drawer edge all verified");
+await evalJs(`document.querySelector('.toggle-strip').click(); true`);
+await sleep(250);
+await evalJs(`document.querySelector('.pdf-checks-note button').click(); true`);
+await sleep(500);
+if (!(await evalJs(`!!document.querySelector('.app-view.wizard')`))) fail("Open Publish did not open the check-only workflow");
+
+log("PASS: live image warnings, source findings, PDF-check guidance, Open Publish, navigation, focus and narrow layout verified");
 cleanup();
 process.exit(0);
