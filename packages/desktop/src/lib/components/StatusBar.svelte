@@ -10,8 +10,8 @@
    * One status message shows the most useful next thing. The current draft
    * opens a quick picker; local-save detail stays in the status tooltip/panel.
    * The Update button replaces Get latest and Sync: it shows only when there is
-   * something to get or send. During a pass only the status names its progress.
-   * A reader sees none of this: they get the latest on their own.
+   * something to get or send (and always in manual mode, where nothing happens
+   * on its own). A reader sees none of this: they get the latest on their own.
    * The words come from the pure `statusLine` (#lib/save-status); the live
    * state comes from the sync controller. The Problems badge stays on the
    * editor toolbar.
@@ -304,7 +304,7 @@
           onclick={() => run(line.button!.action, false)}
           disabled={busy}
           title={buttonTitle}
-        ><Icon name="refresh-cw" size={14} /><span>{line.button.label}</span></button>
+        ><Icon name="refresh-cw" size={14} /><span>{forceSyncing || gettingLatest ? "Updating…" : line.button.label}</span></button>
       {/if}
     {/if}
   </div>

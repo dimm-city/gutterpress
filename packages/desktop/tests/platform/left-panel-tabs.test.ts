@@ -108,11 +108,10 @@ describe("status bar structure", () => {
     expect(markup.match(/class="status-icon-btn labelled"/g)).toHaveLength(1);
   });
 
-  test("the action button names its action without a second in-progress status", () => {
+  test("the Update button is disabled while a pass runs, shows Updating…, and its tooltip says what it does", () => {
     const block = update();
     expect(block).toContain("disabled={busy}");
-    expect(block).not.toContain("Updating…");
-    expect(block).toContain("{line.button.label}");
+    expect(block).toContain('"Updating…"');
     expect(block).toContain("title={buttonTitle}");
     expect(src).toContain("const busy = $derived(forceSyncing || gettingLatest || forceSaving)");
     // Back up now lives in the status popover and Book setup, not as a second button in the bar.

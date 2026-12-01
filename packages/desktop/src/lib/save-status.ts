@@ -146,7 +146,7 @@ export interface StatusLine {
   primaryQuiet?: boolean;
   /** A second, quieter popover action. */
   secondary?: StatusAction;
-  /** The bar's own action button, only when there is something to get or send and no pass is running. */
+  /** The bar's own button, only when there is something to get or send (or a pass is running). */
   button?: { label: "Get changes" | "Send now" | "Update"; action: "update" | "back-up" | "get-changes" };
 }
 
@@ -315,6 +315,7 @@ export function statusLine(i: StatusLineInput): StatusLine {
   const behind = !!b?.behind || !!i.updatesAvailable;
   const ahead = (b?.ahead ?? 0) > 0 || st === "unsent";
   const hasOnline = i.hasRemote || (st !== null && st !== "local");
+  const manual = i.autoBackup === false && !!i.canSync;
   const sinceBackup = lastKnown === null ? "" : `Last sent ${ago(lastKnown, now)}.`;
 
   if (hasOnline && !inFlight) {
@@ -415,13 +416,16 @@ export function statusLine(i: StatusLineInput): StatusLine {
   }
   // 8. Backing up (or getting changes).
   if (inFlight) {
+    const gettingOnly = i.gettingLatest && !i.backingUp && st !== "syncing";
     return make({
       key: "backing-up",
-      right: i.gettingLatest && !i.backingUp && st !== "syncing" ? "Getting changes…" : "Sending…",
+      right: gettingOnly ? "Getting changes…" : "Sending…",
       title: "Gutterpress is talking to the online copy. Your work is safe on this computer. Click for details.",
       detail: "Gutterpress is talking to the online copy. Your work is safe on this computer.",
       icon: "refresh-cw",
       tone: "pending",
+      // Sending is already the progress indicator; do not repeat it with Update.
+      ...(manual && gettingOnly ? { button: { label: "Update", action: "update" } as const } : {}),
     });
   }
   if (hasOnline) {

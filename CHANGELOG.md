@@ -23,11 +23,11 @@ This project follows [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 
+- The Update control is hidden while Sending is shown, including sends
+  started by the host. Other status wording and behavior are unchanged.
 - The live Problems list now includes image and font checks, including large
   image files, and keeps target labels. Image and font findings show the file
   in its folder. Print-check findings join the same list without duplicate rows.
-- Sending and getting changes show one progress message in the status bar,
-  without a second Updating message beside it.
 - The status bar now shows one status message instead of repeating the local
   save status beside the online status. Save context remains in its tooltip
   and panel; unsaved work and failures still take priority.

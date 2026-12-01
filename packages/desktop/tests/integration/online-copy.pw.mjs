@@ -919,7 +919,7 @@ check(!shape.labels.some((l) => /Update|Get latest|^Sync/.test(l)), `no Update, 
 await sleep(600); // let the toast finish fading in
 await screenshot(join(tmpdir(), "online-copy-bar-sync-updates.png"));
 await click(".status-bar button.labelled");
-check(await waitFor(`!(${updateBtn}) && /^(Sending|Getting changes)…$/.test(document.querySelector('.status-bar .status-text')?.textContent.trim() ?? '')`), "a running pass has one progress message, with no second Updating status");
+check(await waitFor(`${updateBtn}?.textContent.trim() === 'Updating…' && ${updateBtn}.disabled`), "while it runs the button reads Updating…, and waits");
 check(await evalJs(`window.__sync.calls.length === 1 && window.__sync.calls[0].push === false`), "Get changes asked for the pass that sends nothing (push: false)");
 await evalJs(`window.__sync.release(); true`);
 check(await waitFor(`!(${prompt}) && !(${updateBtn}) && /^(?!New changes)/.test(document.querySelector('.status-bar .status-control').innerText.replace(/\\s+/g, ' ').trim())`), "the cue, the button and the stale toast clear once the changes are in");

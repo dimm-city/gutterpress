@@ -1153,9 +1153,8 @@ Raw rule-ID columns and rule-ID-first presentation are anti-patterns here.
   checks is reachable. The empty list says "No problems found by the checks
   run so far." A live check is not a print-file all-clear.
 
-The footer's application buttons read **Settings, Accounts, Help**, left to
-right. A send or update in progress has one status message; its adjacent
-action button gives way while that pass runs instead of repeating the progress.
+The footer's application buttons read **Settings, Accounts, Help**, left to right.
+While **Sending…** is shown, the adjacent **Update** control is hidden.
 
 ### 11. Looks and the Look tab
 

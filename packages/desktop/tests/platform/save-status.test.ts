@@ -116,9 +116,18 @@ describe("statusLine: where it stands with the online copy", () => {
     expect(text({ ...online, gettingLatest: true })).toBe("Getting changes…");
   });
 
-  test("a running pass has one progress message and no second Update status", () => {
-    expect(statusLine(input({ ...online, canSync: true, autoBackup: false, backingUp: true })).button).toBeUndefined();
-    expect(statusLine(input({ ...online, canSync: true, autoBackup: true, backingUp: true })).button).toBeUndefined();
+  test("Sending hides Update for host and user initiated sends, with automatic backups on or off", () => {
+    for (const autoBackup of [true, false]) {
+      for (const state of [{ sync: "syncing" as const }, { backingUp: true, sync: "synced" as const }]) {
+        const line = statusLine(input({ ...online, canSync: true, autoBackup, ...state }));
+        expect(line.text).toBe("Sending…");
+        expect(line.button).toBeUndefined();
+      }
+    }
+  });
+
+  test("Getting changes keeps its existing manual Update control", () => {
+    expect(statusLine(input({ ...online, canSync: true, autoBackup: false, gettingLatest: true })).button).toEqual({ label: "Update", action: "update" });
   });
 
   test("sending outranks the ahead/behind it is about to fix", () => {

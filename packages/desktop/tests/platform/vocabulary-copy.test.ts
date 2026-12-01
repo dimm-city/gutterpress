@@ -65,7 +65,7 @@ describe("the screens that were reshaped use the product's words", () => {
 describe("Update, Get the changes and Back up now", () => {
   test("the status bar has one Update button (it replaced Get latest and Sync), with tooltips that say what it does", () => {
     const bar = read("lib/components/StatusBar.svelte");
-    for (const text of ['"Get the changes from the online copy. Your own changes stay as they are."', '"Send your changes to the online copy."', '"Get the latest changes from the online copy, then send yours."']) {
+    for (const text of ['"Updating…"', '"Get the changes from the online copy. Your own changes stay as they are."', '"Send your changes to the online copy."', '"Get the latest changes from the online copy, then send yours."']) {
       expect(bar).toContain(text);
     }
     expect(bar).not.toContain('"Sync"');
