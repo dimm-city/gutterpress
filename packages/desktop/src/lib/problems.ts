@@ -115,13 +115,14 @@ export function buildProblems(
  * prints them (`[itch] …`). A finding with a file can be gone to.
  */
 export function checkProblems(
-  findings: Array<{ checkId: string; severity: ProblemEntry["severity"]; message: string; detail?: string; target?: string; file?: string; line?: number; column?: number }>,
+  findings: Array<{ checkId: string; code?: string; severity: ProblemEntry["severity"]; message: string; detail?: string; target?: string; file?: string; line?: number; column?: number }>,
   projectDir: string,
 ): ProblemEntry[] {
   return findings.map((f) => ({
     severity: f.severity,
     message: `${f.target ? `[${f.target}] ` : ""}${f.message}${f.detail ? ` ${f.detail}` : ""}`,
     source: f.checkId,
+    ...(f.code ? { code: f.code } : {}),
     ...(f.file
       ? { filePath: /^(\/|[A-Za-z]:[\\/]|\\\\)/.test(f.file) ? f.file : joinPath(projectDir, f.file), file: f.file }
       : {}),

@@ -52,6 +52,8 @@ export interface PublishProgress {
 /** One finding of a check, as both views list it. */
 export interface CheckFinding {
   checkId: string;
+  /** The kind of finding within its check (e.g. "raw_html"), when it has one. */
+  code?: string;
   severity: "error" | "warning" | "info";
   message: string;
   detail?: string;
@@ -541,6 +543,7 @@ function findingsOf(execution: Pick<ValidationExecutionResult, "report" | "tools
     const edge = r.data?.edge;
     return {
       checkId: r.checkId,
+      ...(r.code ? { code: r.code } : {}),
       severity: r.severity,
       message: r.message,
       ...(r.detail ? { detail: r.detail } : {}),

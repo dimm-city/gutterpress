@@ -39,6 +39,12 @@ This project follows [Semantic Versioning](https://semver.org/).
   foot of the sheet, paper edge to paper edge, and without `.gp-flush` across the safe area.
   A full pin whose proportions do not fit its box is cropped to fit, never spilled onto the
   next sheet. In the desktop app they are image sizes, next to 10%–90%.
+- Clicking a problem's marker in the editor opens a popup with the problem's description and,
+  on a markdown line where a comment above changes nothing, **Skip this check on this line**,
+  which adds `<!-- gp-check-disable-next-line <code> -->` above it for just that kind of
+  finding. The popup sits above the line, and hovering a marked line shows its tooltip a line
+  clear of it, so neither covers the text after the problem.
+- The window title shows the app's version (`Field Guide — Gutterpress v0.11.30`).
 
 ### Changed
 
@@ -69,6 +75,11 @@ This project follows [Semantic Versioning](https://semver.org/).
   responses now install through the normal CLI and desktop paths without a
   download-limit override. Package and combined downloads remain uncapped;
   registry integrity verification and archive-extraction checks are unchanged.
+- The editor and side panel no longer slide up under the toolbar, leaving a gap above the
+  status bar. Moving focus or scrolling to a hidden element (a screen-reader label, a row)
+  scrolled the app's frame, which now cannot scroll.
+- A problem you fix or skip loses its marker when you save. Print checks kept their own copy
+  of the source findings until the next print check; the live checks already report them.
 
 ### Security
 

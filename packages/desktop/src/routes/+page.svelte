@@ -218,13 +218,17 @@
     onProgress: (cb) => getPlatform().onPublishProgress(cb),
     openExternal: (url) => api.shell.openExternal(url),
     onSaved: () => toast?.success?.("Publish settings saved."),
-    // The run's findings join the Problems list, held apart from the source
-    // lint like an export's (see `buildProblems`).
+    // The run's findings that need a built file (the build's diagnostics and
+    // each target's PDF checks) join the Problems list, held apart from the
+    // source lint like an export's (see `buildProblems`). Its source findings
+    // are not kept: they are the live lint's own checks against the same
+    // targets, and a copy held until the next run would go stale as the files
+    // change (a line fixed or skipped kept its mark).
     onResult: (result, dir) => {
       if (lifecycle.currentDir !== dir) return;
       buildProblemEntries = [
         ...buildProblems(result.diagnostics ?? []),
-        ...checkProblems([...result.sourceFindings, ...result.targets.flatMap((t) => t.findings)], lifecycle.currentDir ?? ""),
+        ...checkProblems(result.targets.flatMap((t) => t.findings), lifecycle.currentDir ?? ""),
       ];
     },
   });
@@ -3070,7 +3074,7 @@
 />
 
 <svelte:head>
-  <title>{lifecycle.docTitle ? `${lifecycle.docTitle} — Gutterpress` : "Gutterpress"}</title>
+  <title>{`${lifecycle.docTitle ? `${lifecycle.docTitle} — ` : ""}Gutterpress${appVersion ? ` v${appVersion}` : ""}`}</title>
 </svelte:head>
 
 <!-- inert while the start screen or Book setup is up: the workspace keeps
@@ -3710,18 +3714,23 @@
     font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Arial, sans-serif;
   }
 
+  /* The frame (app root down to the panes) never scrolls: `overflow: clip`, not
+     `hidden`. A `hidden` box is still a scroll container, so focusing or
+     scrolling to a descendant (a screen-reader-only label, a focused row)
+     scrolled it, sliding the panels under the toolbar and leaving a gap above
+     the status bar. A `clip` box cannot be scrolled at all. */
   .app-root {
     display: flex;
     flex-direction: column;
     height: 100vh;
-    overflow: hidden;
+    overflow: clip;
   }
   .shell {
     display: flex;
     flex-direction: column;
     flex: 1 1 auto;
     min-height: 0;
-    overflow: hidden;
+    overflow: clip;
   }
 
   /* ── Left panel layout region ───────────────────────────────────────────── */
@@ -3734,7 +3743,7 @@
     flex-direction: row;
     flex: 1 1 auto;
     min-height: 0;
-    overflow: hidden;
+    overflow: clip;
     position: relative;
   }
   /* When panel is closed, the LeftPanel keeps its width (300px by default)
@@ -3746,7 +3755,7 @@
     flex-direction: column;
     flex: 1 1 auto;
     min-height: 0;
-    overflow: hidden;
+    overflow: clip;
     /* Animate alongside the panel transition */
     transition: margin-left 0.18s ease-out;
     margin-left: 0;
@@ -3783,7 +3792,7 @@
     grid-template-columns: 1fr;
     flex: 1 1 auto;
     min-height: 0;
-    overflow: hidden;
+    overflow: clip;
   }
   /* Editor open: [editor | preview]. The preview is weighted heaviest
      since it's the primary output for a writer. */
@@ -3793,7 +3802,7 @@
   .pane {
     min-width: 0;
     min-height: 0;
-    overflow: hidden;
+    overflow: clip;
     display: flex;
     flex-direction: column;
   }
