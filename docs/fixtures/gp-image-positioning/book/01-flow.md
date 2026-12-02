@@ -36,7 +36,7 @@ can push the actual water level a foot or more above prediction, while a
 hard offshore wind can strand a boat that timed its return around the
 printed numbers alone. Watch the sky as closely as the table.
 
-![A heron at the full content width](assets/heron.jpg){.gp-full}
+![A heron at the full content width](assets/heron.jpg){.gp-full-width}
 
 The full-width plate above spans the page's whole content box.
 

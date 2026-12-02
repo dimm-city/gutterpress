@@ -19,7 +19,7 @@ import { launchChromium, type Browser } from "../../engine/shared/cdp.ts";
  * a page break instead of moving it whole. Capping it to `--gp-content-h`
  * (core's own published page CONTENT height) with `object-fit: contain`
  * letterboxes it onto one page. Scoped to `:not([class])` so an explicitly
- * classed image (`.gp-full`, `.gp-bleed`, an author's own sizing) is
+ * classed image (`.gp-full-width`, `.gp-bleed`, an author's own sizing) is
  * untouched — this is a safety net for the images nobody sized, not a
  * universal cap.
  */
@@ -51,7 +51,7 @@ p { margin: 0; }
 figure { margin: 0; }
 </style>
 <p><img id="bare" src="data:image/svg+xml,${TALL_SVG}" alt="bare"></p>
-<p><img id="classed" class="gp-full" src="data:image/svg+xml,${TALL_SVG}" alt="classed"></p>
+<p><img id="classed" class="gp-full-width" src="data:image/svg+xml,${TALL_SVG}" alt="classed"></p>
 <figure id="fig"><img src="data:image/svg+xml,${TALL_SVG}" alt="figured"></figure>`;
 
 const chromium = await resolveChromiumExecutable();
@@ -103,7 +103,7 @@ testIf(
         expect(measured.bareHeight).toBeGreaterThan(CONTENT_H_PX - 20);
 
         // The :not([class]) guard means the SAME art, merely classed, is
-        // governed by its own rule (here .gp-full's width:100%) instead —
+        // governed by its own rule (here .gp-full-width's width:100%) instead —
         // its natural aspect ratio at that width is far taller than the cap.
         expect(measured.classedHeight).toBeGreaterThan(measured.bareHeight * 2);
 

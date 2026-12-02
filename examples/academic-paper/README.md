@@ -63,7 +63,7 @@ marker where a block needs its own style.
 | Numbered sections | `## 2 Background and related work`; you number them yourself, as you would cite them |
 | Inline math | `$\kappa = \min(1, W_c / \max_i w_i)$` |
 | Numbered equations | a `$$ ... $$` block ending in `\tag{9}`; refer to it in the text as (9) |
-| Figures | `![alt text](figures/pipeline.svg){.gp-full}` and a caption paragraph ending in `{.caption}`, inside `@section .figure` so they stay on one page |
+| Figures | `![alt text](figures/pipeline.svg){.gp-full-width}` and a caption paragraph ending in `{.caption}`, inside `@section .figure` so they stay on one page |
 | Tables | a Markdown table with its caption above it, inside `@section .figure`; a `\|` or a `$…$` formula inside a cell is safe |
 | Footnotes | `text.[^pin]` and, anywhere in the file, `[^pin]: The note.` |
 | Citations | `[[12]]` in the text, with `[12]: #ref-12` listed once at the end of `paper.md` |

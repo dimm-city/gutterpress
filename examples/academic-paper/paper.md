@@ -84,7 +84,7 @@ Figure 1 shows the pipeline. A project is a folder: Markdown chapters, styleshee
 
 @section .figure
 
-![Block diagram of the Gutterpress pipeline. Three inputs, Markdown chapters, stylesheets and looks, and the manifest, feed an assembly step that produces one self-contained HTML document with all CSS inlined in a fixed cascade order. From it two renderers branch: the preview, which paginates with Chromium multi-column layout, and the compiler, which prints over the DevTools Protocol in three tiers. Between them sits a shared policy module. The compiler's output passes through post-processing, an optional PDF/X hand-off, and validation.](figures/pipeline.svg){.gp-full}
+![Block diagram of the Gutterpress pipeline. Three inputs, Markdown chapters, stylesheets and looks, and the manifest, feed an assembly step that produces one self-contained HTML document with all CSS inlined in a fixed cascade order. From it two renderers branch: the preview, which paginates with Chromium multi-column layout, and the compiler, which prints over the DevTools Protocol in three tiers. Between them sits a shared policy module. The compiler's output passes through post-processing, an optional PDF/X hand-off, and validation.](figures/pipeline.svg){.gp-full-width}
 
 **Figure 1.** The pipeline. One assembled document feeds two renderers; every rule that decides a page lives in the shared policy module between them, and the renderers differ only in how they measure. {.caption}
 
@@ -246,7 +246,7 @@ Figure 2 shows Tier 3. The loop prints at the top of each pass; the shipped byte
 
 @section .figure
 
-![Flowchart of the Tier 3 loop. A prediction step reads a page map from the viewer's multi-column layout without printing. Synthesis is applied from that map, the document is printed once over the DevTools Protocol, the page map is read back from the PDF's named destinations, and a decision compares its signature with the previous one. If equal, the bytes just printed are shipped; otherwise synthesis is re-applied from the measured map and the document is printed again.](figures/fixpoint.svg){.gp-full}
+![Flowchart of the Tier 3 loop. A prediction step reads a page map from the viewer's multi-column layout without printing. Synthesis is applied from that map, the document is printed once over the DevTools Protocol, the page map is read back from the PDF's named destinations, and a decision compares its signature with the previous one. If equal, the bytes just printed are shipped; otherwise synthesis is re-applied from the measured map and the document is printed again.](figures/fixpoint.svg){.gp-full-width}
 
 **Figure 2.** Tier 3 as a fixpoint with a predicted seed. The verification print is the shipped print when the prediction holds, so the common cost is one print. {.caption}
 
@@ -342,7 +342,7 @@ where $(x_T, y_T, w_T, h_T)$ is the trim and boxes are written $(x, y, w, h)$. F
 
 @section .figure
 
-![Diagram of a recto page of the DriveThruRPG preset at reduced scale. The binding edge is marked on the left. A hatched bleed band runs along the top, bottom and right edges between the sheet and the dashed trim line. Inside the trim, a dashed text-safe box and a dotted art-safe box are inset by the labelled distances b, s, a and g. Sample ink shows text inside the safe box, an image bleeding to the sheet edge, and an image stopping inside the bleed band. A legend on the right lists the boxes, the preset's values and the four verdicts.](figures/page-boxes.svg){.gp-full}
+![Diagram of a recto page of the DriveThruRPG preset at reduced scale. The binding edge is marked on the left. A hatched bleed band runs along the top, bottom and right edges between the sheet and the dashed trim line. Inside the trim, a dashed text-safe box and a dotted art-safe box are inset by the labelled distances b, s, a and g. Sample ink shows text inside the safe box, an image bleeding to the sheet edge, and an image stopping inside the bleed band. A legend on the right lists the boxes, the preset's values and the four verdicts.](figures/page-boxes.svg){.gp-full-width}
 
 **Figure 3.** The boxes of one recto page, equation (9), for the DriveThruRPG preset: sheet 621 × 810 pt, $b = 9$, $s = 36$, $a = 18$, $g = 36$ pt. A verso mirrors the binding and outer insets. {.caption}
 

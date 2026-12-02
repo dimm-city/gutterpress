@@ -124,7 +124,7 @@ classes compose:
 
 ![Float left, roomy text wrap](assets/portrait.jpg){.gp-left .gp-loose}
 
-![Full width](assets/wide.jpg){.gp-full}
+![Full width](assets/wide.jpg){.gp-full-width}
 ```
 
 **Positions** (text wraps around the floats; the image's vertical spot on
@@ -135,16 +135,15 @@ the page is simply where it appears in your markdown):
 | `.gp-left` | Floats left with clearance margins, capped at 50% width |
 | `.gp-right` | Floats right with clearance margins, capped at 50% width |
 | `.gp-center` | Centers a block-level image (`display: block; margin: 0 auto`) |
-| `.gp-full` | Fills the page's content width (`width: 100%`) |
 | `.gp-bleed` | Own page, edge-to-edge --- see [Full-bleed artwork](#full-bleed-artwork) |
 | `.gp-pin` | Pins to a spot on the page instead of flowing --- see [Pinned images](#pinned-images) |
 | `.gp-flush` | With `.gp-pin` + an edge: runs to the paper's edge, past the printer's safe area (Problems notes it) |
 
 **Sizes** (work with any position, including `.gp-pin`; an explicit size
-overrides the floats' 50% cap; for the full width use `.gp-full`):
+overrides the floats' 50% cap):
 
-| Class | Width |
-|-------|-------|
+| Class | Size |
+|-------|------|
 | `.gp-size-10` | 10% of the column |
 | `.gp-size-20` | 20% |
 | `.gp-size-30` | 30% |
@@ -154,6 +153,9 @@ overrides the floats' 50% cap; for the full width use `.gp-full`):
 | `.gp-size-70` | 70% |
 | `.gp-size-80` | 80% |
 | `.gp-size-90` | 90% |
+| `.gp-full-width` | The full width: the page's content width, its own line. On a pin, the whole pin box across |
+| `.gp-full-height` | The full height: the page's content height, keeping the image's proportions. On a pin, the whole pin box down |
+| `.gp-full` | Both: the image fills the area, cropped to fill rather than stretched |
 
 **Spacing** (how much room a float leaves for the text wrapping around it ---
 no class means the normal 1em):
@@ -170,7 +172,7 @@ stylesheet can also tune the clearance directly (`img { --gp-gap: 0.75em }`).
 > `.center`, `.float-left`, `.float-right`, `.full-width`, `.full-bleed` ---
 > were **removed** when the `gp-*` vocabulary shipped. Rename them in your
 > markdown (`.center` &rarr; `.gp-center`, `.float-left` &rarr; `.gp-left`,
-> `.float-right` &rarr; `.gp-right`, `.full-width` &rarr; `.gp-full`, `.full-bleed` &rarr;
+> `.float-right` &rarr; `.gp-right`, `.full-width` &rarr; `.gp-full-width`, `.full-bleed` &rarr;
 > `.gp-bleed`); the desktop editor's image menu rewrites the old name for
 > you when you edit an image's position. See
 > `docs/migrations/2026-08-gp-image-classes.md`.
@@ -298,8 +300,11 @@ cut off: `gutterpress validate` and the desktop app's Problems panel add a note
 art so that losing that strip does not matter.
 
 `.gp-flush` works with any edge, including corners --- `{.gp-pin .gp-bottom
-.gp-right .gp-flush}` puts the art in the bottom-right corner of the paper. A
-centred pin touches no edge, so the class does nothing there. In the desktop
+.gp-right .gp-flush}` puts the art in the bottom-right corner of the paper.
+A full size reaches the edges it spans, so `{.gp-pin .gp-bottom .gp-full-width
+.gp-flush}` runs the art across the whole foot of the sheet, paper edge to
+paper edge; without `.gp-flush` it spans the safe area instead. A
+centred pin with no full size touches no edge, so the class does nothing there. In the desktop
 app it is the **"Run to the paper's edge (ignores the safe area)"** checkbox
 in an image's properties; you never write the class by hand.
 

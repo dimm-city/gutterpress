@@ -36,7 +36,6 @@ export const CORE_CLASSES: readonly CoreClass[] = [
   { class: "gp-left", scope: "image", description: "Float left; text wraps around it" },
   { class: "gp-right", scope: "image", description: "Float right; text wraps around it" },
   { class: "gp-center", scope: "image", description: "Center as its own line" },
-  { class: "gp-full", scope: "image", description: "Fill the page's content width" },
   { class: "gp-bleed", scope: "image", description: "Its own page, edge to edge across the sheet" },
   // Sizes and spacing.
   { class: "gp-size-10", scope: "image", description: "10% of the column width" },
@@ -48,6 +47,9 @@ export const CORE_CLASSES: readonly CoreClass[] = [
   { class: "gp-size-70", scope: "image", description: "70% of the column width" },
   { class: "gp-size-80", scope: "image", description: "80% of the column width" },
   { class: "gp-size-90", scope: "image", description: "90% of the column width" },
+  { class: "gp-full-width", scope: "image", description: "The full width: the page's content width, or a pin's whole pin box across" },
+  { class: "gp-full-height", scope: "image", description: "The full height: the page's content height, or a pin's whole pin box down" },
+  { class: "gp-full", scope: "image", description: "The full width and height, cropped to fill" },
   { class: "gp-tight", scope: "image", description: "Float clearance of 0.5em" },
   { class: "gp-loose", scope: "image", description: "Float clearance of 2em" },
   { class: "gp-shape", scope: "image", description: "Wrap text to the shape of a floated image" },

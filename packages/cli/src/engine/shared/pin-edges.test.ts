@@ -132,6 +132,15 @@ describe("which root a pin belongs to", () => {
     expect(pinEdgesIn(root)).toEqual(["top", "right", "bottom"]);
   });
 
+  test("a full-size pin uses the edges it spans, with any edge it names", () => {
+    const edges = (...classes: string[]) => pinEdgesIn(rootWith((r) => [pin(r, "gp-pin", ...classes)]));
+    expect(edges("gp-bottom", "gp-full-width")).toEqual(["right", "bottom", "left"]);
+    expect(edges("gp-full-width")).toEqual(["right", "left"]);
+    expect(edges("gp-left", "gp-full-height")).toEqual(["top", "bottom", "left"]);
+    expect(edges("gp-full")).toEqual(["top", "right", "bottom", "left"]);
+    for (const size of ["gp-full-width", "gp-full-height", "gp-full"]) expect(EDGE_PIN_SELECTOR).toContain(`.gp-pin.${size}`);
+  });
+
   test("a pin whose containing block is another box (a nested page, a positioned card) is not this root's", () => {
     const card = {};
     const root = rootWith(() => [pin(card, "gp-pin", "gp-bottom")]);
