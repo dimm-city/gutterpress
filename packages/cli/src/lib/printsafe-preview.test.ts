@@ -58,7 +58,7 @@ describe("printsafe/preview-cannot-follow", () => {
   });
 
   test("it can be switched off or silenced for one site like any printsafe rule", () => {
-    const css = `/* gutterpress-disable-next-line printsafe/preview-cannot-follow -- print only */\n.a { break-before: var(--b); }\n.b { break-before: var(--b); }`;
+    const css = `/* gp-check-disable-next-line printsafe/preview-cannot-follow -- print only */\n.a { break-before: var(--b); }\n.b { break-before: var(--b); }`;
     expect(rule(css).map((x) => x.line)).toEqual([3]);
     expect(checkCss(css, undefined, { rules: { [rulePreviewCannotFollow]: "off" } })).toEqual([]);
     expect(checkCss(css, undefined, { rules: { [rulePreviewCannotFollow]: "error" } })[0]!.severity).toBe("error");

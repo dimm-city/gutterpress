@@ -293,6 +293,7 @@ function tagReport(report: RunnerReport, targetId: string): RunnerReport {
   const tag = (r: CheckResult): CheckResult => ({ ...r, target: targetId });
   return {
     results: report.results.map(tag),
+    suppressed: report.suppressed.map(tag),
     errors: report.errors.map(tag),
     warnings: report.warnings.map(tag),
     infos: report.infos.map(tag),
@@ -304,6 +305,7 @@ function tagReport(report: RunnerReport, targetId: string): RunnerReport {
 function mergeReports(reports: RunnerReport[]): RunnerReport {
   const merged: RunnerReport = {
     results: [],
+    suppressed: [],
     errors: [],
     warnings: [],
     infos: [],
@@ -312,6 +314,7 @@ function mergeReports(reports: RunnerReport[]): RunnerReport {
   };
   for (const r of reports) {
     merged.results.push(...r.results);
+    merged.suppressed.push(...r.suppressed);
     merged.errors.push(...r.errors);
     merged.warnings.push(...r.warnings);
     merged.infos.push(...r.infos);
