@@ -351,9 +351,9 @@ test("clip-path: basic shapes are not flagged, url(...) is", () => {
   }
 });
 
-test("gutterpress-disable-next-line silences the named rule on the next line only", () => {
+test("gp-check-disable-next-line silences the named rule on the next line only", () => {
   const css = [
-    "/* gutterpress-disable-next-line printsafe/page-containment -- scoped elsewhere */",
+    "/* gp-check-disable-next-line printsafe/page-containment -- scoped elsewhere */",
     ".page { overflow-x: clip; }",
     ".page { overflow-x: clip; }",
   ].join("\n");
@@ -362,11 +362,11 @@ test("gutterpress-disable-next-line silences the named rule on the next line onl
   expect(w[0]!.line).toBe(3);
 });
 
-test("gutterpress-disable-next-line only silences the rules it names", () => {
+test("gp-check-disable-next-line only silences the rules it names", () => {
   const css = [
-    "/* gutterpress-disable-next-line printsafe/page-containment */",
+    "/* gp-check-disable-next-line printsafe/page-containment */",
     ".x { filter: blur(1px); }",
-    "/* gutterpress-disable-next-line printsafe/no-risky-print-effects, printsafe/page-containment -- two ids */",
+    "/* gp-check-disable-next-line printsafe/no-risky-print-effects, printsafe/page-containment -- two ids */",
     ".x { filter: blur(1px); }",
   ].join("\n");
   expect(checkCss(css).map((x) => x.line)).toEqual([2]);
@@ -413,7 +413,7 @@ test("checkCss stays silent on plain gradients and the tiled-stripe workaround",
 });
 
 test("the PDF/X gradient warning honours disable directives and the checks levels", () => {
-  const css = `/* gutterpress-disable-next-line printsafe/no-risky-print-effects -- web only */
+  const css = `/* gp-check-disable-next-line printsafe/no-risky-print-effects -- web only */
 .a { background: conic-gradient(red, blue); }`;
   expect(checkCss(css)).toEqual([]);
   const plain = `.a { background: conic-gradient(red, blue); }`;
@@ -440,7 +440,7 @@ test("checkCss warns on size in a plain or pseudo-class @page rule, not in a nam
 });
 
 test("checkCss's page-size warning can be silenced like any other rule", () => {
-  const css = "/* gutterpress-disable-next-line printsafe/page-size-in-stylesheet */\n@page { size: 6in 9in }";
+  const css = "/* gp-check-disable-next-line printsafe/page-size-in-stylesheet */\n@page { size: 6in 9in }";
   expect(checkCss(css).filter((w) => w.rule === rulePageSizeInStylesheet)).toHaveLength(0);
   expect(
     checkCss("@page { size: 6in 9in }", undefined, { rules: { "printsafe/page-size-in-stylesheet": "off" } }),

@@ -128,13 +128,6 @@ describe("source.characters", () => {
     expect(await runOn(clean)).toEqual([]);
   });
 
-  test("gutterpress-disable-next-line silences the line below it", async () => {
-    const results = await runOn(
-      "<!-- gutterpress-disable-next-line source.characters -- intended -->\na\u2014b\na\u2014b\n",
-    );
-    expect(results.map((r) => r.line)).toEqual([3]);
-  });
-
   test("a clean file has no findings", async () => {
     expect(await runOn("# Title\n\nPlain text.\n")).toEqual([]);
   });

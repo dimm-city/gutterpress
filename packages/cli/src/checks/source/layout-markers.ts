@@ -61,7 +61,7 @@ const check: Check = {
   id: "source.markdown.layout-markers",
   name: "Layout Markers",
   description:
-    "Reports @page/@section/@chapter marker arguments Gutterpress could not understand, any unknown gp-* class and any other class no stylesheet mentions, a table row with more cells than its table has columns, and a formula that could not be typeset",
+    "Reports @page/@section/@chapter marker arguments Gutterpress could not understand, any unknown gp-* class and any other class no stylesheet mentions, a table row with more cells than its table has columns, a formula that could not be typeset, and HTML written into the markdown",
   category: "source",
   phase: "pre-build",
   async run(ctx: CheckContext): Promise<CheckResult[]> {
@@ -106,7 +106,7 @@ const check: Check = {
           // A marker line that already earned a warning is not reported twice:
           // its stray words became class names (`@page My Cover`), and the
           // marker warning says what to do about them.
-          const warnedLines = new Set((env.layoutWarnings ?? []).map((w) => w.line));
+          const warnedLines = new Set((env.layoutWarnings ?? []).filter((w) => w.marker).map((w) => w.line));
           for (const [cls, use] of uses) {
             if (names.has(cls) || warnedLines.has(use.line)) continue;
             const guess = nearestKnownClass(cls, names);

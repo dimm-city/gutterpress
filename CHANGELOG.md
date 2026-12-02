@@ -5,6 +5,28 @@ This project follows [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Added
+
+- **Raw HTML is reported.** Each HTML tag written into the markdown is a warning on its
+  line (code `raw_html`), from the markdown check: Gutterpress cannot check HTML, and a tag
+  left open styles everything after it. Comments, code, entities and HTML a plugin adds
+  are not reported. This replaces the same warning inside the gp-dimm-city plugin.
+- **Skip a line or a section of markdown in the Problems list.**
+  `<!-- gp-check-disable-next-line [ids] -->` now works for every check, not only
+  heading order and characters, and names a finding by its check id or its code; with no
+  id it skips every check. `<!-- gp-check-disable [ids] -->` ...
+  `<!-- gp-check-enable -->` skips every line between them, so a table can be skipped
+  whole. Directives are read from the parsed markdown, so one in a code block is an
+  example, not a directive. A build that validates first (the default) leaves skipped
+  findings out of its log too.
+- **`checks:` sets the level of a finding code** (`raw_html: off`), over its check's level.
+
+### Changed
+
+- **The skip comments are `gp-check-…`.** `gutterpress-disable-next-line` is now
+  `gp-check-disable-next-line`, in a stylesheet (`/* … */`) as in markdown; the old spelling
+  no longer does anything.
+
 ## [0.11.29] - 2026-11-16
 
 ### Fixed

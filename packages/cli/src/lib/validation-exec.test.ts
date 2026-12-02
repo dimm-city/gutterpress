@@ -52,6 +52,7 @@ function emptyToolResult(overrides: Partial<ToolCheckResult> = {}): ToolCheckRes
 function emptyReport(overrides: Partial<RunnerReport> = {}): RunnerReport {
   return {
     results: [],
+    suppressed: [],
     errors: [],
     warnings: [],
     infos: [],

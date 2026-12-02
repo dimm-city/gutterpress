@@ -44,6 +44,7 @@ import gpMath from "./math";
 import { registerImageRule } from "./images";
 import { sourceRangeRule } from "./source-range";
 import { registerInlineSourceMetadata } from "./inline-source";
+import { gpRawHtml } from "./raw-html";
 
 /**
  * Plugin author API.
@@ -460,6 +461,11 @@ export function createMarkdownRenderer(
   // token for desktop menu edits. This must wrap the final rules after custom
   // plugins; consumers never need a second Markdown parser.
   registerInlineSourceMetadata(md);
+
+  // Raw HTML the author wrote becomes a `raw_html` layout warning (raw-html.ts).
+  // After custom plugins, for the same reason: it wraps the final html rules,
+  // and its core rule lands directly after `inline`, before any plugin's.
+  md.use(gpRawHtml);
 
   // Source-range annotation (data-source-range) — registered UNCONDITIONALLY
   // after the custom-plugin block above, not inside it: projects with zero

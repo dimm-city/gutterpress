@@ -10,12 +10,12 @@
  * positions in, so a click lands on the character even after an emoji.
  *
  * Code blocks are scanned too: a curly quote pasted into a code sample is a
- * bug in the sample. `<!-- gutterpress-disable-next-line source.characters -->`
- * silences the line below it; `checks:` in the manifest sets the level for the whole book.
+ * bug in the sample. `<!-- gp-check-disable-next-line source.characters -->`
+ * skips the line below it (the check runner reads it, lint-rules.ts); `checks:`
+ * in the manifest sets the level for the whole book.
  */
 import { readFile } from "node:fs/promises";
 import { registerCheck } from "../registry";
-import { parseDisableDirective } from "../../lib/lint-rules";
 import type { Check, CheckContext, CheckResult } from "../types";
 import { finding, inspectionFailed } from "../policy";
 import { CHARACTER_PATTERN, codePointLabel, describeCharacter } from "./character-table";
@@ -43,15 +43,8 @@ const check: Check = {
       // Runs on every preview rebuild: skip the split for a clean file.
       if (!PROBE.test(content)) continue;
       const lines = content.split("\n");
-      let silencedLine = -1;
       for (let i = 0; i < lines.length; i++) {
         const line = lines[i]!;
-        const comment = /^\s*<!--(.*)-->\s*$/.exec(line);
-        if (comment && parseDisableDirective(comment[1]!)?.includes(check.id)) {
-          silencedLine = i + 1;
-          continue;
-        }
-        if (i === silencedLine) continue;
         for (const match of line.matchAll(CHARACTER_PATTERN)) {
           const char = match[0];
           const { name, code, fix } = describeCharacter(char);

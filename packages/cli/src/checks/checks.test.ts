@@ -526,6 +526,7 @@ describe("Check Formatter", () => {
   function makeReport(overrides: Partial<RunnerReport> = {}): RunnerReport {
     return {
       results: [],
+      suppressed: [],
       errors: [],
       warnings: [],
       infos: [],
@@ -1617,22 +1618,70 @@ describe("Source accessibility checks", () => {
     expect(results[0]!.severity).toBe("warning");
   });
 
-  test("heading-order honours gutterpress-disable-next-line for the next heading only (#339)", async () => {
+  test("heading-order honours gp-check-disable-next-line for the next heading only (#339)", async () => {
     const dir = await mkdtemp(join(tmpdir(), "gutterpress-heading-order-"));
     const mainFile = join(dir, "main.md");
     await writeFile(
       mainFile,
       [
         "## H2",
-        "<!-- gutterpress-disable-next-line source.accessibility.heading-order -- example -->",
+        "<!-- gp-check-disable-next-line source.accessibility.heading-order -- example -->",
         "#### H4 required here",
         "# H1",
         "### H3 jump",
       ].join("\n")
     );
-    const check = getCheckById("source.accessibility.heading-order")!;
-    const results = await check.run(makeCtx({ markdownFiles: [mainFile] }));
+    const { results } = await runChecks(makeCtx({ markdownFiles: [mainFile] }), {
+      only: ["source.accessibility.heading-order"],
+    });
     expect(results.map((r) => r.line)).toEqual([5]);
+  });
+
+  test("the runner applies gp-check-disable comments to every check's findings, and lists what it dropped", async () => {
+    const dir = await mkdtemp(join(tmpdir(), "gutterpress-skip-"));
+    const mainFile = join(dir, "main.md");
+    await writeFile(
+      mainFile,
+      [
+        "<!-- gp-check-disable-next-line raw_html -- reviewed -->", // 1
+        "A <span>reviewed</span> line.", //                               2: skipped by its code
+        "", //                                                            3
+        "<!-- gp-check-disable-next-line source.characters -->", //    4
+        "<b>bold</b> \u2014 a dash", //                                   5: the dash skipped, the HTML not
+      ].join("\n")
+    );
+    const report = await runChecks(makeCtx({ markdownFiles: [mainFile] }), {
+      only: ["source.markdown.layout-markers", "source.characters"],
+    });
+    expect(report.results.map((r) => [r.line, r.code])).toEqual([
+      [5, "raw_html"],
+      [5, "raw_html"],
+    ]);
+    expect(report.suppressed.map((r) => [r.line, r.code])).toEqual([
+      [2, "raw_html"],
+      [2, "raw_html"],
+      [5, "typographer"],
+    ]);
+  });
+
+  test("checks sets the level of a finding code, over its check's level", async () => {
+    const dir = await mkdtemp(join(tmpdir(), "gutterpress-code-level-"));
+    const mainFile = join(dir, "main.md");
+    await writeFile(mainFile, "A <span>x</span> and @continue\n\n@continue\n");
+    const only = ["source.markdown.layout-markers"];
+    const run = (checks: ResolvedConfig["checks"]) => {
+      const config = makeConfig();
+      config.checks = checks;
+      return runChecks(makeCtx({ config, markdownFiles: [mainFile] }), { only });
+    };
+    const codes = (rs: CheckResult[]) => rs.map((r) => r.code);
+    const off = await run({ raw_html: "off" });
+    expect(codes(off.results)).not.toContain("raw_html");
+    expect(off.results.length).toBeGreaterThan(0); // the stray @continue is still reported
+    expect(codes(off.suppressed)).toEqual(["raw_html", "raw_html"]);
+    const error = await run({ "source.markdown.layout-markers": "info", raw_html: "error" });
+    expect(error.errors.map((r) => r.code)).toEqual(["raw_html", "raw_html"]);
+    expect(error.infos.length).toBeGreaterThan(0);
   });
 
   test("checks turns a check id off or changes its severity via runChecks (#339, #443)", async () => {

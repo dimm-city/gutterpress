@@ -51,6 +51,7 @@ export type ReadText = (relPath: string) => Promise<string>;
  * `page_outside_spread`, `pin_outside_page`, `unknown_gp_class`, `flush_art` —
  * the last two emitted by `gp-pin-scope.js`'s `gp_pin_scope_check`, same as
  * `pin_outside_page`, see #226).
+ * `raw_html` is emitted by `raw-html.ts`: HTML the author wrote, one per tag.
  *
  * #240 (declarative container components) adds three more, all emitted by
  * `markers.js`'s `layout_transform`/`scanForUnknownDeclaredMarkers` for a

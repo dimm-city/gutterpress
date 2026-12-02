@@ -240,10 +240,11 @@ export interface BuildContext {
   /** What to do with `workDir` once the build succeeds. */
   target: PublishTarget;
   /**
-   * Exact layout-marker findings already printed by pre-build validation.
-   * Render-time parsing consults this set so only true duplicates disappear;
-   * a disabled/failed/skipped marker check never suppresses a legitimate
-   * warning from the final render path.
+   * Exact layout-marker findings pre-build validation already handled: printed,
+   * or dropped by the book's policy (a `checks:` level `off` for the finding's
+   * code, or a `gp-check-disable` comment). Render-time parsing consults
+   * this set so only those disappear; a disabled/failed/skipped marker check
+   * never suppresses a legitimate warning from the final render path.
    */
   prevalidatedLayoutWarningKeys: Set<string>;
   /**
@@ -450,7 +451,11 @@ async function runQualityGates(ctx: BuildContext): Promise<void> {
       },
       "text"
     );
-    for (const finding of result.execution.report.results) {
+    // Every layout warning validation handled, reported or dropped by the
+    // book's policy (`checks:`, a gp-check-disable comment): the render
+    // below does not print it again.
+    const { results, suppressed } = result.execution.report;
+    for (const finding of [...results, ...suppressed]) {
       if (
         finding.checkId === "source.markdown.layout-markers" &&
         finding.file &&

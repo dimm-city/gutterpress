@@ -24,6 +24,7 @@ function makeExecution(overrides: Partial<ValidationExecutionResult> = {}): Vali
     },
     report: {
       results: [],
+      suppressed: [],
       errors: [],
       warnings: [],
       infos: [],
@@ -50,6 +51,7 @@ describe("preflight payload", () => {
     const execution = makeExecution({
       report: {
         results: [{ checkId: "x", severity: "error", message: "bad" }],
+        suppressed: [],
         errors: [{ checkId: "x", severity: "error", message: "bad" }],
         warnings: [],
         infos: [],
@@ -72,6 +74,7 @@ describe("preflight payload", () => {
       },
       report: {
         results: [],
+        suppressed: [],
         errors: [],
         warnings: [],
         infos: [],
@@ -96,6 +99,7 @@ describe("preflight payload", () => {
       targets: ["dtrpg", "itch"],
       report: {
         results: [failure],
+        suppressed: [],
         errors: [failure],
         warnings: [],
         infos: [],

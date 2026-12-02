@@ -192,6 +192,8 @@ The CSS check also tells you when the live preview cannot follow a break in your
 
 The character check finds characters that usually arrive by pasting from a chat model, a word processor or a web page: em and en dashes, curly and look-alike quote marks, the ellipsis character, bullets, arrows, emoji, and invisible ones such as zero-width spaces, non-breaking spaces and control characters. Each finding has its line and column and says what to type instead. Dashes, curly quotes and the ellipsis character are info, since they print correctly; the rest are warnings, since they can change what prints. Plain typing already prints proper typography, so the fix does not change the page: `---` prints an em dash, `--` an en dash, `...` an ellipsis, and straight quotes print curly. So do the other shortcuts every Gutterpress book has had: `(c)`, `(r)`, `(tm)` and `+-` print ©, ®, ™ and ±, a run of dots prints one ellipsis, and runs of `,,`, `????` and `!!!!` print one comma, `???` and `!!!`. A `(c)` after a `(b)` in the same file is the next label of a lettered list and prints as typed; a backslash (`\(c)`) keeps any of them as typed. The one curly character the check lets through is an apostrophe that starts a word (’90s), which a typed `'` cannot make. A character you do want can be written as an HTML entity (`&nbsp;`, `&rarr;`), which the check leaves alone. In the desktop editor each one is outlined where it sits, and the invisible ones show as a placeholder symbol. The editor also marks every line the Problems list reports; the **Highlight problems in the editor** setting (Settings, Editor tab) turns those marks and the outlines off. Rule id `source.characters`; silence it like any other rule below.
 
+The markdown check also reports each HTML tag written into the markdown (`<span>`, `<br>`, `<div>`), one finding per tag on its line: Gutterpress cannot check HTML, and a tag left open styles everything after it. Write markdown or a marker instead. HTML comments, code and entities (`&nbsp;`) are not reported, nor is HTML a plugin adds. The finding's code is `raw_html`: a book that means its HTML sets `raw_html: off` in `checks`, and a reviewed line or table is skipped as below.
+
 ### PDF checks (post-build)
 
 Run on the generated PDF. Verify structural correctness and print compliance.
@@ -316,27 +318,51 @@ it; `warn` or `error` changes its severity. The rule id is the one shown in
 the warning: `printsafe/...` for CSS print-safety rules
 (`printsafe/no-risky-print-effects`, `printsafe/page-containment`,
 `printsafe/preview-cannot-follow`, `printsafe/no-remote-urls`), or the check id
-for the rest (for example `source.accessibility.heading-order`). An id that
-matches no rule is ignored, so a typo has no effect --- check the spelling
-against the warning text.
+for the rest (for example `source.accessibility.heading-order`). A finding's
+code, shown with it, sets the level of that kind of finding alone and wins over
+its check's level: `raw_html: off` drops raw HTML findings and keeps the rest of
+the markdown check. An id that matches no rule is ignored, so a typo has no
+effect --- check the spelling against the warning text.
 
-**One spot** --- put a `gutterpress-disable-next-line` comment on the line
+**One spot** --- put a `gp-check-disable-next-line` comment on the line
 directly above it. List several rules with commas, and add a reason after
 `--`:
 
 ```css
-/* gutterpress-disable-next-line printsafe/page-containment -- scoped by the rule below */
+/* gp-check-disable-next-line printsafe/page-containment -- scoped by the rule below */
 .page { overflow-x: clip; }
 ```
 
 ```markdown
-<!-- gutterpress-disable-next-line source.accessibility.heading-order -- the example needs an h4 -->
+<!-- gp-check-disable-next-line source.accessibility.heading-order -- the example needs an h4 -->
 #### Example heading
 ```
 
-The comment silences only the next line. (The desktop editor's CSS gutter
-honours these comments too, but not `checks`; the Problems panel honours
-both.)
+In markdown the comment works for every check and names a finding by its
+check id or its code (`raw_html`); with no id it skips every check on that
+line.
+
+**A section of markdown** --- a comment cannot go between the rows of a table
+(it ends the table), so skip a run of lines instead: every line from
+`gp-check-disable` to `gp-check-enable` is left out of the Problems list.
+Name rules the same way, or none to skip every check; `gp-check-enable`
+ends every open run, and a run that is never ended goes to the end of the file.
+
+```markdown
+<!-- gp-check-disable raw_html -- reviewed line breaks -->
+
+| Tier | Effect |
+|---|---|
+| 1 | Heals 2 HP <br> once per scene |
+
+<!-- gp-check-enable -->
+```
+
+Each comment is a block of its own, as above; in a code block or inside other
+HTML it does nothing. A build that validates first (the default) leaves skipped
+findings out of its log too.
+(The desktop editor's CSS gutter honours the CSS comment too, but not `checks`;
+the Problems panel honours both.)
 
 ## Automatic Tool Detection
 
