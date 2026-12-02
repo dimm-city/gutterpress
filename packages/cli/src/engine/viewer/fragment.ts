@@ -30,7 +30,7 @@ import {
 } from "../shared/pin-edges.ts";
 import { pageGeometryVarsCss } from "../shared/page-vars.ts";
 import { printAreaFromMeta } from "../shared/print-area.ts";
-import { pinProbe, pinSheetOffsets, rootEndProbe, spanningMinHeight } from "../shared/page-root-span.ts";
+import { inFlow, pinSheetOffsets, spanningMinHeight, textBefore } from "../shared/page-root-span.ts";
 
 export const PX_PER_PT = 96 / 72;
 
@@ -723,38 +723,39 @@ export function stabilizeFullHeightPageRoots(model: GcpmModel, strips: StripInfo
 }
 
 /**
- * A pin belongs to the sheet it is written on (#519). For every page root that
- * holds a pin, probes mark where each pin is written and where the root ends
- * (`pinProbe` / `rootEndProbe`, shared with the compiler); the fragment each
- * probe lands in gives its sheet. A root that runs across N sheets is stretched
- * to whole sheets, so its last sheet is whole, and each pin's box is cut down
- * to its own sheet (`pinSheetOffsets`). Run once the strips are measured
- * (`indexInStrip` needs their page counts): the stretch's 1px cushion keeps it
- * from adding a sheet, and the offsets move no flow. Twin of `placePins` in
- * compiler/agent.ts, which reads the same probes' pages from the printed PDF.
+ * A pin belongs to the sheet it is written on (#519). In a page root that runs
+ * across several sheets (fragments), a pin's sheet is the one the text before
+ * it ends on (`textBefore`; the root's first sheet when nothing comes before it).
+ * The root is stretched to whole sheets, so its last sheet is whole, and each
+ * pin's box is cut down to its own sheet (`pinSheetOffsets`). Run once the
+ * strips are measured (`indexInStrip` needs their page counts): the stretch's
+ * 1px cushion keeps it from adding a sheet, and the offsets move no flow. Twin
+ * of `placePins` in compiler/agent.ts, which reads the same places' pages from
+ * the printed PDF.
  */
 function placeSpanningPins(strips: StripInfo[]): void {
-  const create = (tag: string) => document.createElement(tag);
-  const sheetOf = (el: Element, strip: StripInfo) => {
-    const r = el.getBoundingClientRect();
-    return indexInStrip(r.left, r.top, strip);
-  };
+  const flows = (el: Element) => inFlow(el.tagName, getComputedStyle(el));
   const writes: Array<() => void> = [];
   for (const strip of strips) {
     const { height, rowStride } = stripMetrics(strip.el);
     if (!(height > 0)) continue;
     const zoom = cssZoomOf(strip.el);
     const stripTop = strip.el.getBoundingClientRect().top;
+    const sheetOf = (r: DOMRect) => indexInStrip(r.left, r.top, strip);
     for (const root of Array.from(strip.el.querySelectorAll<HTMLElement>(".page, .spread"))) {
       const pins = Array.from(root.querySelectorAll<HTMLElement>(".gp-pin")).filter((pin) => pin.offsetParent === root);
-      const rect = root.getClientRects()[0];
-      if (!pins.length || !rect) continue;
-      const first = ((rect.top - stripTop) / zoom) % rowStride;
+      const rects = root.getClientRects();
+      if (!pins.length || !rects.length) continue;
+      const first = ((rects[0]!.top - stripTop) / zoom) % rowStride;
       const offset = first > 0.5 && first < height ? first : 0;
-      const start = indexInStrip(rect.left, rect.top, strip);
-      const sheets = sheetOf(rootEndProbe(root, create), strip) - start + 1;
+      const start = sheetOf(rects[0]!);
+      const sheets = sheetOf(rects[rects.length - 1]!) - start + 1;
       const min = spanningMinHeight(sheets, height, offset);
-      const placed = pins.map((pin) => ({ pin, offsets: pinSheetOffsets(sheetOf(pinProbe(pin, create), strip) - start, sheets, height, offset) }));
+      const placed = pins.map((pin) => {
+        const ends = textBefore<Element>(pin, root, flows)?.getClientRects();
+        const at = ends?.length ? sheetOf(ends[ends.length - 1]!) - start : 0;
+        return { pin, offsets: pinSheetOffsets(at, sheets, height, offset) };
+      });
       writes.push(() => {
         if (min != null) {
           root.dataset.gpSpanMin = root.style.minHeight || "-";

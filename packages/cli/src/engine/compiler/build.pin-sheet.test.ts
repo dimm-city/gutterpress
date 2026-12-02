@@ -57,7 +57,7 @@ async function printed(body: string, mark: string, css = "") {
       for (const i of tc.items as Array<{ str: string; transform: number[] }>)
         if (i.str.includes(mark)) at.push({ page: n, y: i.transform[5]! });
     }
-    return { pages: result.pageCount, at };
+    return { pages: result.pageCount, tier: result.tier, at };
   } finally {
     await browser.close();
     await fsp.rm(dir, { recursive: true, force: true });
@@ -143,7 +143,7 @@ testIf(
 );
 
 testIf(
-  "blocks pushed to the next page take the pin with the text it is written beside",
+  "blocks pushed to the next page take the pin with the text it is written after",
   async () => {
     const block = `<div style="height:110px;break-inside:avoid">B</div>`;
     const body = (pin: string) =>
@@ -177,6 +177,45 @@ testIf(
     );
     expect(r.pages).toBe(2);
     expect(r.at[0]!.page).toBe(2);
+  },
+  120_000,
+);
+
+testIf(
+  "a pin written exactly at a page break goes with the text before it, in print and the preview",
+  async () => {
+    // 16 lines fill page 1 exactly: the pin is written at its foot
+    for (const edge of ["gp-top", "gp-bottom"]) {
+      const { print } = await onPage(`<div class="page">${lines(16)}<p class="gp-pin ${edge}">EDGEPIN</p>${lines(20, 16)}</div>`, "EDGEPIN", 1);
+      if (edge === "gp-bottom") expect(print.at[0]!.y).toBeLessThan(FOOT);
+      else expect(print.at[0]!.y).toBeGreaterThan(180 - 24 * PT - 12);
+    }
+  },
+  240_000,
+);
+
+testIf(
+  "the engine adds nothing an author's selectors can see: :last-child rules and a pin inside a line are unchanged",
+  async () => {
+    const css = `.page > :last-child { margin-bottom: 0 } p.big { margin-bottom: 200px }`;
+    const next = `<div class="page"><p>NEXT</p></div>`;
+    const without = await printed(`<div class="page">${lines(20)}<p class="big">END</p></div>${next}`, "NEXT", css);
+    const withPin = await printed(`<div class="page">${lines(14)}<p class="gp-pin gp-top">PIN</p>${lines(6, 14)}<p class="big">END</p></div>${next}`, "NEXT", css);
+    expect(withPin.pages).toBe(without.pages);
+
+    const line = (pin: string) => `<div class="page">${lines(3)}<p>AAAA ${pin} BBBB</p>${lines(30, 3)}</div>`;
+    const a = await printed(line(`<span class="gp-pin gp-top">INL</span>`), "BBBB");
+    const b = await printed(line(`<span>INL</span>`), "BBBB");
+    expect(a.at[0]).toEqual(b.at[0]!);
+  },
+  240_000,
+);
+
+testIf(
+  "a pin on a page root that fits one page needs no page lookup",
+  async () => {
+    const r = await printed(`<div class="page">${lines(3)}<p class="gp-pin gp-bottom">FOOTPIN</p></div>`, "FOOTPIN");
+    expect(r.tier).toBe(1);
   },
   120_000,
 );

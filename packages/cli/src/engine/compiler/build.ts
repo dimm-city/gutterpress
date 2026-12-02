@@ -406,13 +406,6 @@ export async function build(opts: BuildOptions): Promise<BuildResult> {
     const pinRoots = await page.evaluate<
       Array<{ id: string; page: string; edges: PinEdge[]; padding: Record<PinEdge, number>; key: string }>
     >(`window.__gp.pinRoots()`);
-    // Each pin on the sheet it is written on (#519): probes mark where the
-    // pins are written and where their roots end, and the page map places
-    // them (step (e) of the synthesis below). Right after pinRoots, as in the
-    // predict page: the order is the id contract.
-    const pinSites = await page.evaluate<Array<{ root: string; end: string; pins: string[] }>>(
-      `window.__gp.pinSites()`,
-    );
     interface PinGroup {
       authorPage?: string;
       edges: PinEdge[];
@@ -572,7 +565,14 @@ export async function build(opts: BuildOptions): Promise<BuildResult> {
     await page.evaluate(`window.__gp.addCss("gp-page-vars", ${JSON.stringify(pageVarsCss)})`);
     log(`page geometry published (--gp-content-h: ${Math.round(contentHeightPx)}px, --gp-page-*)`);
 
-
+    // Each pin on the sheet it is written on (#519): page roots with a pin
+    // that may run past one sheet get measurement anchors, and the page map
+    // places their pins (step (e) of the synthesis below). Right after
+    // pinRoots, as in the predict page: the order is the id contract.
+    const contentHeights = { default: contentHeightPx, named: namedContentHeightsPx };
+    const pinSites = await page.evaluate<Array<{ index: number; root: string; end: string; pins: string[] }>>(
+      `window.__gp.pinSites(${JSON.stringify(contentHeights)})`,
+    );
 
     // ---- pinned edges: what needs the root's physical page ---------------
     // Margin boxes on a freed edge cannot render natively (their margin is
@@ -1124,11 +1124,22 @@ export async function build(opts: BuildOptions): Promise<BuildResult> {
             await page.evaluate(`window.__gp.setPinGeometry(${JSON.stringify(items)})`);
         }
 
-        // (e) each pin on the sheet it is written on (#519)
-        if (pinSites.length)
+        // (e) each pin on the sheet it is written on (#519), from the viewer's
+        // predicted pages first: print's /Dests for injected anchors are not
+        // reliable (above; measured placing a tall pin's text a page early),
+        // and the prediction is the preview's own layout, so the pins agree
+        // with it by construction. The measured map fills in only if the
+        // prediction failed.
+        if (pinSites.length) {
+          const ids = pinSites.flatMap((site) => [site.root, site.end, ...site.pins]);
+          const pages = Object.fromEntries(ids.flatMap((id) => {
+            const p = predictedForResult?.pageMap[id] ?? map[id];
+            return p === undefined ? [] : [[id, p]];
+          }));
           await page.evaluate(
-            `window.__gp.placePins(${JSON.stringify(pinSites)}, ${JSON.stringify(map)}, ${JSON.stringify({ default: contentHeightPx, named: namedContentHeightsPx })})`,
+            `window.__gp.placePins(${JSON.stringify(pinSites)}, ${JSON.stringify(pages)}, ${JSON.stringify(contentHeights)})`,
           );
+        }
       };
 
       // §10 predict-then-verify: guess the page map from the viewer's multicol
@@ -1149,6 +1160,7 @@ export async function build(opts: BuildOptions): Promise<BuildResult> {
           xrefSelectors,
           resets: model.counterResets,
           targets: [...targets],
+          pinRoots: pinSites.map((site) => site.index),
         },
         sheetViewport,
       );
@@ -2097,6 +2109,8 @@ async function predictPageMap(
     xrefSelectors: string[];
     resets: Array<{ selector: string; start: number }>;
     targets: string[];
+    /** the page roots the print page gave pin anchors (`pinSites`' index) */
+    pinRoots: number[];
   },
   sheetViewport: Record<string, unknown>,
 ): Promise<PredictedPageMap | null> {
@@ -2124,7 +2138,7 @@ async function predictPageMap(
     // pin pass measured exactly that as a predicted map pointing at the
     // string source instead of the pin root.
     await page.evaluate(`window.__gp.pinRoots()`);
-    await page.evaluate(`window.__gp.pinSites()`);
+    await page.evaluate(`window.__gp.pinSites(null, ${JSON.stringify(args.pinRoots)})`);
     await page.evaluate(`window.__gp.stringSources(${JSON.stringify(args.stringSets)})`);
     if (args.rectoDecls.length)
       await page.evaluate(
@@ -2147,8 +2161,9 @@ async function predictPageMap(
         const el = document.getElementById(id);
         if (!el) continue;
         // an id may name an injected zero-size <gp-anchor>; measure its
-        // host instead (same as the compiler agent's own anchorHost()).
-        const target = el.tagName === "GP-ANCHOR" ? el.parentElement ?? el : el;
+        // host instead (same as the compiler agent's own anchorHost()), or
+        // the anchor itself where it marks where some text ends (data-gp-end).
+        const target = el.tagName !== "GP-ANCHOR" || el.hasAttribute("data-gp-end") ? el : el.parentElement ?? el;
         pageMap[id] = api.pageOf(target) + 1;
       }
       return { pageMap, pageCount: api.totalPages, printedPages: api.totalPages - api.paddedPageIndices.length };

@@ -1,63 +1,44 @@
 /**
  * A pin belongs to the sheet it is written on (#519). A page root (`.page` /
  * `.spread`) is the containing block for `.gp-pin`, and a root can run across
- * several sheets, so the engine finds which of the root's sheets each pin is
- * written on and cuts the pin's box down to it. Where a pin is written is a
- * probe: a zero-height block just before it, whose page the engine reads from
- * the layout that paginates (the PDF's named destinations in print, the
- * fragment it lands in in the preview). A second probe at the root's end gives
- * the root's last sheet.
- *
- * Shared by the compiler agent (`pinSites` / `placePins`, agent.ts) and the
- * viewer (`placeSpanningPins`, fragment.ts) so the PDF and the live preview
- * agree. The DOM is typed structurally, as in pin-edges.ts: the library build
- * has no DOM lib.
+ * several sheets, so the engine finds which of its sheets each pin is written
+ * on and cuts the pin's box down to that sheet. A pin is written where the
+ * text before it ends (`textBefore`), which is also where Chromium lays it out
+ * from: that line's page is the pin's page (the root's first page when nothing
+ * comes before it), and the root's last line gives its last sheet. The compiler agent reads those
+ * pages from the printed PDF (`pinSites` / `placePins`, agent.ts), the viewer
+ * from the fragment each lands in (`placeSpanningPins`, fragment.ts), with the
+ * arithmetic here, so the PDF and the live preview agree. The DOM is typed
+ * structurally, as in pin-edges.ts: the library build has no DOM lib.
  */
 
-export const PIN_PROBE_TAG = "gp-pin-probe";
-/** Takes no space and collapses margins through it, so it moves nothing. */
-const PIN_PROBE_STYLE = "display:block;height:0;margin:0;padding:0;border:0";
-
-export interface ProbeElement {
-  readonly tagName: string;
-  readonly parentElement: ProbeElement | null;
-  readonly previousElementSibling: ProbeElement | null;
-  readonly childElementCount: number;
-  querySelector(selector: string): ProbeElement | null;
-  setAttribute(name: string, value: string): void;
-  before(node: ProbeElement): void;
-  append(node: ProbeElement): void;
-}
-
-function newProbe<E extends ProbeElement>(create: (tag: string) => E): E {
-  const probe = create(PIN_PROBE_TAG);
-  probe.setAttribute("style", PIN_PROBE_STYLE);
-  return probe;
+export interface FlowElement {
+  readonly parentElement: FlowElement | null;
+  readonly previousElementSibling: FlowElement | null;
+  readonly firstElementChild: FlowElement | null;
 }
 
 /**
- * The probe for where `pin` is written: right before it, or before its
- * paragraph when it is that paragraph's only element (core's
- * `p:has(> img.gp-pin:only-child)` rule must keep matching). Inserted once.
+ * The last in-flow element before `pin` inside `root`, in document order: the
+ * text the pin is written after. null when nothing comes before it there.
  */
-export function pinProbe<E extends ProbeElement>(pin: E, create: (tag: string) => E): E {
-  const parent = pin.parentElement;
-  const site = parent?.tagName === "P" && parent.childElementCount === 1 ? parent : pin;
-  const prev = site.previousElementSibling;
-  if (prev?.tagName === PIN_PROBE_TAG.toUpperCase()) return prev as E;
-  const probe = newProbe(create);
-  site.before(probe);
-  return probe;
+export function textBefore<E extends FlowElement>(pin: E, root: E, inFlow: (el: E) => boolean): E | null {
+  for (let el: E | null = pin; el && el !== root; el = el.parentElement as E | null) {
+    for (let prev = el.previousElementSibling as E | null; prev; prev = prev.previousElementSibling as E | null) {
+      if (inFlow(prev)) return prev;
+    }
+  }
+  return null;
 }
 
-/** The probe at the root's end: its page is the root's last sheet. Inserted once. */
-export function rootEndProbe<E extends ProbeElement>(root: E, create: (tag: string) => E): E {
-  const found = root.querySelector(`:scope > ${PIN_PROBE_TAG}[data-gp-end]`);
-  if (found) return found as E;
-  const probe = newProbe(create);
-  probe.setAttribute("data-gp-end", "");
-  root.append(probe);
-  return probe;
+/** In the flow: not engine furniture, not hidden, not positioned out of it. */
+export function inFlow(tagName: string, style: { display: string; position: string }): boolean {
+  return (
+    !/^(GP-ANCHOR|SCRIPT|STYLE|TEMPLATE)$/.test(tagName) &&
+    style.display !== "none" &&
+    style.position !== "absolute" &&
+    style.position !== "fixed"
+  );
 }
 
 /**
