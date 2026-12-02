@@ -28,13 +28,24 @@
  *   .gp-left      — floats left, text wraps.
  *   .gp-right     — floats right, text wraps.
  *   .gp-center    — centers a block element.
- *   .gp-full      — fills the page's content width.
  *   .gp-size-10 … .gp-size-90
  *                 — width 10% … 90% of the column, in 10% steps. Sizes
  *                   compose with any position (including .gp-pin, where
  *                   the % resolves against the page root: the page box,
  *                   reaching the paper on an edge a pin uses).
- *                   There is no 100% step: that is .gp-full, a position.
+ *   .gp-full-width  — the full width: in flow, the page's content width
+ *                   (a block of its own); on a .gp-pin, its pin box from
+ *                   side to side.
+ *   .gp-full-height — the full height: in flow, the page's content height
+ *                   (the image keeps its proportions); on a .gp-pin, its pin
+ *                   box from top to bottom.
+ *   .gp-full      — both: the image fills the area, cropped to fill
+ *                   (object-fit: cover) rather than stretched.
+ *                   These three are sizes, so they compose with any
+ *                   position. On a pin each uses the edges it spans
+ *                   (pin-edges.ts): the pin box is the art-safe area, or with
+ *                   .gp-flush the paper (.gp-pin .gp-bottom .gp-full-width
+ *                   .gp-flush runs across the foot of the sheet).
  *   .gp-tight     — float/shape clearance 0.5em (sets --gp-gap; default 1em).
  *   .gp-loose     — float/shape clearance 2em (sets --gp-gap).
  *   .gp-shape     — wraps text to a floated image's alpha silhouette
@@ -169,12 +180,6 @@ export const GUTTERPRESS_CSS = `
   margin-right: auto;
   max-width: 100%;
 }
-.gp-full {
-  display: block;
-  float: none;
-  width: 100%;
-  max-width: 100%;
-}
 .gp-bleed {
   display: block;
   float: none;
@@ -188,7 +193,28 @@ export const GUTTERPRESS_CSS = `
 }
 
 /* sizes — AFTER the flow positions so max-width:100% lifts the floats' 50%
-   cap at equal specificity */
+   cap at equal specificity. The full height is the page's content height
+   less 4px, the same cap as a bare image (markers.js), so the image stays on
+   one page with its line box. */
+.gp-full-width {
+  display: block;
+  float: none;
+  width: 100%;
+  max-width: 100%;
+}
+.gp-full-height {
+  height: calc(var(--gp-content-h) - 4px);
+  max-width: 100%;
+  object-fit: contain;
+}
+.gp-full {
+  display: block;
+  float: none;
+  width: 100%;
+  max-width: 100%;
+  height: calc(var(--gp-content-h) - 4px);
+  object-fit: cover;
+}
 .gp-size-10 { width: 10%; max-width: 100%; }
 .gp-size-20 { width: 20%; max-width: 100%; }
 .gp-size-30 { width: 30%; max-width: 100%; }
@@ -279,6 +305,28 @@ img.gp-shape {
 .gp-left { justify-self: start; }
 .gp-right { justify-self: end; }
 
+/* a full pin fills its pin box: the root's padding box (which reaches the
+   paper on the edges the pin spans, since it uses them) less the insets.
+   After the flow sizes, which measure the whole root or the page. It never
+   leaves the box the other way either: art whose proportions make it taller
+   (full width) or wider (full height) than the box is cropped to fit
+   (object-fit: cover), not spilled past the page onto the next sheet. */
+.gp-pin.gp-full-width,
+.gp-pin.gp-full-height,
+.gp-pin.gp-full {
+  max-width: calc(100% - var(--gp-pin-left, 0px) - var(--gp-pin-right, 0px));
+  max-height: calc(100% - var(--gp-pin-top, 0px) - var(--gp-pin-bottom, 0px));
+  object-fit: cover;
+}
+.gp-pin.gp-full-width,
+.gp-pin.gp-full {
+  width: calc(100% - var(--gp-pin-left, 0px) - var(--gp-pin-right, 0px));
+}
+.gp-pin.gp-full-height,
+.gp-pin.gp-full {
+  height: calc(100% - var(--gp-pin-top, 0px) - var(--gp-pin-bottom, 0px));
+}
+
 /* the escape hatch — the paper's edge, past the printer's safe area: the
    pin box loses its art-safe insets. Set on the pin itself, so it beats the
    values the page root hands down. */
@@ -294,6 +342,9 @@ img.gp-shape {
    emptied paragraph would otherwise leave a phantom margin gap in flow) */
 :where(p:has(> img.gp-bleed:only-child)) { margin: 0; }
 :where(p:has(> img.gp-pin:only-child)) { margin: 0; }
+/* and for an image as tall as the page's content, whose paragraph margins
+   would otherwise push it onto the next page */
+:where(p:has(> img.gp-full-height:only-child, > img.gp-full:only-child)) { margin: 0; }
 
 /* depth — a named ladder for z-index, so books stop hand-tuning bare
    integers. A real book measured 21 z-index declarations using only four
@@ -456,7 +507,7 @@ g[data-mml-node="mtable"] > g > svg { overflow: visible; }
  */
 export const GP_CLASSES: ReadonlySet<string> = new Set([
   // flow positions, sizes, spacing
-  "gp-left", "gp-right", "gp-center", "gp-full", "gp-bleed",
+  "gp-left", "gp-right", "gp-center", "gp-full", "gp-full-width", "gp-full-height", "gp-bleed",
   "gp-size-10", "gp-size-20", "gp-size-30", "gp-size-40", "gp-size-50",
   "gp-size-60", "gp-size-70", "gp-size-80", "gp-size-90",
   "gp-tight", "gp-loose",

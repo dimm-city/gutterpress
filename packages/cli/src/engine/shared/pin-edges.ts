@@ -5,7 +5,10 @@
  * THE MODEL: a pin box the text never shares. A `.gp-pin` with an edge word
  * (`.gp-top`, `.gp-right`, `.gp-bottom`, `.gp-left`) positions itself inside
  * its page root (`.page`/`.spread`, `position: relative` in MARKER_CSS), and
- * where it sits has no effect on the text:
+ * where it sits has no effect on the text. A full-size pin uses the edges it
+ * spans as well as any it names: `.gp-full-width` both sides, `.gp-full-height`
+ * the top and bottom, `.gp-full` all four (`.gp-pin .gp-bottom
+ * .gp-full-width`: the whole width of the page's foot):
  *
  *  1. The page MARGIN on each pinned edge is freed. Chromium's printable area
  *     IS the page area — MEASURED, a pinned box pulled into the margin with
@@ -60,8 +63,26 @@ import type { PageSide, PrintArea } from "./print-area.ts";
 export const PIN_EDGES = ["top", "right", "bottom", "left"] as const;
 export type PinEdge = (typeof PIN_EDGES)[number];
 
-/** Every pin that names an edge. */
-export const EDGE_PIN_SELECTOR = PIN_EDGES.map((edge) => `.gp-pin.gp-${edge}`).join(", ");
+/** The edges each full size spans. */
+const FULL_SIZE_EDGES: Record<string, readonly PinEdge[]> = {
+  "gp-full-width": ["left", "right"],
+  "gp-full-height": ["top", "bottom"],
+  "gp-full": PIN_EDGES,
+};
+
+/** Every pin that uses an edge: one that names an edge, or a full-size one. */
+export const EDGE_PIN_SELECTOR = [
+  ...PIN_EDGES.map((edge) => `.gp-pin.gp-${edge}`),
+  ...Object.keys(FULL_SIZE_EDGES).map((size) => `.gp-pin.${size}`),
+].join(", ");
+
+/** The edges one pin uses: those it names, and those its full size spans. */
+function edgesOf(pin: PinElement): PinEdge[] {
+  const spanned = Object.entries(FULL_SIZE_EDGES)
+    .filter(([size]) => pin.classList.contains(size))
+    .flatMap(([, edges]) => edges);
+  return PIN_EDGES.filter((edge) => pin.classList.contains(`gp-${edge}`) || spanned.includes(edge));
+}
 
 /** Minimal DOM shapes `pinEdgesIn` needs — keeps this module node-safe. */
 interface PinElement {
@@ -78,13 +99,15 @@ interface QueryRoot {
  * pin counts when `root` is its containing block (its `offsetParent`): a pin
  * in a nested page root belongs to that root, and one a positioned card
  * frames belongs to the card, so neither frees this root's margins. A pin
- * without an edge word frees nothing and centres in the text block.
+ * with no edge word and no full size frees nothing and centres in the text
+ * block.
  */
 export function pinEdgesIn(root: QueryRoot): PinEdge[] {
   const pins = Array.from(root.querySelectorAll(EDGE_PIN_SELECTOR)).filter(
     (pin) => pin.offsetParent === root,
   );
-  return PIN_EDGES.filter((edge) => pins.some((pin) => pin.classList.contains(`gp-${edge}`)));
+  const used = new Set(pins.flatMap(edgesOf));
+  return PIN_EDGES.filter((edge) => used.has(edge));
 }
 
 /** Canonical short key for an edge set: "b", "rb", "trbl"… (t/r/b/l order). */

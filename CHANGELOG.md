@@ -33,6 +33,12 @@ This project follows [Semantic Versioning](https://semver.org/).
   example, not a directive. A build that validates first (the default) leaves skipped
   findings out of its log too.
 - **`checks:` sets the level of a finding code** (`raw_html: off`), over its check's level.
+- **Full sizes for images: `.gp-full-width`, `.gp-full-height` and `.gp-full` (both).** They
+  are sizes, so they combine with any position. On a pin they fill the pin box and use the
+  edges they span: `{.gp-pin .gp-bottom .gp-full-width .gp-flush}` runs across the whole
+  foot of the sheet, paper edge to paper edge, and without `.gp-flush` across the safe area.
+  A full pin whose proportions do not fit its box is cropped to fit, never spilled onto the
+  next sheet. In the desktop app they are image sizes, next to 10%–90%.
 - Clicking a problem's marker in the editor opens a popup with the problem's description and,
   on a markdown line where a comment above changes nothing, **Skip this check on this line**,
   which adds `<!-- gp-check-disable-next-line <code> -->` above it for just that kind of
@@ -51,6 +57,9 @@ This project follows [Semantic Versioning](https://semver.org/).
   `gutterpress-agent.js` are built from `packages/cli/src/engine` on `bun install`, before a
   build, a typecheck and every test run, and only when an engine source changed. Nothing
   committed can go stale, and the byte-compare freshness test is gone.
+- **Breaking: `.gp-full` is now the full width _and_ height** (the image fills the area,
+  cropped to fill). It used to mean the full width only: rename those uses to
+  `.gp-full-width`, which renders exactly as `.gp-full` did in the text flow.
 
 ### Fixed
 

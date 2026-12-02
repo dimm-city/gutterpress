@@ -237,7 +237,7 @@ describe("depth layer facet", () => {
 });
 
 describe("size facet", () => {
-  test("runs 10% to 90% in 10% steps, smallest first, with no 100% step (that is .gp-full, a position)", () => {
+  test("runs 10% to 90% in 10% steps, smallest first, then the full width, the full height and both", () => {
     expect(IMAGE_SIZE_OPTIONS.map((o) => [o.class, o.label])).toEqual([
       ["gp-size-10", "10%"],
       ["gp-size-20", "20%"],
@@ -248,7 +248,14 @@ describe("size facet", () => {
       ["gp-size-70", "70%"],
       ["gp-size-80", "80%"],
       ["gp-size-90", "90%"],
+      ["gp-full-width", "Full width"],
+      ["gp-full-height", "Full height"],
+      ["gp-full", "Full width and height (cropped to fill)"],
     ]);
+    expect(normalizeClassInput(IMAGE_SIZE_OPTIONS, "full-width")).toBe("gp-full-width");
+    expect(normalizeClassInput(IMAGE_POSITION_OPTIONS, "full")).toBeUndefined();
+    // A full size is a size, so it combines with a pin (a position).
+    expect(serializeImageAttrs(setSizeClass(tokenizeImageAttrs("{.gp-pin .gp-bottom}"), "gp-full-width"))).toBe("{.gp-pin .gp-bottom .gp-full-width}");
     expect(normalizeClassInput(IMAGE_SIZE_OPTIONS, "30")).toBe("gp-size-30");
     expect(normalizeClassInput(IMAGE_SIZE_OPTIONS, ".gp-size-90")).toBe("gp-size-90");
     expect(serializeImageAttrs(setSizeClass(tokenizeImageAttrs("{.gp-pin .gp-size-60}"), "gp-size-90"))).toBe("{.gp-pin .gp-size-90}");
