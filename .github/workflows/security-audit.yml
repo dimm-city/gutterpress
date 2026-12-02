@@ -22,14 +22,42 @@ jobs:
       - uses: ./.github/actions/bun
       - name: Audit the lockfile
         # No install is needed. Remove each exception once the package can move
-        # to a patched release (`bun audit` with no --ignore lists what is left):
-        # deepmerge 4.3.1 (GHSA-gcqx-w48m-w2h4, low), via the desktop app's
-        # @sveltejs/vite-plugin-svelte, has no patched release yet; glob 13.0.7
-        # (GHSA-3g3m-2fjr-6pw4, moderate: affects 9.0.0-14.0.1, patched in 14.0.2),
-        # only through htmlhint 1.9.2 (its latest, `glob ^13`; the CLI's own glob
-        # and rimraf are on 14 now); minimatch 9.0.9 and 10.2.6 (GHSA-g3hv-75wg-m249,
-        # moderate: affects 7.0.0-11.0.0), via @typescript-eslint, electron-builder's
-        # app-builder-lib and @electron/universal, whose latest releases still ask
-        # for `^10`/`^9`. bun has no per-parent overrides, and a global minimatch 11
-        # override would break eslint's `require("minimatch")` (3.x, callable export).
-        run: bun audit --ignore=GHSA-gcqx-w48m-w2h4 --ignore=GHSA-3g3m-2fjr-6pw4 --ignore=GHSA-g3hv-75wg-m249
+        # to a patched release (`bun audit` with no --ignore lists what is left).
+        # Each is in a dependency whose latest release still asks for the old
+        # major; bun has no per-parent overrides, and a global override to the
+        # patched major would break that dependency:
+        # - tar 7 (fixed only in 8, ESM-only with a new API): through the desktop
+        #   build tools electron-builder (app-builder-lib) and @electron/rebuild
+        #   (node-gyp), which `require("tar")` 7 and extract only Electron's and
+        #   Node's own downloads. The CLI, which extracts registry tarballs, is on
+        #   tar 8.
+        # - minimatch 9 and 10 (GHSA-g3hv-75wg-m249, GHSA-c859-jr93-m5j4; fixed in
+        #   11): through electron-builder and @electron/universal, and through
+        #   htmlhint's glob 13. A global minimatch 11 would break eslint's
+        #   `require("minimatch")` (3.x, callable export).
+        # - glob 13.0.7 (GHSA-qxr8-q827-836c; fixed in 14.0.6): only through
+        #   htmlhint 1.9.2, its latest (`glob ^13`). The CLI's own glob and rimraf
+        #   are on 14.0.7.
+        run: >-
+          bun audit
+          --ignore=GHSA-g3hv-75wg-m249
+          --ignore=GHSA-c859-jr93-m5j4
+          --ignore=GHSA-qxr8-q827-836c
+          --ignore=GHSA-25mm-r35j-6hgm
+          --ignore=GHSA-3wwj-8j6r-q339
+          --ignore=GHSA-4pf9-5fpx-xmr6
+          --ignore=GHSA-6wwr-g865-f46r
+          --ignore=GHSA-72fp-85cc-g945
+          --ignore=GHSA-7c32-79xj-j3jp
+          --ignore=GHSA-98v3-7xjr-fg83
+          --ignore=GHSA-ffhw-4r4q-5cwv
+          --ignore=GHSA-gvrf-jx37-rjv5
+          --ignore=GHSA-hqgx-p3r3-2cfg
+          --ignore=GHSA-jmj2-9c5q-vw73
+          --ignore=GHSA-mhqm-9wj8-w7r4
+          --ignore=GHSA-mpg7-vg3p-wc3m
+          --ignore=GHSA-p96f-8xj2-g85p
+          --ignore=GHSA-ph3c-p786-j4rp
+          --ignore=GHSA-qv2w-fc3h-pm27
+          --ignore=GHSA-rgjp-p5j7-w36x
+          --ignore=GHSA-wpwg-r92p-fjjh
