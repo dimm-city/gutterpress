@@ -172,8 +172,8 @@ describe("editingSessions — automatic saves fold into editing sessions", () =>
 });
 
 describe("a session's row copy", () => {
-  test('"Editing · N automatic saves", in plain words', () => {
-    expect(sessionTitle(14)).toBe("Editing · 14 automatic saves");
+  test('"Editing · N automatic versions", in plain words', () => {
+    expect(sessionTitle(14)).toBe("Editing · 14 automatic versions");
     expect(bannedTermsIn(sessionTitle(3))).toEqual([]);
   });
 

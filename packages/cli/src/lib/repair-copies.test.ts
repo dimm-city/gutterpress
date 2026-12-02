@@ -12,7 +12,7 @@ import { runBuild } from "./build-runner.ts";
 import {
   BEFORE_REPAIR_REF_PREFIX,
   REPAIR_COPY_KEEP,
-  countUnversionedChanges,
+  listUnversionedChanges,
   discardRepairCopy,
   keepUnfinishedSwitchAsIs,
   listRepairCopies,
@@ -206,7 +206,7 @@ describe("#508 repair copy lifecycle", () => {
     // The restore is a version, so the index agrees with the files and there is nothing left to save.
     const log = await git.log({ fs, dir, depth: 1 });
     expect(log[0]!.commit.message).toContain("Restored files from a saved copy");
-    expect((await countUnversionedChanges(dir))?.changedFiles ?? 0).toBe(0);
+    expect((await listUnversionedChanges(dir))?.files ?? []).toEqual([]);
     expect((await listRepairCopies(dir))[0]!.saved).toBe(true);
     await discardRepairCopy(dir, id);
     expect(await ids(dir)).toEqual([]);

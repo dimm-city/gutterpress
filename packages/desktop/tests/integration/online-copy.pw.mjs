@@ -42,7 +42,8 @@
  *      automatic backing up ON the status card says what is waiting (an edit
  *      not in a version yet, two versions from Grace), and offers Back up now
  *      with a quiet Get latest beside it (#485; the passes are stubbed in the
- *      page); the Waiting card lists Grace's versions with their file names as
+ *      page); the Changes waiting card names the edited file (a click shows its
+ *      changes) and lists Grace's versions with their file names as
  *      written. Get latest runs the pass with `push: false` and sends nothing;
  *      Back up now runs one full pass and, once everything is online, is still
  *      offered. Save a
@@ -755,7 +756,7 @@ await evalJs(`(() => {
     if (path === "/api/remote/diagnose-project") window.__sync.diagnosed++;
     if (path === "/api/remote/check-updates") return Promise.resolve(json({ available: window.__sync.updatesOnline }));
     // One edited file not in a version yet: something on this computer is waiting.
-    if (path === "/api/vcs/unversioned-changes") return Promise.resolve(json({ changedFiles: window.__sync.unsaved, stale: false }));
+    if (path === "/api/vcs/unversioned-changes") return Promise.resolve(json({ files: ["01-alpha.md", "02-beta.md"].slice(0, window.__sync.unsaved), stale: false }));
     if (path === "/api/remote/sync") {
       const body = JSON.parse(init.body);
       window.__sync.calls.push(body);
@@ -798,20 +799,26 @@ const waitingCard = await evalJs(`(() => {
   const p = document.querySelector('#project-settings-panel .wc');
   return p && {
     counts: [...p.querySelectorAll('.wc-count')].map((c) => c.textContent.trim()).join('|'),
-    notes: [...p.querySelectorAll('.wc-note')].map((n) => n.textContent.trim()),
-    down: [...p.querySelectorAll('.wc-list[aria-label="Coming down"] .wc-row')].map((r) => ({
+    heads: [...p.querySelectorAll('.wc-head')].map((h) => h.textContent.replace(/\\s+/g, ' ').trim()),
+    edited: [...p.querySelectorAll('.wc-list[aria-label="Edited since your last version"] .wc-title')].map((t) => t.textContent.trim()),
+    down: [...p.querySelectorAll('.wc-list[aria-label="Versions online, not on this computer yet"] .wc-row')].map((r) => ({
       title: r.querySelector('.wc-title').textContent.trim(), when: r.querySelector('.wc-when').textContent.trim(), files: r.querySelector('.wc-files')?.textContent.trim(),
     })),
   };
 })()`);
 log(`waiting: ${JSON.stringify(waitingCard)}`);
-check(waitingCard?.counts === "0|2", `Waiting counts only the versions it lists (${waitingCard?.counts})`);
-check(waitingCard.notes.some((n) => /^Also 1 file edited since the last version/.test(n)), "the edit not in a version yet is said, not counted");
+check(waitingCard?.counts === "2", `only the side with versions shows a count: no 0 (${waitingCard?.counts})`);
+check(waitingCard.heads.join("|") === "On this computer, not online yet|Online, not on this computer yet 2", `the two sides say where the work is (${waitingCard.heads.join("|")})`);
+check(waitingCard.edited.join("|") === "01-alpha.md", `the edited file is named (${waitingCard.edited.join("|")})`);
+await click('#project-settings-panel .wc-list[aria-label="Edited since your last version"] .wc-row');
+check(await waitFor(`/Your book now|the same as in your last version|Couldn't compare/.test(document.querySelector('#project-settings-panel .wc-compare')?.textContent ?? '')`), "a click on the file shows its changes beside the last version");
+await click('#project-settings-panel .wc-list[aria-label="Edited since your last version"] .wc-row');
+check(await waitFor(`!document.querySelector('#project-settings-panel .wc-compare')`), "and a second click closes them");
 check(waitingCard.down[0]?.title === "Wrote the gamma ending" && /^Grace · /.test(waitingCard.down[0].when) && waitingCard.down[0].files === "03-gamma.md · 2 paragraphs changed", `a version from Grace: its name, author and time, its file as written (${JSON.stringify(waitingCard.down[0])})`);
 check(waitingCard.down[1]?.title === "Automatic version" && waitingCard.down[1].files === "art/plate-1.png, art/plate-2.png, art/plate-3.png and 8 more", `an automatic version is named so, with a few files and the rest counted (${waitingCard.down[1]?.files})`);
 await screenshot(join(tmpdir(), "online-copy-tab-auto.png"));
-await click('#project-settings-panel .wc-list[aria-label="Coming down"] .wc-row');
-check(await waitFor(`document.querySelector('.vh .dhead h2')?.textContent.trim() === 'Wrote the gamma ending' && !!document.querySelector('.vh ul.online .row.selected')`), "a Coming down row opens Version history on that version, among the ones not on this computer yet");
+await click('#project-settings-panel .wc-list[aria-label="Versions online, not on this computer yet"] .wc-row');
+check(await waitFor(`document.querySelector('.vh .dhead h2')?.textContent.trim() === 'Wrote the gamma ending' && !!document.querySelector('.vh ul.online .row.selected')`), "an online row opens Version history on that version, among the ones not on this computer yet");
 await press("Escape", "Escape", 27);
 check(await waitFor(`!document.querySelector('.vh') && !!document.querySelector('#project-settings-panel .status-action')`), "and Escape comes back to Online");
 await click("#project-settings-panel .status-action button", "Get latest");

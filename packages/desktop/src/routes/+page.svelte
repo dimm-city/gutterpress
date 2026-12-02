@@ -2995,7 +2995,7 @@
     // Nothing new since the last version: say so without asking for a name first.
     try {
       const pending = await api.vcs.unversionedChanges(dir);
-      if (pending.changedFiles === 0 && !pending.stale) return "unchanged";
+      if (pending.files?.length === 0 && !pending.stale) return "unchanged";
     } catch {
       // Can't tell: let the save itself say so.
     }

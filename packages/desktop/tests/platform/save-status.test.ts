@@ -376,29 +376,24 @@ describe("vocabulary", () => {
 });
 
 describe("versionsLine: the line about this computer", () => {
-  test("names when the last version was made", () => {
-    expect(versionsLine({ lastVersionAt: NOW - 10 * MIN, changedFiles: 0, now: NOW })).toBe("Saved · last version 10 minutes ago");
-    expect(versionsLine({ lastVersionAt: NOW - 3 * DAY, changedFiles: null, now: NOW })).toBe("Saved · last version 3 days ago");
-    expect(versionsLine({ lastVersionAt: NOW, changedFiles: 0, now: NOW })).toBe("Saved · last version just now");
-  });
-
-  test("says how many files are saved but not in a version yet", () => {
-    expect(versionsLine({ lastVersionAt: NOW - DAY, changedFiles: 1, now: NOW })).toBe("Saved · last version 1 day ago · 1 file not in a version yet");
-    expect(versionsLine({ lastVersionAt: NOW - DAY, changedFiles: 4, now: NOW })).toBe("Saved · last version 1 day ago · 4 files not in a version yet");
+  test("names when the last version was saved", () => {
+    expect(versionsLine({ lastVersionAt: NOW - 10 * MIN, now: NOW })).toBe("Last version saved 10 minutes ago.");
+    expect(versionsLine({ lastVersionAt: NOW - 3 * DAY, now: NOW })).toBe("Last version saved 3 days ago.");
+    expect(versionsLine({ lastVersionAt: NOW, now: NOW })).toBe("Last version saved just now.");
   });
 
   test("work a crashed attempt may have left is not claimed as safe", () => {
-    expect(versionsLine({ lastVersionAt: NOW - DAY, changedFiles: 0, stale: true, now: NOW })).toBe(
-      "Saved · last version 1 day ago · some recent work may not be in a version yet",
+    expect(versionsLine({ lastVersionAt: NOW - DAY, stale: true, now: NOW })).toBe(
+      "Last version saved 1 day ago. Some recent work may not be in a version yet.",
     );
   });
 
   test("a book with no versions yet says so", () => {
-    expect(versionsLine({ lastVersionAt: null, changedFiles: 0, now: NOW })).toBe("Saved · no versions yet");
+    expect(versionsLine({ lastVersionAt: null, now: NOW })).toBe("No versions yet.");
   });
 
   test("never uses a banned term", () => {
-    const all = [versionsLine({ lastVersionAt: NOW, changedFiles: 2, now: NOW }), NOTHING_NEW_NOTICE].join(" ");
+    const all = [versionsLine({ lastVersionAt: NOW, stale: true, now: NOW }), NOTHING_NEW_NOTICE].join(" ");
     expect(bannedTermsIn(all)).toEqual([]);
   });
 });

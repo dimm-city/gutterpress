@@ -242,8 +242,8 @@ export function statusLine(i: StatusLineInput): StatusLine {
     return make({
       key: "switch-paused",
       right: "Saving is paused — see Drafts",
-      title: "A revision switch didn't finish, so saving is paused. Click to open Drafts and put the book back or keep the files as they are.",
-      detail: "A revision switch didn't finish, so saving and building are paused. Book setup → Online → Drafts lets you put the book back, or keep the files as they are.",
+      title: "Switching drafts didn't finish, so saving is paused. Click to open Drafts and put the book back or keep the files as they are.",
+      detail: "Switching drafts didn't finish, so saving and building are paused. Book setup → Online → Drafts lets you put the book back, or keep the files as they are.",
       icon: "triangle-alert",
       tone: "warn",
       click: "action",
@@ -359,8 +359,8 @@ export function statusLine(i: StatusLineInput): StatusLine {
         detail: transient ? `Sending stopped for now. ${SAFE}` : `${b?.message || "Sending is paused."} ${SAFE}`,
         icon: "triangle-alert",
         tone: "warn",
-        primary: transient ? { id: "try-again", label: "Try again" } : { id: "open-backup", label: "Open online storage" },
-        ...(transient ? { secondary: { id: "open-backup", label: "Open online storage" } as const } : {}),
+        primary: transient ? { id: "try-again", label: "Try again" } : { id: "open-backup", label: "Open Online" },
+        ...(transient ? { secondary: { id: "open-backup", label: "Open Online" } as const } : {}),
       });
     }
     // 9-11. Out of step with the online copy.
@@ -388,11 +388,11 @@ export function statusLine(i: StatusLineInput): StatusLine {
     }
     if (ahead) {
       const n = b?.ahead ?? 0;
-      const right = n > 0 ? `${plural(n, "change", "changes")} not online yet` : "Not online yet";
+      const right = n > 0 ? `${plural(n, "version", "versions")} not online yet` : "Not online yet";
       return make({
         key: "ahead",
         right,
-        title: `${n > 0 ? `${plural(n, "change is", "changes are")}` : "Your latest changes are"} saved on this computer but not in the online copy yet. Click to send now.`,
+        title: `${n > 0 ? `${plural(n, "version is", "versions are")}` : "Your latest changes are"} saved on this computer but not in the online copy yet. Click to send now.`,
         icon: "cloud-upload",
         tone: "warn",
         click: "action",
@@ -405,7 +405,7 @@ export function statusLine(i: StatusLineInput): StatusLine {
     const gettingOnly = i.gettingLatest && !i.backingUp && st !== "syncing";
     return make({
       key: "backing-up",
-      right: gettingOnly ? "Getting changes…" : "Sending…",
+      right: gettingOnly ? "Getting the latest…" : "Sending…",
       title: "Gutterpress is talking to the online copy. Your work is safe on this computer. Click for details.",
       detail: "Gutterpress is talking to the online copy. Your work is safe on this computer.",
       icon: "refresh-cw",
@@ -422,7 +422,7 @@ export function statusLine(i: StatusLineInput): StatusLine {
         title: "This book's online copy is managed outside Gutterpress, so Gutterpress doesn't send it or check it. Click for details.",
         icon: "cloud",
         tone: "plain",
-        primary: { id: "open-backup", label: "Open online storage" },
+        primary: { id: "open-backup", label: "Open Online" },
       });
     }
     // 6. No real answer yet: say so, never a bare "Saved".
@@ -436,14 +436,14 @@ export function statusLine(i: StatusLineInput): StatusLine {
         tone: "pending",
       });
     }
-    // 7. Backed up.
+    // 7. Sent.
     if (st === "synced") {
       const when = lastKnown === null ? "" : ` ${ago(lastKnown, now)}`;
       return make({
         key: "backed-up",
-        right: `Backed up${when}`,
-        headline: `Backed up${when}`,
-        announce: "Backed up",
+        right: `Sent${when}`,
+        headline: `Sent${when}`,
+        announce: "Sent",
         title: `Your latest work is in the online copy${lastKnown === null ? "" : ` (last sent ${ago(lastKnown, now)})`}.${b?.local ? " Checking online in the background." : ""} Click for details.`,
         detail: "Your latest work is in the online copy.",
         icon: "circle-check",
@@ -512,21 +512,14 @@ export function saveFailureReason(raw: string): string {
   return `Gutterpress couldn't write the file. Try again, and check the app log if it keeps happening. ${stay}`;
 }
 
-const files = (n: number): string => `${n} file${n === 1 ? "" : "s"}`;
-
 /**
- * "Saved · last version 10 mins ago", plus the work not in a version yet.
- * `stale`: a crashed version attempt may have left staged work, so
- * `changedFiles: 0` can't be trusted to mean "nothing to save".
+ * When the last version was saved. The edited files not in a version yet are
+ * listed by name in the Changes waiting card, not counted here. `stale`: a
+ * crashed version attempt may have left staged work, so it is not claimed safe.
  */
-export function versionsLine(i: { lastVersionAt: number | null; changedFiles: number | null; stale?: boolean; now: number }): string {
-  const last = i.lastVersionAt == null ? "no versions yet" : `last version ${agoFull(i.lastVersionAt, i.now)}`;
-  const pending = i.changedFiles
-    ? ` · ${files(i.changedFiles)} not in a version yet`
-    : i.stale
-      ? " · some recent work may not be in a version yet"
-      : "";
-  return `Saved · ${last}${pending}`;
+export function versionsLine(i: { lastVersionAt: number | null; stale?: boolean; now: number }): string {
+  const last = i.lastVersionAt == null ? "No versions yet." : `Last version saved ${agoFull(i.lastVersionAt, i.now)}.`;
+  return i.stale ? `${last} Some recent work may not be in a version yet.` : last;
 }
 
 export const NOTHING_NEW_NOTICE = "Nothing new to save — your last version already has everything.";

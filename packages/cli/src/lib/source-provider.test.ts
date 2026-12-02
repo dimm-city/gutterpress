@@ -15,7 +15,7 @@ import {
   RESTORE_BACKUP_MESSAGE,
   AUTO_SNAPSHOT_MESSAGE,
   isNoChangesError,
-  countUnversionedChanges,
+  listUnversionedChanges,
   snapshotStagingMarkerPath,
   resolveGitAuthor,
   listRevisions,
@@ -377,29 +377,29 @@ test("automatic snapshot on a clean tree rejects with an isNoChangesError error"
   }
 });
 
-test("countUnversionedChanges counts book files since the last version and is null for a plain folder", async () => {
+test("listUnversionedChanges lists book files since the last version and is null for a plain folder", async () => {
   const plain = await tempDir();
   const dir = await tempDir();
   try {
     await writeFile(path.join(plain, "a.md"), "# A\n");
-    expect(await countUnversionedChanges(plain)).toBeNull();
+    expect(await listUnversionedChanges(plain)).toBeNull();
 
     const provider = await initProject(dir);
-    expect(await countUnversionedChanges(dir)).toEqual({ changedFiles: 0, stale: false });
+    expect(await listUnversionedChanges(dir)).toEqual({ files: [], stale: false });
     await writeFile(path.join(dir, "chapter-01.md"), "# Hello\n\nSecond draft.\n");
     await writeFile(path.join(dir, "chapter-02.md"), "# Two\n");
-    expect((await countUnversionedChanges(dir))!.changedFiles).toBe(2);
+    expect((await listUnversionedChanges(dir))!.files).toEqual(["chapter-01.md", "chapter-02.md"]);
     await rm(path.join(dir, "chapter-01.md"));
-    expect((await countUnversionedChanges(dir))!.changedFiles).toBe(2); // one deleted + one new
+    expect((await listUnversionedChanges(dir))!.files).toEqual(["chapter-01.md", "chapter-02.md"]); // one deleted + one new
     await provider.snapshot({ projectDir: dir, message: "next" });
-    expect((await countUnversionedChanges(dir))!.changedFiles).toBe(0);
+    expect((await listUnversionedChanges(dir))!.files).toEqual([]);
   } finally {
     await rm(plain, { recursive: true, force: true });
     await rm(dir, { recursive: true, force: true });
   }
 });
 
-test("countUnversionedChanges ignores app-written plugin files and reports a stale staging marker", async () => {
+test("listUnversionedChanges ignores app-written plugin files and reports a stale staging marker", async () => {
   const dir = await tempDir();
   try {
     await initProject(dir);
@@ -408,15 +408,15 @@ test("countUnversionedChanges ignores app-written plugin files and reports a sta
     // An older book's vendored tree is the app's too.
     await mkdir(path.join(dir, "plugins", "npm", "y", "1.0.0"), { recursive: true });
     await writeFile(path.join(dir, "plugins", "npm", "y", "1.0.0", "index.js"), "1");
-    expect(await countUnversionedChanges(dir)).toEqual({ changedFiles: 0, stale: false });
+    expect(await listUnversionedChanges(dir)).toEqual({ files: [], stale: false });
     fs.writeFileSync(snapshotStagingMarkerPath(dir), "");
-    expect(await countUnversionedChanges(dir)).toEqual({ changedFiles: 0, stale: true });
+    expect(await listUnversionedChanges(dir)).toEqual({ files: [], stale: true });
   } finally {
     await rm(dir, { recursive: true, force: true });
   }
 });
 
-test("countUnversionedChanges counts only the open book's folder inside a larger repo", async () => {
+test("listUnversionedChanges lists only the open book's folder inside a larger repo", async () => {
   const repo = await tempDir();
   try {
     await mkdir(path.join(repo, "book-a"));
@@ -427,8 +427,8 @@ test("countUnversionedChanges counts only the open book's folder inside a larger
     await writeFile(path.join(repo, "book-a", "one.md"), "# 1 edited\n");
     await writeFile(path.join(repo, "book-b", "two.md"), "# 2 edited\n");
     await writeFile(path.join(repo, "book-b", "three.md"), "# 3\n");
-    expect((await countUnversionedChanges(path.join(repo, "book-a")))!.changedFiles).toBe(1);
-    expect((await countUnversionedChanges(path.join(repo, "book-b")))!.changedFiles).toBe(2);
+    expect((await listUnversionedChanges(path.join(repo, "book-a")))!.files).toEqual(["book-a/one.md"]);
+    expect((await listUnversionedChanges(path.join(repo, "book-b")))!.files).toEqual(["book-b/three.md", "book-b/two.md"]);
   } finally {
     await rm(repo, { recursive: true, force: true });
   }

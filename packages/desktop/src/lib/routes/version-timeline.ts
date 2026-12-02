@@ -177,9 +177,9 @@ export function editingSessions<T extends SnapshotEntry>(entries: T[]): Timeline
   return rows;
 }
 
-/** "Editing · 14 automatic saves". */
+/** "Editing · 14 automatic versions". */
 export function sessionTitle(count: number): string {
-  return `Editing · ${count} automatic saves`;
+  return `Editing · ${count} automatic versions`;
 }
 
 /** A clock time; without its AM/PM when `period` is false. */

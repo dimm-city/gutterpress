@@ -520,7 +520,7 @@
               <span>{onlineSummary(online)}</span>
             </button>
             {#if onGetLatest}
-              <button class="get" onclick={() => void getThem()} disabled={getting}>{getting ? "Getting…" : "Get them"}</button>
+              <button class="get" onclick={() => void getThem()} disabled={getting}>{getting ? "Getting the latest…" : "Get latest"}</button>
             {/if}
           </div>
           {#if onlineOpen}
@@ -590,7 +590,7 @@
               {:else if selected.backedUp === true}
                 <span class="badge"><Icon name="cloud" size={11} /> Online</span>
               {:else if selected.backedUp === false}
-                <span class="badge local"><Icon name="cloud-off" size={11} /> Only on this computer</span>
+                <span class="badge local"><Icon name="cloud-off" size={11} /> Not online yet</span>
               {/if}
             </p>
           </div>
@@ -670,7 +670,7 @@
         {:else if changes && selectedOnline}
           <p class="muted pad">
             {fileName(openPath ?? "")} can be compared once this version is on this computer.
-            {#if onGetLatest}<button class="link" onclick={() => void getThem()} disabled={getting}>Get them</button>{/if}
+            {#if onGetLatest}<button class="link" onclick={() => void getThem()} disabled={getting}>Get latest</button>{/if}
           </p>
         {/if}
       {:else if !loading && entries.length > 0}

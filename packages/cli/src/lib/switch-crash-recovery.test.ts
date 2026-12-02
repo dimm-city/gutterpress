@@ -13,7 +13,7 @@ import {
   restoreVersionWithBackup,
   switchBranch,
   takeSwitchRepairNotice,
-  countUnversionedChanges,
+  listUnversionedChanges,
   providerFor,
 } from "./source-provider.ts";
 import { detectProjectSource } from "./project-source.ts";
@@ -379,14 +379,14 @@ describe("messages", () => {
 });
 
 describe("status reads never repair a half-done switch", () => {
-  test("countUnversionedChanges with repair: false leaves the journal and the files alone; the default repairs", async () => {
+  test("listUnversionedChanges with repair: false leaves the journal and the files alone; the default repairs", async () => {
     const dir = await book();
     await crashedState(dir);
     halfSwitched(dir);
-    await countUnversionedChanges(dir, { repair: false });
+    await listUnversionedChanges(dir, { repair: false });
     expect(fs.existsSync(journal(dir))).toBe(true);
     expect(read(dir, "ch1.md")).toBe("ONE second"); // still the half-moved file
-    await countUnversionedChanges(dir);
+    await listUnversionedChanges(dir);
     expect(fs.existsSync(journal(dir))).toBe(false);
     expect(read(dir, "ch1.md")).toBe("one");
   });

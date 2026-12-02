@@ -15,6 +15,10 @@
    * is @codemirror/merge (#lib/editor/version-diff.ts), Inline or Side by
    * side, opened at the first change, with "Change 2 of 5" to step through
    * them (Alt+Down / Alt+Up). Read-only: nothing here edits, nothing is merged.
+   *
+   * `sinceLastVersion` shows only the second comparison, for a file edited
+   * since the book's last version (the Online tab's list of edits): the last
+   * version beside the file now, with no choice of comparison.
    */
   import { onMount } from "svelte";
   import Icon from "#lib/components/Icon.svelte";
@@ -26,12 +30,15 @@
     projectDir,
     id,
     path,
+    sinceLastVersion = false,
   }: {
     projectDir: string;
     /** The version. */
     id: string;
     /** The file, repo-relative, as the version's changed files listed it. */
     path: string;
+    /** `id` is the last version and `path` a file edited since: compare it with the book now, only. */
+    sinceLastVersion?: boolean;
   } = $props();
 
   let base = $state<CompareBase>("previous");
@@ -46,7 +53,9 @@
   /** The two texts are identical: nothing to step through. */
   const same = $derived(!!texts && !texts.binary && texts.before === texts.after);
   const labels = $derived(
-    base === "previous" ? { before: "Before", after: "After · this version" } : { before: "This version", after: "Your book now" },
+    base === "previous"
+      ? { before: "Before", after: "After · this version" }
+      : { before: sinceLastVersion ? "Last version" : "This version", after: "Your book now" },
   );
 
   /** The latest request; an answer to an earlier one is dropped. */
@@ -63,7 +72,7 @@
       if (mine === asked) failed = friendlyHostError(e instanceof Error ? e.message : String(e));
     }
   }
-  onMount(() => void load("previous"));
+  onMount(() => void load(sinceLastVersion ? "current" : "previous"));
 
   function setMode(next: DiffMode): void {
     mode = next;
@@ -107,10 +116,12 @@
 
 <div class="compare-view">
   <div class="bar" role="toolbar" aria-label="Compare this file">
-    <div class="seg" role="group" aria-label="Compare">
-      <button class:active={base === "previous"} aria-pressed={base === "previous"} onclick={() => void load("previous")}>What this version changed</button>
-      <button class:active={base === "current"} aria-pressed={base === "current"} onclick={() => void load("current")}>Compared with your book now</button>
-    </div>
+    {#if !sinceLastVersion}
+      <div class="seg" role="group" aria-label="Compare">
+        <button class:active={base === "previous"} aria-pressed={base === "previous"} onclick={() => void load("previous")}>What this version changed</button>
+        <button class:active={base === "current"} aria-pressed={base === "current"} onclick={() => void load("current")}>Compared with your book now</button>
+      </div>
+    {/if}
     {#if texts && !texts.binary && !same}
       <div class="seg" role="group" aria-label="Layout">
         <button class:active={mode === "inline"} aria-pressed={mode === "inline"} onclick={() => setMode("inline")}>Inline</button>
@@ -132,7 +143,7 @@
   {:else if texts?.binary}
     <p class="note">This file is a picture or another kind of file that has no text to compare.</p>
   {:else if same}
-    <p class="note">{base === "previous" ? "This version left this file as it was." : "This file is the same in your book now."}</p>
+    <p class="note">{base === "previous" ? "This version left this file as it was." : sinceLastVersion ? "This file is the same as in your last version." : "This file is the same in your book now."}</p>
   {:else if texts}
     <div class="labels" class:split={mode === "split"}>
       {#if mode === "split"}
