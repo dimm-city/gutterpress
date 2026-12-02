@@ -30,7 +30,7 @@ import {
 } from "../shared/pin-edges.ts";
 import { pageGeometryVarsCss } from "../shared/page-vars.ts";
 import { printAreaFromMeta } from "../shared/print-area.ts";
-import { pinSheetOffsets, spanningMinHeight } from "../shared/page-root-span.ts";
+import { pinProbe, pinSheetOffsets, rootEndProbe, spanningMinHeight } from "../shared/page-root-span.ts";
 
 export const PX_PER_PT = 96 / 72;
 
@@ -722,82 +722,58 @@ export function stabilizeFullHeightPageRoots(model: GcpmModel, strips: StripInfo
   return stabilized;
 }
 
-/** Pins whose containing block is the page root itself. */
-function rootPins(root: HTMLElement): HTMLElement[] {
-  return Array.from(root.querySelectorAll<HTMLElement>(".gp-pin")).filter((pin) => pin.offsetParent === root);
-}
-
 /**
- * A page root that runs across N sheets and holds a pin gets a min-height of N
- * sheets (less core's 1px cushion), so its last sheet is whole and a pin on it
- * has the whole sheet (#519). Fragments are summed because the strip's
- * multicol splits the root per column; the cushion keeps a sheet-exact edge
- * from adding a column. Only roots with a pin are touched, as in the compiler.
- * Twin of the stretch in `placePins`, compiler/agent.ts; the arithmetic is shared
- * (`spanningMinHeight`).
+ * A pin belongs to the sheet it is written on (#519). For every page root that
+ * holds a pin, probes mark where each pin is written and where the root ends
+ * (`pinProbe` / `rootEndProbe`, shared with the compiler); the fragment each
+ * probe lands in gives its sheet. A root that runs across N sheets is stretched
+ * to whole sheets, so its last sheet is whole, and each pin's box is cut down
+ * to its own sheet (`pinSheetOffsets`). Run once the strips are measured
+ * (`indexInStrip` needs their page counts): the stretch's 1px cushion keeps it
+ * from adding a sheet, and the offsets move no flow. Twin of `placePins` in
+ * compiler/agent.ts, which reads the same probes' pages from the printed PDF.
  */
-export function extendSpanningPageRoots(strips: StripInfo[]): number {
-  let extended = 0;
-  const reads: Array<{ root: HTMLElement; min: number }> = [];
+function placeSpanningPins(strips: StripInfo[]): void {
+  const create = (tag: string) => document.createElement(tag);
+  const sheetOf = (el: Element, strip: StripInfo) => {
+    const r = el.getBoundingClientRect();
+    return indexInStrip(r.left, r.top, strip);
+  };
+  const writes: Array<() => void> = [];
   for (const strip of strips) {
     const { height, rowStride } = stripMetrics(strip.el);
     if (!(height > 0)) continue;
     const zoom = cssZoomOf(strip.el);
     const stripTop = strip.el.getBoundingClientRect().top;
     for (const root of Array.from(strip.el.querySelectorAll<HTMLElement>(".page, .spread"))) {
-      if (!rootPins(root).length) continue;
-      const rects = Array.from(root.getClientRects());
-      if (!rects.length) continue;
-      const total = rects.reduce((sum, r) => sum + r.height, 0) / zoom;
-      const first = ((rects[0]!.top - stripTop) / zoom) % rowStride;
-      const min = spanningMinHeight(total, height, first > 0.5 && first < height ? first : 0);
-      if (min != null) reads.push({ root, min });
+      const pins = Array.from(root.querySelectorAll<HTMLElement>(".gp-pin")).filter((pin) => pin.offsetParent === root);
+      const rect = root.getClientRects()[0];
+      if (!pins.length || !rect) continue;
+      const first = ((rect.top - stripTop) / zoom) % rowStride;
+      const offset = first > 0.5 && first < height ? first : 0;
+      const start = indexInStrip(rect.left, rect.top, strip);
+      const sheets = sheetOf(rootEndProbe(root, create), strip) - start + 1;
+      const min = spanningMinHeight(sheets, height, offset);
+      const placed = pins.map((pin) => ({ pin, offsets: pinSheetOffsets(sheetOf(pinProbe(pin, create), strip) - start, sheets, height, offset) }));
+      writes.push(() => {
+        if (min != null) {
+          root.dataset.gpSpanMin = root.style.minHeight || "-";
+          root.style.minHeight = `${min}px`;
+        }
+        for (const { pin, offsets } of placed) {
+          if (offsets) {
+            pin.style.setProperty("--gp-pin-sheet-top", `${offsets.top}px`);
+            pin.style.setProperty("--gp-pin-sheet-bottom", `${offsets.bottom}px`);
+          } else {
+            pin.style.removeProperty("--gp-pin-sheet-top");
+            pin.style.removeProperty("--gp-pin-sheet-bottom");
+          }
+        }
+      });
     }
   }
   // WRITE phase after every read, so measuring one root never sees another's change.
-  for (const { root, min } of reads) {
-    root.dataset.gpSpanMin = root.style.minHeight || "-";
-    root.style.minHeight = `${min}px`;
-    extended++;
-  }
-  return extended;
-}
-
-/**
- * A pin belongs to the sheet it is written on: in a page root that runs across
- * several sheets, each pin's box is cut down to the sheet its static position
- * lands on (`pinSheetOffsets`). Run once the strips are measured
- * (`indexInStrip` needs their page counts); the offsets move no flow. Sets or
- * clears every pin's offsets, so a rebuild needs no restore. Twin of
- * `placePins` in compiler/agent.ts.
- */
-function placeSpanningPins(strips: StripInfo[]): void {
-  for (const strip of strips) {
-    const { height, rowStride } = stripMetrics(strip.el);
-    const zoom = cssZoomOf(strip.el);
-    const stripTop = strip.el.getBoundingClientRect().top;
-    for (const root of Array.from(strip.el.querySelectorAll<HTMLElement>(".page, .spread"))) {
-      const rects = Array.from(root.getClientRects());
-      if (!rects.length || !(height > 0)) continue;
-      const total = rects.reduce((sum, r) => sum + r.height, 0) / zoom;
-      const first = ((rects[0]!.top - stripTop) / zoom) % rowStride;
-      const start = indexInStrip(rects[0]!.left, rects[0]!.top, strip);
-      for (const pin of rootPins(root)) {
-        pin.style.top = pin.style.bottom = "auto"; // its static position: where it is written
-        const at = pin.getBoundingClientRect();
-        pin.style.top = pin.style.bottom = "";
-        const sheet = Math.max(0, indexInStrip(at.left, at.top, strip) - start);
-        const offsets = pinSheetOffsets(sheet, total, height, first > 0.5 && first < height ? first : 0);
-        if (offsets) {
-          pin.style.setProperty("--gp-pin-sheet-top", `${offsets.top}px`);
-          pin.style.setProperty("--gp-pin-sheet-bottom", `${offsets.bottom}px`);
-        } else {
-          pin.style.removeProperty("--gp-pin-sheet-top");
-          pin.style.removeProperty("--gp-pin-sheet-bottom");
-        }
-      }
-    }
-  }
+  for (const write of writes) write();
 }
 
 /** Restore the exact authored inline min-height before a refresh rebuild. */
@@ -1632,7 +1608,6 @@ export async function fragmentDocument(opts: LayoutOptions = {}): Promise<Gutter
   await layoutReady;
   makeOverflowFragmentable(strips);
   stabilizeFullHeightPageRoots(model, strips);
-  extendSpanningPageRoots(strips);
   synthesizeColumnBreaks(model);
   measure(strips);
   const blanks = compensateRectoBreaks(model, strips);
@@ -1673,7 +1648,6 @@ export async function fragmentDocument(opts: LayoutOptions = {}): Promise<Gutter
       strips.push(...rebuilt);
       makeOverflowFragmentable(strips);
       stabilizeFullHeightPageRoots(model, strips);
-      extendSpanningPageRoots(strips);
       synthesizeColumnBreaks(model);
       measure(strips);
       api.blankPages = compensateRectoBreaks(model, strips);

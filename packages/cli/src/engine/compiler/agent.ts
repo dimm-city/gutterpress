@@ -9,7 +9,7 @@
 import { leaderFillCount, LEADER_RE, RECTO_VERSO_VALUES } from "../shared/synthesis.ts";
 import { evaluate } from "../shared/content-value.ts";
 import { paddingOf, pinEdgesIn, pinKey, type PinEdge } from "../shared/pin-edges.ts";
-import { pinSheetOffsets, spanningMinHeight } from "../shared/page-root-span.ts";
+import { pinProbe, pinSheetOffsets, rootEndProbe, spanningMinHeight } from "../shared/page-root-span.ts";
 import { printAreaFromMeta, type PrintArea } from "../shared/print-area.ts";
 
 export interface StringSource {
@@ -253,42 +253,79 @@ export interface PageContentHeights {
   named: Record<string, number>;
 }
 
+/** A probe with a measurement id, for the page map (`pinProbe`, page-root-span.ts). */
+const measuredProbe = (tag: string) => {
+  const el = document.createElement(tag);
+  el.id = `gp-m-${++uid}`;
+  return el;
+};
+
+/** The pins whose containing block is a page root, by the probe that marks where each is written. */
+const pinOfProbe = new Map<string, HTMLElement>();
+
 /**
- * A pin belongs to the sheet it is written on, not to its whole page root
- * (#519). A root that runs across N sheets and holds a pin gets a min-height of
- * N sheets (less core's 1px cushion), so its last sheet is whole; then each
- * pin's box is cut down to the sheet its place in the text falls on
- * (`pinSheetOffsets`). The root starts at a sheet's top (`.page {
- * break-before: page }`), so that sheet is the pin's static position over the
- * content height. Only roots with a pin are stretched: stretching any other
- * would move whatever follows it. Idempotent across tier-3 passes. Twin of
+ * Pins, part 1 — for every page root that holds a pin, a probe at each pin and
+ * one at the root's end, with measurement ids for the page map (the root is
+ * measured through its own anchor). Called once, right after `pinRoots`, in the
+ * print page and the predict page alike: the order is the id contract.
+ */
+export function pinSites(): Array<{ root: string; end: string; pins: string[] }> {
+  const out: Array<{ root: string; end: string; pins: string[] }> = [];
+  for (const root of Array.from(document.querySelectorAll<HTMLElement>(".page, .spread"))) {
+    const pins = Array.from(root.querySelectorAll<HTMLElement>(".gp-pin")).filter((pin) => pin.offsetParent === root);
+    if (!pins.length) continue;
+    const ids = pins.map((pin) => {
+      const id = pinProbe(pin, measuredProbe).id;
+      pinOfProbe.set(id, pin);
+      return id;
+    });
+    out.push({ root: ensureAnchor(root), end: rootEndProbe(root, measuredProbe).id, pins: ids });
+  }
+  return out;
+}
+
+/**
+ * Pins, part 2 — each pin on the sheet it is written on, from a page map (the
+ * predicted one or the one the last print measured). A root that runs across
+ * N sheets is stretched to whole sheets, so its last sheet is whole, and each
+ * pin's box is cut down to its own sheet (`pinSheetOffsets`). Only roots with a
+ * pin are stretched: stretching any other would move whatever follows it. A
+ * pin whose page is not in the map stays on the whole root. Idempotent. Twin of
  * `placeSpanningPins` in viewer/fragment.ts.
  */
-export function placePins(contentHeights: PageContentHeights): void {
-  for (const root of Array.from(document.querySelectorAll<HTMLElement>(".page, .spread"))) {
+export function placePins(
+  sites: Array<{ root: string; end: string; pins: string[] }>,
+  map: Record<string, number>,
+  contentHeights: PageContentHeights,
+): void {
+  for (const site of sites) {
+    const root = anchorHost(site.root) as HTMLElement | null;
+    if (!root) continue;
     if (root.dataset.gpSpanMin) {
       root.style.minHeight = root.dataset.gpSpanMin === "-" ? "" : root.dataset.gpSpanMin;
       delete root.dataset.gpSpanMin;
     }
-    const pins = Array.from(root.querySelectorAll<HTMLElement>(".gp-pin")).filter((pin) => pin.offsetParent === root);
-    if (!pins.length) continue;
+    const first = map[site.root];
+    const last = map[site.end];
+    const sheets = first !== undefined && last !== undefined ? last - first + 1 : 1;
     const content = pageContextOf(root, contentHeights).height;
-    const min = spanningMinHeight(root.getBoundingClientRect().height, content);
+    const min = spanningMinHeight(sheets, content);
     if (min != null) {
       root.dataset.gpSpanMin = root.style.minHeight || "-";
       root.style.minHeight = `${min}px`;
     }
-    const box = root.getBoundingClientRect();
-    for (const pin of pins) {
-      pin.style.removeProperty("--gp-pin-sheet-top");
-      pin.style.removeProperty("--gp-pin-sheet-bottom");
-      pin.style.top = pin.style.bottom = "auto"; // its static position: where it is written
-      const at = pin.getBoundingClientRect().top - box.top;
-      pin.style.top = pin.style.bottom = "";
-      const offsets = pinSheetOffsets(Math.max(0, Math.floor(at / content)), box.height, content);
-      if (!offsets) continue;
-      pin.style.setProperty("--gp-pin-sheet-top", `${offsets.top}px`);
-      pin.style.setProperty("--gp-pin-sheet-bottom", `${offsets.bottom}px`);
+    for (const id of site.pins) {
+      const pin = pinOfProbe.get(id);
+      if (!pin) continue;
+      const at = map[id];
+      const offsets = first !== undefined && at !== undefined ? pinSheetOffsets(at - first, sheets, content) : null;
+      if (offsets) {
+        pin.style.setProperty("--gp-pin-sheet-top", `${offsets.top}px`);
+        pin.style.setProperty("--gp-pin-sheet-bottom", `${offsets.bottom}px`);
+      } else {
+        pin.style.removeProperty("--gp-pin-sheet-top");
+        pin.style.removeProperty("--gp-pin-sheet-bottom");
+      }
     }
   }
 }
@@ -639,6 +676,7 @@ export function setPinFurniture(
 
 const api = {
   auditContent,
+  pinSites,
   placePins,
   collectCss,
   forcedBreakSites,

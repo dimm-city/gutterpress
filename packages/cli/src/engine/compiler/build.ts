@@ -406,6 +406,13 @@ export async function build(opts: BuildOptions): Promise<BuildResult> {
     const pinRoots = await page.evaluate<
       Array<{ id: string; page: string; edges: PinEdge[]; padding: Record<PinEdge, number>; key: string }>
     >(`window.__gp.pinRoots()`);
+    // Each pin on the sheet it is written on (#519): probes mark where the
+    // pins are written and where their roots end, and the page map places
+    // them (step (e) of the synthesis below). Right after pinRoots, as in the
+    // predict page: the order is the id contract.
+    const pinSites = await page.evaluate<Array<{ root: string; end: string; pins: string[] }>>(
+      `window.__gp.pinSites()`,
+    );
     interface PinGroup {
       authorPage?: string;
       edges: PinEdge[];
@@ -565,14 +572,7 @@ export async function build(opts: BuildOptions): Promise<BuildResult> {
     await page.evaluate(`window.__gp.addCss("gp-page-vars", ${JSON.stringify(pageVarsCss)})`);
     log(`page geometry published (--gp-content-h: ${Math.round(contentHeightPx)}px, --gp-page-*)`);
 
-    // A pin in a page root longer than one sheet belongs to the sheet it is
-    // written on, and a pin on the last sheet has the whole sheet (#519): the
-    // root is stretched to whole sheets, then each pin is cut down to its
-    // sheet. Run before every print that can ship (the tier-3 loop, the
-    // audit); idempotent. The viewer does the same (fragment.ts).
-    const heights = JSON.stringify({ default: contentHeightPx, named: namedContentHeightsPx });
-    const placePins = () =>
-      page.evaluate(`window.__gp.placePins(${heights})`);
+
 
     // ---- pinned edges: what needs the root's physical page ---------------
     // Margin boxes on a freed edge cannot render natively (their margin is
@@ -823,7 +823,8 @@ export async function build(opts: BuildOptions): Promise<BuildResult> {
       rectoDecls.length > 0 ||
       model.counterResets.length > 0 ||
       furnitureRoots.length > 0 ||
-      sideRoots.length > 0;
+      sideRoots.length > 0 ||
+      pinSites.length > 0;
     let tier: 1 | 2 | 3 =
       tier2.geometry.bleed > 0 || tier2.geometry.slug > 0 ? 2 : 1;
     let passes = 1;
@@ -882,6 +883,7 @@ export async function build(opts: BuildOptions): Promise<BuildResult> {
       for (const s of rectoSites) targets.add(s.id);
       for (const s of resetSites) targets.add(s.id);
       for (const r of [...furnitureRoots, ...sideRoots]) targets.add(r.id);
+      for (const site of pinSites) for (const id of [site.root, site.end, ...site.pins]) targets.add(id);
       await page.evaluate(
         `window.__gp.instrument(${JSON.stringify([...targets])})`,
       );
@@ -1121,6 +1123,12 @@ export async function build(opts: BuildOptions): Promise<BuildResult> {
           if (items.length)
             await page.evaluate(`window.__gp.setPinGeometry(${JSON.stringify(items)})`);
         }
+
+        // (e) each pin on the sheet it is written on (#519)
+        if (pinSites.length)
+          await page.evaluate(
+            `window.__gp.placePins(${JSON.stringify(pinSites)}, ${JSON.stringify(map)}, ${JSON.stringify({ default: contentHeightPx, named: namedContentHeightsPx })})`,
+          );
       };
 
       // §10 predict-then-verify: guess the page map from the viewer's multicol
@@ -1159,7 +1167,6 @@ export async function build(opts: BuildOptions): Promise<BuildResult> {
       for (let pass = 1; pass <= maxPasses; pass++) {
         passes = pass;
         prints++;
-        await placePins();
         bytes = await printPdf(page);
         const facts = await inspectPdf(bytes);
         // Chromium creates a /Dest for every id ANY link in the document
@@ -1207,9 +1214,6 @@ export async function build(opts: BuildOptions): Promise<BuildResult> {
     // and rasters below the print resolution bar. Content heights come from
     // the per-page-context table computed once at the top of the build.
     {
-      // Each pin on the sheet it is written on (#519), before auditing and
-      // printing. The viewer does the same (fragment.ts).
-      await placePins();
       const audit = await page.evaluate<Array<{ kind: string; what: string; detail: string }>>(
         `window.__gp.auditContent(${JSON.stringify({
           default: contentHeightPx,
@@ -2113,13 +2117,14 @@ async function predictPageMap(
     await page.evaluate(viewerScript);
 
     // Same calls, same order as the print page (build()'s Tier 3 setup):
-    // pinRoots -> stringSources -> forcedBreakSites -> xrefSites ->
+    // pinRoots -> pinSites -> stringSources -> forcedBreakSites -> xrefSites ->
     // counterResetSites. The order IS the id contract: every call hands out
     // `gp-m-N` anchors from one counter, so a call the print page makes that
     // this page skips shifts every later id onto the wrong element — the
     // pin pass measured exactly that as a predicted map pointing at the
     // string source instead of the pin root.
     await page.evaluate(`window.__gp.pinRoots()`);
+    await page.evaluate(`window.__gp.pinSites()`);
     await page.evaluate(`window.__gp.stringSources(${JSON.stringify(args.stringSets)})`);
     if (args.rectoDecls.length)
       await page.evaluate(
