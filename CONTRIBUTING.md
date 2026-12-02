@@ -15,7 +15,7 @@ Thank you for your interest in contributing to Gutterpress! This document provid
 
 ### Prerequisites
 
-- **Bun** v1.3.14 or later - [Install Bun](https://bun.sh)
+- **Bun** v1.4.5 or later - [Install Bun](https://bun.sh)
 - **Git** - Version control
 
 ### Initial Setup
