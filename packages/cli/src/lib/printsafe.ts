@@ -394,7 +394,7 @@ export interface CheckCssOptions {
 /**
  * Run print-safety checks against a CSS string. Returns one warning per finding
  * (errors for remote URLs / syntax errors; warnings for risky print effects).
- * A `/* gutterpress-disable-next-line <rule-id> *\/` comment silences that
+ * A `/* gp-check-disable-next-line <rule-id> *\/` comment silences that
  * rule on the line directly below it; `options.rules` applies the project's
  * per-rule levels (see lint-rules.ts).
  */

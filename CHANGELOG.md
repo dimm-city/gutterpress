@@ -20,6 +20,31 @@ This project follows [Semantic Versioning](https://semver.org/).
   the current files without changing publishing settings or sending anything.
 - Accounts opens directly from its icon between Settings and Help in the
   status bar.
+- **Raw HTML is reported.** Each HTML tag written into the markdown is a warning on its
+  line (code `raw_html`), from the markdown check: Gutterpress cannot check HTML, and a tag
+  left open styles everything after it. Comments, code, entities and HTML a plugin adds
+  are not reported. This replaces the same warning inside the gp-dimm-city plugin.
+- **Skip a line or a section of markdown in the Problems list.**
+  `<!-- gp-check-disable-next-line [ids] -->` now works for every check, not only
+  heading order and characters, and names a finding by its check id or its code; with no
+  id it skips every check. `<!-- gp-check-disable [ids] -->` ...
+  `<!-- gp-check-enable -->` skips every line between them, so a table can be skipped
+  whole. Directives are read from the parsed markdown, so one in a code block is an
+  example, not a directive. A build that validates first (the default) leaves skipped
+  findings out of its log too.
+- **`checks:` sets the level of a finding code** (`raw_html: off`), over its check's level.
+
+### Changed
+
+- **The skip comments are `gp-check-…`.** `gutterpress-disable-next-line` is now
+  `gp-check-disable-next-line`, in a stylesheet (`/* … */`) as in markdown; the old spelling
+  no longer does anything.
+- **Bun 1.4.5 or later** is needed to develop and build Gutterpress (CONTRIBUTING, CI).
+  tar 8's gzip codec uses the web-stream controller's `signal`, which Bun 1.3 lacks.
+- **The engine bundles are generated, not committed.** `gutterpress-viewer.js` and
+  `gutterpress-agent.js` are built from `packages/cli/src/engine` on `bun install`, before a
+  build, a typecheck and every test run, and only when an engine source changed. Nothing
+  committed can go stale, and the byte-compare freshness test is gone.
 
 ### Fixed
 
@@ -35,6 +60,16 @@ This project follows [Semantic Versioning](https://semver.org/).
   responses now install through the normal CLI and desktop paths without a
   download-limit override. Package and combined downloads remain uncapped;
   registry integrity verification and archive-extraction checks are unchanged.
+
+### Security
+
+- The CLI's npm extension installer uses tar 8, which fixes the tar 7 advisories (no tar 7
+  release is patched). Every archive-extraction check is unchanged.
+- cross-spawn 7.1.2 (critical), ws 8.23.1, glob 14.0.7 and minimatch 11.0.10. The advisories
+  left have no patched release that their dependents accept (tar 7 in electron-builder and
+  node-gyp, minimatch 9/10 and glob 13 via electron-builder and htmlhint); each is a
+  documented exception in `security-audit.yml`.
+
 
 ## [0.11.29] - 2026-11-16
 

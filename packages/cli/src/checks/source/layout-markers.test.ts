@@ -117,6 +117,11 @@ describe("source.markdown.layout-markers", () => {
       const rs = await runOn("@page My Cover Page\n\ntext\n");
       expect(rs.map((r) => r.code)).toEqual(["extra_bare_marker_token"]);
     });
+
+    test("raw HTML on a line does not hide a class typo on it: only a marker line's warning does", async () => {
+      const rs = await runWithCss("Text <b>bold</b> {.hilte}\n", { "book.css": ".hilite { color: blue }" });
+      expect(rs.map((r) => r.code)).toEqual(["unknown_class", "raw_html", "raw_html"]);
+    });
   });
 
   test("a plugin component's validate() results become findings, keeping its line and severity", async () => {

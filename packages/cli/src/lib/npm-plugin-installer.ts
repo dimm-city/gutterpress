@@ -10,7 +10,6 @@
  * recorded about it and nothing re-verifies it afterwards.
  */
 import { createHash, randomUUID, timingSafeEqual } from "node:crypto";
-import { createReadStream } from "node:fs";
 import {
   lstat,
   mkdir,
@@ -23,8 +22,6 @@ import {
   rmdir,
 } from "node:fs/promises";
 import path from "node:path";
-import { pipeline } from "node:stream/promises";
-import { createGunzip } from "node:zlib";
 import { maxSatisfying, satisfies, validRange } from "semver";
 
 import {
@@ -423,16 +420,11 @@ async function extractTarball(
   const { extract } = await import("tar");
   let rejected: Error | null = null;
   const seen = new Set<string>();
-  const metadataTypes = new Set([
-    "GlobalExtendedHeader",
-    "ExtendedHeader",
-    "NextFileHasLongLinkpath",
-    "NextFileHasLongPath",
-    "OldGnuLongPath",
-    "OldExtendedHeader",
-  ]);
   await mkdir(packageDir, { recursive: true });
-  const unpack = extract({
+  // tar reads the file and detects the gzip itself; PAX and long-name records
+  // are parsed inside it and never reach `filter`.
+  const extraction = extract({
+    file: archivePath,
     cwd: packageDir,
     strip: 1,
     strict: true,
@@ -444,7 +436,6 @@ async function extractTarball(
     filter: (entryPath, rawEntry) => {
       if (rejected) return false;
       const entry = rawEntry as { type: string; size: number };
-      if (metadataTypes.has(entry.type)) return true;
       if (entry.type === "Link" || entry.type === "SymbolicLink") {
         rejected = new SecurityInstallError(`The npm tarball contains an unsafe link: ${entryPath}`);
         return false;
@@ -482,7 +473,7 @@ async function extractTarball(
     },
   });
   try {
-    await pipeline(createReadStream(archivePath), createGunzip(), unpack);
+    await extraction;
   } catch (error) {
     if (rejected) throw rejected;
     if (error instanceof SecurityInstallError) throw error;
