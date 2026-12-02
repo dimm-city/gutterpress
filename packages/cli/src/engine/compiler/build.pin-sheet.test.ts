@@ -57,7 +57,7 @@ async function printed(body: string, mark: string, css = "") {
       for (const i of tc.items as Array<{ str: string; transform: number[] }>)
         if (i.str.includes(mark)) at.push({ page: n, y: i.transform[5]! });
     }
-    return { pages: result.pageCount, tier: result.tier, at };
+    return { pages: result.pageCount, passes: result.passes, at };
   } finally {
     await browser.close();
     await fsp.rm(dir, { recursive: true, force: true });
@@ -143,7 +143,7 @@ testIf(
 );
 
 testIf(
-  "blocks pushed to the next page take the pin with the text it is written after",
+  "blocks pushed to the next page take the pin with them",
   async () => {
     const block = `<div style="height:110px;break-inside:avoid">B</div>`;
     const body = (pin: string) =>
@@ -182,13 +182,12 @@ testIf(
 );
 
 testIf(
-  "a pin written exactly at a page break goes with the text before it, in print and the preview",
+  "a pin written right after a full page is on the next page, in print and the preview",
   async () => {
-    // 16 lines fill page 1 exactly: the pin is written at its foot
-    for (const edge of ["gp-top", "gp-bottom"]) {
-      const { print } = await onPage(`<div class="page">${lines(16)}<p class="gp-pin ${edge}">EDGEPIN</p>${lines(20, 16)}</div>`, "EDGEPIN", 1);
-      if (edge === "gp-bottom") expect(print.at[0]!.y).toBeLessThan(FOOT);
-      else expect(print.at[0]!.y).toBeGreaterThan(180 - 24 * PT - 12);
+    // 16 lines fill page 1 exactly. Edge-free pins only: a .gp-bottom pin
+    // frees its page's bottom margin, which makes room for more lines there.
+    for (const pin of [`<p><span class="gp-pin">EDGEPIN</span></p>`, `<p class="gp-pin">EDGEPIN</p>`]) {
+      await onPage(`<div class="page">${lines(16)}${pin}${lines(20, 16)}</div>`, "EDGEPIN", 2);
     }
   },
   240_000,
@@ -212,10 +211,35 @@ testIf(
 );
 
 testIf(
-  "a pin on a page root that fits one page needs no page lookup",
+  "a pin on a page root that fits one page prints once",
   async () => {
     const r = await printed(`<div class="page">${lines(3)}<p class="gp-pin gp-bottom">FOOTPIN</p></div>`, "FOOTPIN");
-    expect(r.tier).toBe(1);
+    expect(r.pages).toBe(1);
+    expect(r.passes).toBe(1);
+  },
+  120_000,
+);
+
+testIf(
+  "art opening a section that starts a new page sits on that page",
+  async () => {
+    const css = `section.ch { break-before: page; }`;
+    for (const before of [3, 20]) {
+      const body = `<style>${css}</style><div class="page">${lines(before)}<section class="ch"><p class="gp-pin gp-top">OPENER</p>${lines(20, before)}</section></div>`;
+      const text = await printed(body.replace('<p class="gp-pin gp-top">OPENER</p>', "<p>OPENER</p>"), "OPENER");
+      await onPage(body, "OPENER", text.at[0]!.page);
+    }
+  },
+  240_000,
+);
+
+testIf(
+  "a pin after a paragraph that runs onto the next page sits on that next page",
+  async () => {
+    const tail = Array.from({ length: 30 }, (_, i) => `word${i}`).join(" ");
+    const body = `<div class="page">${lines(12)}<p><a href="#x">LINK</a> ${tail} ${tail}</p><p class="gp-pin gp-top">TAILPIN</p>${lines(20, 12)}</div>`;
+    const end = await printed(body.replace('<p class="gp-pin gp-top">TAILPIN</p>', "<p>TAILPIN</p>"), "TAILPIN");
+    await onPage(body, "TAILPIN", end.at[0]!.page);
   },
   120_000,
 );

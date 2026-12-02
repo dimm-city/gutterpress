@@ -1,44 +1,19 @@
 /**
  * A pin belongs to the sheet it is written on (#519). A page root (`.page` /
  * `.spread`) is the containing block for `.gp-pin`, and a root can run across
- * several sheets, so the engine finds which of its sheets each pin is written
- * on and cuts the pin's box down to that sheet. A pin is written where the
- * text before it ends (`textBefore`), which is also where Chromium lays it out
- * from: that line's page is the pin's page (the root's first page when nothing
- * comes before it), and the root's last line gives its last sheet. The compiler agent reads those
- * pages from the printed PDF (`pinSites` / `placePins`, agent.ts), the viewer
- * from the fragment each lands in (`placeSpanningPins`, fragment.ts), with the
- * arithmetic here, so the PDF and the live preview agree. The DOM is typed
- * structurally, as in pin-edges.ts: the library build has no DOM lib.
+ * several sheets, so the viewer finds the sheet each pin's static position
+ * falls on and cuts the pin's box down to it (`placeSpanningPins`,
+ * fragment.ts); print copies that placement (`pinSheets` / `setPinSheets`,
+ * agent.ts). The arithmetic is here.
  */
 
-export interface FlowElement {
-  readonly parentElement: FlowElement | null;
-  readonly previousElementSibling: FlowElement | null;
-  readonly firstElementChild: FlowElement | null;
-}
-
-/**
- * The last in-flow element before `pin` inside `root`, in document order: the
- * text the pin is written after. null when nothing comes before it there.
- */
-export function textBefore<E extends FlowElement>(pin: E, root: E, inFlow: (el: E) => boolean): E | null {
-  for (let el: E | null = pin; el && el !== root; el = el.parentElement as E | null) {
-    for (let prev = el.previousElementSibling as E | null; prev; prev = prev.previousElementSibling as E | null) {
-      if (inFlow(prev)) return prev;
-    }
-  }
-  return null;
-}
-
-/** In the flow: not engine furniture, not hidden, not positioned out of it. */
-export function inFlow(tagName: string, style: { display: string; position: string }): boolean {
-  return (
-    !/^(GP-ANCHOR|SCRIPT|STYLE|TEMPLATE)$/.test(tagName) &&
-    style.display !== "none" &&
-    style.position !== "absolute" &&
-    style.position !== "fixed"
-  );
+/** A page root's stretch and its pins' sheet offsets, as the viewer placed them: what print copies. */
+export interface PinSheets {
+  /** the root's place among the document's `.page, .spread` */
+  index: number;
+  minHeight: string;
+  /** per pin whose containing block is the root, in document order; null when it keeps the whole root */
+  pins: Array<{ top: string; bottom: string } | null>;
 }
 
 /**

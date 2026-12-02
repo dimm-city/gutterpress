@@ -30,7 +30,7 @@ import {
 } from "../shared/pin-edges.ts";
 import { pageGeometryVarsCss } from "../shared/page-vars.ts";
 import { printAreaFromMeta } from "../shared/print-area.ts";
-import { inFlow, pinSheetOffsets, spanningMinHeight, textBefore } from "../shared/page-root-span.ts";
+import { pinSheetOffsets, spanningMinHeight } from "../shared/page-root-span.ts";
 
 export const PX_PER_PT = 96 / 72;
 
@@ -724,17 +724,16 @@ export function stabilizeFullHeightPageRoots(model: GcpmModel, strips: StripInfo
 
 /**
  * A pin belongs to the sheet it is written on (#519). In a page root that runs
- * across several sheets (fragments), a pin's sheet is the one the text before
- * it ends on (`textBefore`; the root's first sheet when nothing comes before it).
- * The root is stretched to whole sheets, so its last sheet is whole, and each
- * pin's box is cut down to its own sheet (`pinSheetOffsets`). Run once the
- * strips are measured (`indexInStrip` needs their page counts): the stretch's
- * 1px cushion keeps it from adding a sheet, and the offsets move no flow. Twin
- * of `placePins` in compiler/agent.ts, which reads the same places' pages from
- * the printed PDF.
+ * across several sheets (fragments), a pin's sheet is the one its static
+ * position falls on, read with its insets auto and its alignment at the start,
+ * then its own inline style put back exactly. The root is stretched to whole
+ * sheets, so its last sheet is whole, and each pin's box is cut down to its
+ * own sheet (`pinSheetOffsets`). Run once the strips are measured
+ * (`indexInStrip` needs their page counts): the stretch's 1px cushion keeps it
+ * from adding a sheet, and the offsets move no flow. Print copies this
+ * placement from the predict page (`pinSheets` / `setPinSheets`, agent.ts).
  */
 function placeSpanningPins(strips: StripInfo[]): void {
-  const flows = (el: Element) => inFlow(el.tagName, getComputedStyle(el));
   const writes: Array<() => void> = [];
   for (const strip of strips) {
     const { height, rowStride } = stripMetrics(strip.el);
@@ -752,9 +751,12 @@ function placeSpanningPins(strips: StripInfo[]): void {
       const sheets = sheetOf(rects[rects.length - 1]!) - start + 1;
       const min = spanningMinHeight(sheets, height, offset);
       const placed = pins.map((pin) => {
-        const ends = textBefore<Element>(pin, root, flows)?.getClientRects();
-        const at = ends?.length ? sheetOf(ends[ends.length - 1]!) - start : 0;
-        return { pin, offsets: pinSheetOffsets(at, sheets, height, offset) };
+        const authored = pin.style.cssText;
+        for (const [prop, value] of [["top", "auto"], ["bottom", "auto"], ["align-self", "start"]] as const)
+          pin.style.setProperty(prop, value, "important");
+        const at = pin.getClientRects()[0] ?? pin.getBoundingClientRect();
+        pin.style.cssText = authored;
+        return { pin, offsets: pinSheetOffsets(sheetOf(at) - start, sheets, height, offset) };
       });
       writes.push(() => {
         if (min != null) {

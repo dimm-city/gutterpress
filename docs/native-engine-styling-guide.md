@@ -148,11 +148,12 @@ smaller, more pages, different pagination) appears far from the cause.
   `--gp-pin-<edge>` on the root); `.gp-flush` zeroes those insets for art
   that runs to the paper, and the markdown check notes it (`flush_art`, an
   info). A `.page` that runs across several sheets is one containing block,
-  so the engines put each pin on the sheet it is written on (#519): a
-  zero-height probe marks where it is written, its page comes from the
-  printed PDF's named destinations (print) or the fragment it lands in (the
-  preview), and the pin's box is cut to that sheet through
-  `--gp-pin-sheet-top/-bottom` (`engine/shared/page-root-span.ts`).
+  so each pin goes on the sheet its static position falls on (#519): the
+  viewer reads that from its paginated layout, cuts the pin's box to that
+  sheet through `--gp-pin-sheet-top/-bottom` and stretches the root to whole
+  sheets (`placeSpanningPins`, `engine/shared/page-root-span.ts`), and print
+  copies the viewer's placement from its predict page, the layout the parity
+  gate holds print to.
 - **Fix B (when you truly need a pin on something else): give it a local
   containing block.** `position: relative` on the element's own wrapper
   (scope with `:has()` if the wrapper has no class). Remember: a semantic

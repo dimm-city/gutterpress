@@ -9,8 +9,8 @@
 import { leaderFillCount, LEADER_RE, RECTO_VERSO_VALUES } from "../shared/synthesis.ts";
 import { evaluate } from "../shared/content-value.ts";
 import { paddingOf, pinEdgesIn, pinKey, type PinEdge } from "../shared/pin-edges.ts";
-import { inFlow, pinSheetOffsets, spanningMinHeight, textBefore } from "../shared/page-root-span.ts";
 import { printAreaFromMeta, type PrintArea } from "../shared/print-area.ts";
+import type { PinSheets } from "../shared/page-root-span.ts";
 
 export interface StringSource {
   /** string name */
@@ -253,117 +253,46 @@ export interface PageContentHeights {
   named: Record<string, number>;
 }
 
-const flows = (el: Element) => inFlow(el.tagName, getComputedStyle(el));
-
-/** Elements that cannot hold the end anchor: it goes after them instead. */
-const REPLACED = /^(IMG|BR|HR|INPUT|TEXTAREA|SELECT|VIDEO|AUDIO|CANVAS|IFRAME|OBJECT|EMBED|PICTURE|svg|math)$/i;
-
-/**
- * Measurement id for where `el`'s text ends: an anchor, as `ensureAnchor`'s,
- * at the end of its deepest last in-flow element. An image cannot hold it, so
- * it goes after the image, or after the paragraph that is only that image
- * (core's `:only-child` rules must keep matching).
- */
-function ensureEndAnchor(el: Element): string {
-  for (;;) {
-    let last = el.lastElementChild;
-    while (last && !flows(last)) last = last.previousElementSibling;
-    if (!last) break;
-    el = last;
-  }
-  const parent = el.parentElement;
-  const after = REPLACED.test(el.tagName)
-    ? parent?.tagName === "P" && parent.childElementCount === 1 ? parent : el
-    : null;
-  const existing = after ? after.nextElementSibling : el.lastElementChild;
-  if (existing?.tagName === "GP-ANCHOR" && existing.hasAttribute("data-gp-end")) return existing.id;
-  const anchor = document.createElement("gp-anchor");
-  anchor.id = `gp-m-${++uid}`;
-  anchor.setAttribute("style", "display:inline");
-  anchor.setAttribute("data-gp-end", "");
-  if (after) after.after(anchor);
-  else el.append(anchor);
-  return anchor.id;
-}
-
-/** The pins of each `pinSites` entry, in order, for `placePins`. */
-let sitePins: HTMLElement[][] = [];
-
-/**
- * Pins, part 1 — for every page root that holds a pin and may run past one
- * sheet, the measurement ids `placePins` needs from the page map: the root's
- * first line (`ensureAnchor`), its last line (`ensureEndAnchor`) and, for each
- * pin, the end of the text it is written after (`textBefore`; the root's first
- * line when nothing comes before it). Anchors only: nothing new enters the layout. The print
- * page picks the roots (`contentHeights`); the predict page is handed the
- * same ones (`only`, their `index`), so both hand out the same anchor ids.
- */
-export function pinSites(
-  contentHeights: PageContentHeights | null,
-  only: number[] = [],
-): Array<{ index: number; root: string; end: string; pins: string[] }> {
-  const out: Array<{ index: number; root: string; end: string; pins: string[] }> = [];
-  sitePins = [];
-  const roots = Array.from(document.querySelectorAll<HTMLElement>(".page, .spread"));
-  for (const [index, root] of roots.entries()) {
+/** The pins of each page root, in document order: the key both pages share. */
+function rootsWithPins(): Array<{ index: number; root: HTMLElement; pins: HTMLElement[] }> {
+  return Array.from(document.querySelectorAll<HTMLElement>(".page, .spread")).flatMap((root, index) => {
     const pins = Array.from(root.querySelectorAll<HTMLElement>(".gp-pin")).filter((pin) => pin.offsetParent === root);
-    if (!pins.length) continue;
-    if (contentHeights ? root.getBoundingClientRect().height <= pageContextOf(root, contentHeights).height + 1 : !only.includes(index)) continue;
-    const start = ensureAnchor(root);
-    const end = ensureEndAnchor(root);
-    out.push({ index, root: start, end, pins: pins.map((pin) => {
-      const before = textBefore<Element>(pin, root, flows);
-      return before ? ensureEndAnchor(before) : start;
-    }) });
-    sitePins.push(pins);
-  }
-  return out;
+    return pins.length ? [{ index, root, pins }] : [];
+  });
 }
 
 /**
- * Pins, part 2 — each pin on the sheet it is written on, from a page map (the
- * predicted one or the one the last print measured). A root that runs across
- * N sheets is stretched to whole sheets, so its last sheet is whole, and each
- * pin's box is cut down to its own sheet (`pinSheetOffsets`). Only roots with a
- * pin are stretched: stretching any other would move whatever follows it. A
- * pin whose page is not in the map stays on the whole root. Idempotent. Twin of
- * `placeSpanningPins` in viewer/fragment.ts.
+ * Pins, read in the predict page once the viewer has laid it out: each page
+ * root's stretch and each pin's sheet offsets (`placeSpanningPins`,
+ * fragment.ts). A pin is placed by its static position, which only the
+ * paginated layout knows; the viewer's is the one the parity gate holds to
+ * print's, so print copies it (`setPinSheets`) rather than measure again.
  */
-export function placePins(
-  sites: Array<{ root: string; end: string; pins: string[] }>,
-  map: Record<string, number>,
-  contentHeights: PageContentHeights,
-): void {
-  sites.forEach((site, i) => {
-    const root = anchorHost(site.root) as HTMLElement | null;
-    if (!root) return;
-    if (root.dataset.gpSpanMin) {
-      root.style.minHeight = root.dataset.gpSpanMin === "-" ? "" : root.dataset.gpSpanMin;
-      delete root.dataset.gpSpanMin;
-    }
-    const first = map[site.root];
-    const last = map[site.end];
-    const sheets = first !== undefined && last !== undefined ? last - first + 1 : 1;
-    const content = pageContextOf(root, contentHeights).height;
-    const min = spanningMinHeight(sheets, content);
-    if (min != null) {
-      root.dataset.gpSpanMin = root.style.minHeight || "-";
-      root.style.minHeight = `${min}px`;
-    }
-    site.pins.forEach((id, j) => {
-      const pin = sitePins[i]?.[j];
-      if (!pin) return;
-      const at = map[id];
-      const offsets = first !== undefined && at !== undefined ? pinSheetOffsets(at - first, sheets, content) : null;
-      if (offsets) {
-        pin.style.setProperty("--gp-pin-sheet-top", `${offsets.top}px`);
-        pin.style.setProperty("--gp-pin-sheet-bottom", `${offsets.bottom}px`);
-      } else {
-        pin.style.removeProperty("--gp-pin-sheet-top");
-        pin.style.removeProperty("--gp-pin-sheet-bottom");
-      }
+export function pinSheets(): PinSheets[] {
+  return rootsWithPins().map(({ index, root, pins }) => ({
+    index,
+    minHeight: root.dataset.gpSpanMin ? root.style.minHeight : "",
+    pins: pins.map((pin) => {
+      const top = pin.style.getPropertyValue("--gp-pin-sheet-top");
+      return top ? { top, bottom: pin.style.getPropertyValue("--gp-pin-sheet-bottom") } : null;
+    }),
+  }));
+}
+
+/** Pins, set in the print page from the predict page's `pinSheets`. */
+export function setPinSheets(sheets: PinSheets[]): void {
+  const roots = rootsWithPins();
+  for (const placed of sheets) {
+    const target = roots.find((r) => r.index === placed.index);
+    if (!target) continue;
+    if (placed.minHeight) target.root.style.minHeight = placed.minHeight;
+    placed.pins.forEach((offsets, i) => {
+      const pin = target.pins[i];
+      if (!pin || !offsets) return;
+      pin.style.setProperty("--gp-pin-sheet-top", offsets.top);
+      pin.style.setProperty("--gp-pin-sheet-bottom", offsets.bottom);
     });
-  });
+  }
 }
 
 /** The page name and content height of the `@page` context an element lands in. */
@@ -712,8 +641,8 @@ export function setPinFurniture(
 
 const api = {
   auditContent,
-  pinSites,
-  placePins,
+  pinSheets,
+  setPinSheets,
   collectCss,
   forcedBreakSites,
   counterResetSites,
