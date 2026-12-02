@@ -67,6 +67,12 @@ This project follows [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 
+- **A pin sits on the printed page it is written on.** In an `@page` block that runs across several
+  pages, a pin was placed on the whole block: one with no edge landed in the block's middle, often on
+  an earlier page behind other text, and a `.gp-bottom` pin written mid-block went to the block's last
+  page. Each pin now uses the page its place in the text falls on, in print and in the preview, so the
+  `engine.pin.page-span` warning about the old placement is gone.
+
 - The Update control is hidden while Sending is shown, including sends
   started by the host. Other status wording and behavior are unchanged.
 - The live Problems list now includes image and font checks, including large

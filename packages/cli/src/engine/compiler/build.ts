@@ -199,7 +199,6 @@ export type BuildDiagnosticCode =
   | "engine.multicol.dead-column"
   | "engine.content.overheight"
   | "engine.image.low-dpi"
-  | "engine.pin.page-span"
   | "engine.page-background.unreferenced"
   | "engine.hyphenation.unsupported"
   | "engine.ready.timeout";
@@ -213,7 +212,6 @@ export const BUILD_DIAGNOSTIC_CODES: readonly BuildDiagnosticCode[] = [
   "engine.multicol.dead-column",
   "engine.content.overheight",
   "engine.image.low-dpi",
-  "engine.pin.page-span",
   "engine.page-background.unreferenced",
   "engine.hyphenation.unsupported",
   "engine.ready.timeout",
@@ -567,16 +565,14 @@ export async function build(opts: BuildOptions): Promise<BuildResult> {
     await page.evaluate(`window.__gp.addCss("gp-page-vars", ${JSON.stringify(pageVarsCss)})`);
     log(`page geometry published (--gp-content-h: ${Math.round(contentHeightPx)}px, --gp-page-*)`);
 
-    // A bottom pin in a page root longer than one sheet belongs at the foot of
-    // its last sheet (#519). Run before every print that can ship (the tier-3
-    // loop, the audit); idempotent. The viewer does the same (fragment.ts).
-    const extendRoots = () =>
-      page.evaluate(
-        `window.__gp.extendPageRoots(${JSON.stringify({
-          default: contentHeightPx,
-          named: namedContentHeightsPx,
-        })})`,
-      );
+    // A pin in a page root longer than one sheet belongs to the sheet it is
+    // written on, and a pin on the last sheet has the whole sheet (#519): the
+    // root is stretched to whole sheets, then each pin is cut down to its
+    // sheet. Run before every print that can ship (the tier-3 loop, the
+    // audit); idempotent. The viewer does the same (fragment.ts).
+    const heights = JSON.stringify({ default: contentHeightPx, named: namedContentHeightsPx });
+    const placePins = () =>
+      page.evaluate(`window.__gp.placePins(${heights})`);
 
     // ---- pinned edges: what needs the root's physical page ---------------
     // Margin boxes on a freed edge cannot render natively (their margin is
@@ -1163,7 +1159,7 @@ export async function build(opts: BuildOptions): Promise<BuildResult> {
       for (let pass = 1; pass <= maxPasses; pass++) {
         passes = pass;
         prints++;
-        await extendRoots();
+        await placePins();
         bytes = await printPdf(page);
         const facts = await inspectPdf(bytes);
         // Chromium creates a /Dest for every id ANY link in the document
@@ -1211,10 +1207,9 @@ export async function build(opts: BuildOptions): Promise<BuildResult> {
     // and rasters below the print resolution bar. Content heights come from
     // the per-page-context table computed once at the top of the build.
     {
-      // A bottom pin in a page root longer than one sheet belongs at the foot of
-      // its last sheet (#519): stretch the root to whole sheets before auditing
-      // and printing. The viewer does the same (fragment.ts).
-      await extendRoots();
+      // Each pin on the sheet it is written on (#519), before auditing and
+      // printing. The viewer does the same (fragment.ts).
+      await placePins();
       const audit = await page.evaluate<Array<{ kind: string; what: string; detail: string }>>(
         `window.__gp.auditContent(${JSON.stringify({
           default: contentHeightPx,
@@ -1226,11 +1221,6 @@ export async function build(opts: BuildOptions): Promise<BuildResult> {
           diagnose(
             "engine.content.overheight",
             `${w.what} is taller than one page (${w.detail}): print splits it across pages while the on-screen preview clips it, so the two will not agree here.`,
-          );
-        else if (w.kind === "pin-span")
-          diagnose(
-            "engine.pin.page-span",
-            `.gp-pin .gp-bottom on ${w.what} is in an @page block that runs across ${w.detail} pages, so it is placed at the foot of the last page, not beside the text it follows. Move it to the end of the block, or start a new @page before the content it should sit with.`,
           );
         else
           diagnose(

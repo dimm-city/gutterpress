@@ -12,11 +12,11 @@ import { launchChromium } from "../shared/cdp.ts";
 import { build } from "./build.ts";
 
 /**
- * #519: a `.gp-bottom` pin in a page root that runs across N sheets sits at
- * the foot of the LAST sheet (the root gets N sheets of min-height, less the
- * core cushion), and the page count does not grow. `engine.pin.page-span`
- * warns only when the pin is not the last thing in the root, because then it
- * no longer sits where it was written.
+ * #519: a pin in a page root that runs across N sheets belongs to the sheet it
+ * is written on. A `.gp-bottom` pin at the end of the root sits at the foot of
+ * the LAST sheet (the root gets N sheets of min-height, less the core
+ * cushion), one written earlier at the foot of its own sheet, and a pin with
+ * no edge in the middle of its own sheet. The page count does not grow.
  */
 
 const lines = (n: number) =>
@@ -35,7 +35,7 @@ const doc = (body: string) => `${head}${body}`;
 const chromium = await resolveChromiumExecutable();
 const testIf = chromium ? test : test.skip;
 
-async function run(html: string) {
+async function run(html: string, mark = "FOOTPIN") {
   const dir = await fsp.mkdtemp(path.join(process.env.GP_FIXTURE_DIR ?? os.tmpdir(), "gp-pin-span-"));
   const browser = await launchChromium();
   try {
@@ -47,13 +47,9 @@ async function run(html: string) {
     for (let n = 1; n <= pdf.numPages; n++) {
       const tc = await (await pdf.getPage(n)).getTextContent();
       for (const i of tc.items as Array<{ str: string; transform: number[] }>)
-        if (i.str.includes("FOOTPIN")) pin.push({ page: n, y: i.transform[5]! });
+        if (i.str.includes(mark)) pin.push({ page: n, y: i.transform[5]! });
     }
-    return {
-      pages: result.pageCount,
-      pin,
-      findings: result.diagnostics.filter((d) => d.code === "engine.pin.page-span"),
-    };
+    return { pages: result.pageCount, pin };
   } finally {
     await browser.close();
     await fsp.rm(dir, { recursive: true, force: true });
@@ -71,7 +67,6 @@ testIf(
     expect(withPin.pin[0]!.page).toBe(2);
     // the foot: within a line of the 18pt bottom margin (the text ends ~6 lines up)
     expect(withPin.pin[0]!.y).toBeLessThan(18 + 12);
-    expect(withPin.findings).toHaveLength(0);
   },
   120_000,
 );
@@ -92,7 +87,22 @@ testIf(
 );
 
 testIf(
-  "a pin at the end of a long root does not warn when the engine appends its furniture layer after it",
+  "a one-sheet root is unchanged; in a long root a bottom pin sits at the foot of the sheet it is written on",
+  async () => {
+    const one = await run(doc(`<div class="page">${lines(3)}${PIN}</div>`));
+    expect(one.pages).toBe(1);
+    expect(one.pin[0]!.y).toBeLessThan(18 + 12);
+
+    const mid = await run(doc(`<div class="page">${lines(3)}${PIN}${lines(19)}</div>`));
+    expect(mid.pages).toBe(2);
+    expect(mid.pin).toEqual([{ page: 1, y: expect.any(Number) }]);
+    expect(mid.pin[0]!.y).toBeLessThan(18 + 12);
+  },
+  120_000,
+);
+
+testIf(
+  "a pin at the end of a long root adds no sheet when the engine appends its furniture layer after it",
   async () => {
     // a footer margin box on the freed bottom edge is re-homed into the pin
     // root as a `.gp-pin-furniture` layer, which follows the pin in the DOM
@@ -103,27 +113,21 @@ testIf(
       ),
     );
     expect(r.pages).toBe(2);
-    expect(r.findings).toHaveLength(0);
+    expect(r.pin[0]!.page).toBe(2);
   },
   120_000,
 );
 
 testIf(
-  "a one-sheet root is unchanged, and a mid-root bottom pin in a long root warns",
+  "a pin with no edge is centred on the sheet it is written on, not on the whole root",
   async () => {
-    const one = await run(doc(`<div class="page">${lines(3)}${PIN}</div>`));
-    expect(one.pages).toBe(1);
-    expect(one.pin[0]!.y).toBeLessThan(18 + 12);
-    expect(one.findings).toHaveLength(0);
-
-    const mid = await run(
-      doc(`<div class="page">${lines(3)}<img class="gp-pin gp-bottom" alt="" src="pin.svg?mid">${lines(19)}</div>`),
-    );
-    expect(mid.pages).toBe(2);
-    expect(mid.findings).toHaveLength(1);
-    expect(mid.findings[0]!.message).toContain("?mid");
-    expect(mid.findings[0]!.message).toMatch(/runs across 2 pages/);
-    expect(mid.findings[0]!.message).toContain("foot of the last page");
+    // written on sheet 2 of a three-sheet root (16 lines a sheet): the middle of page 2
+    const r = await run(doc(`<div class="page">${lines(20)}<p class="gp-pin">MIDPIN</p>${lines(20)}</div>`), "MIDPIN");
+    expect(r.pages).toBe(3);
+    expect(r.pin).toHaveLength(1);
+    expect(r.pin[0]!.page).toBe(2);
+    // the sheet is 240px (180pt) tall: its middle is 90pt up, give or take the line
+    expect(Math.abs(r.pin[0]!.y - 90)).toBeLessThan(12);
   },
   120_000,
 );

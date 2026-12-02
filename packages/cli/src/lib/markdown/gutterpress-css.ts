@@ -114,12 +114,12 @@
  * margin:0 / max-width:100% beat the float declarations; the edge modifiers
  * beat .gp-pin's center defaults.
  *
- * .gp-pin semantics, stated honestly: it pins within its @page/@spread
- * CONTAINER, not "the sheet edge". A .page div that fragments across
- * several printed sheets is ONE containing block, so align-self:end is the
- * end of the run. For the single-page layouts pin is meant for (title
- * pages, chapter openers, watermark pages) the two are the same thing. A
- * .gp-pin outside any @page/@spread resolves against the document canvas
+ * .gp-pin semantics: it pins within its @page/@spread container, on the
+ * printed sheet it is written on. A .page div that fragments across several
+ * printed sheets is ONE containing block, so the engine cuts each pin's box
+ * down to its own sheet (--gp-pin-sheet-top/-bottom, set on the pin by
+ * engine/shared/page-root-span.ts): .gp-bottom is that sheet's foot, no edge
+ * its middle. A .gp-pin outside any @page/@spread resolves against the document canvas
  * and can print on a completely different sheet — the gp_pin_scope_check
  * core rule below warns at parse time (`pin_outside_page`), and the
  * compiler's engine.abspos.leak diagnostic catches the raw-HTML cases the
@@ -283,13 +283,15 @@ img.gp-shape {
 /* pin — within the nearest positioned ancestor (.page/.spread, rule above).
    The four insets are the pin box: 0 (the text block's edge) unless an
    engine set --gp-pin-<edge> on the page root for an edge a pin uses (the
-   art-safe line). Non-auto insets and the explicit centers are
-   load-bearing; see doctrine comment. */
+   art-safe line). A root that runs across several sheets is cut down to the
+   sheet the pin is written on: the engine sets --gp-pin-sheet-top/-bottom on
+   the pin (shared/page-root-span.ts). Non-auto insets and the explicit
+   centers are load-bearing; see doctrine comment. */
 .gp-pin {
   position: absolute;
-  top: var(--gp-pin-top, 0px);
+  top: calc(var(--gp-pin-sheet-top, 0px) + var(--gp-pin-top, 0px));
   right: var(--gp-pin-right, 0px);
-  bottom: var(--gp-pin-bottom, 0px);
+  bottom: calc(var(--gp-pin-sheet-bottom, 0px) + var(--gp-pin-bottom, 0px));
   left: var(--gp-pin-left, 0px);
   align-self: center;
   justify-self: center;
@@ -315,7 +317,7 @@ img.gp-shape {
 .gp-pin.gp-full-height,
 .gp-pin.gp-full {
   max-width: calc(100% - var(--gp-pin-left, 0px) - var(--gp-pin-right, 0px));
-  max-height: calc(100% - var(--gp-pin-top, 0px) - var(--gp-pin-bottom, 0px));
+  max-height: calc(100% - var(--gp-pin-sheet-top, 0px) - var(--gp-pin-sheet-bottom, 0px) - var(--gp-pin-top, 0px) - var(--gp-pin-bottom, 0px));
   object-fit: cover;
 }
 .gp-pin.gp-full-width,
@@ -324,7 +326,7 @@ img.gp-shape {
 }
 .gp-pin.gp-full-height,
 .gp-pin.gp-full {
-  height: calc(100% - var(--gp-pin-top, 0px) - var(--gp-pin-bottom, 0px));
+  height: calc(100% - var(--gp-pin-sheet-top, 0px) - var(--gp-pin-sheet-bottom, 0px) - var(--gp-pin-top, 0px) - var(--gp-pin-bottom, 0px));
 }
 
 /* the escape hatch — the paper's edge, past the printer's safe area: the
