@@ -50,13 +50,12 @@
  *      which drops focus to <body>; Escape pressed then still closes Book setup
  *      (the original #448 bug, fixed by dialogBehavior in #451).
  *   6. For a book that can back up (closing Accounts makes the app look at its
- *      online copy again, stubbed as ready) the status bar shows no Update
- *      button while it is backed up with automatic backing up on, and one
- *      Update button after the status control once it is off (it replaced Get
- *      latest and Sync). Update runs a full pass and reads "Updating…" while it
- *      runs. New changes online raise a toast whose action is Get the changes
- *      (a pass with `push: false`), the bar reads "New changes online", and
- *      both clear once the changes are in. Online then still offers Back up
+ *      online copy again, stubbed as ready) the status bar has one control for
+ *      the online copy, the status itself, with automatic backing up on or off:
+ *      no second button to get or send. New changes online raise a toast whose
+ *      action is Get changes, the bar reads "New changes online", and a click
+ *      on the status gets them (a pass with `push: false`); both clear once the
+ *      changes are in. Online then still offers Back up
  *      now. The bar still fits with one status message and a quick Drafts picker,
  *      at 700px and 260px.
  *   7. The Settings, Accounts and Open from GitHub controls 0.11.22 had are
@@ -72,7 +71,7 @@
  *      email has its Reset and typing a Gitea server's address links to that
  *      server's own token page (an unknown one, to the guide). Troubleshooting
  *      is pictured as it is.
- *   8. A Reader sees no status control, Update button or new-changes toast,
+ *   8. A Reader sees no status control or new-changes toast,
  *      even in that state.
  *
  * Screenshots: <os tmpdir>/online-copy-{bar,bar-auto,bar-sync,bar-get-latest,
@@ -857,11 +856,11 @@ log(`focus after Save a version: ${focusAfterSave}`);
 await press("Escape", "Escape", 27);
 check(await waitFor(`!document.querySelector('#project-settings-panel')`, 3000), `Escape after Save a version closes Book setup (focus was ${focusAfterSave})`);
 
-// ── 12b. automatic backing up off: the one Update button beside the status control ─
+// ── 12b. the status is the one control for the online copy ──────────────────
 // The passes and the update check are still stubbed (step 12). Closing Accounts makes
-// the app look at the online copy again (stubbed as ready), so the book can back up;
-// the Update button shows only once Settings turns automatic backing up off (it replaced
-// Get latest and Sync).
+// the app look at the online copy again (stubbed as ready), so the book can back up.
+// With automatic backing up on or off there is no second button to get or send: the
+// status says what is waiting and a click on it does it.
 await evalJs(`window.__sync.calls = []; window.__sync.diagnosed = 0; true`);
 const openSettings = async () => {
   await click('.status-bar button[aria-label="Settings"]');
@@ -878,51 +877,44 @@ await click('button[aria-label="Close accounts"]');
 check(await waitFor(`window.__sync.diagnosed > 0`), "closing Accounts made the app look at the online copy again");
 await closeSettings();
 await sleep(500);
-const updateBtn = `document.querySelector('.status-bar button.labelled')`;
-check(!(await evalJs(`!!(${updateBtn})`)), "a book that is online with automatic sending on shows no Update button");
+const barButtons = `[...document.querySelectorAll('.status-bar .status-left button')].map((b) => b.getAttribute('aria-label') ?? b.textContent.trim())`;
+const onlyStatus = async (what) => {
+  const labels = await evalJs(barButtons);
+  check(!labels.some((l) => /^(Update|Updating…|Get changes|Send now|Get latest|Sync)$/.test(l)), `${what}: no second button to get or send (${labels.join(", ")})`);
+};
+await onlyStatus("automatic sending on");
 await screenshot(join(tmpdir(), "online-copy-bar-auto.png"));
 await openSettings();
 await evalJs(`(() => { const sw = document.querySelector('#settings-autosync'); sw.checked = false; sw.dispatchEvent(new Event('change', { bubbles: true })); return true; })()`);
 await closeSettings();
 await sleep(500);
-check(!(await evalJs(`!!(${updateBtn})`)), "online, even with automatic sending off, the bar shows no button: nothing to get or send");
+await onlyStatus("automatic sending off");
 
-// Changes online: the toast, the bar line and the one button all name the same action.
+// Changes online: the toast names the action, the status says so, and a click on it gets them.
 await evalJs(`window.__sync.updatesOnline = true; window.dispatchEvent(new Event('focus')); true`);
 const prompt = `[...document.querySelectorAll('.toast')].find((t) => t.querySelector('.toast-message')?.textContent.trim() === 'New changes are online for this book.')`;
-const newsReady = await waitFor(`!!(${prompt}) && !!(${updateBtn})`);
+const statusText = `document.querySelector('.status-bar .status-control').innerText.replace(/\\s+/g, ' ').trim()`;
+const newsReady = await waitFor(`!!(${prompt}) && ${statusText} === 'New changes online'`);
 if (!newsReady) log('online news diagnostic: ' + JSON.stringify(await evalJs(`({state:document.querySelector('.status-control')?.dataset.state,text:document.querySelector('.status-control')?.textContent,toasts:[...document.querySelectorAll('.toast')].map(t=>t.textContent),sync:window.__sync})`)));
-check(newsReady, "new changes online raise the toast and the bar's button");
+check(newsReady, "new changes online raise the toast and the status says so");
 const shape = await evalJs(`(() => {
-  const bar = document.querySelector('.status-bar');
-  const btn = ${updateBtn};
-  const left = (el) => el.getBoundingClientRect().left;
+  const control = document.querySelector('.status-bar .status-control');
   return {
-    text: btn.textContent.trim(),
-    title: btn.title,
-    hasIcon: !!btn.querySelector('svg'),
-    disabled: btn.disabled,
-    bar: document.querySelector('.status-bar .status-control').innerText.replace(/\\s+/g, ' ').trim(),
-    toast: (${prompt}).querySelector('.toast-message').textContent.trim(),
+    title: control.title,
     action: (${prompt}).querySelector('.toast-action')?.textContent.trim(),
-    order: [left(bar.querySelector('button[aria-label^="Books"]')), left(bar.querySelector('.status-control')), left(btn), left(bar.querySelector('button[aria-label="Settings"]'))],
-    labels: [...bar.querySelectorAll('button')].map((b) => b.getAttribute('aria-label') ?? b.textContent.trim()),
   };
 })()`);
-log(`bar with its button: ${JSON.stringify(shape)}`);
-check(shape.text === "Get changes" && shape.hasIcon && !shape.disabled, "the button is an icon and the words Get changes");
-check(shape.action === "Get changes", `the toast names the same action (${shape.action})`);
-check(shape.bar === "New changes online", `the bar says so (${shape.bar})`);
-check(shape.title === "Get the changes from the online copy. Your own changes stay as they are.", `its tooltip says what it does (${shape.title})`);
-check(shape.order.every((x, i) => i === 0 || x > shape.order[i - 1]), `the bar reads Books, status, button, then settings (${shape.order.map(Math.round)})`);
-check(!shape.labels.some((l) => /Update|Get latest|^Sync/.test(l)), `no Update, Get latest or Sync in the bar (${shape.labels.join(", ")})`);
+log(`status with news: ${JSON.stringify(shape)}`);
+check(shape.action === "Get changes", `the toast names the action (${shape.action})`);
+check(/Click to get the changes/.test(shape.title), `the status's tooltip says a click gets them (${shape.title})`);
+await onlyStatus("new changes online");
 await sleep(600); // let the toast finish fading in
 await screenshot(join(tmpdir(), "online-copy-bar-sync-updates.png"));
-await click(".status-bar button.labelled");
-check(await waitFor(`${updateBtn}?.textContent.trim() === 'Updating…' && ${updateBtn}.disabled`), "while it runs the button reads Updating…, and waits");
-check(await evalJs(`window.__sync.calls.length === 1 && window.__sync.calls[0].push === false`), "Get changes asked for the pass that sends nothing (push: false)");
+await click(".status-bar .status-control");
+check(await waitFor(`${statusText} === 'Getting changes…'`), "while it runs the status reads Getting changes…");
+check(await evalJs(`window.__sync.calls.length === 1 && window.__sync.calls[0].push === false`), "a click on New changes online asked for the pass that sends nothing (push: false)");
 await evalJs(`window.__sync.release(); true`);
-check(await waitFor(`!(${prompt}) && !(${updateBtn}) && /^(?!New changes)/.test(document.querySelector('.status-bar .status-control').innerText.replace(/\\s+/g, ' ').trim())`), "the cue, the button and the stale toast clear once the changes are in");
+check(await waitFor(`!(${prompt}) && /^(?!New changes)/.test(${statusText})`), "the cue and the stale toast clear once the changes are in");
 
 // Online, with automatic backing up off: the same Back up now (#485), and the switch says off.
 await evalJs(`window.__sync.unsaved = 1; true`);
@@ -944,7 +936,6 @@ for (const width of [700, 260]) {
   await sleep(800);
   const narrow = await evalJs(`(() => {
     const bar = document.querySelector('.status-bar').getBoundingClientRect();
-    const btn = document.querySelector('.status-bar button.labelled') ?? document.querySelector('.status-bar button[aria-label="Settings"]');
     const control = document.querySelector('.status-bar .status-control');
     const text = document.querySelector('.status-bar .status-text');
     const here = control.querySelector('.here');

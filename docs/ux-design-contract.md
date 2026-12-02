@@ -565,12 +565,11 @@ buttons.
   a minute, and is never announced. Unsaved work and failed saves take priority,
   followed by version-history problems, passages to decide and online-copy news.
   A shape carries the tone, not colour alone. A click does the useful next thing:
-  save unsaved work, open passages to decide, or explain the state in the existing
-  small popover. Tooltips explain the state and any action.
-  One contextual button shows when there is something to get or send:
-  **Get changes**, **Send now**, or **Update** when both places have changes.
-  There is no redundant idle button. At narrow widths the message ellipsizes;
-  the draft name and action controls remain reachable. The Online tab keeps
+  save unsaved work, open passages to decide, get or send changes (get the
+  online changes, send yours, or both when both places have changes), or explain
+  the state in the existing small popover. Tooltips explain the state and any
+  action. There is no second button for the same thing. At narrow widths the
+  message ellipsizes; the draft name and status remain reachable. The Online tab keeps
   **Back up now** and **Get latest**. A Reader sees no status or draft controls
   and no online toasts; latest changes arrive automatically.
 - **Drafts are SHIPPED in Book setup → Online** (#448, which replaced

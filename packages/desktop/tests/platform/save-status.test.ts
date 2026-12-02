@@ -116,48 +116,33 @@ describe("statusLine: where it stands with the online copy", () => {
     expect(text({ ...online, gettingLatest: true })).toBe("Getting changes…");
   });
 
-  test("Sending hides Update for host and user initiated sends, with automatic backups on or off", () => {
-    for (const autoBackup of [true, false]) {
-      for (const state of [{ sync: "syncing" as const }, { backingUp: true, sync: "synced" as const }]) {
-        const line = statusLine(input({ ...online, canSync: true, autoBackup, ...state }));
-        expect(line.text).toBe("Sending…");
-        expect(line.button).toBeUndefined();
-      }
+  test("Sending, from the host or the author, is only the status", () => {
+    for (const state of [{ sync: "syncing" as const }, { backingUp: true, sync: "synced" as const }]) {
+      expect(statusLine(input({ ...online, ...state }))).toMatchObject({ text: "Sending…", click: "popover" });
     }
-  });
-
-  test("Getting changes keeps its existing manual Update control", () => {
-    expect(statusLine(input({ ...online, canSync: true, autoBackup: false, gettingLatest: true })).button).toEqual({ label: "Update", action: "update" });
   });
 
   test("sending outranks the ahead/behind it is about to fix", () => {
     expect(key({ ...online, backingUp: true, sync: "synced", updatesAvailable: true, extra: { ahead: 2 } })).toBe("backing-up");
   });
 
-  test("ahead: a count when the host gave one, a Send button and a Send now action", () => {
-    const l = statusLine(input({ ...online, canSync: true, sync: "unsent", extra: { ahead: 3 } }));
-    expect(l).toMatchObject({ key: "ahead", text: "3 changes not online yet", icon: "cloud-upload", tone: "warn" });
-    expect(l.primary).toEqual({ id: "back-up", label: "Send now" });
-    expect(l.button).toEqual({ label: "Send now", action: "back-up" });
+  test("ahead: a count when the host gave one; a click sends", () => {
+    const l = statusLine(input({ ...online, sync: "unsent", extra: { ahead: 3 } }));
+    expect(l).toMatchObject({ key: "ahead", text: "3 changes not online yet", icon: "cloud-upload", tone: "warn", click: "action", clickAction: "back-up" });
     expect(text({ ...online, sync: "synced", extra: { ahead: 1 } })).toBe("1 change not online yet");
     expect(text({ ...online, sync: "unsent" })).toBe("Not online yet");
   });
 
-  test("behind: from the check or the host, with a Get the changes action", () => {
+  test("behind: from the check or the host; a click gets the changes", () => {
     for (const over of [{ updatesAvailable: true, sync: "synced" as const }, { sync: "synced" as const, extra: { behind: true } }]) {
       const l = statusLine(input({ ...online, ...over }));
-      expect(l).toMatchObject({ key: "behind", text: "New changes online", icon: "cloud-download", tone: "plain" });
-      expect(l.primary).toEqual({ id: "get-changes", label: "Get changes" });
-      expect(l.button).toEqual({ label: "Get changes", action: "get-changes" });
+      expect(l).toMatchObject({ key: "behind", text: "New changes online", icon: "cloud-download", tone: "plain", click: "action", clickAction: "get-changes" });
     }
   });
 
   test("behind and ahead is one Update", () => {
     const l = statusLine(input({ ...online, updatesAvailable: true, sync: "unsent", extra: { ahead: 2 } }));
-    expect(l).toMatchObject({ key: "behind-ahead", text: "Changes here and online", headline: "New changes online and on this computer" });
-    expect(l.detail).toBe("Update brings in the online changes, then sends yours. If the same passage changed in both places, you'll choose which to keep.");
-    expect(l.primary).toEqual({ id: "update", label: "Update" });
-    expect(l.button).toEqual({ label: "Update", action: "update" });
+    expect(l).toMatchObject({ key: "behind-ahead", text: "Changes here and online", click: "action", clickAction: "update" });
   });
 
   test("offline", () => {
@@ -286,21 +271,11 @@ describe("statusLine: precedence", () => {
 });
 
 describe("statusLine: buttons, tooltips and tone shapes", () => {
-  test("the bar button shows only when there is something to get or send", () => {
-    const base = { hasRemote: true, canSync: true, autoBackup: false } as const;
-    expect(statusLine(input({ ...base, sync: "synced", extra: { lastSyncAt: ago(MIN) } })).button).toBeUndefined();
-    expect(statusLine(input({ ...base, autoBackup: true, sync: "synced", extra: { lastSyncAt: ago(MIN) } })).button).toBeUndefined();
-    expect(statusLine(input({ ...base, checked: true })).button).toBeUndefined();
-  });
-
-  test("one name per action: Get changes, Send now, Update only for both", () => {
-    const base = { hasRemote: true, canSync: true } as const;
-    const behind = statusLine(input({ ...base, updatesAvailable: true, sync: "synced" }));
-    const ahead = statusLine(input({ ...base, sync: "unsent" }));
-    const both = statusLine(input({ ...base, updatesAvailable: true, sync: "unsent" }));
-    expect([behind.button?.label, behind.primary?.label]).toEqual(["Get changes", "Get changes"]);
-    expect([ahead.button?.label, ahead.primary?.label]).toEqual(["Send now", "Send now"]);
-    expect([both.button?.label, both.primary?.label]).toEqual(["Update", "Update"]);
+  test("a click does the fix only when there is something to get or send; otherwise it explains", () => {
+    const base = { hasRemote: true } as const;
+    expect(statusLine(input({ ...base, sync: "synced", extra: { lastSyncAt: ago(MIN) } })).click).toBe("popover");
+    expect(statusLine(input({ ...base, checked: true })).click).toBe("popover");
+    expect(statusLine(input({ ...base, sync: "unsent" })).clickAction).toBe("back-up");
   });
 
   test("Send now in the backed-up popover is the quiet button", () => {

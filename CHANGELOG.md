@@ -48,6 +48,10 @@ This project follows [Semantic Versioning](https://semver.org/).
 
 ### Changed
 
+- **The status bar has one control for the online copy.** The separate _Send now_, _Get
+  changes_ and _Update_ button beside the status is gone: when something is waiting, the
+  status says so, and clicking it does it (_Not online yet_ sends, _New changes online_ gets
+  them, _Changes here and online_ does both).
 - **The skip comments are `gp-check-…`.** `gutterpress-disable-next-line` is now
   `gp-check-disable-next-line`, in a stylesheet (`/* … */`) as in markdown; the old spelling
   no longer does anything.

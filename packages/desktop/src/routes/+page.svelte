@@ -3479,7 +3479,6 @@
   <StatusBar
     projectDir={lifecycle.currentDir}
     sourceMode={lifecycle.sourceMode}
-    canSync={!!(syncController.syncDiag?.canSync)}
     hasRemote={projectSession.projectHasRemote}
     classified={projectSession.projectCapabilities !== null}
     noHistory={projectSession.projectCapabilities?.canEnableVersionHistory === true}
@@ -3490,7 +3489,6 @@
     saveError={shownSaveError}
     problemsLoaded={problemsLoaded}
     autoSave={settings.current.versionHistory.autoSave}
-    autoBackup={settings.current.versionHistory.autoSync}
     {forceSaving}
     forceSyncing={syncController.forceSyncing}
     {readerMode}

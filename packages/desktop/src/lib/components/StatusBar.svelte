@@ -1,17 +1,18 @@
 <script lang="ts">
   /**
    * StatusBar — slim bottom bar hosting the start-screen (Books) button, the
-   * book switcher, the one status control with its Update button, and the
-   * Settings, Accounts and Help buttons.
+   * book switcher, the one status control, and the Settings, Accounts and
+   * Help buttons.
    *
    * Layout (left → right):
-   *   [folder → start screen Books] | [book switcher] | [draft] | [status ▾] [action] ··· [settings] [accounts] [help]
+   *   [folder → start screen Books] | [book switcher] | [draft] | [status ▾] ··· [settings] [accounts] [help]
    *
    * One status message shows the most useful next thing. The current draft
    * opens a quick picker; local-save detail stays in the status tooltip/panel.
-   * The Update button replaces Get latest and Sync: it shows only when there is
-   * something to get or send (and always in manual mode, where nothing happens
-   * on its own). A reader sees none of this: they get the latest on their own.
+   * When there is something to get or send, a click on the status does it
+   * (Get changes, Send now, Update); otherwise it opens the popover. There is
+   * no second button for the same thing. A reader sees none of this: they get
+   * the latest on their own.
    * The words come from the pure `statusLine` (#lib/save-status); the live
    * state comes from the sync controller. The Problems badge stays on the
    * editor toolbar.
@@ -33,8 +34,6 @@
     projectDir = null as string | null,
     /** Source mode — the status control only shows for folder sources. */
     sourceMode = "folder" as "folder" | "url",
-    /** Whether the book can back up (an https online copy with a saved sign-in). */
-    canSync = false,
     /** Whether the book has an online copy at all (any address), even one Gutterpress
      *  can't back up to: an unknown state is then "Checking online…", never a bare "Saved". */
     hasRemote = false,
@@ -58,13 +57,11 @@
      *  waiting for the author's Save, not about to save itself — so it reads
      *  "Unsaved changes", never "Saving…". */
     autoSave = true,
-    /** Settings → Saving "Back up online automatically". */
-    autoBackup = true,
     /** Whether a manual force-save is in progress. */
     forceSaving = false,
     /** Whether a manual Back up / Update is in progress. */
     forceSyncing = false,
-    /** A reader sees no status control and no Update. */
+    /** A reader sees no status control. */
     readerMode = false,
     canSwitchDrafts = false,
     onBeforeDraftChange = undefined as (() => Promise<boolean>) | undefined,
@@ -107,7 +104,6 @@
   }: {
     projectDir?: string | null;
     sourceMode?: "folder" | "url";
-    canSync?: boolean;
     hasRemote?: boolean;
     classified?: boolean;
     noHistory?: boolean;
@@ -115,7 +111,6 @@
     checked?: boolean;
     decide?: number;
     problemsLoaded?: boolean;
-    autoBackup?: boolean;
     savePhase?: "clean" | "dirty" | "saving" | "error";
     saveError?: string | null;
     autoSave?: boolean;
@@ -164,8 +159,6 @@
       savePhase,
       saveError,
       autoSave,
-      autoBackup,
-      canSync,
       forceSaving,
       versionsProblem,
       switchPaused,
@@ -237,14 +230,6 @@
     else popoverOpen = false;
   }
 
-  // The Update button: its tooltip says exactly what it will do.
-  const buttonTitle = $derived(
-    line.button?.action === "get-changes"
-      ? "Get the changes from the online copy. Your own changes stay as they are."
-      : line.button?.action === "back-up"
-        ? "Send your changes to the online copy."
-        : "Get the latest changes from the online copy, then send yours.",
-  );
 
   // Book switcher: only when the open repo actually has more than one book.
   let showBookSwitcher = $derived(!!projectDir && sourceMode === "folder" && books.length > 1);
@@ -252,7 +237,7 @@
 </script>
 
 <div class="status-bar" role="group" aria-label="Application status">
-  <!-- Left cluster: [folder → start screen Books] | [book switcher] | [status] [Update].
+  <!-- Left cluster: [folder → start screen Books] | [book switcher] | [status].
        A divider precedes each group after the first, so a hidden switcher or
        status control leaves no stray line. Settings and help sit at the far right. -->
   <div class="status-left">
@@ -296,16 +281,6 @@
       </div>
       <!-- Changes only when the state does, never on the minute tick. -->
       <span class="sr-only" aria-live="polite" aria-atomic="true">{line.announce}</span>
-      {#if line.button && canSync}
-        <button
-          type="button"
-          class="status-icon-btn labelled"
-          class:has-updates={line.key === "behind" || line.key === "behind-ahead"}
-          onclick={() => run(line.button!.action, false)}
-          disabled={busy}
-          title={buttonTitle}
-        ><Icon name="refresh-cw" size={14} /><span>{forceSyncing || gettingLatest ? "Updating…" : line.button.label}</span></button>
-      {/if}
     {/if}
   </div>
 
@@ -374,23 +349,6 @@
   .status-icon-btn:focus-visible {
     outline: 2px solid var(--app-focus-ring);
     outline-offset: 1px;
-  }
-  /* Update is the one icon button with a word. With changes waiting online it
-     takes the accent and a dot, so the cue is never colour alone. */
-  .labelled {
-    gap: 4px;
-    font-size: 12px;
-  }
-  .labelled.has-updates {
-    color: var(--app-link);
-    font-weight: 600;
-  }
-  .labelled.has-updates::after {
-    content: "";
-    width: 6px;
-    height: 6px;
-    border-radius: 50%;
-    background: currentColor;
   }
   .status-icon-btn:disabled {
     cursor: default;
