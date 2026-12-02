@@ -120,6 +120,8 @@ export interface ProblemEntry {
   message: string;
   /** Originating check id (e.g. "source.links.local-refs"). */
   source: string;
+  /** The kind of finding within its check (e.g. "raw_html"), when it has one. */
+  code?: string;
 }
 
 // ── Extension manager (#265) — the one rail ──────────────────────────────────

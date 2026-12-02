@@ -42,6 +42,7 @@ export const POST: RequestHandler = defineRoute<{ projectDir: string }>({
         severity: r.severity,
         message: `${r.target ? `[${r.target}] ` : ''}${r.message}`,
         source: r.checkId,
+        ...(r.code ? { code: r.code } : {}),
       };
     });
   },
