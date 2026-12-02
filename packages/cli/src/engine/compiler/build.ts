@@ -199,7 +199,6 @@ export type BuildDiagnosticCode =
   | "engine.multicol.dead-column"
   | "engine.content.overheight"
   | "engine.image.low-dpi"
-  | "engine.pin.margin-box"
   | "engine.pin.page-span"
   | "engine.page-background.unreferenced"
   | "engine.hyphenation.unsupported"
@@ -214,7 +213,6 @@ export const BUILD_DIAGNOSTIC_CODES: readonly BuildDiagnosticCode[] = [
   "engine.multicol.dead-column",
   "engine.content.overheight",
   "engine.image.low-dpi",
-  "engine.pin.margin-box",
   "engine.pin.page-span",
   "engine.page-background.unreferenced",
   "engine.hyphenation.unsupported",
@@ -587,6 +585,12 @@ export async function build(opts: BuildOptions): Promise<BuildResult> {
     // original coordinates with resolved text. Knowing WHICH text needs the
     // physical page number (folio, per-side mirroring), so any book with
     // furniture on a freed edge takes the measurement path below.
+    // A box whose content is only empty strings, `none` or `normal` prints
+    // nothing natively, so there is nothing to re-home.
+    const printsNothing = (content: string) =>
+      parseContent(content).every(
+        (p) => (p.type === "literal" && p.value === "") || (p.type === "keyword" && (p.value === "none" || p.value === "normal")),
+      );
     const relocationBoxes = (
       group: { authorPage?: string; edges: PinEdge[] },
       pseudos: string[],
@@ -596,14 +600,13 @@ export async function build(opts: BuildOptions): Promise<BuildResult> {
         .map((name) => [name, ctx.marginBoxes[`@${name}`]] as [string, Declarations | undefined])
         .filter((pair): pair is [string, Declarations] => {
           const c = pair[1]?.content?.trim();
-          return !!c && c !== "none" && c !== "normal";
+          return !!c && !printsNothing(c);
         });
     };
     const furnitureRoots = pinRoots.filter((root) => {
       const group = pinGroups.get(root.key)!;
       return pseudoContexts.some((pseudos) => relocationBoxes(group, pseudos).length > 0);
     });
-    const relocationDiagnosed = new Set<string>();
     // A root whose padding or insets differ on a verso (mirrored margins; the
     // binding and outside edges swapping art-safe lines) or on a `:first`
     // page from the recto defaults the stylesheet carries needs its page too.
@@ -1083,18 +1086,9 @@ export async function build(opts: BuildOptions): Promise<BuildResult> {
                   return p === undefined ? undefined : toFolioPage(p, pageValues);
                 },
               });
-              if (!text) {
-                if (!relocationDiagnosed.has(name)) {
-                  relocationDiagnosed.add(name);
-                  diagnose(
-                    "engine.pin.margin-box",
-                    `@${name} sits on an edge a pinned image frees, and its content could not be ` +
-                      `re-homed into the page (unsupported content value: ${decls.content}). It will ` +
-                      `not print on that page — simplify the box's content, or pin the image to another edge.`,
-                  );
-                }
-                continue;
-              }
+              // Nothing to print on this page (a running string with no value
+              // yet), as natively: there is nothing to re-home.
+              if (!text) continue;
               const r = marginBoxRectPt(name, g);
               const outDecls: Record<string, string> = {};
               for (const [prop, value] of Object.entries(decls)) {

@@ -80,6 +80,9 @@ This project follows [Semantic Versioning](https://semver.org/).
   scrolled the app's frame, which now cannot scroll.
 - A problem you fix or skip loses its marker when you save. Print checks kept their own copy
   of the source findings until the next print check; the live checks already report them.
+- A margin box that prints nothing (`content: ""`, `none` or `normal`) on an edge a pinned
+  image frees no longer warns that its content "could not be re-homed". It has nothing to
+  print, there or natively; a folio or running head on that edge is re-homed as before.
 
 ### Security
 
