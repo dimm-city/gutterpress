@@ -5,6 +5,8 @@ node_modules
 # output
 out
 dist
+# the engine bundles, generated from packages/cli/src/engine
+packages/cli/src/assets/engine/gutterpress-*.js
 *.tgz
 
 # temporary test files

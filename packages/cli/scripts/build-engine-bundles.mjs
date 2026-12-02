@@ -7,16 +7,18 @@
 // This is the ONE place `Bun.build` is invoked for the engine. Root CLAUDE.md
 // §1 bans importing a bundler at runtime inside `packages/cli/src/` — the
 // compiled `bun build --compile` binary cannot carry a live bundler. So the
-// bundles are produced HERE, at package build time (wired into the `build`
-// script in package.json), and committed as ordinary generated assets under
-// `src/assets/engine/`, alongside the preview scripts in `src/assets/preview/`.
-// `src/lib/embedded-assets.ts` then embeds them via `with { type: "file" }`
-// (CLAUDE.md §4) so both `bun packages/cli/src/cli.ts` (source checkout —
-// the files are already on disk, no build step required) and the compiled
-// binary see the same mechanism.
+// bundles are produced HERE, ahead of time, into `src/assets/engine/`
+// (gitignored, never committed), and `src/lib/embedded-assets.ts` embeds them
+// via `with { type: "file" }` (CLAUDE.md §4) for the source checkout and the
+// compiled binary alike.
 //
-// Run directly (`bun scripts/build-engine-bundles.mjs`) to refresh the
-// committed bundles after an engine source change.
+// It runs, and rebuilds only when an engine source is newer than its output:
+//   - on `bun install` (the package's `prepare` script), so a fresh clone and
+//     every CI and release job that installs has them;
+//   - before `build:library`, `typecheck` and the root `cli` script;
+//   - before every test run (scripts/engine-bundles.preload.ts), so a test
+//     never runs a stale engine.
+// `bun scripts/build-engine-bundles.mjs --force` rebuilds unconditionally.
 // ──────────────────────────────────────────────────────────────────────────
 import { readdirSync, statSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";

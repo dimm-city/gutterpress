@@ -1,0 +1,5 @@
+[test]
+# Tests run the engine from its generated bundles (scripts/build-engine-bundles.mjs).
+# Rebuild them first when any engine source is newer, so a test never runs a
+# stale engine.
+preload = ["./scripts/engine-bundles.preload.ts"]

@@ -190,7 +190,7 @@ async function getGitRevision(sourceDir?: string): Promise<{
 }
 
 /**
- * Content hash of the two committed native-engine bundles (viewer + compiler
+ * Content hash of the two generated native-engine bundles (viewer + compiler
  * agent, `scripts/build-engine-bundles.mjs`'s output). A build's
  * output depends on which engine bundle produced it, so a fingerprint that
  * wants to detect "did the engine change since this artifact was built"
