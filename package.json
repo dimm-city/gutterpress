@@ -6,7 +6,7 @@
     "packages/*"
   ],
   "scripts": {
-    "cli": "bun --cwd packages/cli src/cli.ts",
+    "cli": "bun --cwd packages/cli run build:engine && bun --cwd packages/cli src/cli.ts",
     "build": "cd packages/cli && bun run build",
     "test": "bun --filter '*' test",
     "typecheck": "bun --filter '*' typecheck",
@@ -17,12 +17,12 @@
     "playwright-core": "^1.60.0"
   },
   "overrides": {
-    "ws": "^8.21.0",
+    "ws": "^8.23.1",
+    "cross-spawn": "^7.1.2",
     "undici": "^7.30.0",
     "form-data": "^4.0.6",
     "tmp": "^0.2.6",
     "shell-quote": "^1.11.0",
-    "tar": "^7.5.22",
     "axios": "^1.20.0",
     "postcss": "^8.5.18",
     "brace-expansion": "^5.0.12",

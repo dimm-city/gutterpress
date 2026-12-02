@@ -52,7 +52,7 @@
     "@sveltejs/vite-plugin-svelte": "^7.1.2",
     "@types/node": "^22.0.0",
     "@types/semver": "^7.7.1",
-    "@typescript-eslint/parser": "^8.62.0",
+    "@typescript-eslint/parser": "^8.74.0",
     "concurrently": "^9.1.0",
     "cross-env": "^7.0.3",
     "electron": "^42.11.10",
