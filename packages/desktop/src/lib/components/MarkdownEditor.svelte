@@ -58,7 +58,6 @@
     diagnosticCount,
     forceLinting,
     linter,
-    lintGutter,
     setDiagnostics,
   } from "@codemirror/lint";
   import { autocompletion } from "@codemirror/autocomplete";
@@ -75,6 +74,7 @@
   import { completionTabBinding } from "#lib/editor/completion-keymap.ts";
   import { characterBoxes, characterPlaceholders } from "#lib/editor/special-characters.ts";
   import { LIVE_CSS_SOURCES, problemDiagnostics } from "#lib/editor/problem-diagnostics.ts";
+  import { problemMarkers } from "#lib/editor/problem-popup.ts";
   import { onSettingsChange, settingsChangeGuard, useSettings } from "#lib/settings.svelte.ts";
   import type { ProblemEntry } from "#lib/platform/dtos.ts";
   import type { LinePatch } from "#lib/editor/block-attrs.ts";
@@ -174,17 +174,17 @@
     if (!highlightProblems) return [];
     if (lang === "css") {
       return [
-        lintGutter(),
+        problemMarkers(),
         linter(
           async (cmView) => [
             ...(await cssDiagnosticsSource(cmView.state)),
-            ...problemDiagnostics(cmView.state.doc, problems, appliedPath, LIVE_CSS_SOURCES),
+            ...problemDiagnostics(cmView.state, problems, appliedPath, LIVE_CSS_SOURCES),
           ],
           { delay: 400 },
         ),
       ];
     }
-    return [lintGutter(), lang === "markdown" ? characterBoxes() : []];
+    return [problemMarkers(), lang === "markdown" ? characterBoxes() : []];
   }
 
   /**
@@ -199,7 +199,7 @@
       return;
     }
     const diagnostics = highlightProblems
-      ? problemDiagnostics(view.state.doc, problems, appliedPath)
+      ? problemDiagnostics(view.state, problems, appliedPath)
       : [];
     if (diagnostics.length === 0 && diagnosticCount(view.state) === 0) return;
     view.dispatch(setDiagnostics(view.state, diagnostics));
@@ -291,6 +291,35 @@
     ".cm-lintRange-error": { backgroundColor: "var(--cm-problem-error)" },
     ".cm-lintRange-warning": { backgroundColor: "var(--cm-problem-warning)" },
     ".cm-lintRange-info": { backgroundColor: "var(--cm-problem-info)" },
+    // A problem marker's popup (problem-popup.ts): above its line, with a gap,
+    // so the line and the text after it stay in view.
+    ".cm-tooltip:has(> .cm-gp-problem-popup)": { marginTop: "-8px" },
+    // Hovering a problem line's text: its tooltip is held a line clear of the
+    // line, so the line after it stays readable.
+    ".cm-tooltip-below:has(> .cm-tooltip-lint)": { marginTop: "2.6em" },
+    ".cm-tooltip-above:has(> .cm-tooltip-lint)": { marginTop: "-2.6em" },
+    ".cm-gp-problem-popup": { maxWidth: "460px", padding: "4px 0" },
+    ".cm-gp-problem": {
+      padding: "6px 10px",
+      borderLeft: "3px solid var(--app-info-text)",
+    },
+    ".cm-gp-problem + .cm-gp-problem": { borderTop: "1px solid var(--app-border)" },
+    ".cm-gp-problem-error": { borderLeftColor: "var(--app-error-text)" },
+    ".cm-gp-problem-warning": { borderLeftColor: "var(--app-warning-text)" },
+    ".cm-gp-problem-message": { whiteSpace: "pre-wrap", lineHeight: "1.4" },
+    ".cm-gp-problem-source": { marginTop: "2px", fontSize: "0.85em", color: "var(--app-text-muted)" },
+    ".cm-gp-problem-action": {
+      marginTop: "6px",
+      padding: "3px 8px",
+      font: "inherit",
+      fontSize: "0.9em",
+      color: "var(--app-text)",
+      background: "var(--app-surface)",
+      border: "1px solid var(--app-border-strong)",
+      borderRadius: "4px",
+      cursor: "pointer",
+    },
+    ".cm-gp-problem-action:hover": { background: "var(--app-surface-hover)" },
     "&.cm-focused": { outline: "none" },
     // Autocomplete popup — shared by the markdown `@marker` list and the CSS
     // editor's Paged Media list (both use this one theme). CodeMirror's stock
