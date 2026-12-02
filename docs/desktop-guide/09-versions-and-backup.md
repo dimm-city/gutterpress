@@ -214,10 +214,10 @@ the sign-in itself, while **Test connection** here checks this book's online cop
 ### Get and send changes yourself
 
 To get changes from the online copy and send yours only when you choose, turn off **Send
-changes online automatically** in Settings → Saving. One button beside the status says what
-is waiting: **Get changes** brings in the online copy's changes without sending yours,
-**Send now** sends yours, and **Update** does both. There is no extra button when neither
-place has anything new.
+changes online automatically** in Settings → Saving. The status says what is waiting, and
+clicking it does it: on **New changes online** it brings in the online copy's changes without
+sending yours, on **Not online yet** it sends yours, and on **Changes here and online** it does
+both.
 
 **Back up now** in **Setup → Online** runs the full pass; **Get latest** there brings in online
 changes without sending yours. Gutterpress checks for new online changes every few minutes

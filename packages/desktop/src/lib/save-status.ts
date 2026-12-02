@@ -71,10 +71,6 @@ export interface StatusLineInput {
   decide?: number;
   /** The Problems list has loaded, so its count beats a host count that may be stale. */
   problemsLoaded?: boolean;
-  /** Settings → Saving "Back up online automatically". */
-  autoBackup?: boolean;
-  /** The book can back up (an https online copy with a saved sign-in). */
-  canSync?: boolean;
   /** A revision switch is unresolved: saving is paused until it is settled in Drafts. */
   switchPaused?: boolean;
   /** Clock, for "3 minutes ago". */
@@ -146,8 +142,6 @@ export interface StatusLine {
   primaryQuiet?: boolean;
   /** A second, quieter popover action. */
   secondary?: StatusAction;
-  /** The bar's own button, only when there is something to get or send (or a pass is running). */
-  button?: { label: "Get changes" | "Send now" | "Update"; action: "update" | "back-up" | "get-changes" };
 }
 
 const SAVED = "Saved";
@@ -166,7 +160,6 @@ interface Spec {
   primary?: StatusAction;
   primaryQuiet?: boolean;
   secondary?: StatusAction;
-  button?: StatusLine["button"];
 }
 
 function make(s: Spec): StatusLine {
@@ -185,7 +178,6 @@ function make(s: Spec): StatusLine {
     ...(s.primary ? { primary: s.primary } : {}),
     ...(s.primaryQuiet ? { primaryQuiet: true } : {}),
     ...(s.secondary ? { secondary: s.secondary } : {}),
-    ...(s.button ? { button: s.button } : {}),
   };
 }
 
@@ -315,7 +307,6 @@ export function statusLine(i: StatusLineInput): StatusLine {
   const behind = !!b?.behind || !!i.updatesAvailable;
   const ahead = (b?.ahead ?? 0) > 0 || st === "unsent";
   const hasOnline = i.hasRemote || (st !== null && st !== "local");
-  const manual = i.autoBackup === false && !!i.canSync;
   const sinceBackup = lastKnown === null ? "" : `Last sent ${ago(lastKnown, now)}.`;
 
   if (hasOnline && !inFlight) {
@@ -377,13 +368,11 @@ export function statusLine(i: StatusLineInput): StatusLine {
       return make({
         key: "behind-ahead",
         right: "Changes here and online",
-        headline: "New changes online and on this computer",
         title: "Both this computer and the online copy have changes the other lacks. Click to update: get theirs, then send yours.",
-        detail: "Update brings in the online changes, then sends yours. If the same passage changed in both places, you'll choose which to keep.",
         icon: "cloud",
         tone: "plain",
-        primary: { id: "update", label: "Update" },
-        button: { label: "Update", action: "update" },
+        click: "action",
+        clickAction: "update",
       });
     }
     if (behind) {
@@ -391,11 +380,10 @@ export function statusLine(i: StatusLineInput): StatusLine {
         key: "behind",
         right: "New changes online",
         title: "Someone, or another computer, changed this book online. Click to get the changes. Your own changes stay as they are.",
-        detail: "Someone, or another computer, changed this book online. Getting the changes leaves your own changes as they are.",
         icon: "cloud-download",
         tone: "plain",
-        primary: { id: "get-changes", label: "Get changes" },
-        button: { label: "Get changes", action: "get-changes" },
+        click: "action",
+        clickAction: "get-changes",
       });
     }
     if (ahead) {
@@ -404,13 +392,11 @@ export function statusLine(i: StatusLineInput): StatusLine {
       return make({
         key: "ahead",
         right,
-        headline: right,
         title: `${n > 0 ? `${plural(n, "change is", "changes are")}` : "Your latest changes are"} saved on this computer but not in the online copy yet. Click to send now.`,
-        detail: "These changes are saved on this computer. They are sent to the online copy when you send.",
         icon: "cloud-upload",
         tone: "warn",
-        primary: { id: "back-up", label: "Send now" },
-        button: { label: "Send now", action: "back-up" },
+        click: "action",
+        clickAction: "back-up",
       });
     }
   }
@@ -424,8 +410,6 @@ export function statusLine(i: StatusLineInput): StatusLine {
       detail: "Gutterpress is talking to the online copy. Your work is safe on this computer.",
       icon: "refresh-cw",
       tone: "pending",
-      // Sending is already the progress indicator; do not repeat it with Update.
-      ...(manual && gettingOnly ? { button: { label: "Update", action: "update" } as const } : {}),
     });
   }
   if (hasOnline) {

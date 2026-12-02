@@ -63,11 +63,10 @@ describe("the screens that were reshaped use the product's words", () => {
 });
 
 describe("Update, Get the changes and Back up now", () => {
-  test("the status bar has one Update button (it replaced Get latest and Sync), with tooltips that say what it does", () => {
+  test("the status bar has no second button for getting or sending: the status does it", () => {
     const bar = read("lib/components/StatusBar.svelte");
-    for (const text of ['"Updating…"', '"Get the changes from the online copy. Your own changes stay as they are."', '"Send your changes to the online copy."', '"Get the latest changes from the online copy, then send yours."']) {
-      expect(bar).toContain(text);
-    }
+    expect(bar).not.toContain("Updating…");
+    expect(bar).not.toContain("line.button");
     expect(bar).not.toContain('"Sync"');
     expect(bar).not.toContain('"Get latest"');
     expect(bar).not.toContain("New online");
@@ -83,7 +82,7 @@ describe("Update, Get the changes and Back up now", () => {
     expect(read("lib/routes/sync-controller.svelte.ts")).toContain('{ label: "Get changes", onClick: () => void this.handleGetLatest() }');
   });
 
-  test("Back up now is the Online tab's full pass, and Help describes it and the one Update button", () => {
+  test("Back up now is the Online tab's full pass, and Help describes it and the status that gets and sends", () => {
     const tab = read("lib/components/ProjectConnectionsSection.svelte");
     expect(tab).toContain('"back-up": "Back up now"');
     expect(tab).toContain('update: "Back up now"');
@@ -91,8 +90,7 @@ describe("Update, Get the changes and Back up now", () => {
     const help = markup("lib/components/HelpContent.svelte");
     expect(help).toContain("<em>Back up now</em>");
     expect(help).toContain("<em>Get latest</em>");
-    expect(help).toContain("<em>Get changes</em>");
-    expect(help).toContain("<em>Update</em>");
+    expect(help).toContain("<em>New changes online</em> gets them, <em>Not online yet</em> sends yours");
   });
 });
 

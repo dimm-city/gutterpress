@@ -472,7 +472,7 @@ test("checkForUpdates: without a toast action surface the plain toast points at 
   const m = makeManual({ showless: true });
   await m.ctrl.refreshSyncDiag("/proj");
   await m.ctrl.checkForUpdates();
-  expect(m.toast.info.calls).toEqual([["New changes are online for this book. Use the Update button to bring them in."]]);
+  expect(m.toast.info.calls).toEqual([["New changes are online for this book. Click the status at the bottom left to get them."]]);
 });
 
 test("the prompt's Get latest receives the changes and sends nothing (#485)", async () => {
