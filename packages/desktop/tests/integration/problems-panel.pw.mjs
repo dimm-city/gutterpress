@@ -15,9 +15,6 @@
  *      Keyboard: opening moves focus into the list, Escape closes it and puts
  *      focus back on the toggle, Enter on the toggle re-opens it (#307).
  *   3a. The window title ends "— Gutterpress v<version>".
- *   3b. No frame box (app root, panel region, workspace, panes, side panel)
- *      moves when any element is scrolled into view: they clip, so a focused
- *      descendant cannot slide the panels under the toolbar.
  *   4. Clicking the broken-ref entry opens the editor on 01-alpha.md with the
  *      offending line scrolled into view.
  *   4b. Hovering that line shows its tooltip a line clear of it; clicking its
@@ -386,28 +383,6 @@ if (keyboard.expanded !== "true" || !keyboard.inList) {
 }
 log("keyboard: opening puts focus in the list; Escape closes it back to the toggle");
 await screenshot(join(tmpdir(), "problems-panel-wide.png"));
-
-// ── 6b. no part of the frame can be scrolled out of place ────────────────────
-// A frame box with `overflow: hidden` is still a scroll container: scrolling to
-// a descendant (a focused row, a screen-reader-only label) scrolled it, sliding
-// the panels under the toolbar and leaving a gap above the status bar. Scroll
-// every element into view; no hidden-overflow ancestor may move.
-const scrolledFrames = await evalJs(`(() => {
-  const moved = {};
-  for (const el of document.querySelectorAll('.app-root *')) {
-    el.scrollIntoView({ block: 'end', inline: 'end' });
-    for (let a = el.parentElement; a; a = a.parentElement) {
-      if ((a.scrollTop || a.scrollLeft) && getComputedStyle(a).overflowY === 'hidden') {
-        moved[a.className] = el.tagName.toLowerCase() + '.' + el.className;
-        a.scrollTop = 0;
-        a.scrollLeft = 0;
-      }
-    }
-  }
-  return moved;
-})()`);
-if (Object.keys(scrolledFrames).length > 0) fail(`frame boxes scrolled by a descendant: ${JSON.stringify(scrolledFrames)}`);
-log("no frame box can be scrolled by a descendant");
 
 // The window title names the book and the app's version.
 const appVersion = JSON.parse(readFileSync(join(desktopDir, "package.json"), "utf8")).version;

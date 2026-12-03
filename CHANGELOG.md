@@ -79,9 +79,6 @@ This project follows [Semantic Versioning](https://semver.org/).
   responses now install through the normal CLI and desktop paths without a
   download-limit override. Package and combined downloads remain uncapped;
   registry integrity verification and archive-extraction checks are unchanged.
-- The editor and side panel no longer slide up under the toolbar, leaving a gap above the
-  status bar. Moving focus or scrolling to a hidden element (a screen-reader label, a row)
-  scrolled the app's frame, which now cannot scroll.
 - A problem you fix or skip loses its marker when you save. Print checks kept their own copy
   of the source findings until the next print check; the live checks already report them.
 - A margin box that prints nothing (`content: ""`, `none` or `normal`) on an edge a pinned

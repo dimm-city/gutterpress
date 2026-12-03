@@ -3712,23 +3712,18 @@
     font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Arial, sans-serif;
   }
 
-  /* The frame (app root down to the panes) never scrolls: `overflow: clip`, not
-     `hidden`. A `hidden` box is still a scroll container, so focusing or
-     scrolling to a descendant (a screen-reader-only label, a focused row)
-     scrolled it, sliding the panels under the toolbar and leaving a gap above
-     the status bar. A `clip` box cannot be scrolled at all. */
   .app-root {
     display: flex;
     flex-direction: column;
     height: 100vh;
-    overflow: clip;
+    overflow: hidden;
   }
   .shell {
     display: flex;
     flex-direction: column;
     flex: 1 1 auto;
     min-height: 0;
-    overflow: clip;
+    overflow: hidden;
   }
 
   /* ── Left panel layout region ───────────────────────────────────────────── */
@@ -3741,7 +3736,7 @@
     flex-direction: row;
     flex: 1 1 auto;
     min-height: 0;
-    overflow: clip;
+    overflow: hidden;
     position: relative;
   }
   /* When panel is closed, the LeftPanel keeps its width (300px by default)
@@ -3753,7 +3748,7 @@
     flex-direction: column;
     flex: 1 1 auto;
     min-height: 0;
-    overflow: clip;
+    overflow: hidden;
     /* Animate alongside the panel transition */
     transition: margin-left 0.18s ease-out;
     margin-left: 0;
@@ -3790,7 +3785,7 @@
     grid-template-columns: 1fr;
     flex: 1 1 auto;
     min-height: 0;
-    overflow: clip;
+    overflow: hidden;
   }
   /* Editor open: [editor | preview]. The preview is weighted heaviest
      since it's the primary output for a writer. */
@@ -3800,7 +3795,7 @@
   .pane {
     min-width: 0;
     min-height: 0;
-    overflow: clip;
+    overflow: hidden;
     display: flex;
     flex-direction: column;
   }

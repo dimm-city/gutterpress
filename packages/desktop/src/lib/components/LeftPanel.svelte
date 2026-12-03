@@ -523,7 +523,7 @@
     flex-shrink: 0;
     background: var(--app-surface);
     border-right: 1px solid var(--app-border);
-    overflow: clip; /* never scrolled by a focused descendant (see +page.svelte's frame) */
+    overflow: hidden;
     /* Single DOM tree: translateX controls visibility.
        translateX(-100%) moves it out of view without removing from DOM. */
     transform: translateX(-100%);
