@@ -62,7 +62,7 @@ describe("the screens that were reshaped use the product's words", () => {
   }
 });
 
-describe("Update, Get the changes and Back up now", () => {
+describe("Update, Get the changes and Send now", () => {
   test("the status bar has no second button for getting or sending: the status does it", () => {
     const bar = read("lib/components/StatusBar.svelte");
     expect(bar).not.toContain("Updating…");
@@ -82,13 +82,13 @@ describe("Update, Get the changes and Back up now", () => {
     expect(read("lib/routes/sync-controller.svelte.ts")).toContain('{ label: "Get changes", onClick: () => void this.handleGetLatest() }');
   });
 
-  test("Back up now is the Online tab's full pass, and Help describes it and the status that gets and sends", () => {
+  test("Send now is the Online tab's full pass, and Help describes it and the status that gets and sends", () => {
     const tab = read("lib/components/ProjectConnectionsSection.svelte");
-    expect(tab).toContain('"back-up": "Back up now"');
-    expect(tab).toContain('update: "Back up now"');
-    expect(tab).not.toContain('"Send now"');
+    expect(tab).toContain('"back-up": "Send now"');
+    expect(tab).toContain('update: "Send now"');
+    expect(tab).not.toContain("Back up now");
     const help = markup("lib/components/HelpContent.svelte");
-    expect(help).toContain("<em>Back up now</em>");
+    expect(help).toContain("<em>Send now</em>");
     expect(help).toContain("<em>Get latest</em>");
     expect(help).toContain("<em>New changes online</em> gets them, <em>Not online yet</em> sends yours");
   });
@@ -133,7 +133,7 @@ describe("Book setup → Online", () => {
   test("each situation's action is worded as the design says", () => {
     // The button labels live in the script (LABELS), the drawer's in the markup.
     const tab = read("lib/components/ProjectConnectionsSection.svelte");
-    for (const text of ["Turn on version history", "Put this book online…", "Back up now", "Get latest", "Try again", "Save a version…", "See all versions", "Send changes automatically", "Repair…", "Start over…", "Check the connection", "Sign in again"]) {
+    for (const text of ["Turn on version history", "Put this book online…", "Send now", "Get latest", "Try again", "Save a version…", "See all versions", "Send changes automatically", "Repair…", "Start over…", "Check the connection", "Sign in again"]) {
       expect(tab).toContain(text);
     }
   });
@@ -199,12 +199,12 @@ describe("Version history", () => {
     expect(view).toContain(">Changes</button>");
     expect(view).toContain(">Pages</button>");
     expect(view).toContain("Your current work is saved as a version first.");
-    expect(view).toContain("Only on this computer");
+    expect(view).toContain("Not online yet");
     expect(view).not.toContain("Go back to this version");
   });
 
-  test("versions online and not here yet: one banner, and Get them", () => {
-    expect(view).toContain(">{getting ? \"Getting…\" : \"Get them\"}</button>");
+  test("versions online and not here yet: one banner, and Get latest", () => {
+    expect(view).toContain(">{getting ? \"Getting the latest…\" : \"Get latest\"}</button>");
     expect(view).toContain('aria-label="Online, not yet on this computer"');
   });
 

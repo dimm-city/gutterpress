@@ -40,12 +40,12 @@
  *      backing up keeps failing" holds Test connection, Sign in again, Repair
  *      the online copy and Start over from the online copy, collapsed. With
  *      automatic backing up ON the status card says what is waiting (an edit
- *      not in a version yet, two versions from Grace), and offers Back up now
+ *      not in a version yet, two versions from Grace), and offers Send now
  *      with a quiet Get latest beside it (#485; the passes are stubbed in the
  *      page); the Changes waiting card names the edited file (a click shows its
  *      changes) and lists Grace's versions with their file names as
  *      written. Get latest runs the pass with `push: false` and sends nothing;
- *      Back up now runs one full pass and, once everything is online, is still
+ *      Send now runs one full pass and, once everything is online, is still
  *      offered. Save a
  *      version, clicked like a person does, disables itself while it saves,
  *      which drops focus to <body>; Escape pressed then still closes Book setup
@@ -788,12 +788,12 @@ await screenshot(join(tmpdir(), "online-copy-failing.png"));
 check(!/safe|Everything is online/.test(failing.title ?? ""), `the status does not claim a backup it has not heard of (${failing.title})`);
 
 // Automatic backing up is on (the default): the status card says what is waiting, with
-// Back up now and, as there is something to get, a quiet Get latest beside it (#485).
+// Send now and, as there is something to get, a quiet Get latest beside it (#485).
 const statusActions = `[...document.querySelectorAll('#project-settings-panel .status-action button')]`;
 const cardButtons = () => evalJs(`${statusActions}.map((b) => b.textContent.trim() + (b.disabled ? ' (disabled)' : '')).join('|')`);
 const cardTitle = () => evalJs(`document.querySelector('#project-settings-panel .status-text h3')?.textContent.trim()`);
 check(await waitFor(`document.querySelector('#project-settings-panel .status-text h3')?.textContent.trim() === "Your latest edits aren't online yet · 2 new from Grace"`), `the status card is the counts: an edit to send, two versions from Grace (${await cardTitle()})`);
-check((await cardButtons()) === "Get latest|Back up now", `one primary, Back up now, with Get latest beside it (${await cardButtons()})`);
+check((await cardButtons()) === "Get latest|Send now", `one primary, Send now, with Get latest beside it (${await cardButtons()})`);
 check(await evalJs(`!!document.querySelector('#project-settings-panel .status-meta input[role="switch"]:checked') && /GitHub · ada\\/harbor-lights/.test(document.querySelector('#project-settings-panel .status-meta').textContent)`), "the card says where the book is kept and carries the Send changes automatically switch");
 const waitingCard = await evalJs(`(() => {
   const p = document.querySelector('#project-settings-panel .wc');
@@ -822,25 +822,25 @@ check(await waitFor(`document.querySelector('.vh .dhead h2')?.textContent.trim()
 await press("Escape", "Escape", 27);
 check(await waitFor(`!document.querySelector('.vh') && !!document.querySelector('#project-settings-panel .status-action')`), "and Escape comes back to Online");
 await click("#project-settings-panel .status-action button", "Get latest");
-check(await waitFor(`${statusActions}.map((b) => b.textContent.trim() + (b.disabled ? '*' : '')).join('|') === 'Getting the latest…*|Back up now*'`), `Get latest reads Getting the latest… while it runs (${await cardButtons()})`);
+check(await waitFor(`${statusActions}.map((b) => b.textContent.trim() + (b.disabled ? '*' : '')).join('|') === 'Getting the latest…*|Send now*'`), `Get latest reads Getting the latest… while it runs (${await cardButtons()})`);
 check(await evalJs(`window.__sync.calls.length === 1 && window.__sync.calls[0].push === false`), "Get latest asked for the pass that sends nothing (push: false)");
 // Grace's versions are in now.
 await evalJs(`window.__online = { entries: [] }; window.__sync.release(); true`);
-check(await waitFor(`${statusActions}.map((b) => b.textContent.trim()).join('|') === 'Back up now'`), `with nothing left to get, Back up now is the one button (${await cardButtons()})`);
-await click("#project-settings-panel .status-action button", "Back up now");
-check(await waitFor(`${statusActions}.map((b) => b.textContent.trim() + (b.disabled ? '*' : '')).join('|') === 'Backing up…*'`), "Back up now reads Backing up… while it runs");
-check(await evalJs(`window.__sync.calls.length === 2 && window.__sync.calls[1].push === undefined`), "Back up now ran one full pass, with automatic sending on");
+check(await waitFor(`${statusActions}.map((b) => b.textContent.trim()).join('|') === 'Send now'`), `with nothing left to get, Send now is the one button (${await cardButtons()})`);
+await click("#project-settings-panel .status-action button", "Send now");
+check(await waitFor(`${statusActions}.map((b) => b.textContent.trim() + (b.disabled ? '*' : '')).join('|') === 'Sending…*'`), "Send now reads Sending… while it runs");
+check(await evalJs(`window.__sync.calls.length === 2 && window.__sync.calls[1].push === undefined`), "Send now ran one full pass, with automatic sending on");
 // The open draft was only online-side before the pass; the pass makes it backed up everywhere, edit included.
 await evalJs(`window.__revisions.revisions.forEach((r) => { if (r.current) { r.where = 'online'; r.notBackedUp = false; } }); window.__sync.unsaved = 0; window.__sync.release(); true`);
 check(await waitFor(`document.querySelector('#project-settings-panel .status-text h3')?.textContent.trim() === 'Everything is online' && !document.querySelector('#project-settings-panel .wc')`), `the card then says everything is online, and Waiting goes (${await cardTitle()})`);
-check((await cardButtons()) === "Back up now", `online, it still offers Back up now (${await cardButtons()})`);
+check((await cardButtons()) === "Send now", `online, it still offers Send now (${await cardButtons()})`);
 
 // Another draft (#524): the online check says the Main draft has work this draft lacks;
 // Bring them in runs the Get latest pass that also combines the Main draft, and sends nothing.
 const fromMainCard = `document.querySelector('#project-settings-panel .from-main')`;
 check(await evalJs(`!${fromMainCard}`), "with nothing new on the Main draft, there is no Main draft line");
 await evalJs(`window.__online = { entries: [], mainDraft: { count: 4, authors: ["Hern"], latestAt: Date.now() - 86400000 } }; true`);
-await click("#project-settings-panel .status-action button", "Back up now");
+await click("#project-settings-panel .status-action button", "Send now");
 await evalJs(`window.__sync.release(); true`);
 check(await waitFor(`/^The Main draft has 4 changes this draft doesn't have yet\.$/.test(${fromMainCard}?.querySelector('h3')?.textContent.trim() ?? '')`), "the next online check says the Main draft has 4 changes this draft doesn't have yet");
 check(await evalJs(`/^by Hern · Yesterday, /.test(${fromMainCard}.querySelector('.section-sub').textContent.trim())`), "with who made them and when");
@@ -923,17 +923,17 @@ check(await evalJs(`window.__sync.calls.length === 1 && window.__sync.calls[0].p
 await evalJs(`window.__sync.release(); true`);
 check(await waitFor(`!(${prompt}) && /^(?!New changes)/.test(${statusText})`), "the cue and the stale toast clear once the changes are in");
 
-// Online, with automatic backing up off: the same Back up now (#485), and the switch says off.
+// Online, with automatic backing up off: the same Send now (#485), and the switch says off.
 await evalJs(`window.__sync.unsaved = 1; true`);
 await openTabFromBar();
-check(await waitFor(`${statusActions}.map((b) => b.textContent.trim()).join('|') === 'Back up now'`), `with automatic sending off, the status card still offers Back up now (${await cardButtons()})`);
+check(await waitFor(`${statusActions}.map((b) => b.textContent.trim()).join('|') === 'Send now'`), `with automatic sending off, the status card still offers Send now (${await cardButtons()})`);
 check(await evalJs(`!!document.querySelector('#project-settings-panel .status-meta input[role="switch"]:not(:checked)')`), "the card's switch shows sending automatically is off");
 await screenshot(join(tmpdir(), "online-copy-tab-manual.png"));
-await click("#project-settings-panel .status-action button", "Back up now");
-check(await waitFor(`${statusActions}.some((b) => b.textContent.trim() === 'Backing up…')`), "Back up now reads Backing up… while it runs");
-check(await evalJs(`window.__sync.calls.length === 2 && window.__sync.calls[1].push === undefined`), "Back up now is the full pass");
+await click("#project-settings-panel .status-action button", "Send now");
+check(await waitFor(`${statusActions}.some((b) => b.textContent.trim() === 'Sending…')`), "Send now reads Sending… while it runs");
+check(await evalJs(`window.__sync.calls.length === 2 && window.__sync.calls[1].push === undefined`), "Send now is the full pass");
 await evalJs(`window.__sync.release(); true`);
-check(await waitFor(`${statusActions}.map((b) => b.textContent.trim()).join('|') === 'Back up now'`), "and it is ready again");
+check(await waitFor(`${statusActions}.map((b) => b.textContent.trim()).join('|') === 'Send now'`), "and it is ready again");
 await closeDialog();
 check(await waitFor(`!document.querySelector('#project-settings-panel')`), "Book setup closed");
 
@@ -1199,6 +1199,6 @@ check(!(await evalJs(`!!(${prompt})`)), "a Reader hears no new-changes toast");
 check((await evalJs(`window.__sync.calls.length`)) === checksBefore, "and nothing ran a pass for them from the page");
 await screenshot(join(tmpdir(), "online-copy-reader.png"));
 
-log("PASS: one status control, the Online copy tab, Version history inside it, revisions (find, new, rename, delete, switch), Back up now and Get latest, the Settings, Accounts and Open from GitHub controls of 0.11.22, and the Reader's bare status bar all verified");
+log("PASS: one status control, the Online copy tab, Version history inside it, revisions (find, new, rename, delete, switch), Send now and Get latest, the Settings, Accounts and Open from GitHub controls of 0.11.22, and the Reader's bare status bar all verified");
 cleanup();
 process.exit(0);

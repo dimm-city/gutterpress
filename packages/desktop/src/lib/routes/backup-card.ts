@@ -181,7 +181,7 @@ function situationCard(i: CardInput): CardView {
   }
   if (i.drafts && !i.drafts.currentBackedUp) {
     // Never "Everything is online" while the open draft itself isn't: no count would say so.
-    return { icon: "cloud-upload", tone: "warn", title: "This draft isn't online yet", detail: "Your work is saved on this computer. Back it up to keep it safe online.", action: "back-up" };
+    return { icon: "cloud-upload", tone: "warn", title: "This draft isn't online yet", detail: "Your work is saved on this computer. Send it to keep it safe online.", action: "back-up" };
   }
   return { icon: "circle-check", tone: "ok", title: "Your book is safe online", detail: known ? `Last sent ${relativeTime(at, i.now)}.` : "", action: "back-up", showChecked: true };
 }

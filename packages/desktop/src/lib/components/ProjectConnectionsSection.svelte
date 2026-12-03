@@ -12,7 +12,7 @@
    *      (routes/backup-card.ts: version history off, not online yet, sign in,
    *      checking, offline, paused, can't find…), where the book is kept and
    *      when it was last checked, the "Send changes automatically" switch, ONE
-   *      primary button (Back up now, or the situation's own) and a quiet Get latest when there is something
+   *      primary button (Send now, or the situation's own) and a quiet Get latest when there is something
    *      to get. A sign-in step sits under it when one is needed.
    *   2. Changes waiting (WaitingChanges) — on this computer, not online yet
    *      (the files edited since the last version, then versions) and online,
@@ -85,7 +85,7 @@
     onBackupSetUp?: (projectDir: string) => void;
     /** Another draft was just opened, made or renamed: the files under `projectDir` changed under the open editor. */
     onProjectFilesChanged?: () => void;
-    /** Back up now / Update / Try again: the page's own pass, which gets the latest then backs up (its toasts and editor refresh). */
+    /** Send now / Update / Try again: the page's own pass, which gets the latest then backs up (its toasts and editor refresh). */
     onBackUpNow?: () => Promise<void>;
     /** Get the changes: the page's own pass that gets the latest and sends nothing (its toasts and editor refresh). */
     onGetLatest?: () => Promise<void>;
