@@ -504,14 +504,17 @@
   /** Where the last repair put the old history, for "Show in folder". */
   let repairBackup = $state<string | null>(null);
 
-  // Two backups in a row that failed for a reason other than being offline: open the drawer.
-  $effect(() => {
-    if (!projectDir || !backup) return;
+  /**
+   * Two sends in a row failed for a reason other than being offline, and the
+   * latest word is itself a failure: the drawer opens. The counter takes each
+   * distinct status (its time and message) once, so reading it again on a
+   * re-render or a reopened tab adds nothing.
+   */
+  const failingAgain = $derived.by(() => {
+    if (!projectDir || !backup) return false;
     const seen = backup as { lastSyncAt: string | null; message?: string; seenAt?: number };
-    // Counted per distinct status (its time and message), so reopening the tab never adds one.
     const n = onlineCopy.noteBackupResult(projectDir, backup.state, `${seen.lastSyncAt}|${seen.seenAt ?? ""}|${seen.message ?? ""}`);
-    // Only while the latest word is itself a failure (being offline, or a good backup, leaves the drawer as the author had it).
-    if (n >= 2 && (backup.state === "error" || backup.state === "auth" || (backup.state as string) === "not-found")) troubleOpen = true;
+    return n >= 2 && (backup.state === "error" || backup.state === "auth" || (backup.state as string) === "not-found");
   });
 
   async function testConnection() {
@@ -783,7 +786,7 @@
 
       <!-- 5. The tools, out of the way. -->
       {#if situation === "ready"}
-        <details class="trouble section-card span" bind:open={troubleOpen}>
+        <details class="trouble section-card span" open={troubleOpen || failingAgain} ontoggle={(e) => (troubleOpen = e.currentTarget.open)}>
           <summary><Icon name="chevron-right" size={13} /> Something wrong with the online copy?</summary>
           <div class="tools">
             <div class="tool">

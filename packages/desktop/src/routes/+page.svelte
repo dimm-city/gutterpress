@@ -514,17 +514,6 @@
   });
   const versionsProblem = $derived(settings.current.versionHistory.autoSnapshot ? syncController.versionsProblem : null);
 
-  // Saving paused by an unfinished revision switch (#516): the Drafts card's own reads (and its
-  // "Put the book back" / "Keep the files as they are" refreshes) publish the shared snapshot, so
-  // following it sets and clears the status bar's flag. No new reads here.
-  $effect(() => {
-    const dir = lifecycle.currentDir;
-    if (!dir) return;
-    return onlineCopyCache.subscribe(dir, (snap) => {
-      if (snap.revisions) projectSession.switchUnfinished = !!snap.revisions.unfinishedSwitch;
-    });
-  });
-
   // ── Project session capability state (#12) ───────────────────────────────────
   // The classification wiring (source detection → capabilities → subPath →
   // prefs hint) lives in the ProjectSessionController. The component
@@ -536,6 +525,13 @@
   const projectSession = new ProjectSessionController({
     classifyProject: (dir) => api.app.classifyProject(dir),
     setDesktopPrefs: (prefs) => api.app.setDesktopPrefs(prefs),
+    // Saving paused by an unfinished revision switch (#516): the Drafts card's own reads (and its
+    // "Put the book back" / "Keep the files as they are" refreshes) publish the shared snapshot,
+    // which sets and clears the status bar's flag. No new reads here.
+    followDrafts: (dir, onChange) =>
+      onlineCopyCache.subscribe(dir, (snap) => {
+        if (snap.revisions) onChange(!!snap.revisions.unfinishedSwitch);
+      }),
   });
 
   // ── Project open/close lifecycle ─────────────────────────────────────────────

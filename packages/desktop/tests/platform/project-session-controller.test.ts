@@ -468,3 +468,53 @@ test("an unfinished switch from the open's classification pauses saving; a clean
   await flush();
   expect(ctrl.switchUnfinished).toBe(false);
 });
+
+test("the unfinished-switch flag follows the open book's drafts, and stops with the next open", async () => {
+  const listeners = new Map<string, (unfinished: boolean) => void>();
+  const stopped: string[] = [];
+  const ctrl = new ProjectSessionController({
+    classifyProject: () => Promise.resolve({ source: {}, capabilities: makeCaps(), hasManifest: true } as never),
+    setDesktopPrefs: () => Promise.resolve(),
+    followDrafts: (dir, onChange) => {
+      listeners.set(dir, onChange);
+      return () => stopped.push(dir);
+    },
+  });
+  ctrl.reset();
+  await ctrl.classify("/a");
+  listeners.get("/a")!(true);
+  expect(ctrl.switchUnfinished).toBe(true);
+  listeners.get("/a")!(false);
+  expect(ctrl.switchUnfinished).toBe(false);
+
+  ctrl.reset();
+  expect(stopped).toEqual(["/a"]);
+  await ctrl.classify("/b");
+  listeners.get("/a")!(true); // a late word about the book that closed
+  expect(ctrl.switchUnfinished).toBe(false);
+  listeners.get("/b")!(true);
+  expect(ctrl.switchUnfinished).toBe(true);
+});
+
+test("the drafts followed are the resolved book's, not the picked repo root's", async () => {
+  const followed: string[] = [];
+  const ctrl = new ProjectSessionController({
+    classifyProject: () =>
+      Promise.resolve({
+        source: {},
+        capabilities: makeCaps(),
+        hasManifest: false,
+        repoRoot: "/repo",
+        books: [{ path: "/repo/one", title: "one", subPath: "one" }],
+      } as never),
+    setDesktopPrefs: () => Promise.resolve(),
+    followDrafts: (dir) => {
+      followed.push(dir);
+      return () => {};
+    },
+  });
+  ctrl.reset();
+  await ctrl.classify("/repo");
+  expect(ctrl.activeBookDir).toBe("/repo/one");
+  expect(followed).toEqual(["/repo/one"]);
+});
