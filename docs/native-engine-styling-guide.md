@@ -121,9 +121,10 @@ smaller, more pages, different pagination) appears far from the cause.
   **[handled]**, with a caveat worth understanding: core now makes every
   `.page`/`.spread` a containing block, so a mispinned element lands on its
   own page instead of the book's last page. That contains the blast radius;
-  it does not make the pin correct. A `.page` may still span several sheets
-  (see Fix B), so `bottom: 0` pins to the END of that run, not to a sheet
-  edge. Anything still positioned against the document — abspos in raw HTML
+  it does not make raw abspos correct. A `.page` may still span several
+  sheets (see Fix B), so a raw `bottom: 0` pins to the END of that run, not to
+  a sheet edge; a core `.gp-pin` does not have this problem (Fix A½). Anything
+  still positioned against the document — abspos in raw HTML
   outside a page wrapper — is reported as a build diagnostic.
 - **Fix A (preferred): don't position — flow.** Seat art in normal flow and
   let floats/margins do the design (the core `gp-*` classes: positions,
@@ -132,7 +133,8 @@ smaller, more pages, different pagination) appears far from the cause.
   improving the page.
 - **Fix A½ (for images): core now ships a supported pin idiom.** A markdown
   image with `{.gp-pin}` (+ `.gp-top/.gp-bottom/.gp-left/.gp-right` edge
-  modifiers, `.gp-size-10` to `.gp-size-90` sizes) is abspos
+  modifiers, `.gp-size-10` to `.gp-size-90`, `.gp-full-width`, `.gp-full-height`
+  and `.gp-full` sizes) is abspos
   done the safe way: GUTTERPRESS_CSS supplies four insets + explicit
   self-alignment, the containing block is the image's nearest positioned
   ancestor — the `.page`/`.spread` it sits in unless the theme positions
@@ -145,8 +147,13 @@ smaller, more pages, different pagination) appears far from the cause.
   printer's art-safe line (`page.artSafe`/`page.gutter`, through
   `--gp-pin-<edge>` on the root); `.gp-flush` zeroes those insets for art
   that runs to the paper, and the markdown check notes it (`flush_art`, an
-  info). Same caveat as Fix B: the pin anchors to the CONTAINER, so keep
-  pinned layouts to single-page `@page` blocks.
+  info). A `.page` that runs across several sheets is one containing block,
+  so each pin goes on the sheet its static position falls on (#519): the
+  viewer reads that from its paginated layout, cuts the pin's box to that
+  sheet through `--gp-pin-sheet-top/-bottom` and stretches the root to whole
+  sheets (`placeSpanningPins`, `engine/shared/page-root-span.ts`), and print
+  copies the viewer's placement from its predict page, the layout the parity
+  gate holds print to.
 - **Fix B (when you truly need a pin on something else): give it a local
   containing block.** `position: relative` on the element's own wrapper
   (scope with `:has()` if the wrapper has no class). Remember: a semantic

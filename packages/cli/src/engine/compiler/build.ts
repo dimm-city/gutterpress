@@ -25,6 +25,7 @@ import {
 } from "../shared/pin-edges.ts";
 import { contentHeightPt, pageGeometryVarsCss, pagePseudoContexts } from "../shared/page-vars.ts";
 import type { PrintArea } from "../shared/print-area.ts";
+import type { PinSheets } from "../shared/page-root-span.ts";
 import {
   isIgnoredMarginBoxProperty,
   marginBoxAlign,
@@ -199,7 +200,6 @@ export type BuildDiagnosticCode =
   | "engine.multicol.dead-column"
   | "engine.content.overheight"
   | "engine.image.low-dpi"
-  | "engine.pin.page-span"
   | "engine.page-background.unreferenced"
   | "engine.hyphenation.unsupported"
   | "engine.ready.timeout";
@@ -213,7 +213,6 @@ export const BUILD_DIAGNOSTIC_CODES: readonly BuildDiagnosticCode[] = [
   "engine.multicol.dead-column",
   "engine.content.overheight",
   "engine.image.low-dpi",
-  "engine.pin.page-span",
   "engine.page-background.unreferenced",
   "engine.hyphenation.unsupported",
   "engine.ready.timeout",
@@ -567,16 +566,14 @@ export async function build(opts: BuildOptions): Promise<BuildResult> {
     await page.evaluate(`window.__gp.addCss("gp-page-vars", ${JSON.stringify(pageVarsCss)})`);
     log(`page geometry published (--gp-content-h: ${Math.round(contentHeightPx)}px, --gp-page-*)`);
 
-    // A bottom pin in a page root longer than one sheet belongs at the foot of
-    // its last sheet (#519). Run before every print that can ship (the tier-3
-    // loop, the audit); idempotent. The viewer does the same (fragment.ts).
-    const extendRoots = () =>
-      page.evaluate(
-        `window.__gp.extendPageRoots(${JSON.stringify({
-          default: contentHeightPx,
-          named: namedContentHeightsPx,
-        })})`,
-      );
+    // Each pin on the sheet it is written on (#519): only the paginated
+    // layout knows which sheet a pin's static position falls on, so a book
+    // with a pin in a page root that may run past one page takes the measured
+    // path, where the predict page lays it out and print copies its placement
+    // (`setPinSheets`).
+    const hasRootPins = await page.evaluate<boolean>(
+      `window.__gp.hasSpanningPins(${JSON.stringify({ default: contentHeightPx, named: namedContentHeightsPx })})`,
+    );
 
     // ---- pinned edges: what needs the root's physical page ---------------
     // Margin boxes on a freed edge cannot render natively (their margin is
@@ -827,7 +824,8 @@ export async function build(opts: BuildOptions): Promise<BuildResult> {
       rectoDecls.length > 0 ||
       model.counterResets.length > 0 ||
       furnitureRoots.length > 0 ||
-      sideRoots.length > 0;
+      sideRoots.length > 0 ||
+      hasRootPins;
     let tier: 1 | 2 | 3 =
       tier2.geometry.bleed > 0 || tier2.geometry.slug > 0 ? 2 : 1;
     let passes = 1;
@@ -1156,16 +1154,20 @@ export async function build(opts: BuildOptions): Promise<BuildResult> {
             `(${predicted.printedPages}pp, ${Object.keys(predicted.pageMap).length}/${targets.size} targets resolved)`,
         );
         await applySynthesis(predicted.pageMap, predicted.printedPages);
+        // Pins don't move the flow, so their placement holds for every pass.
+        if (predicted.pins.length)
+          await page.evaluate(`window.__gp.setPinSheets(${JSON.stringify(predicted.pins)})`);
         previous = mapSignature(predicted.pageMap, predicted.printedPages);
       }
 
       converged = false;
+      let printedPages = 0;
       for (let pass = 1; pass <= maxPasses; pass++) {
         passes = pass;
         prints++;
-        await extendRoots();
         bytes = await printPdf(page);
         const facts = await inspectPdf(bytes);
+        printedPages = facts.pageCount;
         // Chromium creates a /Dest for every id ANY link in the document
         // resolves to, not just Gutterpress's instrumented targets — a book with
         // real in-content cross-references (`[text](#heading)`) litters
@@ -1199,6 +1201,16 @@ export async function build(opts: BuildOptions): Promise<BuildResult> {
         );
         log(`tier 3: NOT converged after ${passes} passes`);
       }
+      // Pins are placed by the predicted layout (#519): say so when there was
+      // none, or when print paginated differently from it.
+      if (hasRootPins && !predicted)
+        notes.push(
+          "Pins in @page blocks that run across several pages could not be placed on their own pages (the page prediction failed): they sit on their whole block.",
+        );
+      else if (predicted?.pins.some((root) => root.pins.some(Boolean)) && printedPages !== predicted.printedPages)
+        notes.push(
+          `Print laid out ${printedPages} pages where the preview laid out ${predicted.printedPages}: pins in @page blocks that run across several pages may not sit on the page they are written on.`,
+        );
       // No de-instrumentation, no final reprint: measurement never touches an
       // author-visible attribute (elements are measured through their own ids
       // or through injected zero-size <gp-anchor> children), so the last
@@ -1211,10 +1223,6 @@ export async function build(opts: BuildOptions): Promise<BuildResult> {
     // and rasters below the print resolution bar. Content heights come from
     // the per-page-context table computed once at the top of the build.
     {
-      // A bottom pin in a page root longer than one sheet belongs at the foot of
-      // its last sheet (#519): stretch the root to whole sheets before auditing
-      // and printing. The viewer does the same (fragment.ts).
-      await extendRoots();
       const audit = await page.evaluate<Array<{ kind: string; what: string; detail: string }>>(
         `window.__gp.auditContent(${JSON.stringify({
           default: contentHeightPx,
@@ -1226,11 +1234,6 @@ export async function build(opts: BuildOptions): Promise<BuildResult> {
           diagnose(
             "engine.content.overheight",
             `${w.what} is taller than one page (${w.detail}): print splits it across pages while the on-screen preview clips it, so the two will not agree here.`,
-          );
-        else if (w.kind === "pin-span")
-          diagnose(
-            "engine.pin.page-span",
-            `.gp-pin .gp-bottom on ${w.what} is in an @page block that runs across ${w.detail} pages, so it is placed at the foot of the last page, not beside the text it follows. Move it to the end of the block, or start a new @page before the content it should sit with.`,
           );
         else
           diagnose(
@@ -2071,6 +2074,8 @@ interface PredictedPageMap {
    * postprocess adds to the PDF later. What the first print measures.
    */
   printedPages: number;
+  /** where the viewer placed each pin (#519), for print to copy (`setPinSheets`) */
+  pins: PinSheets[];
   ms: number;
 }
 
@@ -2145,6 +2150,7 @@ async function predictPageMap(
       pageMap: Record<string, number>;
       pageCount: number;
       printedPages: number;
+      pins: PinSheets[];
     }>(`(async () => {
       const api = await window.Gutterpress.fragmentDocument({});
       const pageMap = {};
@@ -2156,7 +2162,12 @@ async function predictPageMap(
         const target = el.tagName === "GP-ANCHOR" ? el.parentElement ?? el : el;
         pageMap[id] = api.pageOf(target) + 1;
       }
-      return { pageMap, pageCount: api.totalPages, printedPages: api.totalPages - api.paddedPageIndices.length };
+      return {
+        pageMap,
+        pageCount: api.totalPages,
+        printedPages: api.totalPages - api.paddedPageIndices.length,
+        pins: window.__gp.pinSheets(),
+      };
     })()`);
     return { ...result, ms: performance.now() - t0 };
   } catch {

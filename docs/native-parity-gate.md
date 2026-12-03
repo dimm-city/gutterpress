@@ -10,6 +10,12 @@ author's pages but never re-decide them. This gate is the proof.
 It is a different tool from the [render-parity gate](./render-parity-gate.md),
 which compares two PDFs of the same book across a code change.
 
+One placement is not measured on both sides but copied: a pin in a page root
+that runs across several pages goes on the page its static position falls
+on, which only a paginated layout knows, so print takes it from the viewer's
+predict page (`pinSheets` / `setPinSheets`, #519). This gate's page-count and
+page-map checks are what keep that copy honest.
+
 ## What it compares
 
 For each fixture book the script stages the book exactly as `gutterpress

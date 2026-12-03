@@ -56,7 +56,6 @@ const SOURCE_LABELS: Record<string, string> = {
   "engine.multicol.dead-column": "Empty column",
   "engine.content.overheight": "Taller than the page",
   "engine.image.low-dpi": "Image resolution",
-  "engine.pin.page-span": "Bottom pin not at the page foot",
   "engine.page-background.unreferenced": "Page background image not printed",
   "engine.hyphenation.unsupported": "Hyphenation not available",
   "engine.ready.timeout": "Fonts or extension not ready",

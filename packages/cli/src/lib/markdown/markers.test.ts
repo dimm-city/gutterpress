@@ -1191,7 +1191,7 @@ describe("GUTTERPRESS_CSS author-facing image/block utilities (M17)", () => {
   test("a full-size pin fills its pin box, less the insets of the edges it spans", () => {
     const rule = (selector: string) => GUTTERPRESS_CSS.match(new RegExp(`${selector.replace(/\./g, "\\.")}[^{]*\\{[^}]*\\}`))![0];
     expect(rule(".gp-pin.gp-full-width,\n.gp-pin.gp-full")).toMatch(/width:\s*calc\(100% - var\(--gp-pin-left, 0px\) - var\(--gp-pin-right, 0px\)\)/);
-    expect(rule(".gp-pin.gp-full-height,\n.gp-pin.gp-full")).toMatch(/height:\s*calc\(100% - var\(--gp-pin-top, 0px\) - var\(--gp-pin-bottom, 0px\)\)/);
+    expect(rule(".gp-pin.gp-full-height,\n.gp-pin.gp-full")).toMatch(/height:\s*calc\(100% - var\(--gp-pin-sheet-top, 0px\) - var\(--gp-pin-sheet-bottom, 0px\) - var\(--gp-pin-top, 0px\) - var\(--gp-pin-bottom, 0px\)\)/);
   });
 
   test("defines .gp-bleed as a plate on core's full-bleed page (no margin out-dent)", () => {
@@ -1308,9 +1308,14 @@ describe("GUTTERPRESS_CSS gp-* vocabulary", () => {
     // Non-auto insets are load-bearing: abspos self-alignment aligns within
     // the inset-modified containing block; with auto insets that collapses
     // to the static-position rectangle and alignment does nothing. Each is
-    // the engine's art-safe distance for that edge, 0 when none is set.
-    for (const edge of ["top", "right", "bottom", "left"]) {
+    // the engine's art-safe distance for that edge, 0 when none is set; top
+    // and bottom add the offsets that cut a root running across several
+    // sheets down to the pin's own sheet (0 on a one-sheet root).
+    for (const edge of ["right", "left"]) {
       expect(pin).toContain(`${edge}: var(--gp-pin-${edge}, 0px);`);
+    }
+    for (const edge of ["top", "bottom"]) {
+      expect(pin).toContain(`${edge}: calc(var(--gp-pin-sheet-${edge}, 0px) + var(--gp-pin-${edge}, 0px));`);
     }
     expect(pin).not.toMatch(/\binset:/);
     // `normal` behaves as `start` for abspos replaced elements — the

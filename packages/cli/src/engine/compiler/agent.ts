@@ -9,8 +9,8 @@
 import { leaderFillCount, LEADER_RE, RECTO_VERSO_VALUES } from "../shared/synthesis.ts";
 import { evaluate } from "../shared/content-value.ts";
 import { paddingOf, pinEdgesIn, pinKey, type PinEdge } from "../shared/pin-edges.ts";
-import { spanningMinHeight } from "../shared/page-root-span.ts";
 import { printAreaFromMeta, type PrintArea } from "../shared/print-area.ts";
+import type { PinSheets } from "../shared/page-root-span.ts";
 
 export interface StringSource {
   /** string name */
@@ -241,7 +241,7 @@ export function applyRectoSpacers(ids: string[], pageName: string): number {
 }
 
 export interface ContentWarning {
-  kind: "overheight" | "low-dpi" | "pin-span";
+  kind: "overheight" | "low-dpi";
   what: string;
   detail: string;
 }
@@ -253,60 +253,63 @@ export interface PageContentHeights {
   named: Record<string, number>;
 }
 
-/** `.gp-bottom` pins whose containing block is the page root itself. */
-function bottomPins(root: HTMLElement): HTMLElement[] {
-  return Array.from(root.querySelectorAll<HTMLElement>(".gp-pin.gp-bottom")).filter(
-    (pin) => pin.offsetParent === root,
+/** The pins of each page root, in document order: the key both pages share. */
+function rootsWithPins(): Array<{ index: number; root: HTMLElement; pins: HTMLElement[] }> {
+  return Array.from(document.querySelectorAll<HTMLElement>(".page, .spread")).flatMap((root, index) => {
+    const pins = Array.from(root.querySelectorAll<HTMLElement>(".gp-pin")).filter((pin) => pin.offsetParent === root);
+    return pins.length ? [{ index, root, pins }] : [];
+  });
+}
+
+/**
+ * Pins, read in the predict page once the viewer has laid it out: each page
+ * root's stretch and each pin's sheet offsets (`placeSpanningPins`,
+ * fragment.ts). A pin is placed by its static position, which only the
+ * paginated layout knows; the viewer's is the one the parity gate holds to
+ * print's, so print copies it (`setPinSheets`) rather than measure again.
+ */
+export function pinSheets(): PinSheets[] {
+  return rootsWithPins().map(({ index, root, pins }) => ({
+    index,
+    minHeight: root.dataset.gpSpanMin ? root.style.minHeight : "",
+    pins: pins.map((pin) => {
+      const top = pin.style.getPropertyValue("--gp-pin-sheet-top");
+      return top ? { top, bottom: pin.style.getPropertyValue("--gp-pin-sheet-bottom") } : null;
+    }),
+  }));
+}
+
+/**
+ * Whether any page root holding a pin may run past one sheet: taller than one
+ * page's content box, or holding a forced page break. Only those need the
+ * viewer's placement.
+ */
+export function hasSpanningPins(contentHeights: PageContentHeights): boolean {
+  const forced = /^(page|left|right|recto|verso)$/;
+  return rootsWithPins().some(({ root }) =>
+    root.getBoundingClientRect().height > pageContextOf(root, contentHeights).height + 1 ||
+    Array.from(root.querySelectorAll("*")).some((el) => {
+      const cs = getComputedStyle(el);
+      return forced.test(cs.breakBefore) || forced.test(cs.breakAfter);
+    }),
   );
 }
 
-/**
- * True when nothing but other pins, engine furniture and whitespace follows
- * `pin` inside `root`: out-of-flow boxes (abspos pins, the `.gp-pin-furniture`
- * layer `setPinFurniture` appends to a pin root) and `gp-anchor` probes take
- * no space, so they do not count as content after the pin.
- */
-function endsRoot(pin: HTMLElement, root: HTMLElement): boolean {
-  for (let el: Element | null = pin; el && el !== root; el = el.parentElement) {
-    for (let n: Node | null = el.nextSibling; n; n = n.nextSibling) {
-      if (n.nodeType === 3 && !(n.textContent ?? "").trim()) continue;
-      if (n.nodeType === 1) {
-        const el = n as Element;
-        if (el.matches(".gp-pin, gp-anchor, script, style")) continue;
-        const cs = getComputedStyle(el);
-        if (cs.display === "none" || cs.position === "absolute" || cs.position === "fixed") continue;
-      }
-      if (n.nodeType === 1 || n.nodeType === 3) return false;
-    }
+/** Pins, set in the print page from the predict page's `pinSheets`. */
+export function setPinSheets(sheets: PinSheets[]): void {
+  const roots = rootsWithPins();
+  for (const placed of sheets) {
+    const target = roots.find((r) => r.index === placed.index);
+    // The two pages lay out the same document; a root that differs is left alone.
+    if (!target || target.pins.length !== placed.pins.length) continue;
+    if (placed.minHeight) target.root.style.minHeight = placed.minHeight;
+    placed.pins.forEach((offsets, i) => {
+      const pin = target.pins[i];
+      if (!pin || !offsets) return;
+      pin.style.setProperty("--gp-pin-sheet-top", offsets.top);
+      pin.style.setProperty("--gp-pin-sheet-bottom", offsets.bottom);
+    });
   }
-  return true;
-}
-
-/**
- * A page root that runs across N sheets and holds a bottom pin gets a
- * min-height of N sheets (less core's 1px cushion), so its bottom edge, and the
- * pin, is the foot of its last sheet (#519). Only roots with a bottom pin are
- * touched: stretching any other root would move whatever follows it. Run once,
- * no re-measure loop: the cushion keeps a sheet-exact edge from adding a sheet.
- * Twin of `extendSpanningPageRoots` in viewer/fragment.ts.
- */
-export function extendPageRoots(contentHeights: PageContentHeights): number {
-  let n = 0;
-  for (const root of Array.from(document.querySelectorAll<HTMLElement>(".page, .spread"))) {
-    // Idempotent across tier-3 passes: drop our own earlier value, re-measure.
-    if (root.dataset.gpSpanMin) {
-      root.style.minHeight = root.dataset.gpSpanMin === "-" ? "" : root.dataset.gpSpanMin;
-      delete root.dataset.gpSpanMin;
-    }
-    if (!bottomPins(root).length) continue;
-    const h = root.getBoundingClientRect().height;
-    const min = spanningMinHeight(h, pageContextOf(root, contentHeights).height);
-    if (min == null) continue;
-    root.dataset.gpSpanMin = root.style.minHeight || "-";
-    root.style.minHeight = `${min}px`;
-    n++;
-  }
-  return n;
 }
 
 /** The page name and content height of the `@page` context an element lands in. */
@@ -366,24 +369,6 @@ export function auditContent(
         detail:
           `${Math.round(h)}px tall on a ${Math.round(context.height)}px ` +
           `${context.name === "default" ? "default-page" : `${context.name} page`} content box`,
-      });
-    }
-  }
-
-  // A bottom pin that is NOT the last thing in its page root: `extendPageRoots`
-  // puts it at the foot of the root's last sheet, not where it was written.
-  for (const root of Array.from(document.querySelectorAll<HTMLElement>(".page, .spread"))) {
-    const h = root.getBoundingClientRect().height;
-    const limit = pageContext(root).height;
-    if (h <= limit + 1) continue;
-    for (const pin of bottomPins(root)) {
-      if (endsRoot(pin, root)) continue;
-      const img = pin.matches("img") ? (pin as HTMLImageElement) : pin.querySelector("img");
-      const src = img ? img.getAttribute("src") ?? "" : "";
-      out.push({
-        kind: "pin-span",
-        what: src && !src.startsWith("data:") ? src : img ? "an inline image" : name(pin),
-        detail: String(Math.ceil(h / limit)),
       });
     }
   }
@@ -673,7 +658,9 @@ export function setPinFurniture(
 
 const api = {
   auditContent,
-  extendPageRoots,
+  pinSheets,
+  hasSpanningPins,
+  setPinSheets,
   collectCss,
   forcedBreakSites,
   counterResetSites,
