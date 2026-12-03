@@ -108,7 +108,7 @@ describe("Book setup → Online", () => {
     const order = [tab.indexOf('class="section-card status'), tab.indexOf("<WaitingChanges"), tab.indexOf('id="version-history-title"'), tab.indexOf("<RevisionsList"), tab.indexOf("Something wrong with the online copy?")];
     expect(order.every((i) => i > -1)).toBe(true);
     expect([...order].sort((a, b) => a - b)).toEqual(order);
-    expect(tab).toContain('<details class="trouble section-card span" bind:open={troubleOpen}>');
+    expect(tab).toContain('<details class="trouble section-card span" open={troubleOpen || failingAgain} ontoggle={(e) => (troubleOpen = e.currentTarget.open)}>');
     // The Drafts banner (an unfinished switch, saved copies after a repair) is put first on the tab.
     expect(read("lib/components/ProjectConnectionsSection.svelte")).toContain(".online-copy > :global(.drafts-banner) { order: -1; }");
   });
