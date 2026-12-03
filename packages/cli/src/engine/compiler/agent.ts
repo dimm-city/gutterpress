@@ -67,7 +67,12 @@ let uid = 0;
  * An empty in-flow inline box has neither problem: it fragments through the
  * same layout path as ordinary content — already proven correct, since
  * author-supplied ids (no anchor at all) never hit the page-late bug — and is
- * transparent to `::first-letter`. `width`/`height` are not set because they
+ * transparent to `::first-letter`. It has no font (`font-size: 0`):
+ * Chromium writes the named destination at the box's top, and an empty
+ * inline's box is its font's content area, which is taller than a tight line
+ * (`line-height` at or below 1) and so starts above it, on the page before when
+ * the line opens a page. With no font the box is a point on the baseline,
+ * inside its own line whatever the line height (`agent.anchor-page-top.test.ts`). `width`/`height` are not set because they
  * do not apply to a non-replaced inline box; it is zero-size by being empty.
  *
  * Residual risk, accepted and documented: a `parent > :first-child` rule could
@@ -80,7 +85,8 @@ function ensureAnchor(el: Element): string {
   if (existing?.tagName === "GP-ANCHOR" && existing.id) return existing.id;
   const anchor = document.createElement("gp-anchor");
   anchor.id = `gp-m-${++uid}`;
-  anchor.setAttribute("style", "display:inline");
+  // No font: its box is a point on the baseline, inside its own line (see above).
+  anchor.setAttribute("style", "display:inline;font-size:0");
   el.insertBefore(anchor, el.firstChild);
   return anchor.id;
 }
