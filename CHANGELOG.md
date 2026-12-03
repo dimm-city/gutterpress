@@ -48,13 +48,17 @@ This project follows [Semantic Versioning](https://semver.org/).
 
 ### Changed
 
-- **Book setup → Online says what is waiting, by name.** The **Changes waiting** card names each
-  file edited since your last version (click one to see what changed in it) and then the versions
-  not online yet, and lists the versions online that aren't on this computer yet. A side shows only
-  when it holds something: no more "Going up 0". With sending automatically on, work waiting to go
-  online is said calmly ("Gutterpress sends them on its own while you work"), not as a warning.
-  The line under the status reads "Kept on GitHub as dc-op-manual · checked just now", Saved
-  versions says "Last version saved 10 minutes ago.", and the drafts count moved out of the status.
+- **Book setup → Online answers, by file: is my work safe online, what isn't, and did someone
+  else change the book?** The top card says it in one sentence ("Your book is safe online", "2
+  files changed on this computer aren't online yet", "1 file changed online by Grace isn't here
+  yet", or, with both, "Your changes and the online copy are out of step"), with **Get latest** and
+  **Send now**. Under it, **On this computer · will be sent** and **Online · will come in** list
+  each file with what changed ("4 paragraphs changed", "replaced", NEW), online with who, when and
+  the version's own note; a file changed in both places is flagged. Click a file to see it line by
+  line, **Online now** beside **On this computer**, before you send or get. **Drafts**, **Saved
+  versions** and **Something wrong with the online copy?** are three cards at the bottom; the
+  tab's Save a version moved to the status bar only. The line under the status reads "Kept on
+  GitHub as dc-op-manual · checked just now".
 - **One verb for the online copy: send.** **Back up now** is **Send now**, the status reads
   **Sent 3 minutes ago**, counts are versions ("3 versions not online yet"), and getting is
   **Get latest** everywhere. Version history says "automatic versions" and **Not online yet**; a draft

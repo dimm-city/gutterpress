@@ -65,6 +65,8 @@ export type {
   VersionEntry,
   OnlineVersionEntry,
   MainDraftAhead,
+  ComparedFile,
+  OnlineComparison,
   VersionChanges,
   VersionFileChange,
   CompareBase,
@@ -98,6 +100,7 @@ import type {
   VersionEntry,
   OnlineVersionEntry,
   MainDraftAhead,
+  OnlineComparison,
   VersionChanges,
   CompareBase,
   RevisionList,
@@ -754,6 +757,12 @@ export const api = {
         reason?: 'no-remote' | 'auth' | 'not-found' | 'offline';
         checkedAt?: string | null;
       }>('/api/vcs/online-versions', { projectDir, ...options }),
+    /** This computer beside the online copy, by file: what would be sent and what would come in. */
+    onlineCompare: (projectDir: string, options?: { maxAgeMs?: number }) =>
+      post<OnlineComparison>('/api/vcs/online-compare', { projectDir, ...options }),
+    /** One file's text online beside its text on this computer now. */
+    onlineCompareFile: (projectDir: string, path: string) =>
+      post<{ binary: true } | { binary: false; online: string; here: string }>('/api/vcs/online-compare-file', { projectDir, path }),
     /** The files one version changed, each with a plain hint; `more` beyond the ones listed (#408). */
     versionChanges: (projectDir: string, id: string) =>
       post<VersionChanges>('/api/vcs/version-changes', { projectDir, id }),

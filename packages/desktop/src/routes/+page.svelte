@@ -1096,9 +1096,12 @@
   // Book setup opens on Book; the status control sends writers to its Online
   // copy tab, the one place for saving versions, revisions and backing up.
   let projectSettingsTab = $state<"book" | "extensions" | "online-copy">("book");
-  function openOnlineCopy(): void {
+  /** Online opens with its Drafts list open (Manage drafts… in the status bar's picker). */
+  let projectSettingsDrafts = $state(false);
+  function openOnlineCopy(focus?: "drafts"): void {
     openProjectConfig();
     projectSettingsTab = "online-copy";
+    projectSettingsDrafts = focus === "drafts";
   }
   // A failed extension download's toast sends writers to Extensions, where the
   // row's Install button retries it.
@@ -2980,7 +2983,7 @@
   }
 
   /**
-   * Save a version now (Book setup → Online copy, Version history). Resolves
+   * Save a version now (the status bar). Resolves
    * "unchanged" when there was nothing new to save: a calm result, not a failure.
    */
   async function saveVersion(): Promise<"saved" | "unchanged"> {
@@ -3508,7 +3511,7 @@
     onSaveVersion={() =>
       saveVersion()
         .then((result) => {
-          // From the bar nothing else says it: the tab's own button shows this line itself.
+          // Nothing else says it.
           if (result === "unchanged") toast?.show(NOTHING_NEW_NOTICE, "info", undefined, undefined, "version-saved");
         })
         .catch(() => {})}
@@ -3570,6 +3573,7 @@
     projectDir={lifecycle.currentDir}
     repoRoot={projectSession.repoRoot}
     initialTab={projectSettingsTab}
+    showDrafts={projectSettingsDrafts}
     {toast}
     triggerEl={projectSettingsBtnEl}
     onClose={closeProjectSettings}
@@ -3583,7 +3587,6 @@
     onGetLatest={() => syncController.handleGetLatest()}
     onBringInMainDraft={() => syncController.handleGetLatest(true)}
     onRepair={() => syncController.handleRepair()}
-    onSaveVersion={saveVersion}
     onBrowseVersions={(id) => (versionsFor = { id: id ?? null })}
     onCloseBook={() => lifecycle.stopPreview()}
     decide={decideCount}

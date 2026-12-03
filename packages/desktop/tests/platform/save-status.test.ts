@@ -6,7 +6,7 @@
  */
 import { describe, expect, test } from "bun:test";
 import { bannedTermsIn } from "../../../cli/src/test-helpers/vocabulary";
-import { NOTHING_NEW_NOTICE, saveFailureReason, statusLine, versionsLine, type BackupSyncState, type StatusBackup, type StatusLineInput } from "../../src/lib/save-status";
+import { NOTHING_NEW_NOTICE, saveFailureReason, statusLine, type BackupSyncState, type StatusBackup, type StatusLineInput } from "../../src/lib/save-status";
 
 const NOW = Date.parse("2026-09-30T12:00:00Z");
 const MIN = 60_000;
@@ -375,26 +375,9 @@ describe("vocabulary", () => {
   });
 });
 
-describe("versionsLine: the line about this computer", () => {
-  test("names when the last version was saved", () => {
-    expect(versionsLine({ lastVersionAt: NOW - 10 * MIN, now: NOW })).toBe("Last version saved 10 minutes ago.");
-    expect(versionsLine({ lastVersionAt: NOW - 3 * DAY, now: NOW })).toBe("Last version saved 3 days ago.");
-    expect(versionsLine({ lastVersionAt: NOW, now: NOW })).toBe("Last version saved just now.");
-  });
-
-  test("work a crashed attempt may have left is not claimed as safe", () => {
-    expect(versionsLine({ lastVersionAt: NOW - DAY, stale: true, now: NOW })).toBe(
-      "Last version saved 1 day ago. Some recent work may not be in a version yet.",
-    );
-  });
-
-  test("a book with no versions yet says so", () => {
-    expect(versionsLine({ lastVersionAt: null, now: NOW })).toBe("No versions yet.");
-  });
-
+describe("NOTHING_NEW_NOTICE", () => {
   test("never uses a banned term", () => {
-    const all = [versionsLine({ lastVersionAt: NOW, stale: true, now: NOW }), NOTHING_NEW_NOTICE].join(" ");
-    expect(bannedTermsIn(all)).toEqual([]);
+    expect(bannedTermsIn(NOTHING_NEW_NOTICE)).toEqual([]);
   });
 });
 

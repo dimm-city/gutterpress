@@ -16,6 +16,8 @@ import {
   changeHint,
   commitsAhead,
   compareVersionFile,
+  compareWithOnline,
+  compareWithOnlineFile,
   describeVersions,
   exportVersionTree,
   listOnlineVersions,
@@ -411,6 +413,71 @@ describe("listOnlineVersions", () => {
       await serverCommit(h.serverDir, { "chapter-02.md": "# Two\n" }, "Added chapter two");
       await h.server.close();
       expect(await listOnlineVersions({ projectDir: h.projectDir })).toMatchObject({ entries: [], reason: "offline" });
+    } finally {
+      await h.cleanup().catch(() => {});
+    }
+  });
+});
+
+describe("compareWithOnline", () => {
+  test("lists by file what would be sent and what would come in, with who changed it online", async () => {
+    const h = await setupClone();
+    try {
+      const d = h.projectDir;
+      expect(await compareWithOnline({ projectDir: d })).toMatchObject({ here: [], online: [] });
+      // Here: a version not sent yet, and edits not in a version (an ignored file left out).
+      await writeFile(path.join(d, "chapter-01.md"), "# One\n\nMy draft.\n");
+      await git.add({ fs, dir: d, filepath: "chapter-01.md" });
+      await git.commit({ fs, dir: d, message: "mine", author });
+      await writeFile(path.join(d, "notes.md"), "Notes\n");
+      await writeFile(path.join(d, ".gitignore"), "scratch.md\n");
+      await writeFile(path.join(d, "scratch.md"), "ignored\n");
+      // Online: two versions, chapter one changed in the newer.
+      await serverCommit(h.serverDir, { "chapter-02.md": "# Two\n" }, "Added chapter two");
+      await serverCommit(h.serverDir, { "chapter-01.md": "# One\n\nTheir draft.\n" }, "Tightened chapter one");
+      const { here, online, reason } = await compareWithOnline({ projectDir: d });
+      expect(reason).toBeUndefined();
+      expect(here!.map((f) => [f.path, f.hint])).toEqual([
+        [".gitignore", "added"],
+        ["chapter-01.md", "1 paragraph changed"],
+        ["notes.md", "added"],
+      ]);
+      expect(online.map((f) => [f.path, f.hint, f.author, f.message])).toEqual([
+        ["chapter-01.md", "1 paragraph changed", "Server", "Tightened chapter one"],
+        ["chapter-02.md", "added", "Server", "Added chapter two"],
+      ]);
+      expect(await compareWithOnlineFile(d, "chapter-01.md")).toEqual({
+        binary: false,
+        online: "# One\n\nTheir draft.\n",
+        here: "# One\n\nMy draft.\n",
+      });
+      expect(await compareWithOnlineFile(d, "notes.md")).toEqual({ binary: false, online: "", here: "Notes\n" });
+    } finally {
+      await h.cleanup();
+    }
+  });
+
+  test("a draft never sent: all of it goes (here is null), and what the Main draft has", async () => {
+    const h = await setupClone();
+    try {
+      await git.branch({ fs, dir: h.projectDir, ref: "drafts/new", checkout: true });
+      await serverCommit(h.serverDir, { "chapter-02.md": "# Two\n" }, "Added chapter two");
+      // And what the online Main draft has that this draft has not.
+      expect(await compareWithOnline({ projectDir: h.projectDir })).toMatchObject({
+        here: null,
+        online: [],
+        mainDraft: { count: 1, authors: ["Server"] },
+      });
+    } finally {
+      await h.cleanup();
+    }
+  });
+
+  test("an online copy it can't reach compares nothing and says why", async () => {
+    const h = await setupClone();
+    try {
+      await h.server.close();
+      expect(await compareWithOnline({ projectDir: h.projectDir })).toMatchObject({ here: [], online: [], reason: "offline" });
     } finally {
       await h.cleanup().catch(() => {});
     }
