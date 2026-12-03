@@ -8,7 +8,7 @@ description: How Gutterpress saves your edits, keeps a version history you can g
 ## The status control
 
 The status bar shows one message about your book, such as **Saving…**, **Unsaved changes**,
-**Couldn't save**, **Backed up 3 minutes ago** or **New changes online**. Unsaved work and
+**Couldn't save**, **Sent 3 minutes ago** or **New changes online**. Unsaved work and
 problems take priority. A check, cloud or warning icon carries the same meaning without colour.
 Hover for an explanation, or click for the relevant action or a small panel with more detail.
 
@@ -47,10 +47,10 @@ the versions listed there). **Version history** opens as a screen of its own:
 - Click **Pages** to see the book as it was then, page by page; nothing on disk changes. Selecting
   another version goes back to its changed files, so you can click through versions quickly.
 - The first version of a book is labelled **First version**. When the book has an online copy,
-  each version says **Backed up** or **Only on this computer**, and the versions in the online
-  copy that are not on this computer yet are listed at the top, under **Online, not yet on this
-  computer**: when each was saved, by whom, and the files it changed. They come in with
-  **Get latest**, or the next time the book backs up.
+  each version not in it yet says **Not online yet**, and the versions in the online copy that are
+  not on this computer yet are listed at the top, under **Online, not yet on this computer**: when
+  each was saved, by whom, and the files it changed. They come in with **Get latest**, or the next
+  time the book sends.
 - Close Version history with **×** (or Esc) to go back to **Setup → Online copy**.
 
 ## Go back to an earlier version
@@ -77,16 +77,20 @@ in one line where the book is kept, and offers the one next step:
   [Open from GitHub](02-books.md#open-a-book-from-github) is already signed in.
 - **This book's online copy is on git.example.com. Sign in to back it up.** See
   [Back up to another Git server](#back-up-to-another-git-server).
-- **Backed up · 2 mins ago**, **Not backed up yet**, or **Online copy: ….** The book can back up.
-  Once a pass has run, the line says how it went: **Backed up** when it sent your work (or there
-  was nothing to send); **Not backed up yet** when this computer has versions the online copy
-  lacks; **Couldn't reach …** when the server can't be reached; or **Couldn't back up to …**
-  with the reason. The last two offer **Try again** (when the server no longer accepts the saved
-  sign-in, the sign-in step comes back instead). Otherwise it offers **Back up now**, which gets
-  the latest changes from the online copy and then backs up yours straight away, without waiting
-  for the next automatic backup. With automatic backing up off, it says so and the same button
-  reads **Sync now**. **Get latest**, beside each of these buttons, brings in the changes from the
-  online copy without sending yours.
+- **Your book is safe online**, **3 versions aren't online yet**, **2 new from Grace** and the
+  like. The book can send. The line under it says where the book is kept and when it was last
+  checked (**Kept on GitHub as harbor-lights · checked just now**). When your work is waiting to
+  go online with sending automatically on, the card says Gutterpress sends it on its own while you
+  work; with it off, it says to send when you're ready. **You're offline** and **Sending paused**
+  offer **Try again** (when the server no longer accepts the saved sign-in, the sign-in step comes
+  back instead). Otherwise it offers **Send now**, which gets the latest changes from the online
+  copy and then sends yours straight away. **Get latest**, beside it, brings in the changes from
+  the online copy without sending yours.
+- **Changes waiting** lists what isn't in step yet. **On this computer, not online yet** names
+  each file you edited since your last version (click one to see what changed in it, beside the
+  last version) and then the versions not online yet. **Online, not on this computer yet** lists
+  the versions that will come in, with who made them and when. A side shows only when it holds
+  something, and the card goes when nothing is waiting.
 - **This book's online copy uses an SSH address (git@…).** Gutterpress can't back up over SSH.
   Keep backing up with your usual Git tool, or give the book its https:// address with that tool
   (`git remote set-url origin https://…`) and come back to sign in.
@@ -149,7 +153,7 @@ the revisions on this computer.
      online copies are listed. To make one, click **Open github.com to create one…** and leave "Add
      a README" off (GitHub calls it a repository).
 5. Click **Back up to GitHub**. Gutterpress sends the book and all its earlier versions to the
-   online copy. When it finishes, the status bar shows **Backed up** and the book works
+   online copy. When it finishes, the status bar shows **Sent** and the book works
    like one opened from GitHub.
 
 If something goes wrong, Gutterpress says what happened in plain words and leaves your book as it
@@ -192,10 +196,10 @@ Where each server makes its tokens:
 - **Bitbucket:** Personal settings > App passwords, with repository read and write.
 - **Azure Repos:** User settings > Personal access tokens, with Code read & write.
 
-### If backing up keeps failing
+### If sending keeps failing
 
-Once a book's online copy can back up, the status card in **Setup → Online copy** ends with a
-collapsed **Backing up keeps failing?**, with these tools:
+Once a book's online copy can send, **Setup → Online** ends with a collapsed **Something wrong
+with the online copy?**, with these tools:
 
 - **Test connection** checks that Gutterpress can reach this book's online copy. Nothing is changed
   or uploaded.
@@ -219,7 +223,7 @@ clicking it does it: on **New changes online** it brings in the online copy's ch
 sending yours, on **Not online yet** it sends yours, and on **Changes here and online** it does
 both.
 
-**Back up now** in **Setup → Online** runs the full pass; **Get latest** there brings in online
+**Send now** in **Setup → Online** runs the full pass; **Get latest** there brings in online
 changes without sending yours. Gutterpress checks for new online changes every few minutes
 and when you return to the window. The status says **New changes online** when some are
 waiting. A Reader gets the latest changes automatically and sees none of these controls.

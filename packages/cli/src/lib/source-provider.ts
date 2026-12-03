@@ -880,30 +880,30 @@ export function isNoChangesError(e: unknown): boolean {
 export interface UnversionedChanges {
   /**
    * Files of THIS book (its folder inside the repo) that changed since the
-   * last version — writer work only: app-written files (the vendored plugin
-   * folder) are not counted.
+   * last version, repo-relative and sorted — writer work only: app-written
+   * files (the vendored plugin folder) are left out.
    */
-  changedFiles: number;
+  files: string[];
   /**
    * A previous version attempt died after staging (its crash marker is still
    * present), so the index may hold work HEAD doesn't have even when the
-   * working tree looks clean. The count can't be trusted to be 0 then.
+   * working tree looks clean. An empty list can't be trusted then.
    */
   stale: boolean;
 }
 
 /**
- * How many files of the open book changed since the last version (snapshot).
+ * The files of the open book that changed since the last version (snapshot).
  * `null` when the project has no version history (a plain folder). Uses the
  * same workdir-vs-index walk a snapshot uses to decide "nothing new to save".
- * A book inside a larger repo (`subPath`) is counted on its own folder only.
+ * A book inside a larger repo (`subPath`) is read on its own folder only.
  * Queued behind the repo lock so it never reads the index mid-snapshot;
  * otherwise a lock-free walk that reads no history.
  *
  * By default a half-done switch is put right first (opening a book lands
  * here), which WRITES. A status read passes `repair: false` so it never does.
  */
-export async function countUnversionedChanges(
+export async function listUnversionedChanges(
   projectDir: string,
   options: { repair?: boolean } = {},
 ): Promise<UnversionedChanges | null> {
@@ -914,13 +914,13 @@ export async function countUnversionedChanges(
   // The vendored npm trees (the current folder and the one older books used).
   const appWritten = [EXTENSIONS_DIR, LEGACY_PLUGINS_DIR].map((d) => `${bookPrefix}${d}/${VENDORED_NPM_DIR}/`);
   return withRepoLock(dir, async () => {
-    // Opening a book lands here: a half-done switch is put right before it is counted.
+    // Opening a book lands here: a half-done switch is put right before it is read.
     if (options.repair !== false) await repairInterruptedSwitchUnlocked(dir);
     const { adds, removes } = await listWorkdirChanges(dir);
     const mine = new Set(
       [...adds, ...removes].filter((f) => f.startsWith(bookPrefix) && !appWritten.some((p) => f.startsWith(p))),
     );
-    return { changedFiles: mine.size, stale: fs.existsSync(snapshotStagingMarkerPath(dir)) };
+    return { files: [...mine].sort(), stale: fs.existsSync(snapshotStagingMarkerPath(dir)) };
   });
 }
 

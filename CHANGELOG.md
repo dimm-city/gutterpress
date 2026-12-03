@@ -48,6 +48,19 @@ This project follows [Semantic Versioning](https://semver.org/).
 
 ### Changed
 
+- **Book setup → Online says what is waiting, by name.** The **Changes waiting** card names each
+  file edited since your last version (click one to see what changed in it) and then the versions
+  not online yet, and lists the versions online that aren't on this computer yet. A side shows only
+  when it holds something: no more "Going up 0". With sending automatically on, work waiting to go
+  online is said calmly ("Gutterpress sends them on its own while you work"), not as a warning.
+  The line under the status reads "Kept on GitHub as dc-op-manual · checked just now", Saved
+  versions says "Last version saved 10 minutes ago.", and the drafts count moved out of the status.
+- **One verb for the online copy: send.** **Back up now** is **Send now**, the status reads
+  **Sent 3 minutes ago**, counts are versions ("3 versions not online yet"), and getting is
+  **Get latest** everywhere. Version history says "automatic versions" and **Not online yet**; a draft
+  with newer work here reads "Online, newer work on this computer". The UX contract, Help and the
+  desktop guide say the same.
+
 - **The status bar has one control for the online copy.** The separate _Send now_, _Get
   changes_ and _Update_ button beside the status is gone: when something is waiting, the
   status says so, and clicking it does it (_Not online yet_ sends, _New changes online_ gets

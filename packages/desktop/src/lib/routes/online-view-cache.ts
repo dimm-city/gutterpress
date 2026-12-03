@@ -14,7 +14,7 @@ export interface OnlineViewSnapshot {
   page: { entries: VersionEntry[]; hasMore: boolean } | null;
   /** What a version changed, by id (a version never changes, so it is looked up once). */
   changes: Record<string, VersionChanges>;
-  facts: { lastVersionAt: number | null; changedFiles: number | null; stale: boolean } | null;
+  facts: { lastVersionAt: number | null; edited: string[] | null; stale: boolean } | null;
   /** Online, not saved here yet; null = not known yet. */
   incoming: OnlineVersionEntry[] | null;
   /** Why the online side could not be read this time, when it could not. */

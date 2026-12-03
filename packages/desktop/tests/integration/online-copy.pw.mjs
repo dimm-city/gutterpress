@@ -24,7 +24,7 @@
  *      that name what they changed, loaded as they come into view; a search
  *      finds versions by a file they changed; Down moves the selection. The
  *      versions in the online copy and not on this computer yet are one
- *      banner row with Get them (the online-versions call is STUBBED in the
+ *      banner row with Get latest (the online-versions call is STUBBED in the
  *      page); opened, they can be selected, compared only once here, never
  *      restored. Pages renders the selected version only when asked, and
  *      selecting another closes them. Restoring the whole book asks once; ×
@@ -40,11 +40,12 @@
  *      backing up keeps failing" holds Test connection, Sign in again, Repair
  *      the online copy and Start over from the online copy, collapsed. With
  *      automatic backing up ON the status card says what is waiting (an edit
- *      not in a version yet, two versions from Grace), and offers Back up now
+ *      not in a version yet, two versions from Grace), and offers Send now
  *      with a quiet Get latest beside it (#485; the passes are stubbed in the
- *      page); the Waiting card lists Grace's versions with their file names as
+ *      page); the Changes waiting card names the edited file (a click shows its
+ *      changes) and lists Grace's versions with their file names as
  *      written. Get latest runs the pass with `push: false` and sends nothing;
- *      Back up now runs one full pass and, once everything is online, is still
+ *      Send now runs one full pass and, once everything is online, is still
  *      offered. Save a
  *      version, clicked like a person does, disables itself while it saves,
  *      which drops focus to <body>; Escape pressed then still closes Book setup
@@ -501,7 +502,7 @@ check(tab.revisionsHead.join("|") === "New draft", "New draft sits in the Drafts
 check(tab.find, "more than five drafts offer Find a draft");
 check(tab.rows.map((r) => r.name).join(",") === "Main draft,appendix,editors pass,late draft,release 1", `five rows show, the open one first (${tab.rows.map((r) => r.name)})`);
 check(tab.showAll === "Show all 7 drafts" && !tab.innerScroll, "the rest are one click away (Show all), with no box scrolling inside the page");
-check(row("Main draft").current && row("Main draft").badge === "You are here" && row("Main draft").where === "Not online yet" && row("Main draft").buttons.length === 0 && row("Main draft").more, "the open revision: Current, where it is kept, and its menu (no Switch)");
+check(row("Main draft").current && row("Main draft").badge === "You are here" && row("Main draft").where === "Online, newer work on this computer" && row("Main draft").buttons.length === 0 && row("Main draft").more, "the open revision: Current, where it is kept, and its menu (no Switch)");
 check(row("editors pass").where === "Online only, not on this computer yet" && row("editors pass").buttons.join("|") === "Switch" && row("editors pass").more, "an online-only revision: Switch and its menu");
 check(row("appendix").where === "Only on this computer", "a revision only on this computer says so");
 check(/drafts made elsewhere may be missing/.test(tab.note ?? ""), "an online copy that could not be checked says so, once");
@@ -587,7 +588,7 @@ const banner = await evalJs(`(() => {
   const b = document.querySelector('.vh .banner');
   return { text: b.querySelector('.banner-toggle')?.textContent.trim(), get: b.querySelector('.get')?.textContent.trim(), listed: !!document.querySelector('.vh ul.online') };
 })()`);
-check(banner.text === "2 versions from Grace aren't on this computer yet" && banner.get === "Get them" && !banner.listed, `as one row, with Get them, closed (${JSON.stringify(banner)})`);
+check(banner.text === "2 versions from Grace aren't on this computer yet" && banner.get === "Get latest" && !banner.listed, `as one row, with Get latest, closed (${JSON.stringify(banner)})`);
 await click(".vh .banner-toggle");
 const online = await evalJs(`[...document.querySelectorAll('.vh ul.online .row')].map((r) => ({ title: r.querySelector('.t')?.textContent.trim(), files: r.querySelector('.f')?.textContent.replace(/\\s+/g, ' ').trim() }))`);
 log(`online list: ${JSON.stringify(online)}`);
@@ -755,7 +756,7 @@ await evalJs(`(() => {
     if (path === "/api/remote/diagnose-project") window.__sync.diagnosed++;
     if (path === "/api/remote/check-updates") return Promise.resolve(json({ available: window.__sync.updatesOnline }));
     // One edited file not in a version yet: something on this computer is waiting.
-    if (path === "/api/vcs/unversioned-changes") return Promise.resolve(json({ changedFiles: window.__sync.unsaved, stale: false }));
+    if (path === "/api/vcs/unversioned-changes") return Promise.resolve(json({ files: ["01-alpha.md", "02-beta.md"].slice(0, window.__sync.unsaved), stale: false }));
     if (path === "/api/remote/sync") {
       const body = JSON.parse(init.body);
       window.__sync.calls.push(body);
@@ -787,53 +788,59 @@ await screenshot(join(tmpdir(), "online-copy-failing.png"));
 check(!/safe|Everything is online/.test(failing.title ?? ""), `the status does not claim a backup it has not heard of (${failing.title})`);
 
 // Automatic backing up is on (the default): the status card says what is waiting, with
-// Back up now and, as there is something to get, a quiet Get latest beside it (#485).
+// Send now and, as there is something to get, a quiet Get latest beside it (#485).
 const statusActions = `[...document.querySelectorAll('#project-settings-panel .status-action button')]`;
 const cardButtons = () => evalJs(`${statusActions}.map((b) => b.textContent.trim() + (b.disabled ? ' (disabled)' : '')).join('|')`);
 const cardTitle = () => evalJs(`document.querySelector('#project-settings-panel .status-text h3')?.textContent.trim()`);
 check(await waitFor(`document.querySelector('#project-settings-panel .status-text h3')?.textContent.trim() === "Your latest edits aren't online yet · 2 new from Grace"`), `the status card is the counts: an edit to send, two versions from Grace (${await cardTitle()})`);
-check((await cardButtons()) === "Get latest|Back up now", `one primary, Back up now, with Get latest beside it (${await cardButtons()})`);
-check(await evalJs(`!!document.querySelector('#project-settings-panel .status-meta input[role="switch"]:checked') && /GitHub · ada\\/harbor-lights/.test(document.querySelector('#project-settings-panel .status-meta').textContent)`), "the card says where the book is kept and carries the Send changes automatically switch");
+check((await cardButtons()) === "Get latest|Send now", `one primary, Send now, with Get latest beside it (${await cardButtons()})`);
+check(await evalJs(`!!document.querySelector('#project-settings-panel .status-meta input[role="switch"]:checked') && /Kept on GitHub as ada\\/harbor-lights/.test(document.querySelector('#project-settings-panel .status-meta').textContent)`), "the card says where the book is kept and carries the Send changes automatically switch");
 const waitingCard = await evalJs(`(() => {
   const p = document.querySelector('#project-settings-panel .wc');
   return p && {
     counts: [...p.querySelectorAll('.wc-count')].map((c) => c.textContent.trim()).join('|'),
-    notes: [...p.querySelectorAll('.wc-note')].map((n) => n.textContent.trim()),
-    down: [...p.querySelectorAll('.wc-list[aria-label="Coming down"] .wc-row')].map((r) => ({
+    heads: [...p.querySelectorAll('.wc-head')].map((h) => h.textContent.replace(/\\s+/g, ' ').trim()),
+    edited: [...p.querySelectorAll('.wc-list[aria-label="Edited since your last version"] .wc-title')].map((t) => t.textContent.trim()),
+    down: [...p.querySelectorAll('.wc-list[aria-label="Versions online, not on this computer yet"] .wc-row')].map((r) => ({
       title: r.querySelector('.wc-title').textContent.trim(), when: r.querySelector('.wc-when').textContent.trim(), files: r.querySelector('.wc-files')?.textContent.trim(),
     })),
   };
 })()`);
 log(`waiting: ${JSON.stringify(waitingCard)}`);
-check(waitingCard?.counts === "0|2", `Waiting counts only the versions it lists (${waitingCard?.counts})`);
-check(waitingCard.notes.some((n) => /^Also 1 file edited since the last version/.test(n)), "the edit not in a version yet is said, not counted");
+check(waitingCard?.counts === "2", `only the side with versions shows a count: no 0 (${waitingCard?.counts})`);
+check(waitingCard.heads.join("|") === "On this computer, not online yet|Online, not on this computer yet 2", `the two sides say where the work is (${waitingCard.heads.join("|")})`);
+check(waitingCard.edited.join("|") === "01-alpha.md", `the edited file is named (${waitingCard.edited.join("|")})`);
+await click('#project-settings-panel .wc-list[aria-label="Edited since your last version"] .wc-row');
+check(await waitFor(`/Your book now|the same as in your last version|Couldn't compare/.test(document.querySelector('#project-settings-panel .wc-compare')?.textContent ?? '')`), "a click on the file shows its changes beside the last version");
+await click('#project-settings-panel .wc-list[aria-label="Edited since your last version"] .wc-row');
+check(await waitFor(`!document.querySelector('#project-settings-panel .wc-compare')`), "and a second click closes them");
 check(waitingCard.down[0]?.title === "Wrote the gamma ending" && /^Grace · /.test(waitingCard.down[0].when) && waitingCard.down[0].files === "03-gamma.md · 2 paragraphs changed", `a version from Grace: its name, author and time, its file as written (${JSON.stringify(waitingCard.down[0])})`);
 check(waitingCard.down[1]?.title === "Automatic version" && waitingCard.down[1].files === "art/plate-1.png, art/plate-2.png, art/plate-3.png and 8 more", `an automatic version is named so, with a few files and the rest counted (${waitingCard.down[1]?.files})`);
 await screenshot(join(tmpdir(), "online-copy-tab-auto.png"));
-await click('#project-settings-panel .wc-list[aria-label="Coming down"] .wc-row');
-check(await waitFor(`document.querySelector('.vh .dhead h2')?.textContent.trim() === 'Wrote the gamma ending' && !!document.querySelector('.vh ul.online .row.selected')`), "a Coming down row opens Version history on that version, among the ones not on this computer yet");
+await click('#project-settings-panel .wc-list[aria-label="Versions online, not on this computer yet"] .wc-row');
+check(await waitFor(`document.querySelector('.vh .dhead h2')?.textContent.trim() === 'Wrote the gamma ending' && !!document.querySelector('.vh ul.online .row.selected')`), "an online row opens Version history on that version, among the ones not on this computer yet");
 await press("Escape", "Escape", 27);
 check(await waitFor(`!document.querySelector('.vh') && !!document.querySelector('#project-settings-panel .status-action')`), "and Escape comes back to Online");
 await click("#project-settings-panel .status-action button", "Get latest");
-check(await waitFor(`${statusActions}.map((b) => b.textContent.trim() + (b.disabled ? '*' : '')).join('|') === 'Getting the latest…*|Back up now*'`), `Get latest reads Getting the latest… while it runs (${await cardButtons()})`);
+check(await waitFor(`${statusActions}.map((b) => b.textContent.trim() + (b.disabled ? '*' : '')).join('|') === 'Getting the latest…*|Send now*'`), `Get latest reads Getting the latest… while it runs (${await cardButtons()})`);
 check(await evalJs(`window.__sync.calls.length === 1 && window.__sync.calls[0].push === false`), "Get latest asked for the pass that sends nothing (push: false)");
 // Grace's versions are in now.
 await evalJs(`window.__online = { entries: [] }; window.__sync.release(); true`);
-check(await waitFor(`${statusActions}.map((b) => b.textContent.trim()).join('|') === 'Back up now'`), `with nothing left to get, Back up now is the one button (${await cardButtons()})`);
-await click("#project-settings-panel .status-action button", "Back up now");
-check(await waitFor(`${statusActions}.map((b) => b.textContent.trim() + (b.disabled ? '*' : '')).join('|') === 'Backing up…*'`), "Back up now reads Backing up… while it runs");
-check(await evalJs(`window.__sync.calls.length === 2 && window.__sync.calls[1].push === undefined`), "Back up now ran one full pass, with automatic sending on");
+check(await waitFor(`${statusActions}.map((b) => b.textContent.trim()).join('|') === 'Send now'`), `with nothing left to get, Send now is the one button (${await cardButtons()})`);
+await click("#project-settings-panel .status-action button", "Send now");
+check(await waitFor(`${statusActions}.map((b) => b.textContent.trim() + (b.disabled ? '*' : '')).join('|') === 'Sending…*'`), "Send now reads Sending… while it runs");
+check(await evalJs(`window.__sync.calls.length === 2 && window.__sync.calls[1].push === undefined`), "Send now ran one full pass, with automatic sending on");
 // The open draft was only online-side before the pass; the pass makes it backed up everywhere, edit included.
 await evalJs(`window.__revisions.revisions.forEach((r) => { if (r.current) { r.where = 'online'; r.notBackedUp = false; } }); window.__sync.unsaved = 0; window.__sync.release(); true`);
 check(await waitFor(`document.querySelector('#project-settings-panel .status-text h3')?.textContent.trim() === 'Everything is online' && !document.querySelector('#project-settings-panel .wc')`), `the card then says everything is online, and Waiting goes (${await cardTitle()})`);
-check((await cardButtons()) === "Back up now", `online, it still offers Back up now (${await cardButtons()})`);
+check((await cardButtons()) === "Send now", `online, it still offers Send now (${await cardButtons()})`);
 
 // Another draft (#524): the online check says the Main draft has work this draft lacks;
 // Bring them in runs the Get latest pass that also combines the Main draft, and sends nothing.
 const fromMainCard = `document.querySelector('#project-settings-panel .from-main')`;
 check(await evalJs(`!${fromMainCard}`), "with nothing new on the Main draft, there is no Main draft line");
 await evalJs(`window.__online = { entries: [], mainDraft: { count: 4, authors: ["Hern"], latestAt: Date.now() - 86400000 } }; true`);
-await click("#project-settings-panel .status-action button", "Back up now");
+await click("#project-settings-panel .status-action button", "Send now");
 await evalJs(`window.__sync.release(); true`);
 check(await waitFor(`/^The Main draft has 4 changes this draft doesn't have yet\.$/.test(${fromMainCard}?.querySelector('h3')?.textContent.trim() ?? '')`), "the next online check says the Main draft has 4 changes this draft doesn't have yet");
 check(await evalJs(`/^by Hern · Yesterday, /.test(${fromMainCard}.querySelector('.section-sub').textContent.trim())`), "with who made them and when");
@@ -911,22 +918,22 @@ await onlyStatus("new changes online");
 await sleep(600); // let the toast finish fading in
 await screenshot(join(tmpdir(), "online-copy-bar-sync-updates.png"));
 await click(".status-bar .status-control");
-check(await waitFor(`${statusText} === 'Getting changes…'`), "while it runs the status reads Getting changes…");
+check(await waitFor(`${statusText} === 'Getting the latest…'`), "while it runs the status reads Getting the latest…");
 check(await evalJs(`window.__sync.calls.length === 1 && window.__sync.calls[0].push === false`), "a click on New changes online asked for the pass that sends nothing (push: false)");
 await evalJs(`window.__sync.release(); true`);
 check(await waitFor(`!(${prompt}) && /^(?!New changes)/.test(${statusText})`), "the cue and the stale toast clear once the changes are in");
 
-// Online, with automatic backing up off: the same Back up now (#485), and the switch says off.
+// Online, with automatic backing up off: the same Send now (#485), and the switch says off.
 await evalJs(`window.__sync.unsaved = 1; true`);
 await openTabFromBar();
-check(await waitFor(`${statusActions}.map((b) => b.textContent.trim()).join('|') === 'Back up now'`), `with automatic sending off, the status card still offers Back up now (${await cardButtons()})`);
+check(await waitFor(`${statusActions}.map((b) => b.textContent.trim()).join('|') === 'Send now'`), `with automatic sending off, the status card still offers Send now (${await cardButtons()})`);
 check(await evalJs(`!!document.querySelector('#project-settings-panel .status-meta input[role="switch"]:not(:checked)')`), "the card's switch shows sending automatically is off");
 await screenshot(join(tmpdir(), "online-copy-tab-manual.png"));
-await click("#project-settings-panel .status-action button", "Back up now");
-check(await waitFor(`${statusActions}.some((b) => b.textContent.trim() === 'Backing up…')`), "Back up now reads Backing up… while it runs");
-check(await evalJs(`window.__sync.calls.length === 2 && window.__sync.calls[1].push === undefined`), "Back up now is the full pass");
+await click("#project-settings-panel .status-action button", "Send now");
+check(await waitFor(`${statusActions}.some((b) => b.textContent.trim() === 'Sending…')`), "Send now reads Sending… while it runs");
+check(await evalJs(`window.__sync.calls.length === 2 && window.__sync.calls[1].push === undefined`), "Send now is the full pass");
 await evalJs(`window.__sync.release(); true`);
-check(await waitFor(`${statusActions}.map((b) => b.textContent.trim()).join('|') === 'Back up now'`), "and it is ready again");
+check(await waitFor(`${statusActions}.map((b) => b.textContent.trim()).join('|') === 'Send now'`), "and it is ready again");
 await closeDialog();
 check(await waitFor(`!document.querySelector('#project-settings-panel')`), "Book setup closed");
 
@@ -1192,6 +1199,6 @@ check(!(await evalJs(`!!(${prompt})`)), "a Reader hears no new-changes toast");
 check((await evalJs(`window.__sync.calls.length`)) === checksBefore, "and nothing ran a pass for them from the page");
 await screenshot(join(tmpdir(), "online-copy-reader.png"));
 
-log("PASS: one status control, the Online copy tab, Version history inside it, revisions (find, new, rename, delete, switch), Back up now and Get latest, the Settings, Accounts and Open from GitHub controls of 0.11.22, and the Reader's bare status bar all verified");
+log("PASS: one status control, the Online copy tab, Version history inside it, revisions (find, new, rename, delete, switch), Send now and Get latest, the Settings, Accounts and Open from GitHub controls of 0.11.22, and the Reader's bare status bar all verified");
 cleanup();
 process.exit(0);

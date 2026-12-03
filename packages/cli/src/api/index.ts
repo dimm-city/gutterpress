@@ -286,7 +286,7 @@ export {
   providerFor,
   restoreVersionWithBackup,
   isNoChangesError,
-  countUnversionedChanges,
+  listUnversionedChanges,
   whenGitIdle,
   AUTO_SNAPSHOT_MESSAGE,
   RESTORE_BACKUP_MESSAGE,

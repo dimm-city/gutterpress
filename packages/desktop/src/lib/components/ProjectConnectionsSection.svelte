@@ -12,10 +12,11 @@
    *      (routes/backup-card.ts: version history off, not online yet, sign in,
    *      checking, offline, paused, can't find…), where the book is kept and
    *      when it was last checked, the "Send changes automatically" switch, ONE
-   *      primary button (Back up now, or the situation's own) and a quiet Get latest when there is something
+   *      primary button (Send now, or the situation's own) and a quiet Get latest when there is something
    *      to get. A sign-in step sits under it when one is needed.
-   *   2. Waiting (WaitingChanges) — Going up / Coming down, each row opening
-   *      Version history on its version; hidden when nothing is waiting.
+   *   2. Changes waiting (WaitingChanges) — on this computer, not online yet
+   *      (the files edited since the last version, then versions) and online,
+   *      not here yet; hidden when nothing is waiting.
    *   3. Saved versions — Save a version…, today's automatic versions in one
    *      line, the newest named versions, See all versions (the Version history
    *      screen over this one, `onBrowseVersions`). Beside it from ~1100 px:
@@ -84,7 +85,7 @@
     onBackupSetUp?: (projectDir: string) => void;
     /** Another draft was just opened, made or renamed: the files under `projectDir` changed under the open editor. */
     onProjectFilesChanged?: () => void;
-    /** Back up now / Update / Try again: the page's own pass, which gets the latest then backs up (its toasts and editor refresh). */
+    /** Send now / Update / Try again: the page's own pass, which gets the latest then backs up (its toasts and editor refresh). */
     onBackUpNow?: () => Promise<void>;
     /** Get the changes: the page's own pass that gets the latest and sends nothing (its toasts and editor refresh). */
     onGetLatest?: () => Promise<void>;
@@ -142,20 +143,23 @@
   const autoBackup = $derived(settings.current.versionHistory.autoSync);
   const onGitHub = $derived(diag?.provider === "github");
   /** "GitHub · ada/harbor-lights", or the server and path. */
-  const where = $derived.by(() => {
+  const copyName = $derived.by(() => {
     if (!diag?.remoteUrl) return "";
     const name = onlineCopyName(diag.remoteUrl);
-    return onGitHub ? `GitHub · ${name.replace(/^[^/]*\//, "")}` : name;
+    return onGitHub ? name.replace(/^[^/]*\//, "") : name;
   });
+  /** Where the book is kept, inside a sentence ("This book's online copy is at …"). */
+  const where = $derived(copyName && (onGitHub ? `GitHub · ${copyName}` : copyName));
+  /** The same, as the status card's own line. */
+  const keptAt = $derived(copyName && (onGitHub ? `Kept on GitHub as ${copyName}` : `Kept at ${copyName}`));
 
-  /** Whether the open draft is online, and how many others exist only here: "safe" needs the open draft online. */
+  /** Whether the open draft is online: "safe" needs the open draft online. */
   const drafts = $derived.by(() => {
     const list = revisions?.revisions;
     const current = list?.find((r) => r.current);
     if (!list || !current) return undefined;
     return {
       currentBackedUp: current.where === "online" && !current.notBackedUp,
-      othersOnlyHere: list.filter((r) => !r.current && r.where === "this-computer").length,
     };
   });
 
@@ -163,7 +167,7 @@
   // waiting ones changed, and the edits not in a version yet. Online: the versions not here yet.
   let page = $state<{ entries: VersionEntry[]; hasMore: boolean } | null>(seenView?.page ?? null);
   let changes = $state<Record<string, VersionChanges>>(seenView?.changes ?? {});
-  let facts = $state<{ lastVersionAt: number | null; changedFiles: number | null; stale: boolean } | null>(seenView?.facts ?? null);
+  let facts = $state<{ lastVersionAt: number | null; edited: string[] | null; stale: boolean } | null>(seenView?.facts ?? null);
   let incoming = $state<OnlineVersionEntry[] | null>(seenView?.incoming ?? null);
   let incomingReason = $state<string | undefined>(seenView?.incomingReason);
   let incomingAt = $state<number | null>(seenView?.incomingAt ?? null);
@@ -180,7 +184,8 @@
   const downRows = $derived(incoming && waitingRows(incoming, (e) => ({ files: e.changes, more: e.moreChanges })));
   /** The open draft has never been sent online, so all of it goes up (its versions may carry no online mark). */
   const draftOnlyHere = $derived(revisions?.revisions.find((r) => r.current)?.where === "this-computer");
-  const edits = $derived(facts?.changedFiles ?? 0);
+  const edited = $derived(facts?.edited ?? []);
+  const edits = $derived(edited.length);
   /** Who made the versions coming down, when it is one person. */
   const downFrom = $derived.by(() => {
     const authors = new Set((incoming ?? []).map((e) => e.author));
@@ -289,9 +294,9 @@
       view.update(dir, { page });
       void lookUpChanges(dir);
       const pending = await unsaved;
-      facts = { lastVersionAt: page.entries[0]?.timestamp ?? null, changedFiles: pending.changedFiles, stale: pending.stale };
+      facts = { lastVersionAt: page.entries[0]?.timestamp ?? null, edited: pending.files, stale: pending.stale };
       view.update(dir, { facts });
-      if ((pending.changedFiles ?? 0) > 0) nothingNew = false;
+      if ((pending.files?.length ?? 0) > 0) nothingNew = false;
     } catch {
       // Keep what is showing.
     }
@@ -441,14 +446,14 @@
   }
 
   // ── The primary button ─────────────────────────────────────────────────────
-  // The full pass is Back up now, with sending automatically on or off; Get latest sends nothing
+  // The full pass is Send now, with sending automatically on or off; Get latest sends nothing
   // (docs/ux-design-contract.md, Vocabulary).
   const LABELS: Record<Exclude<CardAction, null>, string> = {
     "turn-on-versions": "Turn on version history",
     "set-up-backup": "Put this book online…",
-    "back-up": "Back up now",
+    "back-up": "Send now",
     "get-changes": "Get latest",
-    update: "Back up now",
+    update: "Send now",
     "try-again": "Try again",
     "sign-in": "Sign in",
     "review-decisions": "Choose…",
@@ -456,7 +461,7 @@
   };
   const busyLabel = (a: CardAction): string | null =>
     a === "turn-on-versions" && busy ? "Turning on…"
-    : a === "back-up" || a === "update" || a === "try-again" ? (running === "back-up" ? "Backing up…" : null)
+    : a === "back-up" || a === "update" || a === "try-again" ? (running === "back-up" ? "Sending…" : null)
     : a === "get-changes" && running === "get-latest" ? "Getting the latest…"
     : null;
   /** Get latest beside the full pass: only when there is something to get and it isn't already the one button. */
@@ -629,7 +634,7 @@
           {#if situation === "ready"}
             <div class="status-meta">
               {#if card.showChecked && where}
-                <span>{where}{#if checking}{" · "}<span class="spin" aria-hidden="true"></span> checking now…{:else if checkedAt !== null}{" · "}checked {checkedAgo(checkedAt, now)}{/if}</span>
+                <span>{keptAt}{#if checking}{" · "}<span class="spin" aria-hidden="true"></span> checking now…{:else if checkedAt !== null}{" · "}checked {checkedAgo(checkedAt, now)}{/if}</span>
               {/if}
               <label class="auto">
                 <input type="checkbox" role="switch" checked={autoBackup} onchange={(e) => setAutoBackup(e.currentTarget.checked)} />
@@ -637,7 +642,6 @@
               </label>
             </div>
           {/if}
-          {#if card.note}<p class="note">{card.note}</p>{/if}
         </div>
         <div class="status-action">
           {#if offerGetLatest}
@@ -691,20 +695,21 @@
       </section>
     {/if}
 
-    {#if showWaiting}
+    {#if showWaiting && projectDir}
       <!-- 2. What is waiting on each side; each row opens Version history on its version. -->
       <div class="span">
         <WaitingChanges
+          {projectDir}
           up={upRows}
           upCount={goingUp.length}
           {upAtLeast}
-          edits={edits || null}
+          {edited}
+          lastVersionId={page?.entries[0]?.id ?? null}
           {draftOnlyHere}
           down={downRows}
           downCount={incoming?.length ?? 0}
           reason={incomingReason}
           {incomingAt}
-          {checking}
           {now}
           onOpen={onBrowseVersions}
         />
@@ -872,7 +877,6 @@
   .status-text { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 4px; }
   .status-text h3 { margin: 0; font-size: 16px; font-weight: 600; color: var(--app-text); overflow-wrap: anywhere; }
   .status-text p { margin: 0; font-size: 13px; line-height: 1.45; color: var(--app-text-secondary); overflow-wrap: anywhere; }
-  .status-text .note { font-size: 12px; color: var(--app-text-muted); }
   .status-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 16px; font-size: 13px; color: var(--app-text-secondary); }
   .status-meta > span { display: inline-flex; align-items: center; gap: 5px; overflow-wrap: anywhere; }
   .status-action { flex-shrink: 0; display: flex; align-items: center; gap: 6px; }
