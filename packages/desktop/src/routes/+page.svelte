@@ -1096,9 +1096,12 @@
   // Book setup opens on Book; the status control sends writers to its Online
   // copy tab, the one place for saving versions, revisions and backing up.
   let projectSettingsTab = $state<"book" | "extensions" | "online-copy">("book");
-  function openOnlineCopy(): void {
+  /** Online opens with its Drafts list open (Manage drafts… in the status bar's picker). */
+  let projectSettingsDrafts = $state(false);
+  function openOnlineCopy(focus?: "drafts"): void {
     openProjectConfig();
     projectSettingsTab = "online-copy";
+    projectSettingsDrafts = focus === "drafts";
   }
   // A failed extension download's toast sends writers to Extensions, where the
   // row's Install button retries it.
@@ -3570,6 +3573,7 @@
     projectDir={lifecycle.currentDir}
     repoRoot={projectSession.repoRoot}
     initialTab={projectSettingsTab}
+    showDrafts={projectSettingsDrafts}
     {toast}
     triggerEl={projectSettingsBtnEl}
     onClose={closeProjectSettings}

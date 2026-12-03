@@ -70,6 +70,7 @@
     onReviewDecisions,
     decide = 0,
     toast = null,
+    showDrafts = false,
   }: {
     projectDir: string | null;
     /** The online copy's last word for this book: the host's status stream or the last Sync. */
@@ -100,6 +101,8 @@
     onReviewDecisions?: () => void;
     /** Passages with two takes waiting for a decision (the same count the status bar shows). */
     decide?: number;
+    /** Open with the Drafts list open (Manage drafts…). */
+    showDrafts?: boolean;
     /** Start over's outcome: Book setup closes with the book, so it is a toast. */
     toast?: ToastController | null;
   } = $props();
@@ -534,9 +537,9 @@
 
   /** The file lists show only when something is waiting, either way. */
   const showWaiting = $derived(situation === "ready" && !!compared && (compared.here === null || compared.here.length > 0 || compared.online.length > 0));
-  /** Drafts, opened or closed by the author; until then open only when a switch or a repair needs putting right. */
+  /** Drafts, opened or closed by the author; until then open when asked for (Manage drafts…) or when a switch or a repair needs putting right. */
   let draftsShown = $state<boolean | null>(null);
-  const draftsOpen = $derived(draftsShown ?? (!!revisions?.unfinishedSwitch || !!revisions?.repairCopies?.length));
+  const draftsOpen = $derived(draftsShown ?? (showDrafts || !!revisions?.unfinishedSwitch || !!revisions?.repairCopies?.length));
   /** The tools, opened or closed by the author; until then open only after sends keep failing. */
   const toolsOpen = $derived(troubleOpen ?? failingAgain);
   const needsSignIn = $derived(

@@ -88,8 +88,8 @@
     updatesAvailable = false,
     /** Save now (the click on "Unsaved changes", and Try again after a failed save). */
     onSave = undefined as (() => void | Promise<void>) | undefined,
-    /** Open Book setup on Online. */
-    onOpenBackup = undefined as (() => void) | undefined,
+    /** Open Book setup on Online ("drafts": with its Drafts list open). */
+    onOpenBackup = undefined as ((focus?: "drafts") => void) | undefined,
     /** Open the Problems list on the two-takes entries. */
     onOpenProblems = undefined as (() => void) | undefined,
     /** Turn on version history for a plain folder. */
@@ -131,7 +131,7 @@
     gettingLatest?: boolean;
     updatesAvailable?: boolean;
     onSave?: () => void | Promise<void>;
-    onOpenBackup?: () => void;
+    onOpenBackup?: (focus?: "drafts") => void;
     onOpenProblems?: () => void;
     onTurnOnHistory?: () => void | Promise<void>;
     onSaveVersion?: () => void | Promise<unknown>;
@@ -258,7 +258,7 @@
       {#key projectDir}
         <DraftPicker {projectDir} disabled={draftBusy}
           beforeChange={() => onBeforeDraftChange?.() ?? Promise.resolve(false)}
-          onChanged={(dir) => onDraftChanged?.(dir)} onManage={() => onOpenBackup?.()} />
+          onChanged={(dir) => onDraftChanged?.(dir)} onManage={() => onOpenBackup?.("drafts")} />
       {/key}
     {/if}
     {#if showStatus}
