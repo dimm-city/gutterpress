@@ -750,14 +750,20 @@ function placeSpanningPins(strips: StripInfo[]): void {
       const start = sheetOf(rects[0]!);
       const sheets = sheetOf(rects[rects.length - 1]!) - start + 1;
       const min = spanningMinHeight(sheets, height, offset);
-      const placed = pins.map((pin) => {
-        const authored = pin.style.cssText;
+      // Every pin of the root at its static position at once (they are out of
+      // flow, so none moves another), one layout for all, then each pin's own
+      // style attribute put back exactly.
+      const authored = pins.map((pin) => pin.getAttribute("style"));
+      for (const pin of pins)
         for (const [prop, value] of [["top", "auto"], ["bottom", "auto"], ["align-self", "start"]] as const)
           pin.style.setProperty(prop, value, "important");
-        const at = pin.getClientRects()[0] ?? pin.getBoundingClientRect();
-        pin.style.cssText = authored;
-        return { pin, offsets: pinSheetOffsets(sheetOf(at) - start, sheets, height, offset) };
+      const at = pins.map((pin) => pin.getClientRects()[0] ?? pin.getBoundingClientRect());
+      pins.forEach((pin, i) => {
+        const style = authored[i];
+        if (style == null) pin.removeAttribute("style");
+        else pin.setAttribute("style", style);
       });
+      const placed = pins.map((pin, i) => ({ pin, offsets: pinSheetOffsets(sheetOf(at[i]!) - start, sheets, height, offset) }));
       writes.push(() => {
         if (min != null) {
           root.dataset.gpSpanMin = root.style.minHeight || "-";

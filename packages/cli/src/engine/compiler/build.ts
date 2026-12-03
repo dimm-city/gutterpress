@@ -568,9 +568,12 @@ export async function build(opts: BuildOptions): Promise<BuildResult> {
 
     // Each pin on the sheet it is written on (#519): only the paginated
     // layout knows which sheet a pin's static position falls on, so a book
-    // with a pin in a page root takes the measured path, where the predict
-    // page lays it out and print copies its placement (`setPinSheets`).
-    const hasRootPins = await page.evaluate<boolean>(`!!document.querySelector(".page .gp-pin, .spread .gp-pin")`);
+    // with a pin in a page root that may run past one page takes the measured
+    // path, where the predict page lays it out and print copies its placement
+    // (`setPinSheets`).
+    const hasRootPins = await page.evaluate<boolean>(
+      `window.__gp.hasSpanningPins(${JSON.stringify({ default: contentHeightPx, named: namedContentHeightsPx })})`,
+    );
 
     // ---- pinned edges: what needs the root's physical page ---------------
     // Margin boxes on a freed edge cannot render natively (their margin is
@@ -1158,11 +1161,13 @@ export async function build(opts: BuildOptions): Promise<BuildResult> {
       }
 
       converged = false;
+      let printedPages = 0;
       for (let pass = 1; pass <= maxPasses; pass++) {
         passes = pass;
         prints++;
         bytes = await printPdf(page);
         const facts = await inspectPdf(bytes);
+        printedPages = facts.pageCount;
         // Chromium creates a /Dest for every id ANY link in the document
         // resolves to, not just Gutterpress's instrumented targets — a book with
         // real in-content cross-references (`[text](#heading)`) litters
@@ -1196,6 +1201,16 @@ export async function build(opts: BuildOptions): Promise<BuildResult> {
         );
         log(`tier 3: NOT converged after ${passes} passes`);
       }
+      // Pins are placed by the predicted layout (#519): say so when there was
+      // none, or when print paginated differently from it.
+      if (hasRootPins && !predicted)
+        notes.push(
+          "Pins in @page blocks that run across several pages could not be placed on their own pages (the page prediction failed): they sit on their whole block.",
+        );
+      else if (predicted?.pins.some((root) => root.pins.some(Boolean)) && printedPages !== predicted.printedPages)
+        notes.push(
+          `Print laid out ${printedPages} pages where the preview laid out ${predicted.printedPages}: pins in @page blocks that run across several pages may not sit on the page they are written on.`,
+        );
       // No de-instrumentation, no final reprint: measurement never touches an
       // author-visible attribute (elements are measured through their own ids
       // or through injected zero-size <gp-anchor> children), so the last

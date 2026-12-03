@@ -279,12 +279,29 @@ export function pinSheets(): PinSheets[] {
   }));
 }
 
+/**
+ * Whether any page root holding a pin may run past one sheet: taller than one
+ * page's content box, or holding a forced page break. Only those need the
+ * viewer's placement.
+ */
+export function hasSpanningPins(contentHeights: PageContentHeights): boolean {
+  const forced = /^(page|left|right|recto|verso)$/;
+  return rootsWithPins().some(({ root }) =>
+    root.getBoundingClientRect().height > pageContextOf(root, contentHeights).height + 1 ||
+    Array.from(root.querySelectorAll("*")).some((el) => {
+      const cs = getComputedStyle(el);
+      return forced.test(cs.breakBefore) || forced.test(cs.breakAfter);
+    }),
+  );
+}
+
 /** Pins, set in the print page from the predict page's `pinSheets`. */
 export function setPinSheets(sheets: PinSheets[]): void {
   const roots = rootsWithPins();
   for (const placed of sheets) {
     const target = roots.find((r) => r.index === placed.index);
-    if (!target) continue;
+    // The two pages lay out the same document; a root that differs is left alone.
+    if (!target || target.pins.length !== placed.pins.length) continue;
     if (placed.minHeight) target.root.style.minHeight = placed.minHeight;
     placed.pins.forEach((offsets, i) => {
       const pin = target.pins[i];
@@ -642,6 +659,7 @@ export function setPinFurniture(
 const api = {
   auditContent,
   pinSheets,
+  hasSpanningPins,
   setPinSheets,
   collectCss,
   forcedBreakSites,
