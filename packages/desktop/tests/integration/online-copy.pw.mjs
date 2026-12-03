@@ -24,7 +24,7 @@
  *      that name what they changed, loaded as they come into view; a search
  *      finds versions by a file they changed; Down moves the selection. The
  *      versions in the online copy and not on this computer yet are one
- *      banner row with Get them (the online-versions call is STUBBED in the
+ *      banner row with Get latest (the online-versions call is STUBBED in the
  *      page); opened, they can be selected, compared only once here, never
  *      restored. Pages renders the selected version only when asked, and
  *      selecting another closes them. Restoring the whole book asks once; ×
@@ -502,7 +502,7 @@ check(tab.revisionsHead.join("|") === "New draft", "New draft sits in the Drafts
 check(tab.find, "more than five drafts offer Find a draft");
 check(tab.rows.map((r) => r.name).join(",") === "Main draft,appendix,editors pass,late draft,release 1", `five rows show, the open one first (${tab.rows.map((r) => r.name)})`);
 check(tab.showAll === "Show all 7 drafts" && !tab.innerScroll, "the rest are one click away (Show all), with no box scrolling inside the page");
-check(row("Main draft").current && row("Main draft").badge === "You are here" && row("Main draft").where === "Not online yet" && row("Main draft").buttons.length === 0 && row("Main draft").more, "the open revision: Current, where it is kept, and its menu (no Switch)");
+check(row("Main draft").current && row("Main draft").badge === "You are here" && row("Main draft").where === "Online, newer work on this computer" && row("Main draft").buttons.length === 0 && row("Main draft").more, "the open revision: Current, where it is kept, and its menu (no Switch)");
 check(row("editors pass").where === "Online only, not on this computer yet" && row("editors pass").buttons.join("|") === "Switch" && row("editors pass").more, "an online-only revision: Switch and its menu");
 check(row("appendix").where === "Only on this computer", "a revision only on this computer says so");
 check(/drafts made elsewhere may be missing/.test(tab.note ?? ""), "an online copy that could not be checked says so, once");
@@ -588,7 +588,7 @@ const banner = await evalJs(`(() => {
   const b = document.querySelector('.vh .banner');
   return { text: b.querySelector('.banner-toggle')?.textContent.trim(), get: b.querySelector('.get')?.textContent.trim(), listed: !!document.querySelector('.vh ul.online') };
 })()`);
-check(banner.text === "2 versions from Grace aren't on this computer yet" && banner.get === "Get them" && !banner.listed, `as one row, with Get them, closed (${JSON.stringify(banner)})`);
+check(banner.text === "2 versions from Grace aren't on this computer yet" && banner.get === "Get latest" && !banner.listed, `as one row, with Get latest, closed (${JSON.stringify(banner)})`);
 await click(".vh .banner-toggle");
 const online = await evalJs(`[...document.querySelectorAll('.vh ul.online .row')].map((r) => ({ title: r.querySelector('.t')?.textContent.trim(), files: r.querySelector('.f')?.textContent.replace(/\\s+/g, ' ').trim() }))`);
 log(`online list: ${JSON.stringify(online)}`);
@@ -794,7 +794,7 @@ const cardButtons = () => evalJs(`${statusActions}.map((b) => b.textContent.trim
 const cardTitle = () => evalJs(`document.querySelector('#project-settings-panel .status-text h3')?.textContent.trim()`);
 check(await waitFor(`document.querySelector('#project-settings-panel .status-text h3')?.textContent.trim() === "Your latest edits aren't online yet · 2 new from Grace"`), `the status card is the counts: an edit to send, two versions from Grace (${await cardTitle()})`);
 check((await cardButtons()) === "Get latest|Send now", `one primary, Send now, with Get latest beside it (${await cardButtons()})`);
-check(await evalJs(`!!document.querySelector('#project-settings-panel .status-meta input[role="switch"]:checked') && /GitHub · ada\\/harbor-lights/.test(document.querySelector('#project-settings-panel .status-meta').textContent)`), "the card says where the book is kept and carries the Send changes automatically switch");
+check(await evalJs(`!!document.querySelector('#project-settings-panel .status-meta input[role="switch"]:checked') && /Kept on GitHub as ada\\/harbor-lights/.test(document.querySelector('#project-settings-panel .status-meta').textContent)`), "the card says where the book is kept and carries the Send changes automatically switch");
 const waitingCard = await evalJs(`(() => {
   const p = document.querySelector('#project-settings-panel .wc');
   return p && {
@@ -918,7 +918,7 @@ await onlyStatus("new changes online");
 await sleep(600); // let the toast finish fading in
 await screenshot(join(tmpdir(), "online-copy-bar-sync-updates.png"));
 await click(".status-bar .status-control");
-check(await waitFor(`${statusText} === 'Getting changes…'`), "while it runs the status reads Getting changes…");
+check(await waitFor(`${statusText} === 'Getting the latest…'`), "while it runs the status reads Getting the latest…");
 check(await evalJs(`window.__sync.calls.length === 1 && window.__sync.calls[0].push === false`), "a click on New changes online asked for the pass that sends nothing (push: false)");
 await evalJs(`window.__sync.release(); true`);
 check(await waitFor(`!(${prompt}) && /^(?!New changes)/.test(${statusText})`), "the cue and the stale toast clear once the changes are in");

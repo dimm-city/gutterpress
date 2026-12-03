@@ -69,11 +69,16 @@
 
   const hereSide = $derived(up.length > 0 || edited.length > 0 || draftOnlyHere);
   const onlineSide = $derived(!!down?.length || !!reason);
+  const hasVersions = $derived(up.length > 0 || !!down?.length);
   const hint = $derived(
-    up.length || down?.length
-      ? edited.length ? "Click a file or a version to see what changed." : "Click a version to see what changed."
-      : "Click a file to see what changed.",
+    edited.length && hasVersions ? "Click a file or a version to see what changed."
+    : edited.length ? "Click a file to see what changed."
+    : hasVersions ? "Click a version to see what changed."
+    : "",
   );
+  /** Files listed before "and N more"; one more than this is shown rather than "1 more". */
+  const FILES = 8;
+  const shownFiles = $derived(edited.length <= FILES + 1 ? edited : edited.slice(0, FILES));
 </script>
 
 {#snippet rows(list: WaitingRow[], label: string, showAuthor: boolean)}
@@ -96,7 +101,7 @@
   <header class="section-head">
     <div>
       <h3 id="waiting-title">Changes waiting</h3>
-      <p class="section-sub">{hint}</p>
+      {#if hint}<p class="section-sub">{hint}</p>{/if}
     </div>
   </header>
 
@@ -108,7 +113,7 @@
         {#if edited.length}
           <p class="wc-sub">Edited since your last version</p>
           <ul class="wc-list" aria-label="Edited since your last version">
-            {#each edited as path (path)}
+            {#each shownFiles as path (path)}
               <li>
                 <button class="wc-row wc-file" class:open={openFile === path} aria-expanded={openFile === path} title={path}
                   onclick={() => (openFile = openFile === path ? null : path)} disabled={!lastVersionId}>
@@ -118,6 +123,7 @@
               </li>
             {/each}
           </ul>
+          {#if shownFiles.length < edited.length}<p class="wc-note">and {edited.length - shownFiles.length} more files.</p>{/if}
         {/if}
         {#if up.length}
           {#if edited.length}<p class="wc-sub">Versions</p>{/if}

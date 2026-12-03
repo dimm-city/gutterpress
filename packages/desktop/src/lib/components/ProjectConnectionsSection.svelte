@@ -143,11 +143,15 @@
   const autoBackup = $derived(settings.current.versionHistory.autoSync);
   const onGitHub = $derived(diag?.provider === "github");
   /** "GitHub · ada/harbor-lights", or the server and path. */
-  const where = $derived.by(() => {
+  const copyName = $derived.by(() => {
     if (!diag?.remoteUrl) return "";
     const name = onlineCopyName(diag.remoteUrl);
-    return onGitHub ? `Kept on GitHub as ${name.replace(/^[^/]*\//, "")}` : `Kept at ${name}`;
+    return onGitHub ? name.replace(/^[^/]*\//, "") : name;
   });
+  /** Where the book is kept, inside a sentence ("This book's online copy is at …"). */
+  const where = $derived(copyName && (onGitHub ? `GitHub · ${copyName}` : copyName));
+  /** The same, as the status card's own line. */
+  const keptAt = $derived(copyName && (onGitHub ? `Kept on GitHub as ${copyName}` : `Kept at ${copyName}`));
 
   /** Whether the open draft is online: "safe" needs the open draft online. */
   const drafts = $derived.by(() => {
@@ -630,7 +634,7 @@
           {#if situation === "ready"}
             <div class="status-meta">
               {#if card.showChecked && where}
-                <span>{where}{#if checking}{" · "}<span class="spin" aria-hidden="true"></span> checking now…{:else if checkedAt !== null}{" · "}checked {checkedAgo(checkedAt, now)}{/if}</span>
+                <span>{keptAt}{#if checking}{" · "}<span class="spin" aria-hidden="true"></span> checking now…{:else if checkedAt !== null}{" · "}checked {checkedAgo(checkedAt, now)}{/if}</span>
               {/if}
               <label class="auto">
                 <input type="checkbox" role="switch" checked={autoBackup} onchange={(e) => setAutoBackup(e.currentTarget.checked)} />
