@@ -80,6 +80,11 @@ This project follows [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 
+- **A running header or cross-reference no longer names a page early.** For an element without
+  its own `id` that starts a page after a natural break (a heading feeding `string-set`, for
+  example), Gutterpress measured the page before when the line spacing was tight, so the header
+  showed it one page early.
+
 - The Update control is hidden while Sending is shown, including sends
   started by the host. Other status wording and behavior are unchanged.
 - The live Problems list now includes image and font checks, including large
