@@ -13,11 +13,11 @@ import { build } from "./build.ts";
 /**
  * An element without an id is measured through an injected `<gp-anchor>`
  * (agent.ts `ensureAnchor`), and Chromium writes the anchor's PDF named
- * destination at the top of its box. An empty inline's box top is its line's
- * top when the line has no half-leading (`line-height: 1`); on the first line
- * of a page that is the page boundary, which Chromium files under the page
- * before. The anchor is nudged 1px into its line so it lands on its own page.
- * Seen as a running header showing a heading one page early.
+ * destination at the top of its box. An empty inline's box is its font's
+ * content area, taller than a tight line, so on a line that opens a page it
+ * starts on the page before. The anchor has no font, so its box is a point on
+ * the baseline, inside its own line. Seen as a running header showing a
+ * heading one page early.
  */
 
 const chromium = await resolveChromiumExecutable();
