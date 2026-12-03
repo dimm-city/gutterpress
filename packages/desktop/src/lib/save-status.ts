@@ -11,7 +11,6 @@
  * Pure: no DOM, no host imports, no clock reads (callers pass `now`). Never
  * claims a fact it wasn't given.
  */
-import { agoFull } from "./format";
 import type { SyncState } from "./platform/contract";
 
 /** The online copy's last word. `not-found` is the online copy's address leading nowhere (the host's 404 outcome). */
@@ -510,16 +509,6 @@ export function saveFailureReason(raw: string): string {
   if (/ENOSPC|no space/i.test(raw)) return `The disk is full. Free up some space, then try again. ${stay}`;
   if (/EBUSY|ETXTBSY|locked/i.test(raw)) return `Another program is using the file. Close it, then try again. ${stay}`;
   return `Gutterpress couldn't write the file. Try again, and check the app log if it keeps happening. ${stay}`;
-}
-
-/**
- * When the last version was saved. The edited files not in a version yet are
- * listed by name in the Changes waiting card, not counted here. `stale`: a
- * crashed version attempt may have left staged work, so it is not claimed safe.
- */
-export function versionsLine(i: { lastVersionAt: number | null; stale?: boolean; now: number }): string {
-  const last = i.lastVersionAt == null ? "No versions yet." : `Last version saved ${agoFull(i.lastVersionAt, i.now)}.`;
-  return i.stale ? `${last} Some recent work may not be in a version yet.` : last;
 }
 
 export const NOTHING_NEW_NOTICE = "Nothing new to save — your last version already has everything.";

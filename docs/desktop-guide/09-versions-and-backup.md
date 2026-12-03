@@ -33,8 +33,8 @@ Drafts picker.
 
 ## See what each version changed
 
-Click the status control, then **Browse versions** in the Version history card (or click one of
-the versions listed there). **Version history** opens as a screen of its own:
+Click the status control, then **Saved versions** at the bottom of **Setup → Online**. **Version
+history** opens as a screen of its own:
 
 - The versions are listed on the left, newest first, grouped by day. Each one lists the files it
   changed, such as `chapter-02.md · 3 paragraphs changed` (**and 3 more** when it changed more than
@@ -77,20 +77,25 @@ in one line where the book is kept, and offers the one next step:
   [Open from GitHub](02-books.md#open-a-book-from-github) is already signed in.
 - **This book's online copy is on git.example.com. Sign in to back it up.** See
   [Back up to another Git server](#back-up-to-another-git-server).
-- **Your book is safe online**, **3 versions aren't online yet**, **2 new from Grace** and the
-  like. The book can send. The line under it says where the book is kept and when it was last
-  checked (**Kept on GitHub as harbor-lights · checked just now**). When your work is waiting to
-  go online with sending automatically on, the card says Gutterpress sends it on its own while you
-  work; with it off, it says to send when you're ready. **You're offline** and **Sending paused**
-  offer **Try again** (when the server no longer accepts the saved sign-in, the sign-in step comes
-  back instead). Otherwise it offers **Send now**, which gets the latest changes from the online
-  copy and then sends yours straight away. **Get latest**, beside it, brings in the changes from
-  the online copy without sending yours.
-- **Changes waiting** lists what isn't in step yet. **On this computer, not online yet** names
-  each file you edited since your last version (click one to see what changed in it, beside the
-  last version) and then the versions not online yet. **Online, not on this computer yet** lists
-  the versions that will come in, with who made them and when. A side shows only when it holds
-  something, and the card goes when nothing is waiting.
+- **Your book is safe online**, **2 files changed on this computer aren't online yet**, **1 file
+  changed online by Grace isn't here yet**, or, with both, **Your changes and the online copy are
+  out of step**. The book can send. The line under it says where the book is kept and when it was
+  last checked (**Kept on GitHub as harbor-lights · checked just now**). When your work is waiting
+  to go online with sending automatically on, the card says Gutterpress sends it on its own while
+  you work; with it off, it says to send when you're ready. **You're offline** and **Sending
+  paused** offer **Try again** (when the server no longer accepts the saved sign-in, the sign-in
+  step comes back instead). Otherwise it offers **Send now**, which gets the latest changes from
+  the online copy and then sends yours straight away. **Get latest**, beside it, brings in the
+  changes from the online copy without sending yours.
+- Under the card, two lists show what isn't in step yet, file by file. **On this computer · will
+  be sent** lists each file you changed since it was last online, with what changed (**4
+  paragraphs changed**, **replaced**, **NEW**). **Online · will come in** lists each file changed
+  online, with who changed it, when, and the name they gave that version. A file changed in both
+  places says so: where you both changed the same passage, you'll choose which to keep. Click a
+  file to see it line by line, **Online now** beside **On this computer** (the file changed in both
+  places shows first). The lists go when nothing is waiting.
+- At the bottom, **Drafts** opens the list of drafts, **Saved versions** opens Version history,
+  and **Something wrong with the online copy?** opens the tools for when sending keeps failing.
 - **This book's online copy uses an SSH address (git@…).** Gutterpress can't back up over SSH.
   Keep backing up with your usual Git tool, or give the book its https:// address with that tool
   (`git remote set-url origin https://…`) and come back to sign in.
@@ -101,7 +106,7 @@ GitHub and other Git servers can also be signed in to, edited and removed on the
 ### Revisions
 
 A revision is a separate line of work in the same book: a "Second edition", an "Editor's pass".
-**Setup → Online copy** lists the book's revisions under **Revisions**. Each row has the
+**Drafts**, at the bottom of **Setup → Online**, lists the book's revisions. Each row has the
 revision's name, says **You're working on this** for the open one (always first; the rest follow
 by name), and says where it is kept:
 

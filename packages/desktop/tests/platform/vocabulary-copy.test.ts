@@ -103,12 +103,13 @@ describe("Book setup → Online", () => {
     expect(read("routes/+page.svelte")).not.toMatch(/"backup"/);
   });
 
-  test("status card, Waiting, Saved versions, Drafts, then the drawer for when something is wrong", () => {
+  test("the answer, the files, then Drafts, Saved versions and the tools as three cards at the bottom", () => {
     const tab = markup("lib/components/ProjectConnectionsSection.svelte");
-    const order = [tab.indexOf('class="section-card status'), tab.indexOf("<WaitingChanges"), tab.indexOf('id="version-history-title"'), tab.indexOf("<RevisionsList"), tab.indexOf("Something wrong with the online copy?")];
+    const order = [tab.indexOf('class="section-card status'), tab.indexOf("<WaitingChanges"), tab.indexOf("<b>Drafts</b>"), tab.indexOf("<b>Saved versions</b>"), tab.indexOf("Something wrong with the online copy?"), tab.indexOf("<RevisionsList"), tab.indexOf("Check the connection")];
     expect(order.every((i) => i > -1)).toBe(true);
     expect([...order].sort((a, b) => a - b)).toEqual(order);
-    expect(tab).toContain('<details class="trouble section-card span" open={troubleOpen || failingAgain} ontoggle={(e) => (troubleOpen = e.currentTarget.open)}>');
+    // Drafts opens by itself when a switch needs putting right; the tools after sends keep failing; the author's choice wins.
+    expect(read("lib/components/ProjectConnectionsSection.svelte")).toContain("const toolsOpen = $derived(troubleOpen ?? failingAgain);");
     // The Drafts banner (an unfinished switch, saved copies after a repair) is put first on the tab.
     expect(read("lib/components/ProjectConnectionsSection.svelte")).toContain(".online-copy > :global(.drafts-banner) { order: -1; }");
   });
@@ -123,7 +124,7 @@ describe("Book setup → Online", () => {
 
   test("Version history is a screen of its own, opened from the tab, never in the editor pane", () => {
     const tab = markup("lib/components/ProjectConnectionsSection.svelte");
-    expect(tab).toContain("See all");
+    expect(tab).toContain("onclick={() => onBrowseVersions?.()}");
     expect(tab).not.toContain("<ProjectActivityView");
     const page = read("routes/+page.svelte");
     expect(page).toContain("<VersionHistoryView");
@@ -133,7 +134,7 @@ describe("Book setup → Online", () => {
   test("each situation's action is worded as the design says", () => {
     // The button labels live in the script (LABELS), the drawer's in the markup.
     const tab = read("lib/components/ProjectConnectionsSection.svelte");
-    for (const text of ["Turn on version history", "Put this book online…", "Send now", "Get latest", "Try again", "Save a version…", "See all versions", "Send changes automatically", "Repair…", "Start over…", "Check the connection", "Sign in again"]) {
+    for (const text of ["Turn on version history", "Put this book online…", "Send now", "Get latest", "Try again", "Send changes automatically", "Repair…", "Start over…", "Check the connection", "Sign in again"]) {
       expect(tab).toContain(text);
     }
   });
@@ -184,12 +185,12 @@ describe("Book setup → Online", () => {
 describe("Version history", () => {
   const view = markup("lib/components/VersionHistoryView.svelte");
 
-  test("a short card on Online: Save a version… first, today's automatic versions, the named ones, See all versions", () => {
+  test("on Online, one card: Saved versions and when the last was saved; authors think in files, not versions", () => {
     const tab = markup("lib/components/ProjectConnectionsSection.svelte");
-    expect(tab).toContain('<h3 id="version-history-title">Saved versions</h3>');
-    expect(tab.indexOf("Save a version…")).toBeLessThan(tab.indexOf("Today · "));
-    expect(tab.indexOf("Today · ")).toBeLessThan(tab.indexOf("See all versions"));
-    expect(tab).not.toContain("Go back to one of these");
+    expect(tab).toContain("<b>Saved versions</b>");
+    expect(tab).toContain("last saved {agoFull(");
+    expect(tab).not.toContain("Save a version…");
+    expect(tab).not.toContain("automatic versions");
   });
 
   test("the screen: versions on the left, the selected one's Changes or Pages, a restore that says it is the whole book", () => {

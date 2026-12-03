@@ -9,16 +9,16 @@
  *      status bar has ONE status control ("Saved · …"), no second save
  *      indicator or sync pill, and clicking it opens Book setup on the
  *      Online copy tab.
- *   2. The tab shows the status headline with its one action, the "Saved ·
- *      last version …" line with Save a version and Version history…, and a
- *      Revisions list. The four revision calls are STUBBED in the page (the
+ *   2. The tab shows the answer card with its one action, then the Drafts
+ *      and Saved versions cards ("last saved …"); the Drafts card opens the
+ *      Drafts list. The four revision calls are STUBBED in the page (the
  *      list/create/rename/delete routes live in the host and are covered by
  *      their own tests): the open revision is first, the rest by name; each
  *      row says where it is kept and offers exactly the actions the design
  *      allows (never Delete on the open one; Switch and Delete… on an
  *      online-only one). Past five revisions the list scrolls in its own box
  *      and offers "Find a revision" (case-insensitive; "No revisions match.").
- *   3. See all versions opens Version history, a screen of its own over Book
+ *   3. The Saved versions card opens Version history, a screen of its own over Book
  *      setup (the editor pane untouched), on the newest version with its
  *      changed file already compared and nothing rendered. Versions are rows
  *      that name what they changed, loaded as they come into view; a search
@@ -36,20 +36,22 @@
  *      online-only one is one step ("from the online copy? It isn't on this
  *      computer."); one holding versions found nowhere else asks a second
  *      time, naming how many, and the second call carries `discard: true`.
- *   5. Once backing up can work (the diagnosis is stubbed as ready), "If
- *      backing up keeps failing" holds Test connection, Sign in again, Repair
- *      the online copy and Start over from the online copy, collapsed. With
- *      automatic backing up ON the status card says what is waiting (an edit
- *      not in a version yet, two versions from Grace), and offers Send now
- *      with a quiet Get latest beside it (#485; the passes are stubbed in the
- *      page); the Changes waiting card names the edited file (a click shows its
- *      changes) and lists Grace's versions with their file names as
- *      written. Get latest runs the pass with `push: false` and sends nothing;
- *      Send now runs one full pass and, once everything is online, is still
- *      offered. Save a
- *      version, clicked like a person does, disables itself while it saves,
- *      which drops focus to <body>; Escape pressed then still closes Book setup
- *      (the original #448 bug, fixed by dialogBehavior in #451).
+ *   5. Once sending can work (the diagnosis is stubbed as ready), the last
+ *      card, "Something wrong with the online copy?", opens Check the
+ *      connection, Sign in again and Repair (Start over under More…). With
+ *      automatic sending ON and changes on both sides (the comparison with the
+ *      online copy is STUBBED in the page), the answer card says they are out
+ *      of step, how many files on each side and who changed them online, and
+ *      offers Send now with a quiet Get latest beside it (#485; the passes are
+ *      stubbed). The two lists name each file with what changed, online with
+ *      who, when and a version's own note; a file changed in both places is
+ *      flagged and shown first, Online now beside On this computer; a click
+ *      shows another. Get latest runs the pass with `push: false` and sends
+ *      nothing; Send now runs one full pass; once nothing is waiting the card
+ *      says the book is safe online and the lists go. Send now, clicked like a
+ *      person does, disables itself while it sends, which drops focus to
+ *      <body>; Escape pressed then still closes Book setup (the original #448
+ *      bug, fixed by dialogBehavior in #451).
  *   6. For a book that can back up (closing Accounts makes the app look at its
  *      online copy again, stubbed as ready) the status bar has one control for
  *      the online copy, the status itself, with automatic backing up on or off:
@@ -462,8 +464,12 @@ await screenshot(join(tmpdir(), "online-copy-bar.png"));
 await openTabFromBar();
 check(await waitFor(`document.querySelector('#project-settings-tab-online-copy')?.getAttribute('aria-selected') === 'true'`), "clicking it (or its popover's Online link) opens Book setup on the Online tab");
 
-// ── 7. the tab: three cards — where the book is kept, Revisions, Version history ─
-check(await waitFor(`!!document.querySelector('#project-settings-panel .revisions .rev-list li.rev') && !!document.querySelector('#project-settings-panel .saved-list .saved-row')`), "the status, Saved versions and Drafts cards loaded");
+// ── 7. the tab: the answer, then Drafts and Saved versions as cards; Drafts opens the list ─
+const moreCard = (name) => `[...document.querySelectorAll('#project-settings-panel .more-card')].find((b) => b.querySelector('b')?.textContent.trim() === '${name}')`;
+check(await waitFor(`!!(${moreCard("Drafts")}) && /last saved/.test((${moreCard("Saved versions")})?.textContent ?? '')`), "the answer card and the Drafts and Saved versions cards loaded");
+check(await evalJs(`!document.querySelector('#project-settings-panel .revisions')`), "Drafts starts closed (nothing to put right)");
+check(await mouseClick(moreCard("Drafts")), "Drafts, clicked");
+check(await waitFor(`!!document.querySelector('#project-settings-panel .revisions .rev-list li.rev')`), "the Drafts card opens the drafts list");
 await sleep(400);
 await screenshot(join(tmpdir(), "online-copy-tab.png"));
 const tab = await evalJs(`(() => {
@@ -478,25 +484,23 @@ const tab = await evalJs(`(() => {
     more: !!li.querySelector('button[aria-label^="More for"]'),
   }));
   return {
-    titles: cards.map((c) => c.querySelector('h3')?.textContent.trim()),
+    titles: cards.map((c) => c.querySelector('h3, b')?.textContent.trim()),
     statusDetail: panel.querySelector('.status-text p')?.textContent.trim(),
     signIn: [...panel.querySelectorAll('.status-body button')].some((b) => /Sign in/.test(b.textContent)),
     revisionsHead: [...panel.querySelectorAll('.revisions .section-head button')].map((b) => b.textContent.trim()),
     find: !!panel.querySelector('.revisions input[aria-label="Find a draft"]'),
     showAll: panel.querySelector('.revisions .section-foot button')?.textContent.trim(),
     note: panel.querySelector('.revisions .section-note')?.textContent.trim(),
-    historyHead: [...panel.querySelectorAll('[aria-labelledby="version-history-title"] .section-head button')].map((b) => b.textContent.trim()),
-    historyFoot: [...panel.querySelectorAll('[aria-labelledby="version-history-title"] .section-foot button')].map((b) => b.textContent.trim()),
-    saved: [...panel.querySelectorAll('.saved-list .saved-row')].map((b) => b.textContent.replace(/\\s+/g, ' ').trim()),
+    more: [...panel.querySelectorAll('.more-card')].map((b) => b.textContent.replace(/\\s+/g, ' ').trim()),
     drafts: [...panel.querySelectorAll('.revisions .rev-list > li.rev .rev-meta')].map((m) => m.textContent.replace(/\\s+/g, ' ').trim()),
-    trouble: !!panel.querySelector('details.trouble'),
+    trouble: !!panel.querySelector('.trouble') || /Something wrong/.test(panel.textContent),
     innerScroll: (() => { const l = panel.querySelector('.revisions .rev-list'); return l.scrollHeight > l.clientHeight + 1; })(),
     rows,
   };
 })()`);
 log(`tab: ${JSON.stringify(tab)}`);
 const row = (n) => tab.rows.find((r) => r.name === n) ?? {};
-check(tab.titles.join("|") === "Sign in to send|Saved versions|Drafts", `three cards, in order: status, Saved versions, Drafts (${tab.titles.join(" | ")})`);
+check(tab.titles.join("|") === "Sign in to send|Drafts", `the answer card, then the opened Drafts list (${tab.titles.join(" | ")})`);
 check(/GitHub · ada\/harbor-lights/.test(tab.statusDetail) && tab.signIn, "the status card names the online copy and offers Sign in…");
 check(tab.revisionsHead.join("|") === "New draft", "New draft sits in the Drafts card's header");
 check(tab.find, "more than five drafts offer Find a draft");
@@ -506,9 +510,8 @@ check(row("Main draft").current && row("Main draft").badge === "You are here" &&
 check(row("editors pass").where === "Online only, not on this computer yet" && row("editors pass").buttons.join("|") === "Switch" && row("editors pass").more, "an online-only revision: Switch and its menu");
 check(row("appendix").where === "Only on this computer", "a revision only on this computer says so");
 check(/drafts made elsewhere may be missing/.test(tab.note ?? ""), "an online copy that could not be checked says so, once");
-check(tab.historyHead.join("|") === "Save a version…" && tab.historyFoot.join("|") === "See all versions", `Saved versions: Save a version… is its action, See all versions its foot (${tab.historyHead.join("|")} / ${tab.historyFoot.join("|")})`);
-check(tab.saved.length === 3 && tab.saved.every((t) => !/^Automatic version/.test(t)) && /^Tightened the opening Today, /.test(tab.saved[0]), `it lists the newest named versions, not a run of look-alike rows (${tab.saved.join(" | ")})`);
-check(!/Go back to one of these/.test(await evalJs(`document.querySelector('#project-settings-panel').textContent`)), "no 'Go back to one of these…' (it only opened Version history)");
+check(tab.more.length === 2 && /^Drafts · Main draft$/.test(tab.more[0]) && /^Saved versions · last saved (just now|.+ ago)$/.test(tab.more[1]), `the cards at the bottom: Drafts (the open one) and Saved versions (when the last was saved) (${tab.more.join(" | ")})`);
+check(!/Save a version…|automatic versions/.test(await evalJs(`document.querySelector('#project-settings-panel').textContent`)), "no versions on the tab itself: authors think in files");
 check(!tab.trouble, "the backing-up-keeps-failing tools are only there once sending can work");
 
 /** Open a row's "more" menu and choose an item. */
@@ -550,12 +553,8 @@ await sleep(100);
 check((await names()).split(",").length === 7, "Show all lists every revision");
 
 // ── 7c. Version history: a screen of its own, over Book setup ────────────────
-// Save a version, from the card's header (the book has nothing new, which is said calmly).
-await click('#project-settings-panel [aria-labelledby="version-history-title"] .section-head button', "Save a version…");
-check(await waitFor(`/Nothing new to save|nothing new/i.test(document.querySelector('#project-settings-panel [aria-labelledby="version-history-title"]')?.textContent ?? '')`, 20000), "Save a version says so when there is nothing new");
-
-await click('#project-settings-panel [aria-labelledby="version-history-title"] .section-foot button', "See all versions");
-check(await waitFor(`!!document.querySelector('.vh .row')`), "See all versions opens the Version history screen");
+check(await mouseClick(moreCard("Saved versions")), "Saved versions, clicked");
+check(await waitFor(`!!document.querySelector('.vh .row')`), "the Saved versions card opens the Version history screen");
 // It opens on the newest version, already showing what it changed: no empty "choose a version" pane.
 check(await waitFor(`!!document.querySelector('.vh .compare-view .cm-editor')`, 15000), "it opens on the newest version with its changed file already compared");
 const vh = await evalJs(`(() => {
@@ -660,9 +659,9 @@ await click(".vh .confirm button", "Cancel");
 await click('.vh .vh-icon[aria-label="Close version history"]');
 check(await waitFor(`!document.querySelector('.vh') && !!document.querySelector('#project-settings-panel .revisions .rev-list li.rev')`), "closing Version history returns to Online");
 
-// A version in the card opens the screen on that version.
-await click("#project-settings-panel .saved-list .saved-row");
-check(await waitFor(`!!document.querySelector('.vh .row.selected')`), "a version in the card opens the screen on it");
+// Escape closes it too.
+check(await mouseClick(moreCard("Saved versions")), "Saved versions, clicked again");
+check(await waitFor(`!!document.querySelector('.vh .row.selected')`), "it opens on the newest version");
 await press("Escape", "Escape", 27);
 check(await waitFor(`!document.querySelector('.vh') && !!document.querySelector('#project-settings-panel')`), "Escape closes Version history and leaves Book setup open");
 
@@ -750,13 +749,29 @@ await evalJs(`window.__diagnoseReady = true; true`);
 await evalJs(`(() => {
   const real = window.fetch.bind(window);
   const json = (v) => new Response(JSON.stringify(v), { status: 200, headers: { "content-type": "application/json" } });
-  window.__sync = { calls: [], release: null, updatesOnline: false, diagnosed: 0, unsaved: 1 };
+  window.__sync = { calls: [], release: null, updatesOnline: false, diagnosed: 0 };
+  // What is waiting: an edit here, a file Grace changed too, and a picture she added.
+  const minutesAgo = (n) => Date.now() - n * 60000;
+  window.__compare = {
+    here: [
+      { path: "01-alpha.md", kind: "changed", hint: "1 paragraph changed", text: true },
+      { path: "03-gamma.md", kind: "changed", hint: "1 paragraph changed", text: true },
+    ],
+    online: [
+      { path: "03-gamma.md", kind: "changed", hint: "2 paragraphs changed", text: true, author: "Grace", at: minutesAgo(5), message: "Wrote the gamma ending" },
+      { path: "art/plate-1.png", kind: "added", hint: "added", text: false, author: "Grace", at: minutesAgo(20), message: "Automatic version" },
+    ],
+  };
   window.fetch = (input, init) => {
     const path = new URL(typeof input === "string" ? input : input.url, location.href).pathname;
     if (path === "/api/remote/diagnose-project") window.__sync.diagnosed++;
     if (path === "/api/remote/check-updates") return Promise.resolve(json({ available: window.__sync.updatesOnline }));
-    // One edited file not in a version yet: something on this computer is waiting.
-    if (path === "/api/vcs/unversioned-changes") return Promise.resolve(json({ files: ["01-alpha.md", "02-beta.md"].slice(0, window.__sync.unsaved), stale: false }));
+    // This computer beside the online copy, by file, and one file's two texts.
+    if (path === "/api/vcs/online-compare") return Promise.resolve(json(window.__compare));
+    if (path === "/api/vcs/online-compare-file") {
+      const file = JSON.parse(init.body).path;
+      return Promise.resolve(json({ binary: false, online: \`# \${file}\\n\\nThe online text.\\n\`, here: \`# \${file}\\n\\nThe text on this computer.\\n\` }));
+    }
     if (path === "/api/remote/sync") {
       const body = JSON.parse(init.body);
       window.__sync.calls.push(body);
@@ -768,78 +783,72 @@ await evalJs(`(() => {
   return true;
 })()`);
 await openTabFromBar();
-check(await waitFor(`!!document.querySelector('#project-settings-panel details.trouble')`), "the backing-up-keeps-failing tools are there once sending can work");
-const failing = await evalJs(`(() => {
-  const d = document.querySelector('#project-settings-panel details.trouble');
-  return {
-    open: d.open,
-    afterHistory: !!d.previousElementSibling?.classList.contains('revisions'),
-    summary: d.querySelector('summary').textContent.trim(),
-    rows: [...d.querySelectorAll('.tool strong')].map((b) => b.textContent.trim()),
-    title: document.querySelector('#project-settings-panel .status-text h3')?.textContent.trim(),
-  };
-})()`);
+const tools = moreCard("Something wrong with the online copy?");
+check(await waitFor(`!!(${tools})`), "the card for when something is wrong is there once sending can work");
+check(await evalJs(`!document.querySelector('#project-settings-panel .trouble') && (${tools}).getAttribute('aria-expanded') === 'false'`), "closed, last of the three cards");
+check(await mouseClick(tools), "Something wrong with the online copy?, clicked");
+const failing = await evalJs(`(() => ({
+  rows: [...document.querySelectorAll('#project-settings-panel .trouble .tool strong')].map((b) => b.textContent.trim()),
+  title: document.querySelector('#project-settings-panel .status-text h3')?.textContent.trim(),
+}))()`);
 log(`ready tab: ${JSON.stringify(failing)}`);
-check(!failing.open && failing.afterHistory && failing.summary === "Something wrong with the online copy?", "they sit, collapsed, under Drafts");
 check(failing.rows.join("|") === "Check the connection|Sign in again|Repair", "the tools: Check the connection, Sign in again, Repair (Start over is under More…)");
-await evalJs(`document.querySelector('#project-settings-panel details.trouble').open = true; true`);
 await sleep(200);
 await screenshot(join(tmpdir(), "online-copy-failing.png"));
+check(await mouseClick(tools), "and clicked again");
+check(await waitFor(`!document.querySelector('#project-settings-panel .trouble')`), "closes them");
 check(!/safe|Everything is online/.test(failing.title ?? ""), `the status does not claim a backup it has not heard of (${failing.title})`);
 
-// Automatic backing up is on (the default): the status card says what is waiting, with
+// Automatic sending is on (the default): the answer card says what is waiting, by file, with
 // Send now and, as there is something to get, a quiet Get latest beside it (#485).
 const statusActions = `[...document.querySelectorAll('#project-settings-panel .status-action button')]`;
 const cardButtons = () => evalJs(`${statusActions}.map((b) => b.textContent.trim() + (b.disabled ? ' (disabled)' : '')).join('|')`);
 const cardTitle = () => evalJs(`document.querySelector('#project-settings-panel .status-text h3')?.textContent.trim()`);
-check(await waitFor(`document.querySelector('#project-settings-panel .status-text h3')?.textContent.trim() === "Your latest edits aren't online yet · 2 new from Grace"`), `the status card is the counts: an edit to send, two versions from Grace (${await cardTitle()})`);
+check(await waitFor(`document.querySelector('#project-settings-panel .status-text h3')?.textContent.trim() === "Your changes and the online copy are out of step"`), `both sides have changes: out of step (${await cardTitle()})`);
+check((await evalJs(`document.querySelector('#project-settings-panel .status-text p')?.textContent.trim()`)) === "2 files changed on this computer aren't online yet. 2 files changed online by Grace aren't here yet.", "and says how many files on each side, and who changed them online");
 check((await cardButtons()) === "Get latest|Send now", `one primary, Send now, with Get latest beside it (${await cardButtons()})`);
 check(await evalJs(`!!document.querySelector('#project-settings-panel .status-meta input[role="switch"]:checked') && /Kept on GitHub as ada\\/harbor-lights/.test(document.querySelector('#project-settings-panel .status-meta').textContent)`), "the card says where the book is kept and carries the Send changes automatically switch");
-const waitingCard = await evalJs(`(() => {
+const lists = () => evalJs(`(() => {
   const p = document.querySelector('#project-settings-panel .wc');
+  const rows = (label) => [...p.querySelectorAll(\`.wc-list[aria-label="\${label}"] .wc-row\`)].map((r) => r.textContent.replace(/\\s+/g, ' ').trim());
   return p && {
-    counts: [...p.querySelectorAll('.wc-count')].map((c) => c.textContent.trim()).join('|'),
     heads: [...p.querySelectorAll('.wc-head')].map((h) => h.textContent.replace(/\\s+/g, ' ').trim()),
-    edited: [...p.querySelectorAll('.wc-list[aria-label="Edited since your last version"] .wc-title')].map((t) => t.textContent.trim()),
-    down: [...p.querySelectorAll('.wc-list[aria-label="Versions online, not on this computer yet"] .wc-row')].map((r) => ({
-      title: r.querySelector('.wc-title').textContent.trim(), when: r.querySelector('.wc-when').textContent.trim(), files: r.querySelector('.wc-files')?.textContent.trim(),
-    })),
+    here: rows("On this computer, will be sent"),
+    online: rows("Online, will come in"),
+    selected: [...document.querySelectorAll('#project-settings-panel .wc-compare-head > *')].map((e) => e.textContent.trim()).join('|'),
   };
 })()`);
-log(`waiting: ${JSON.stringify(waitingCard)}`);
-check(waitingCard?.counts === "2", `only the side with versions shows a count: no 0 (${waitingCard?.counts})`);
-check(waitingCard.heads.join("|") === "On this computer, not online yet|Online, not on this computer yet 2", `the two sides say where the work is (${waitingCard.heads.join("|")})`);
-check(waitingCard.edited.join("|") === "01-alpha.md", `the edited file is named (${waitingCard.edited.join("|")})`);
-await click('#project-settings-panel .wc-list[aria-label="Edited since your last version"] .wc-row');
-check(await waitFor(`/Your book now|the same as in your last version|Couldn't compare/.test(document.querySelector('#project-settings-panel .wc-compare')?.textContent ?? '')`), "a click on the file shows its changes beside the last version");
-await click('#project-settings-panel .wc-list[aria-label="Edited since your last version"] .wc-row');
-check(await waitFor(`!document.querySelector('#project-settings-panel .wc-compare')`), "and a second click closes them");
-check(waitingCard.down[0]?.title === "Wrote the gamma ending" && /^Grace · /.test(waitingCard.down[0].when) && waitingCard.down[0].files === "03-gamma.md · 2 paragraphs changed", `a version from Grace: its name, author and time, its file as written (${JSON.stringify(waitingCard.down[0])})`);
-check(waitingCard.down[1]?.title === "Automatic version" && waitingCard.down[1].files === "art/plate-1.png, art/plate-2.png, art/plate-3.png and 8 more", `an automatic version is named so, with a few files and the rest counted (${waitingCard.down[1]?.files})`);
+const waiting = await lists();
+log(`lists: ${JSON.stringify(waiting)}`);
+check(waiting?.heads.join("|") === "On this computer · will be sent2 files|Online · will come in2 files", `two lists, by file, each with its count (${waiting?.heads.join("|")})`);
+check(waiting.here[0] === "01-alpha.md 1 paragraph changed" && /^03-gamma\.md 1 paragraph changed Also changed online by Grace: if you both changed the same passage, you'll choose which to keep$/.test(waiting.here[1]), `this computer: each file with what changed; one Grace changed too is flagged (${waiting.here.join(" | ")})`);
+check(/^03-gamma\.md 2 paragraphs changed Grace · .+ · “Wrote the gamma ending”$/.test(waiting.online[0]) && /^art\/plate-1\.pngNEW Grace · [^·]+$/.test(waiting.online[1]), `online: who changed each file, when, and a version's own note (${waiting.online.join(" | ")})`);
+check(waiting.selected === "03-gamma.md|Online now beside this computer", `the file changed in both places is shown first (${waiting.selected})`);
+check(await waitFor(`/Online now/.test(document.querySelector('#project-settings-panel .wc-compare .labels')?.textContent ?? '') && /On this computer/.test(document.querySelector('#project-settings-panel .wc-compare .labels')?.textContent ?? '')`), "line by line: Online now beside On this computer");
+await click('#project-settings-panel .wc-list[aria-label="On this computer, will be sent"] .wc-row');
+check(await waitFor(`[...document.querySelectorAll('#project-settings-panel .wc-compare-head > *')].map((e) => e.textContent.trim()).join('|') === '01-alpha.md|Your changes since it was last online'`), "a click on a file shows that file");
+await sleep(300);
 await screenshot(join(tmpdir(), "online-copy-tab-auto.png"));
-await click('#project-settings-panel .wc-list[aria-label="Versions online, not on this computer yet"] .wc-row');
-check(await waitFor(`document.querySelector('.vh .dhead h2')?.textContent.trim() === 'Wrote the gamma ending' && !!document.querySelector('.vh ul.online .row.selected')`), "an online row opens Version history on that version, among the ones not on this computer yet");
-await press("Escape", "Escape", 27);
-check(await waitFor(`!document.querySelector('.vh') && !!document.querySelector('#project-settings-panel .status-action')`), "and Escape comes back to Online");
 await click("#project-settings-panel .status-action button", "Get latest");
 check(await waitFor(`${statusActions}.map((b) => b.textContent.trim() + (b.disabled ? '*' : '')).join('|') === 'Getting the latest…*|Send now*'`), `Get latest reads Getting the latest… while it runs (${await cardButtons()})`);
 check(await evalJs(`window.__sync.calls.length === 1 && window.__sync.calls[0].push === false`), "Get latest asked for the pass that sends nothing (push: false)");
-// Grace's versions are in now.
-await evalJs(`window.__online = { entries: [] }; window.__sync.release(); true`);
+// Grace's changes are in now; this computer's are still to send.
+await evalJs(`window.__compare = { here: window.__compare.here, online: [] }; window.__sync.release(); true`);
 check(await waitFor(`${statusActions}.map((b) => b.textContent.trim()).join('|') === 'Send now'`), `with nothing left to get, Send now is the one button (${await cardButtons()})`);
+check(await waitFor(`document.querySelector('#project-settings-panel .status-text h3')?.textContent.trim() === "2 files changed on this computer aren't online yet"`), `the answer is what is left to send (${await cardTitle()})`);
 await click("#project-settings-panel .status-action button", "Send now");
 check(await waitFor(`${statusActions}.map((b) => b.textContent.trim() + (b.disabled ? '*' : '')).join('|') === 'Sending…*'`), "Send now reads Sending… while it runs");
 check(await evalJs(`window.__sync.calls.length === 2 && window.__sync.calls[1].push === undefined`), "Send now ran one full pass, with automatic sending on");
-// The open draft was only online-side before the pass; the pass makes it backed up everywhere, edit included.
-await evalJs(`window.__revisions.revisions.forEach((r) => { if (r.current) { r.where = 'online'; r.notBackedUp = false; } }); window.__sync.unsaved = 0; window.__sync.release(); true`);
-check(await waitFor(`document.querySelector('#project-settings-panel .status-text h3')?.textContent.trim() === 'Everything is online' && !document.querySelector('#project-settings-panel .wc')`), `the card then says everything is online, and Waiting goes (${await cardTitle()})`);
+// The pass sends everything: the open draft is online and nothing is waiting.
+await evalJs(`window.__revisions.revisions.forEach((r) => { if (r.current) { r.where = 'online'; r.notBackedUp = false; } }); window.__compare = { here: [], online: [] }; window.__sync.release(); true`);
+check(await waitFor(`document.querySelector('#project-settings-panel .status-text h3')?.textContent.trim() === 'Your book is safe online' && !document.querySelector('#project-settings-panel .wc')`), `the card then says the book is safe online, and the lists go (${await cardTitle()})`);
 check((await cardButtons()) === "Send now", `online, it still offers Send now (${await cardButtons()})`);
 
 // Another draft (#524): the online check says the Main draft has work this draft lacks;
 // Bring them in runs the Get latest pass that also combines the Main draft, and sends nothing.
 const fromMainCard = `document.querySelector('#project-settings-panel .from-main')`;
 check(await evalJs(`!${fromMainCard}`), "with nothing new on the Main draft, there is no Main draft line");
-await evalJs(`window.__online = { entries: [], mainDraft: { count: 4, authors: ["Hern"], latestAt: Date.now() - 86400000 } }; true`);
+await evalJs(`window.__compare = { here: [], online: [], mainDraft: { count: 4, authors: ["Hern"], latestAt: Date.now() - 86400000 } }; true`);
 await click("#project-settings-panel .status-action button", "Send now");
 await evalJs(`window.__sync.release(); true`);
 check(await waitFor(`/^The Main draft has 4 changes this draft doesn't have yet\.$/.test(${fromMainCard}?.querySelector('h3')?.textContent.trim() ?? '')`), "the next online check says the Main draft has 4 changes this draft doesn't have yet");
@@ -849,19 +858,20 @@ await click("#project-settings-panel .from-main button", "Bring them in");
 check(await waitFor(`${fromMainCard}?.querySelector('button')?.textContent.trim() === 'Bringing them in…' && ${fromMainCard}.querySelector('button').disabled`), "Bring them in reads Bringing them in… while it runs");
 const bringIn = await evalJs(`window.__sync.calls.at(-1)`);
 check(bringIn?.push === false && bringIn?.bringInMainDraft === true, `it ran the Get latest pass that also combines the Main draft (${JSON.stringify(bringIn)})`);
-await evalJs(`window.__online = { entries: [] }; window.__sync.release(); true`);
+await evalJs(`window.__compare = { here: [], online: [] }; window.__sync.release(); true`);
 check(await waitFor(`!${fromMainCard}`), "once they are in, the line goes");
 
-// Save a version, then Escape: the button is disabled while it saves, so the focus a click gave
+// Send now, then Escape: the button is disabled while it sends, so the focus a click gave
 // it drops to <body>, outside Book setup. Escape must still close Book setup (#448, #451).
-const saveVersionBtn = `[...document.querySelectorAll('#project-settings-panel [aria-labelledby="version-history-title"] .section-head button')].find((b) => b.textContent.trim() === 'Save a version…')`;
-await evalJs(`window.__sync.unsaved = 0; true`); // nothing edited since the last version: Save a version has nothing new
-check(await mouseClick(saveVersionBtn), "Save a version, clicked");
-check(await waitFor(`/Nothing new to save/.test(document.querySelector('#project-settings-panel [aria-labelledby="version-history-title"]')?.textContent ?? '') && !!(${saveVersionBtn}) && !(${saveVersionBtn}).disabled`, 20000), "Save a version finished (nothing new) and is ready again");
-const focusAfterSave = await evalJs(`document.activeElement === document.body ? "body" : document.activeElement?.closest('#project-settings-panel') ? "in Book setup" : String(document.activeElement?.tagName)`);
-log(`focus after Save a version: ${focusAfterSave}`);
+const sendNowBtn = `${statusActions}.find((b) => b.textContent.trim() === 'Send now')`;
+check(await mouseClick(sendNowBtn), "Send now, clicked");
+check(await waitFor(`${statusActions}.some((b) => b.disabled)`), "it is disabled while it sends");
+await evalJs(`window.__sync.release(); true`);
+check(await waitFor(`!!(${sendNowBtn}) && !(${sendNowBtn}).disabled`, 20000), "Send now finished and is ready again");
+const focusAfterSend = await evalJs(`document.activeElement === document.body ? "body" : document.activeElement?.closest('#project-settings-panel') ? "in Book setup" : String(document.activeElement?.tagName)`);
+log(`focus after Send now: ${focusAfterSend}`);
 await press("Escape", "Escape", 27);
-check(await waitFor(`!document.querySelector('#project-settings-panel')`, 3000), `Escape after Save a version closes Book setup (focus was ${focusAfterSave})`);
+check(await waitFor(`!document.querySelector('#project-settings-panel')`, 3000), `Escape after Send now closes Book setup (focus was ${focusAfterSend})`);
 
 // ── 12b. the status is the one control for the online copy ──────────────────
 // The passes and the update check are still stubbed (step 12). Closing Accounts makes
@@ -924,7 +934,7 @@ await evalJs(`window.__sync.release(); true`);
 check(await waitFor(`!(${prompt}) && /^(?!New changes)/.test(${statusText})`), "the cue and the stale toast clear once the changes are in");
 
 // Online, with automatic backing up off: the same Send now (#485), and the switch says off.
-await evalJs(`window.__sync.unsaved = 1; true`);
+await evalJs(`window.__compare = { here: [{ path: "01-alpha.md", kind: "changed", hint: "1 paragraph changed", text: true }], online: [] }; true`);
 await openTabFromBar();
 check(await waitFor(`${statusActions}.map((b) => b.textContent.trim()).join('|') === 'Send now'`), `with automatic sending off, the status card still offers Send now (${await cardButtons()})`);
 check(await evalJs(`!!document.querySelector('#project-settings-panel .status-meta input[role="switch"]:not(:checked)')`), "the card's switch shows sending automatically is off");

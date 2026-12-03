@@ -2980,7 +2980,7 @@
   }
 
   /**
-   * Save a version now (Book setup → Online copy, Version history). Resolves
+   * Save a version now (the status bar). Resolves
    * "unchanged" when there was nothing new to save: a calm result, not a failure.
    */
   async function saveVersion(): Promise<"saved" | "unchanged"> {
@@ -3508,7 +3508,7 @@
     onSaveVersion={() =>
       saveVersion()
         .then((result) => {
-          // From the bar nothing else says it: the tab's own button shows this line itself.
+          // Nothing else says it.
           if (result === "unchanged") toast?.show(NOTHING_NEW_NOTICE, "info", undefined, undefined, "version-saved");
         })
         .catch(() => {})}
@@ -3583,7 +3583,6 @@
     onGetLatest={() => syncController.handleGetLatest()}
     onBringInMainDraft={() => syncController.handleGetLatest(true)}
     onRepair={() => syncController.handleRepair()}
-    onSaveVersion={saveVersion}
     onBrowseVersions={(id) => (versionsFor = { id: id ?? null })}
     onCloseBook={() => lifecycle.stopPreview()}
     decide={decideCount}

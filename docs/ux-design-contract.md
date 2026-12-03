@@ -238,25 +238,22 @@ gutterpress/
 │   │                                                    draft has that this draft has not ("The
 │   │                                                    Main draft has 4 changes this draft
 │   │                                                    doesn't have yet.", by whom, when) with
-│   │                                                    Bring them in (#524); Changes waiting
-│   │                                                    (on this computer, not online yet: the
-│   │                                                    files edited since the last version by
-│   │                                                    name, each showing its changes, then
-│   │                                                    versions; online, not on this computer
-│   │                                                    yet: versions; a side shows only when it
-│   │                                                    holds something, each version opening
-│   │                                                    Version history on it, hidden when nothing
-│   │                                                    waits); Saved
-│   │                                                    versions (Save a version…, today's
-│   │                                                    automatic versions in one line, the newest
-│   │                                                    named versions, See all versions) beside
-│   │                                                    Drafts (RevisionsList: switch, new, rename,
-│   │                                                    delete, each saying when it was last saved
-│   │                                                    and where it is kept) from ~1100 px; a
-│   │                                                    banner first when a draft switch didn't
-│   │                                                    finish or a repair kept saved copies; and,
-│   │                                                    collapsed, "Something wrong with the
-│   │                                                    online copy?": Check the connection, Sign
+│   │                                                    Bring them in (#524); the files, by name:
+│   │                                                    "On this computer · will be sent" (versions
+│   │                                                    not sent and edits not in a version,
+│   │                                                    together) and "Online · will come in" (who,
+│   │                                                    when, a version's own note), each with what
+│   │                                                    changed; a file changed in both places is
+│   │                                                    flagged; below, the selected file, Online
+│   │                                                    now beside On this computer; hidden when
+│   │                                                    nothing waits (#408); then three cards:
+│   │                                                    Drafts (opens RevisionsList: switch, new,
+│   │                                                    rename, delete; opens by itself when a
+│   │                                                    switch didn't finish or a repair kept
+│   │                                                    saved copies, with its banner first),
+│   │                                                    Saved versions (last saved; opens Version
+│   │                                                    history) and "Something wrong with the
+│   │                                                    online copy?" (Check the connection, Sign
 │   │                                                    in again, Repair, Start over; #448)
 │   └── Advanced (id `advanced`)               SHIPPED  (the ONE advanced path: Open manifest.yaml,
 │                                                        the Stylesheets list (StylesSection: the
@@ -594,9 +591,9 @@ buttons.
   nothing, when it changed online since the list was checked); and a revision
   holding versions found nowhere else asks a second time.
 - **Version history is SHIPPED as a screen of its own** (#448): the Online
-  tab's Saved versions card (**Save a version…**, today's automatic versions,
-  the newest named versions) and its **See all versions**, or any row there or
-  in Waiting, opens the screen over Book setup. × or Esc returns to Book
+  tab's **Saved versions** card opens the screen over Book setup. (The tab
+  itself lists files, not versions: authors think in files. **Save a
+  version** is on the status bar.) × or Esc returns to Book
   setup. It never takes over the editor pane.
   It opens on a version — the one clicked, else the newest — with its first
   changed text file already compared; there is no empty "choose a version"
