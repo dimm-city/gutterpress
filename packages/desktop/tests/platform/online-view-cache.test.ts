@@ -6,12 +6,10 @@ describe("online-view-cache", () => {
     clear();
     expect(peek("/a")).toBeUndefined();
     update("/a", { page: { entries: [{ id: "1", message: "m", timestamp: 1, backedUp: true }], hasMore: false } });
-    update("/a", { incoming: [] });
-    update("/a", { changes: { "1": { files: [], more: 0 } } });
+    update("/a", { compared: { here: [], online: [] } });
     const s = peek("/a")!;
     expect(s.page?.entries).toHaveLength(1);
-    expect(s.incoming).toEqual([]);
-    expect(Object.keys(s.changes)).toEqual(["1"]);
+    expect(s.compared).toEqual({ here: [], online: [] });
     expect(peek("/b")).toBeUndefined();
   });
 });

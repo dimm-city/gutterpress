@@ -59,6 +59,7 @@ interface Harness {
   /** What the run reports while it runs, and what it resolves with (or rejects with). */
   progress: PublishProgress[];
   runResult: PublishBookResult | Error;
+  runGate?: Promise<void>;
   cancels: number;
   results: PublishBookResult[];
   /** What the host reports for the Drive step (#452), and the folders it lists. */
@@ -105,6 +106,7 @@ function make(over: Partial<{ noProject: boolean; cards: PublishProviderCard[] }
     publish: async (args) => {
       h.publishCalls.push(args);
       for (const p of h.progress) listener?.(p);
+      if (h.runGate) await h.runGate;
       if (h.runResult instanceof Error) throw h.runResult;
       return h.runResult;
     },
@@ -124,6 +126,29 @@ function make(over: Partial<{ noProject: boolean; cards: PublishProviderCard[] }
   });
   return h;
 }
+
+test("direct print checks need no wizard load and do not save drafts or inherit Skip checks", async () => {
+  const h = make();
+  h.ctrl.skipChecks = true;
+  h.ctrl.setPublishConfigDraft("itch", "project", "unsaved");
+  await h.ctrl.publish({ printCheck: true });
+  expect(h.publishCalls).toEqual([{ projectDir: "/proj", targets: [], printCheck: true, checkOnly: true }]);
+  expect(h.setConfigCalls).toEqual([]);
+  expect(h.results).toEqual([h.runResult]);
+});
+
+test("finishing a print check after switching books does not populate the other book's Problems", async () => {
+  const h = make();
+  const gate = Promise.withResolvers<void>();
+  h.runGate = gate.promise;
+  const running = h.ctrl.publish({ printCheck: true });
+  h.projectDir = "/other";
+  gate.resolve();
+  await running;
+  expect(h.results).toEqual([]);
+  expect(h.ctrl.result).toBeNull();
+  expect(h.ctrl.running).toBe(false);
+});
 
 test("initial public rune state matches the panel defaults", () => {
   const { ctrl } = make();

@@ -29,6 +29,7 @@ import postcss from "postcss";
 import { gitFs as fs } from "./git-fs.ts";
 import { gitReadCache } from "./git-read-cache.ts";
 import { detectProjectSource, syncRemoteFor } from "./project-source.ts";
+import { EXTENSIONS_DIR, LEGACY_PLUGINS_DIR, VENDORED_NPM_DIR } from "./plugin-vendor.ts";
 import { DEFAULT_BRANCH, gitScopeFor, nextInHistory, startHistoryWalk, type SnapshotEntry } from "./source-provider.ts";
 import { currentBranchOrThrow, repoDirFor, resolveTransport } from "./remote-auth/transport.ts";
 import { defaultGitHttp } from "./remote-auth/git-http.ts";
@@ -131,6 +132,14 @@ export function changeHint(filepath: string, before: string, after: string): str
   return count > 0 ? `${plural(count, unit)} changed` : "changed";
 }
 
+/** One file's change between two of its states (either side missing: added or removed). */
+function describeChange(filepath: string, before: Uint8Array | undefined, now: Uint8Array | undefined): VersionFileChange {
+  if (!before) return { path: filepath, kind: "added", hint: "added", text: !!now && !looksBinary(now) };
+  if (!now) return { path: filepath, kind: "removed", hint: "removed", text: !looksBinary(before) };
+  if (looksBinary(now) || looksBinary(before)) return { path: filepath, kind: "changed", hint: "replaced", text: false };
+  return { path: filepath, kind: "changed", hint: changeHint(filepath, decoder.decode(before), decoder.decode(now)), text: true };
+}
+
 /**
  * The files version `oid` of the book changed against its first parent
  * (every file, for a version with no parent), sorted by path and capped to
@@ -180,20 +189,7 @@ async function workOutChanges(dir: string, cache: object, oid: string): Promise<
       const [nowOid, beforeOid] = await Promise.all([now?.oid(), before?.oid()]);
       if (nowOid === beforeOid) return null;
       const [nowBytes, beforeBytes] = await Promise.all([now?.content(), before?.content()]);
-      if (!beforeBytes) {
-        found.push({ path: filepath, kind: "added", hint: "added", text: !!nowBytes && !looksBinary(nowBytes) });
-      } else if (!nowBytes) {
-        found.push({ path: filepath, kind: "removed", hint: "removed", text: !looksBinary(beforeBytes) });
-      } else if (looksBinary(nowBytes) || looksBinary(beforeBytes)) {
-        found.push({ path: filepath, kind: "changed", hint: "replaced", text: false });
-      } else {
-        found.push({
-          path: filepath,
-          kind: "changed",
-          hint: changeHint(filepath, decoder.decode(beforeBytes), decoder.decode(nowBytes)),
-          text: true,
-        });
-      }
+      found.push(describeChange(filepath, beforeBytes || undefined, nowBytes || undefined));
       return null;
     },
   });
@@ -414,21 +410,176 @@ export async function listOnlineVersions(options: {
       const { files, more } = await changesOf(dir, cache, entry.id);
       entries.push({ ...entry, backedUp: true, changes: files, moreChanges: more });
     }
-    // The same all-branch check brought the online Main draft in, so another
-    // draft can say what it lacks from it without a fetch of its own.
-    const mainTip = branch === DEFAULT_BRANCH ? null : await resolveOrNull(dir, `refs/remotes/${transport.remote}/${DEFAULT_BRANCH}`);
-    const fromMain = mainTip ? await commitsAhead(dir, mainTip, local, cache) : [];
-    const mainDraft: MainDraftAhead | undefined = fromMain.length
-      ? {
-          count: fromMain.length,
-          authors: [...new Set(fromMain.map((e) => e.author).filter((a): a is string => !!a))],
-          latestAt: Math.max(...fromMain.map((e) => e.timestamp)),
-        }
-      : undefined;
+    const mainDraft = await mainDraftAhead(dir, transport.remote, branch, local, cache);
     return { entries, ...(mainDraft ? { mainDraft } : {}), checkedAt: checked.checkedAt };
   } catch {
     return { entries: [], reason: "offline", checkedAt: checked.checkedAt };
   }
+}
+
+/**
+ * On a draft other than the Main draft: what the online Main draft has that
+ * this draft has not. The same all-branch check brought it in, so no fetch.
+ */
+async function mainDraftAhead(dir: string, remote: string, branch: string, local: string, cache: Record<string, unknown>): Promise<MainDraftAhead | undefined> {
+  const mainTip = branch === DEFAULT_BRANCH ? null : await resolveOrNull(dir, `refs/remotes/${remote}/${DEFAULT_BRANCH}`);
+  const fromMain = mainTip ? await commitsAhead(dir, mainTip, local, cache) : [];
+  return fromMain.length
+    ? {
+        count: fromMain.length,
+        authors: [...new Set(fromMain.map((e) => e.author).filter((a): a is string => !!a))],
+        latestAt: Math.max(...fromMain.map((e) => e.timestamp)),
+      }
+    : undefined;
+}
+
+/** A file changed on one side of the online copy; online, who changed it there last, when, and that version's note. */
+export interface ComparedFile extends VersionFileChange {
+  author?: string;
+  at?: number;
+  message?: string;
+}
+
+/** This computer beside the online copy, by file. */
+export interface OnlineComparison {
+  /**
+   * Files changed on this computer since the last version it shares with the
+   * online copy: versions not sent yet and edits not in a version, together.
+   * null when this draft has never been sent, so all of it goes.
+   */
+  here: ComparedFile[] | null;
+  /** Files changed online since that version, newest change's author first-hand. */
+  online: ComparedFile[];
+  /** On a draft other than the Main draft: what the online Main draft has that this draft has not. */
+  mainDraft?: MainDraftAhead;
+  reason?: "no-remote" | "auth" | "not-found" | "offline";
+  checkedAt?: string | null;
+}
+
+/**
+ * What would be sent and what would come in, file by file: check the online
+ * copy (the same check `listOnlineVersions` makes, shared within `maxAgeMs`),
+ * find the last version both sides share, and compare the book's files there
+ * with the files on disk now and with the online tip. Writes remote-tracking
+ * refs only. Quiet on every failure, reporting why.
+ */
+export async function compareWithOnline(options: {
+  projectDir: string;
+  credential?: HostCredential;
+  tokenStore?: TokenStore;
+  httpClient?: typeof defaultGitHttp;
+  maxAgeMs?: number;
+}): Promise<OnlineComparison> {
+  const checked = await refreshRemoteCopies({
+    projectDir: options.projectDir,
+    ...(options.credential ? { credential: options.credential } : {}),
+    ...(options.tokenStore ? { tokenStore: options.tokenStore } : {}),
+    ...(options.httpClient ? { httpClient: options.httpClient } : {}),
+    ...(options.maxAgeMs ? { maxAgeMs: options.maxAgeMs } : {}),
+  });
+  const empty = { here: [], online: [], checkedAt: checked.checkedAt };
+  if (!checked.refreshed) return { ...empty, ...(checked.reason ? { reason: checked.reason } : {}) };
+  try {
+    const dir = await repoDirFor(options.projectDir);
+    const transport = await resolveTransport(dir, {
+      ...(options.credential ? { credential: options.credential } : {}),
+      ...(options.tokenStore ? { tokenStore: options.tokenStore } : {}),
+    });
+    const branch = await currentBranchOrThrow(dir);
+    const cache = await gitReadCache(dir);
+    const tip = await resolveOrNull(dir, `refs/remotes/${transport.remote}/${branch}`);
+    const local = await resolveOrNull(dir, branch);
+    if (!local) return empty;
+    const mainDraft = await mainDraftAhead(dir, transport.remote, branch, local, cache);
+    const withMain = mainDraft ? { mainDraft } : {};
+    const base = tip ? ((await git.findMergeBase({ fs, dir, cache, oids: [local, tip] })) as string[])[0] : undefined;
+    if (!tip || !base) return { ...empty, here: null, ...withMain };
+    const book = await bookScope(options.projectDir);
+    const here = await changedFiles(dir, cache, base, null, book);
+    const online = base === tip ? [] : await changedFiles(dir, cache, base, tip, book);
+    // Who changed each online file last: the newest version not here that changed it.
+    const changedBy = new Map<string, SnapshotEntry>();
+    for (const entry of await commitsAhead(dir, tip, local, cache)) {
+      for (const f of (await changesOf(dir, cache, entry.id)).files) if (!changedBy.has(f.path)) changedBy.set(f.path, entry);
+    }
+    return {
+      here,
+      online: online.map((f) => {
+        const by = changedBy.get(f.path);
+        return by ? { ...f, ...(by.author ? { author: by.author } : {}), at: by.timestamp, message: by.message } : f;
+      }),
+      ...withMain,
+      checkedAt: checked.checkedAt,
+    };
+  } catch {
+    return { ...empty, reason: "offline" };
+  }
+}
+
+/** The open book's folder inside the repository (its prefix) and the app-written folders in it. */
+async function bookScope(projectDir: string): Promise<{ prefix: string; skip: string[] }> {
+  const source = await detectProjectSource(projectDir);
+  const subPath = source.type === "local-git-folder" ? source.subPath || "" : "";
+  const prefix = subPath ? `${subPath.replace(/\/+$/, "")}/` : "";
+  return { prefix, skip: [EXTENSIONS_DIR, LEGACY_PLUGINS_DIR].map((d) => `${prefix}${d}/${VENDORED_NPM_DIR}/`) };
+}
+
+/**
+ * The book's files that differ between commit `from` and `to` (a commit, or
+ * null for the files on disk now, ignored files left out), sorted by path.
+ */
+async function changedFiles(
+  dir: string,
+  cache: Record<string, unknown>,
+  from: string,
+  to: string | null,
+  book: { prefix: string; skip: string[] },
+): Promise<ComparedFile[]> {
+  const found: ComparedFile[] = [];
+  await git.walk({
+    fs,
+    dir,
+    cache,
+    trees: [git.TREE({ ref: from }), to ? git.TREE({ ref: to }) : git.WORKDIR()],
+    map: async (filepath: string, [before, now]: Array<WalkerEntry | null>) => {
+      if (filepath === ".") return true;
+      const inBook = filepath.startsWith(book.prefix) || book.prefix.startsWith(`${filepath}/`);
+      if (!inBook || book.skip.some((p) => `${filepath}/`.startsWith(p)) || filepath === ".git") return null;
+      if (!to && !before && (await git.isIgnored({ fs, dir, filepath }))) return null;
+      const types = await Promise.all([before, now].map((e) => (e ? e.type() : Promise.resolve(undefined))));
+      if (types.some((t) => t === "tree")) return true;
+      if (types.some((t) => t !== undefined && t !== "blob")) return null;
+      const [beforeOid, nowOid] = await Promise.all([before?.oid(), now?.oid()]);
+      if (beforeOid === nowOid) return null;
+      const [beforeBytes, nowBytes] = await Promise.all([before?.content(), now?.content()]);
+      found.push(describeChange(filepath, beforeBytes || undefined, nowBytes || undefined));
+      return null;
+    },
+  });
+  return found.sort((a, b) => a.path.localeCompare(b.path));
+}
+
+/**
+ * One file's two texts for comparing this computer with the online copy: the
+ * file at the online tip beside the file on disk now. A side with no such
+ * file is empty. `binary` when either side is not text.
+ */
+export async function compareWithOnlineFile(
+  projectDir: string,
+  filepath: string,
+): Promise<{ binary: true } | { binary: false; online: string; here: string }> {
+  assertRepoRelative(filepath);
+  const dir = await repoDirFor(projectDir);
+  const tip = await trackingTip(dir);
+  const online = tip ? await blobOrNull(dir, tip, filepath) : null;
+  let here: Uint8Array | null = null;
+  try {
+    here = new Uint8Array(await readFile(path.join(dir, filepath)));
+  } catch (e) {
+    if ((e as NodeJS.ErrnoException)?.code !== "ENOENT") throw e;
+  }
+  if ((online && looksBinary(online)) || (here && looksBinary(here))) return { binary: true };
+  return { binary: false, online: online ? decoder.decode(online) : "", here: here ? decoder.decode(here) : "" };
 }
 
 function assertRepoRelative(filepath: string): void {

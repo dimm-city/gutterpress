@@ -5,17 +5,25 @@
  * --remote-debugging-port).
  *
  * What it verifies against the BUILT app (out/main/main.js or a packaged exe):
- *   1. Opens a temp COPY of the multichapter fixture seeded with two
- *      deliberate lint findings: a broken local image ref (error,
+ *   1. Opens a temp COPY of the multichapter fixture seeded with three
+ *      deliberate lint findings: a broken local image ref (warning,
  *      source.links.local-refs) and a `filter:` declaration in a CSS file
- *      (warning, source.stylelint / printsafe risky-props).
- *   2. After the preview renders, the toolbar Problems button shows badge "2".
- *   3. Opening the panel lists both findings (file, line, message), in a row of
+ *      (warning, source.stylelint / printsafe risky-props), and oversized art.
+ *   2. After the preview renders, the toolbar Problems button shows counts.
+ *   3. Opening the panel lists source and image findings (file, line, message), in a row of
  *      its own between the workspace and the status bar (never over either, #307).
  *      Keyboard: opening moves focus into the list, Escape closes it and puts
  *      focus back on the toggle, Enter on the toggle re-opens it (#307).
+ *   3a. The window title ends "— Gutterpress v<version>".
+ *   3b. No frame box (app root, panel region, workspace, panes, side panel)
+ *      moves when any element is scrolled into view: they clip, so a focused
+ *      descendant cannot slide the panels under the toolbar.
  *   4. Clicking the broken-ref entry opens the editor on 01-alpha.md with the
  *      offending line scrolled into view.
+ *   4b. Hovering that line shows its tooltip a line clear of it; clicking its
+ *      gutter marker opens a popup above the line (not covering it) whose
+ *      "Skip this check on this line" inserts the skip comment above it; saved,
+ *      the line's marker goes (then undone and saved back).
  *   5. At 700px window width the toolbar still has zero pairwise overlaps
  *      (getBoundingClientRect audit of every visible toolbar control), and the
  *      status bar still shows its status-control text and the Problems badge (#316),
@@ -77,7 +85,13 @@ if (!existsSync(srcFixture)) fail(`fixture not found: ${srcFixture}`);
  bookDir = mkdtempSync(join(tmpdir(), "gutterpress-problems-fixture-"));
 cpSync(srcFixture, bookDir, { recursive: true });
 // Error: local image reference that does not exist on disk (source.links.local-refs).
-appendFileSync(join(bookDir, "01-alpha.md"), "\n![Missing art](./missing-art.png)\n");
+// A blank line first: the fixture has no final newline, and the image must be
+// a block of its own for the marker popup to offer its skip action (7b).
+appendFileSync(join(bookDir, "01-alpha.md"), "\n\n![Missing art](./missing-art.png)\n");
+// Asset warnings must appear during editing, before any PDF or publish run.
+const png = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jRZkAAAAASUVORK5CYII=", "base64");
+writeFileSync(join(bookDir, "large-art.png"), Buffer.concat([png, Buffer.alloc(11_000_000)]));
+appendFileSync(join(bookDir, "01-alpha.md"), "\n![Large art](./large-art.png)\n");
 // Warning: risky print property (source.stylelint → printsafe/no-risky-print-effects).
 // The CSS lint runs over the manifest's `styles` list, so add extra.css to the
 // EXISTING styles array — appending a new `styles:` key would produce a
@@ -273,7 +287,7 @@ if (!hasCounts(stripCounts)) {
 }
 log(`strip counts: ${JSON.stringify(stripCounts)}`);
 
-// ── 6. open the panel; verify both findings render ───────────────────────────
+// ── 6. open the panel; verify the seeded findings render ───────────────────────────
 await evalJs(`document.querySelector('.toggle-strip').click(); true`);
 await sleep(500);
 const panel = await evalJs(`(() => {
@@ -309,7 +323,13 @@ const risky = allEntries.find((e) => (e.message ?? "").includes("filter"));
 if (!risky) fail("risky print-property (filter) finding not listed");
 if (risky.file !== "extra.css") fail(`risky finding grouped under ${risky.file}, expected extra.css`);
 if (!/warning/.test(risky.severity)) fail(`risky severity class ${risky.severity}, expected sev-warning`);
-log("both seeded findings listed with correct file/severity");
+const largeArt = allEntries.find((e) => e.source === "Image file size");
+if (!largeArt || largeArt.file !== "large-art.png" || !/warning/.test(largeArt.severity)) {
+  fail(`live asset warning missing or misplaced: ${JSON.stringify(largeArt)}`);
+}
+const pdfNotice = await evalJs(`document.querySelector('.pdf-checks-note')?.textContent ?? ''`);
+if (!/Run print checks.*ink coverage.*Nothing is sent/s.test(pdfNotice)) fail(`Direct print checks not offered: ${pdfNotice}`);
+log("source and live image findings listed with correct file/severity; PDF check scope explained");
 // The list lives at the bottom of the editor pane, in normal flow: inside the
 // editor's column, never over the preview, never over the status bar (#307).
 const rows = await evalJs(`(() => {
@@ -367,6 +387,34 @@ if (keyboard.expanded !== "true" || !keyboard.inList) {
 log("keyboard: opening puts focus in the list; Escape closes it back to the toggle");
 await screenshot(join(tmpdir(), "problems-panel-wide.png"));
 
+// ── 6b. no part of the frame can be scrolled out of place ────────────────────
+// A frame box with `overflow: hidden` is still a scroll container: scrolling to
+// a descendant (a focused row, a screen-reader-only label) scrolled it, sliding
+// the panels under the toolbar and leaving a gap above the status bar. Scroll
+// every element into view; no hidden-overflow ancestor may move.
+const scrolledFrames = await evalJs(`(() => {
+  const moved = {};
+  for (const el of document.querySelectorAll('.app-root *')) {
+    el.scrollIntoView({ block: 'end', inline: 'end' });
+    for (let a = el.parentElement; a; a = a.parentElement) {
+      if ((a.scrollTop || a.scrollLeft) && getComputedStyle(a).overflowY === 'hidden') {
+        moved[a.className] = el.tagName.toLowerCase() + '.' + el.className;
+        a.scrollTop = 0;
+        a.scrollLeft = 0;
+      }
+    }
+  }
+  return moved;
+})()`);
+if (Object.keys(scrolledFrames).length > 0) fail(`frame boxes scrolled by a descendant: ${JSON.stringify(scrolledFrames)}`);
+log("no frame box can be scrolled by a descendant");
+
+// The window title names the book and the app's version.
+const appVersion = JSON.parse(readFileSync(join(desktopDir, "package.json"), "utf8")).version;
+const title = await evalJs("document.title");
+if (!title.endsWith(` — Gutterpress v${appVersion}`)) fail(`window title lacks the version: ${JSON.stringify(title)}`);
+log(`window title: ${title}`);
+
 // ── 7. click the broken-ref entry → editor opens 01-alpha.md at the line ────
 await evalJs(`(() => {
   const entry = [...document.querySelectorAll('.problems-panel .entry')]
@@ -392,6 +440,105 @@ if (!(editorState.selected ?? "").includes("01-alpha.md")) {
 }
 if (!editorState.lineVisible) fail("offending line not scrolled into view in the editor");
 log(`click-through OK: editor on ${editorState.selected}, line visible`);
+
+// ── 7b. hovering the line shows its tooltip a line clear of it; a click on its
+// marker opens a popup above the line (clear of it) with the skip action, which
+// inserts the skip comment above the line. Undone afterwards, so the file is
+// unchanged. ──
+async function mouse(type, x, y) {
+  await send("Input.dispatchMouseEvent", { type, x, y, button: type === "mouseMoved" ? "none" : "left", clickCount: type === "mouseMoved" ? 0 : 1 });
+}
+async function click(x, y) {
+  await mouse("mouseMoved", x, y);
+  await mouse("mousePressed", x, y);
+  await mouse("mouseReleased", x, y);
+}
+const markerGeom = await evalJs(`(() => {
+  const line = [...document.querySelectorAll('.cm-line')].find((l) => l.textContent.includes('missing-art'));
+  const r = line.getBoundingClientRect();
+  const marker = [...document.querySelectorAll('.cm-gutter-lint .cm-lint-marker')]
+    .find((m) => { const mr = m.getBoundingClientRect(); return mr.top < r.bottom && mr.bottom > r.top; });
+  if (!marker) return null;
+  const mr = marker.getBoundingClientRect();
+  const next = line.nextElementSibling?.getBoundingClientRect();
+  const prev = line.previousElementSibling?.getBoundingClientRect();
+  // Hover over a character, near its top: CodeMirror opens a hover tooltip only
+  // inside the box it measures for the character, which sits a few pixels above
+  // the glyph the browser draws.
+  const textNode = document.createTreeWalker(line, NodeFilter.SHOW_TEXT).nextNode();
+  const range = document.createRange();
+  range.setStart(textNode, 1);
+  range.setEnd(textNode, 2);
+  const text = range.getBoundingClientRect();
+  return { lineTop: r.top, nextBottom: next?.bottom ?? r.bottom, prevTop: prev?.top ?? r.top, lineX: text.left + text.width / 2, lineY: text.top + 3, mx: mr.left + mr.width / 2, my: mr.top + mr.height / 2 };
+})()`);
+if (!markerGeom) fail("no problem marker beside the missing-art line");
+// Move across the text as a pointer does: CodeMirror shows a hover tooltip
+// once the pointer has rested over the text after moving there.
+for (let step = 0; step <= 6; step++) {
+  await mouse("mouseMoved", markerGeom.lineX + 60 - step * 10, markerGeom.lineY - 60 + step * 10);
+  await sleep(40);
+}
+// The tooltip closes when the diagnostics are replaced (a Problems refresh),
+// so look for it while the pointer rests, not at one instant.
+let hoverTip = null;
+for (let i = 0; i < 40 && !hoverTip; i++) {
+  await sleep(100);
+  hoverTip = await evalJs(`(() => { const t = document.querySelector('.cm-tooltip-lint')?.closest('.cm-tooltip'); if (!t) return null; const r = t.getBoundingClientRect(); return { top: r.top, bottom: r.bottom }; })()`);
+}
+if (!hoverTip) fail("hovering a problem line shows no tooltip");
+const below = hoverTip.top >= markerGeom.lineTop;
+if (below ? hoverTip.top < markerGeom.nextBottom - 1 : hoverTip.bottom > markerGeom.prevTop + 1) {
+  fail(`the hover tooltip covers the line next to the problem: ${JSON.stringify({ hoverTip, markerGeom })}`);
+}
+await mouse("mouseMoved", markerGeom.mx + 400, 5);
+await sleep(300);
+await click(markerGeom.mx, markerGeom.my);
+await sleep(300);
+const popup = await evalJs(`(() => {
+  const p = document.querySelector('.cm-gp-problem-popup');
+  if (!p) return null;
+  const b = [...p.querySelectorAll('button')].find((x) => x.textContent === 'Skip this check on this line');
+  const br = b?.getBoundingClientRect();
+  return { bottom: p.getBoundingClientRect().bottom, text: p.textContent, button: br ? { x: br.left + br.width / 2, y: br.top + br.height / 2 } : null };
+})()`);
+if (!popup) fail("clicking the problem marker opened no popup");
+if (popup.bottom > markerGeom.lineTop) fail(`the popup covers its line (popup bottom ${popup.bottom}, line top ${markerGeom.lineTop})`);
+if (!popup.button) fail(`the popup offers no skip action: ${popup.text}`);
+await click(popup.button.x, popup.button.y);
+await sleep(300);
+const afterSkip = await evalJs(`(() => {
+  const lines = [...document.querySelectorAll('.cm-line')].map((l) => l.textContent);
+  const i = lines.findIndex((t) => t.includes('missing-art'));
+  return { above: lines[i - 1] ?? null, popupOpen: !!document.querySelector('.cm-gp-problem-popup') };
+})()`);
+if (!/^<!-- gp-check-disable-next-line \S+ -->$/.test(afterSkip.above ?? "")) fail(`skip did not insert the comment above the line: ${JSON.stringify(afterSkip)}`);
+if (afterSkip.popupOpen) fail("the popup stayed open after its action");
+async function ctrl(key) {
+  const code = `Key${key.toUpperCase()}`;
+  const vk = key.toUpperCase().charCodeAt(0);
+  await send("Input.dispatchKeyEvent", { type: "rawKeyDown", key, code, windowsVirtualKeyCode: vk, modifiers: 2 });
+  await send("Input.dispatchKeyEvent", { type: "keyUp", key, code, windowsVirtualKeyCode: vk, modifiers: 2 });
+}
+const markerOnLine = `(() => {
+  const line = [...document.querySelectorAll('.cm-line')].find((l) => l.textContent.includes('missing-art'));
+  const r = line.getBoundingClientRect();
+  return [...document.querySelectorAll('.cm-gutter-lint .cm-lint-marker')]
+    .some((m) => { const mr = m.getBoundingClientRect(); return mr.top < r.bottom && mr.bottom > r.top; });
+})()`;
+// Saved, the next Problems refresh drops the skipped finding, and its marker goes.
+await ctrl("s");
+let skipped = false;
+for (let i = 0; i < 30 && !skipped; i++) {
+  await sleep(1000);
+  skipped = !(await evalJs(markerOnLine));
+}
+if (!skipped) fail("after saving the skip comment, the line still has its problem marker");
+await ctrl("z");
+await sleep(300);
+await ctrl("s");
+if (await evalJs(`[...document.querySelectorAll('.cm-line')].some((l) => l.textContent.includes('gp-check-disable-next-line'))`)) fail("undo did not remove the skip comment");
+log(`marker popup OK: above its line, skip inserted ${afterSkip.above}, and once saved the marker went`);
 
 // Close the problems panel before doing toolbar audit (panel overlays at 700px)
 await evalJs(`(() => {
@@ -458,7 +605,7 @@ await evalJs(`document.querySelector('#mobile-tab-markdown')?.click(); true`);
 await sleep(600);
 
 // ── 9. #316: the save state keeps its words at 700px ─────────────────────────
-// The status control's line ("Saved on this computer", in the status bar) must
+// The status control's single message (in the status bar) must
 // not collapse to a bare icon at this width; the Problems control on the editor toolbar is a compact
 // badge (icon + count, no text label) with an accessible name that carries the
 // breakdown.
@@ -496,6 +643,7 @@ const sb = await evalJs(`(() => {
   }
   return {
     labels: rects.map((x) => x.label),
+    statusIndex: els.findIndex((el) => el.classList.contains('status-control')),
     lefts: rects.map((x) => Math.round(x.r.left)),
     overlaps,
     spill: rects.filter((x) => x.r.right > bar.right + 1 || x.r.left < bar.left - 1).map((x) => x.label),
@@ -503,8 +651,8 @@ const sb = await evalJs(`(() => {
 })()`);
 console.log(`[problems-panel] 700px status bar: ${JSON.stringify(sb)}`);
 if (sb.overlaps.length > 0 || sb.spill.length > 0) fail(`status bar controls overlap or spill at 700px: ${JSON.stringify(sb)}`);
-if (!/^Books/.test(sb.labels[0]) || !/^Saved/.test(sb.labels[1]) || sb.labels.slice(-2).join() !== "Settings,Help" || sb.lefts.some((x, i) => i > 0 && x <= sb.lefts[i - 1])) {
-  fail(`status bar order at 700px should be Books, status, Settings, Help: ${JSON.stringify(sb)}`);
+if (!/^Books/.test(sb.labels[0]) || sb.statusIndex !== 1 || sb.labels.slice(-3).join() !== "Settings,Accounts,Help" || sb.lefts.some((x, i) => i > 0 && x <= sb.lefts[i - 1])) {
+  fail(`status bar order at 700px should be Books, status, Settings, Accounts, Help: ${JSON.stringify(sb)}`);
 }
 
 // ── 10. #307: at 700px the left-panel drawer overlays the workspace but stops
@@ -531,6 +679,10 @@ if (Math.abs(drawer.bottom - drawer.barTop) > 1) {
   fail(`left-panel drawer does not stop at the status bar's top edge: ${JSON.stringify(drawer)}`);
 }
 
-log("PASS: badge, panel contents, click-through navigation, keyboard focus, 700px toolbar audit, status-bar text and drawer edge all verified");
+await evalJs(`document.querySelector('.status-bar button[aria-label="Accounts"]').click(); true`);
+await sleep(500);
+if (!(await evalJs(`!!document.querySelector('button[aria-label="Close accounts"]')`))) fail("Accounts icon did not open Accounts");
+
+log("PASS: live image warnings, direct print-check button, Accounts, navigation, focus and narrow layout verified");
 cleanup();
 process.exit(0);

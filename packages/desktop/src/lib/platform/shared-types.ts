@@ -645,6 +645,8 @@ export interface PublishRunArgs {
   targets: string[];
   /** Make and check the files; send nothing. */
   checkOnly?: boolean;
+  /** Check the book's print targets (or its own print rules) from Problems. */
+  printCheck?: boolean;
   skipChecks?: boolean;
   /** Send these targets (`true`: every one) even when their file broke their rules. */
   sendAnyway?: string[] | true;
@@ -839,6 +841,27 @@ export interface OnlineVersionEntry extends VersionEntry {
   changes: VersionFileChange[];
   /** Changed files beyond the ones listed. */
   moreChanges: number;
+}
+
+/** A file changed on one side of the online copy (mirrors the lib's ComparedFile); online, who changed it there last. */
+export interface ComparedFile extends VersionFileChange {
+  author?: string;
+  /** When (ms). */
+  at?: number;
+  /** That version's note. */
+  message?: string;
+}
+
+/** This computer beside the online copy, by file (mirrors the lib's OnlineComparison). */
+export interface OnlineComparison {
+  /** Changed here since the last version both share, sent or not saved in a version; null = this draft was never sent, so all of it goes. */
+  here: ComparedFile[] | null;
+  /** Changed online since that version. */
+  online: ComparedFile[];
+  /** On a draft other than the Main draft: what the online Main draft has that this draft has not. */
+  mainDraft?: MainDraftAhead;
+  reason?: "no-remote" | "auth" | "not-found" | "offline";
+  checkedAt?: string | null;
 }
 
 /** What the online Main draft has that the open draft has not (#524; mirrors the lib's MainDraftAhead). */

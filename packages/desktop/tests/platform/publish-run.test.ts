@@ -34,6 +34,7 @@ interface Harness {
 function harness(opts: {
   localDir?: string;
   picked?: string | null;
+  targets?: string[];
   publishBook?: (o: PublishBookOptions) => Promise<PublishBookResult>;
 } = {}): Harness {
   const h: Harness = { runner: null!, calls: [], progress: [], folderAsks: [], registered: [], logged: [], closed: 0 };
@@ -43,9 +44,12 @@ function harness(opts: {
       return opts.publishBook ? opts.publishBook(o) : result();
     },
     readPublishSettings: async () => (opts.localDir ? { local: { dir: opts.localDir } } : {}),
+    publishPlan: async () => ({ targets: opts.targets ?? [], sending: [] }),
+    resolvePublishFormat: (info: { format: string }, settings: { format?: string }) => settings.format ?? info.format,
     listBookPublishProviders: async () => [
-      { id: "local", configFields: [{ key: "dir", label: "Folder", kind: "folder" }] },
+      { id: "local", format: "pdf-screen", configFields: [{ key: "dir", label: "Folder", kind: "folder" }] },
       { id: "itch", configFields: [{ key: "target", label: "Project" }] },
+      { id: "drivethrurpg-print", format: "pdfx", configFields: [] },
     ],
   };
   const deps: PublishRunnerDeps = {
@@ -90,6 +94,21 @@ test("progress reaches the window as the lib words it", async () => {
   });
   await h.runner.run({ projectDir: BOOK, targets: ["local"] });
   expect(h.progress).toEqual([{ step: "render", message: "Laying out the pages…" }]);
+});
+
+test("direct print checks use the book's print targets even when this person does not send them", async () => {
+  const h = harness({ targets: ["drivethrurpg-print", "itch"] });
+  await h.runner.run({ projectDir: BOOK, targets: [], printCheck: true, skipChecks: true, sendAnyway: true });
+  expect(h.calls[0]).toMatchObject({ targets: ["drivethrurpg-print"], checkOnly: true });
+  expect(h.calls[0]!.skipChecks).toBeUndefined();
+  expect(h.calls[0]!.sendAnyway).toBeUndefined();
+});
+
+test("a book without print destinations gets PDF/X checks without setup or folder dialogs", async () => {
+  const h = harness({ localDir: "/home/ada/Desktop/out" });
+  await h.runner.run({ projectDir: BOOK, targets: [], printCheck: true });
+  expect(h.calls[0]).toMatchObject({ targets: ["local"], checkOnly: true, runSettings: { local: { format: "pdfx" } } });
+  expect(h.folderAsks).toEqual([]);
 });
 
 test("a folder setting outside the book is confirmed in a dialog, and the folder picked is used for this run only", async () => {

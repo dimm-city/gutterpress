@@ -1177,10 +1177,21 @@ describe("GUTTERPRESS_CSS author-facing image/block utilities (M17)", () => {
     expect(right![0]).toMatch(/margin:/);
   });
 
-  test("defines .gp-full as 100% of the content width", () => {
-    const rule = GUTTERPRESS_CSS.match(/\.gp-full\s*\{[^}]*\}/);
-    expect(rule).not.toBeNull();
-    expect(rule![0]).toMatch(/width:\s*100%/);
+  test("defines the full sizes: .gp-full-width the content width, .gp-full-height the content height, .gp-full both, cropped to fill", () => {
+    const rule = (name: string) => GUTTERPRESS_CSS.match(new RegExp(`\\n\\.${name}\\s*\\{[^}]*\\}`))![0];
+    expect(rule("gp-full-width")).toMatch(/(^|[^-])width:\s*100%/);
+    expect(rule("gp-full-width")).not.toMatch(/(^|[^-])height:/);
+    expect(rule("gp-full-height")).toMatch(/(^|[^-])height:\s*calc\(var\(--gp-content-h\) - 4px\)/);
+    expect(rule("gp-full-height")).not.toMatch(/(^|[^-])width:/);
+    expect(rule("gp-full")).toMatch(/(^|[^-])width:\s*100%/);
+    expect(rule("gp-full")).toMatch(/(^|[^-])height:\s*calc\(var\(--gp-content-h\) - 4px\)/);
+    expect(rule("gp-full")).toMatch(/object-fit:\s*cover/);
+  });
+
+  test("a full-size pin fills its pin box, less the insets of the edges it spans", () => {
+    const rule = (selector: string) => GUTTERPRESS_CSS.match(new RegExp(`${selector.replace(/\./g, "\\.")}[^{]*\\{[^}]*\\}`))![0];
+    expect(rule(".gp-pin.gp-full-width,\n.gp-pin.gp-full")).toMatch(/width:\s*calc\(100% - var\(--gp-pin-left, 0px\) - var\(--gp-pin-right, 0px\)\)/);
+    expect(rule(".gp-pin.gp-full-height,\n.gp-pin.gp-full")).toMatch(/height:\s*calc\(100% - var\(--gp-pin-top, 0px\) - var\(--gp-pin-bottom, 0px\)\)/);
   });
 
   test("defines .gp-bleed as a plate on core's full-bleed page (no margin out-dent)", () => {
@@ -1241,7 +1252,7 @@ describe("author-facing image/block utilities — rendered output (M17)", () => 
     expect(html.slice(imageAt, html.indexOf(">", imageAt))).toContain('class="gp-bleed"');
     // The style block is the one, real vehicle for this CSS (assemble.ts
     // injects GUTTERPRESS_CSS verbatim) — no separate theme/plugin CSS is involved.
-    for (const selector of [".gp-center", ".gp-left", ".gp-right", ".gp-full", ".gp-bleed"]) {
+    for (const selector of [".gp-center", ".gp-left", ".gp-right", ".gp-full-width", ".gp-bleed"]) {
       expect(html).toContain(selector);
     }
   });
@@ -1273,7 +1284,7 @@ describe("GUTTERPRESS_CSS gp-* vocabulary", () => {
       expect(rule).toMatch(new RegExp(`(^|[^-])width:\\s*${percent}%`));
       expect(rule).toMatch(/max-width:\s*100%/);
     }
-    // No 100% step (that is .gp-full, a position), and the named ladder is gone, not aliased.
+    // No 100% step (that is .gp-full-width), and the named ladder is gone, not aliased.
     expect(GUTTERPRESS_CSS).not.toContain(".gp-size-100");
     for (const named of ["small", "medium", "large", "xl", "xxl"]) {
       expect(GUTTERPRESS_CSS).not.toContain(`.gp-${named}`);
@@ -1376,7 +1387,7 @@ describe("gp-* vocabulary — rendered output", () => {
     expect(html).toContain('<img src="art.jpg" alt="Art"');
     expect(html).toContain('class="gp-pin gp-bottom"');
     for (const selector of [
-      ".gp-left", ".gp-right", ".gp-center", ".gp-full", ".gp-bleed",
+      ".gp-left", ".gp-right", ".gp-center", ".gp-full", ".gp-full-width", ".gp-full-height", ".gp-bleed",
       ".gp-size-10", ".gp-size-20", ".gp-size-30", ".gp-size-40", ".gp-size-50",
       ".gp-size-60", ".gp-size-70", ".gp-size-80", ".gp-size-90", ".gp-tight", ".gp-loose",
       ".gp-pin", ".gp-top", ".gp-bottom",

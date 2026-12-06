@@ -256,7 +256,7 @@ export class SyncController {
       ...(typeof extra.reason === "string" ? { reason: extra.reason } : {}),
       ...(typeof extra.host === "string" ? { host: extra.host } : {}),
     };
-    // The host knows the online copy has moved on (or has not): keep the Update button's cue in step.
+    // The host knows the online copy has moved on (or has not): keep the status's cue in step.
     if (typeof extra.behind === "boolean") this.updatesAvailable = extra.behind;
     if (typeof extra.fromMain === "number") this.noteMainDraft(extra.fromMain);
     // A finished pass makes a version first, so it also proves the automatic versions work again.
@@ -322,7 +322,7 @@ export class SyncController {
       const t = this.deps.toast();
       const message = "New changes are online for this book.";
       if (t?.show) t.show(message, "info", 0, { label: "Get changes", onClick: () => void this.handleGetLatest() }, NEW_ONLINE_KEY);
-      else t?.info?.(`${message} Use the Update button to bring them in.`);
+      else t?.info?.(`${message} Click the status at the bottom left to get them.`);
     }
     // On another draft, the same check looks at the Main draft (#524): when it has
     // moved, one online check counts what it has that this draft has not.

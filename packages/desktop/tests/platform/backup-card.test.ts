@@ -28,8 +28,8 @@ describe("backupCard", () => {
     expect(c.detail).toBe("Last sent 3 minutes ago.");
   });
   test("ahead, behind, both", () => {
-    expect(card({ backup: synced({ ahead: 3 }) })).toMatchObject({ title: "3 changes aren't online yet", action: "back-up" });
-    expect(card({ backup: synced({ ahead: 1 }) }).title).toBe("1 change isn't online yet");
+    expect(card({ backup: synced({ ahead: 3 }) })).toMatchObject({ title: "3 versions aren't online yet", action: "back-up" });
+    expect(card({ backup: synced({ ahead: 1 }) }).title).toBe("1 version isn't online yet");
     expect(card({ backup: synced({ behind: true }) })).toMatchObject({ title: "New changes are online", action: "get-changes" });
     expect(card({ backup: synced({ behind: true, ahead: 2 }) })).toMatchObject({ title: "Changes here and online", action: "update" });
   });
@@ -50,13 +50,12 @@ describe("backupCard", () => {
 });
 
 describe("drafts and reassurance", () => {
-  test("a book is only safe when the open draft is online; others only here get a muted note", () => {
-    const c = card({ backup: synced(), drafts: { currentBackedUp: false, othersOnlyHere: 0 } });
+  test("a book is only safe when the open draft is online", () => {
+    const c = card({ backup: synced(), waiting: { up: 0, down: 0, draftOnlyHere: true } });
     expect(c).toMatchObject({ title: "This draft isn't online yet", tone: "warn", action: "back-up" });
-    const s = card({ backup: synced(), drafts: { currentBackedUp: true, othersOnlyHere: 1 } });
-    expect(s).toMatchObject({ title: "Your book is safe online", tone: "ok" });
-    expect(s.note).toBe("1 other draft is only on this computer.");
-    expect(card({ backup: synced(), drafts: { currentBackedUp: true, othersOnlyHere: 2 } }).note).toBe("2 other drafts are only on this computer.");
+    expect(card({ backup: synced(), waiting: { up: 0, down: 0 } })).toMatchObject({ title: "Your book is safe online", tone: "ok" });
+    // Online with work still to send is not "isn't online yet": the files say what is left.
+    expect(card({ backup: synced(), waiting: { up: 2, down: 0 } }).title).toBe("2 files changed on this computer aren't online yet");
   });
   test("where it is kept and the checked time show while the online copy answers, never on a problem card", () => {
     for (const b of [synced(), synced({ ahead: 1 }), synced({ behind: true }), synced({ behind: true, ahead: 1 }), { state: "unsent", lastSyncAt: null }, null]) {
@@ -81,9 +80,9 @@ describe("drafts and reassurance", () => {
 });
 
 describe("checkedAgo", () => {
-  test("seconds then minutes", () => {
+  test("just now under a minute, then minutes: no ticking seconds", () => {
     expect(checkedAgo(NOW - 2000, NOW)).toBe("just now");
-    expect(checkedAgo(NOW - 20_000, NOW)).toBe("20 seconds ago");
+    expect(checkedAgo(NOW - 50_000, NOW)).toBe("just now");
     expect(checkedAgo(NOW - 5 * 60_000, NOW)).toBe("5 minutes ago");
   });
 });
@@ -116,26 +115,29 @@ describe("repairSetAsideText", () => {
   });
 });
 
-describe("the counts the Waiting card lists", () => {
-  test("versions going up and coming down are the title, with who sent them when it is one person", () => {
-    expect(card({ backup: synced(), waiting: { up: 7, down: 2, from: "Grace" } })).toMatchObject({ title: "7 versions aren't online yet · 2 new from Grace", tone: "warn", icon: "cloud-upload", action: "back-up" });
-    expect(card({ backup: synced(), waiting: { up: 1, down: 0 } }).title).toBe("1 version isn't online yet");
-    expect(card({ backup: synced({ behind: true }), waiting: { up: 0, down: 2 } })).toMatchObject({ title: "2 new versions online", tone: "pending", action: "get-changes" });
-    expect(card({ backup: synced(), waiting: { up: 100, upAtLeast: true, down: 0 } }).title).toBe("100+ versions aren't online yet");
+describe("the counts the file lists show", () => {
+  test("files to send and files to get are the answer, with who changed them when it is one person", () => {
+    expect(card({ backup: synced(), waiting: { up: 5, down: 2, from: "Grace" } })).toMatchObject({
+      title: "Your changes and the online copy are out of step",
+      detail: "5 files changed on this computer aren't online yet. 2 files changed online by Grace aren't here yet.",
+      tone: "warn",
+      action: "back-up",
+    });
+    expect(card({ backup: synced(), waiting: { up: 7, down: 0 } })).toMatchObject({ title: "7 files changed on this computer aren't online yet", tone: "plain", icon: "cloud-upload", detail: "Gutterpress sends them on its own while you work." });
+    expect(card({ backup: synced(), autoBackup: false, waiting: { up: 7, down: 0 } })).toMatchObject({ tone: "warn", detail: "Sending automatically is off: send them when you're ready." });
+    expect(card({ backup: synced(), waiting: { up: 1, down: 0 } }).title).toBe("1 file changed on this computer isn't online yet");
+    expect(card({ backup: synced({ behind: true }), waiting: { up: 0, down: 2 } })).toMatchObject({ title: "2 files changed online aren't here yet", tone: "pending", action: "get-changes" });
+    expect(card({ backup: synced(), waiting: { up: 0, down: 1, from: "Grace" } }).title).toBe("1 file changed online by Grace isn't here yet");
   });
-  test("edits not in a version yet are not counted as versions, but are not 'everything'", () => {
-    expect(card({ backup: synced(), waiting: { up: 0, edits: true, down: 0 } }).title).toBe("Your latest edits aren't online yet");
-    expect(card({ backup: synced(), waiting: { up: 3, edits: true, down: 0 } }).title).toBe("3 versions aren't online yet");
-  });
-  test("nothing waiting on a safe book is 'Everything is online'; other states keep their own title", () => {
-    expect(card({ backup: synced(), waiting: { up: 0, down: 0 } })).toMatchObject({ title: "Everything is online", tone: "ok" });
+  test("nothing waiting keeps the state's own title", () => {
+    expect(card({ backup: synced(), waiting: { up: 0, down: 0 } })).toMatchObject({ title: "Your book is safe online", tone: "ok" });
     expect(card({ backup: null, waiting: { up: 0, down: 0 } }).title).toBe("Your online copy is set up");
-    expect(card({ backup: synced({ ahead: 2 }), waiting: { up: 0, down: 0 } }).title).toBe("2 changes aren't online yet");
+    expect(card({ backup: synced({ ahead: 2 }), waiting: { up: 0, down: 0 } }).title).toBe("2 versions aren't online yet");
   });
   test("a problem outranks the counts", () => {
     expect(card({ backup: { state: "offline", lastSyncAt: null }, waiting: { up: 4, down: 1 } }).title).toBe("You're offline");
     expect(card({ backup: { state: "auth", lastSyncAt: null }, waiting: { up: 4, down: 1 } }).title).toBe("Your saved sign-in no longer works");
     expect(card({ backup: synced({ decide: 1 }), waiting: { up: 4, down: 1 } }).title).toBe("1 passage needs your decision");
-    expect(card({ backup: synced(), drafts: { currentBackedUp: false, othersOnlyHere: 0 }, waiting: { up: 0, down: 0 } }).title).toBe("This draft isn't online yet");
+    expect(card({ backup: { state: "offline", lastSyncAt: null }, waiting: { up: 0, down: 0, draftOnlyHere: true } }).title).toBe("You're offline");
   });
 });

@@ -14,7 +14,7 @@ more).
 | `.center` | `.gp-center` |
 | `.float-left` | `.gp-left` |
 | `.float-right` | `.gp-right` |
-| `.full-width` | `.gp-full` |
+| `.full-width` | `.gp-full-width` (`.gp-full` until 0.11.30, when it became the full width and height) |
 | `.full-bleed` | `.gp-bleed` |
 
 The replacements are not just renames — they compose with the new axes:
@@ -39,7 +39,7 @@ markdown:
 {.center}      →  {.gp-center}
 {.float-left}  →  {.gp-left}
 {.float-right} →  {.gp-right}
-{.full-width}  →  {.gp-full}
+{.full-width}  →  {.gp-full-width}
 {.full-bleed}  →  {.gp-bleed}
 ```
 

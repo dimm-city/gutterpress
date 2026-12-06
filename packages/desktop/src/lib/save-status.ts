@@ -3,15 +3,14 @@
  * status control, and the "Saved · last version 10 minutes ago" line in Book
  * setup → Online copy.
  *
- * The control folds two clocks into one line: your typing written to this
- * computer ("Saved"), and where the book stands in its online copy ("Backed
- * up"). A shape carries the tone, never colour alone. Vocabulary:
+ * The control shows one status, prioritising unsaved work and failures over
+ * online-copy news. Local-save context stays in the tooltip and popover.
+ * A shape carries the tone, never colour alone. Vocabulary:
  * docs/ux-design-contract.md.
  *
  * Pure: no DOM, no host imports, no clock reads (callers pass `now`). Never
  * claims a fact it wasn't given.
  */
-import { agoFull } from "./format";
 import type { SyncState } from "./platform/contract";
 
 /** The online copy's last word. `not-found` is the online copy's address leading nowhere (the host's 404 outcome). */
@@ -71,10 +70,6 @@ export interface StatusLineInput {
   decide?: number;
   /** The Problems list has loaded, so its count beats a host count that may be stale. */
   problemsLoaded?: boolean;
-  /** Settings → Saving "Back up online automatically". */
-  autoBackup?: boolean;
-  /** The book can back up (an https online copy with a saved sign-in). */
-  canSync?: boolean;
   /** A revision switch is unresolved: saving is paused until it is settled in Drafts. */
   switchPaused?: boolean;
   /** Clock, for "3 minutes ago". */
@@ -123,12 +118,8 @@ export interface StatusAction {
 
 export interface StatusLine {
   key: StatusKey;
-  /** The whole line as one string ("Saved here · Backed up 3 minutes ago"). */
+  /** The single status message, such as "Backed up 3 minutes ago". */
   text: string;
-  /** The "this computer" clause; absent when the state is the whole story (Saving…, Unsaved changes). */
-  left?: string;
-  /** The "online copy" clause, or the whole text when there is no left clause. */
-  right: string;
   /** The same line without a time, so a minute ticking over is not announced. */
   announce: string;
   /** The popover's short headline: a sentence-case line, not an echo of the bar. */
@@ -150,17 +141,13 @@ export interface StatusLine {
   primaryQuiet?: boolean;
   /** A second, quieter popover action. */
   secondary?: StatusAction;
-  /** The bar's own button, only when there is something to get or send (or a pass is running). */
-  button?: { label: "Get changes" | "Send now" | "Update"; action: "update" | "back-up" | "get-changes" };
 }
 
-const HERE = "Saved here";
+const SAVED = "Saved";
 
 interface Spec {
   key: StatusKey;
   right: string;
-  /** Without the left clause. */
-  whole?: boolean;
   announce?: string;
   headline?: string;
   title: string;
@@ -172,16 +159,13 @@ interface Spec {
   primary?: StatusAction;
   primaryQuiet?: boolean;
   secondary?: StatusAction;
-  button?: StatusLine["button"];
 }
 
 function make(s: Spec): StatusLine {
-  const text = s.whole ? s.right : `${HERE} · ${s.right}`;
+  const text = s.right;
   return {
     key: s.key,
     text,
-    ...(s.whole ? {} : { left: HERE }),
-    right: s.right,
     announce: s.announce ?? text,
     headline: s.headline ?? s.right,
     title: s.title,
@@ -193,7 +177,6 @@ function make(s: Spec): StatusLine {
     ...(s.primary ? { primary: s.primary } : {}),
     ...(s.primaryQuiet ? { primaryQuiet: true } : {}),
     ...(s.secondary ? { secondary: s.secondary } : {}),
-    ...(s.button ? { button: s.button } : {}),
   };
 }
 
@@ -246,7 +229,6 @@ export function statusLine(i: StatusLineInput): StatusLine {
     return make({
       key: "save-failed",
       right: "Couldn't save",
-      whole: true,
       title: "Your latest changes couldn't be saved to this computer. Click to see why and try again.",
       detail: i.saveError ? `${i.saveError}` : "Your latest changes couldn't be saved to this computer.",
       icon: "circle-x",
@@ -259,8 +241,8 @@ export function statusLine(i: StatusLineInput): StatusLine {
     return make({
       key: "switch-paused",
       right: "Saving is paused — see Drafts",
-      title: "A revision switch didn't finish, so saving is paused. Click to open Drafts and put the book back or keep the files as they are.",
-      detail: "A revision switch didn't finish, so saving and building are paused. Book setup → Online → Drafts lets you put the book back, or keep the files as they are.",
+      title: "Switching drafts didn't finish, so saving is paused. Click to open Drafts and put the book back or keep the files as they are.",
+      detail: "Switching drafts didn't finish, so saving and building are paused. Book setup → Online → Drafts lets you put the book back, or keep the files as they are.",
       icon: "triangle-alert",
       tone: "warn",
       click: "action",
@@ -272,10 +254,9 @@ export function statusLine(i: StatusLineInput): StatusLine {
     const key = i.saveKey ?? "Ctrl+S";
     return make({
       key: "unsaved",
-      right: `Unsaved changes · ${key} to save`,
+      right: "Unsaved changes",
       announce: "Unsaved changes",
       headline: "Unsaved changes",
-      whole: true,
       title: `Your changes aren't saved to this computer yet. Click to save now (${key}).`,
       icon: "pen-line",
       tone: "warn",
@@ -288,7 +269,6 @@ export function statusLine(i: StatusLineInput): StatusLine {
     return make({
       key: "saving",
       right: "Saving…",
-      whole: true,
       title: "Saving your latest changes to this computer.",
       icon: "refresh-cw",
       tone: "pending",
@@ -326,7 +306,6 @@ export function statusLine(i: StatusLineInput): StatusLine {
   const behind = !!b?.behind || !!i.updatesAvailable;
   const ahead = (b?.ahead ?? 0) > 0 || st === "unsent";
   const hasOnline = i.hasRemote || (st !== null && st !== "local");
-  const manual = i.autoBackup === false && !!i.canSync;
   const sinceBackup = lastKnown === null ? "" : `Last sent ${ago(lastKnown, now)}.`;
 
   if (hasOnline && !inFlight) {
@@ -379,8 +358,8 @@ export function statusLine(i: StatusLineInput): StatusLine {
         detail: transient ? `Sending stopped for now. ${SAFE}` : `${b?.message || "Sending is paused."} ${SAFE}`,
         icon: "triangle-alert",
         tone: "warn",
-        primary: transient ? { id: "try-again", label: "Try again" } : { id: "open-backup", label: "Open online storage" },
-        ...(transient ? { secondary: { id: "open-backup", label: "Open online storage" } as const } : {}),
+        primary: transient ? { id: "try-again", label: "Try again" } : { id: "open-backup", label: "Open Online" },
+        ...(transient ? { secondary: { id: "open-backup", label: "Open Online" } as const } : {}),
       });
     }
     // 9-11. Out of step with the online copy.
@@ -388,13 +367,11 @@ export function statusLine(i: StatusLineInput): StatusLine {
       return make({
         key: "behind-ahead",
         right: "Changes here and online",
-        headline: "New changes online and on this computer",
         title: "Both this computer and the online copy have changes the other lacks. Click to update: get theirs, then send yours.",
-        detail: "Update brings in the online changes, then sends yours. If the same passage changed in both places, you'll choose which to keep.",
         icon: "cloud",
         tone: "plain",
-        primary: { id: "update", label: "Update" },
-        button: { label: "Update", action: "update" },
+        click: "action",
+        clickAction: "update",
       });
     }
     if (behind) {
@@ -402,40 +379,36 @@ export function statusLine(i: StatusLineInput): StatusLine {
         key: "behind",
         right: "New changes online",
         title: "Someone, or another computer, changed this book online. Click to get the changes. Your own changes stay as they are.",
-        detail: "Someone, or another computer, changed this book online. Getting the changes leaves your own changes as they are.",
         icon: "cloud-download",
         tone: "plain",
-        primary: { id: "get-changes", label: "Get changes" },
-        button: { label: "Get changes", action: "get-changes" },
+        click: "action",
+        clickAction: "get-changes",
       });
     }
     if (ahead) {
       const n = b?.ahead ?? 0;
-      const right = n > 0 ? `${plural(n, "change", "changes")} not online yet` : "Not online yet";
+      const right = n > 0 ? `${plural(n, "version", "versions")} not online yet` : "Not online yet";
       return make({
         key: "ahead",
         right,
-        headline: right,
-        title: `${n > 0 ? `${plural(n, "change is", "changes are")}` : "Your latest changes are"} saved on this computer but not in the online copy yet. Click to send now.`,
-        detail: "These changes are saved on this computer. They are sent to the online copy when you send.",
+        title: `${n > 0 ? `${plural(n, "version is", "versions are")}` : "Your latest changes are"} saved on this computer but not in the online copy yet. Click to send now.`,
         icon: "cloud-upload",
         tone: "warn",
-        primary: { id: "back-up", label: "Send now" },
-        button: { label: "Send now", action: "back-up" },
+        click: "action",
+        clickAction: "back-up",
       });
     }
   }
   // 8. Backing up (or getting changes).
   if (inFlight) {
+    const gettingOnly = i.gettingLatest && !i.backingUp && st !== "syncing";
     return make({
       key: "backing-up",
-      right: i.gettingLatest && !i.backingUp && st !== "syncing" ? "Getting changes…" : "Sending…",
+      right: gettingOnly ? "Getting the latest…" : "Sending…",
       title: "Gutterpress is talking to the online copy. Your work is safe on this computer. Click for details.",
       detail: "Gutterpress is talking to the online copy. Your work is safe on this computer.",
       icon: "refresh-cw",
       tone: "pending",
-      // With nothing automatic, the button stays (disabled, "Updating…") so it does not vanish under the author's click.
-      ...(manual ? { button: { label: "Update", action: "update" } as const } : {}),
     });
   }
   if (hasOnline) {
@@ -448,7 +421,7 @@ export function statusLine(i: StatusLineInput): StatusLine {
         title: "This book's online copy is managed outside Gutterpress, so Gutterpress doesn't send it or check it. Click for details.",
         icon: "cloud",
         tone: "plain",
-        primary: { id: "open-backup", label: "Open online storage" },
+        primary: { id: "open-backup", label: "Open Online" },
       });
     }
     // 6. No real answer yet: say so, never a bare "Saved".
@@ -462,14 +435,14 @@ export function statusLine(i: StatusLineInput): StatusLine {
         tone: "pending",
       });
     }
-    // 7. Backed up.
+    // 7. Sent.
     if (st === "synced") {
       const when = lastKnown === null ? "" : ` ${ago(lastKnown, now)}`;
       return make({
         key: "backed-up",
-        right: `Saved online${when}`,
-        headline: `Saved online${when}`,
-        announce: `${HERE} · Saved online`,
+        right: `Sent${when}`,
+        headline: `Sent${when}`,
+        announce: "Sent",
         title: `Your latest work is in the online copy${lastKnown === null ? "" : ` (last sent ${ago(lastKnown, now)})`}.${b?.local ? " Checking online in the background." : ""} Click for details.`,
         detail: "Your latest work is in the online copy.",
         icon: "circle-check",
@@ -517,8 +490,7 @@ export function statusLine(i: StatusLineInput): StatusLine {
   // Not classified yet: claim nothing beyond what was written.
   return make({
     key: "unknown",
-    right: HERE,
-    whole: true,
+    right: SAVED,
     title: "Your changes are saved on this computer.",
     icon: "circle-check",
     tone: "ok",
@@ -537,23 +509,6 @@ export function saveFailureReason(raw: string): string {
   if (/ENOSPC|no space/i.test(raw)) return `The disk is full. Free up some space, then try again. ${stay}`;
   if (/EBUSY|ETXTBSY|locked/i.test(raw)) return `Another program is using the file. Close it, then try again. ${stay}`;
   return `Gutterpress couldn't write the file. Try again, and check the app log if it keeps happening. ${stay}`;
-}
-
-const files = (n: number): string => `${n} file${n === 1 ? "" : "s"}`;
-
-/**
- * "Saved · last version 10 mins ago", plus the work not in a version yet.
- * `stale`: a crashed version attempt may have left staged work, so
- * `changedFiles: 0` can't be trusted to mean "nothing to save".
- */
-export function versionsLine(i: { lastVersionAt: number | null; changedFiles: number | null; stale?: boolean; now: number }): string {
-  const last = i.lastVersionAt == null ? "no versions yet" : `last version ${agoFull(i.lastVersionAt, i.now)}`;
-  const pending = i.changedFiles
-    ? ` · ${files(i.changedFiles)} not in a version yet`
-    : i.stale
-      ? " · some recent work may not be in a version yet"
-      : "";
-  return `Saved · ${last}${pending}`;
 }
 
 export const NOTHING_NEW_NOTICE = "Nothing new to save — your last version already has everything.";

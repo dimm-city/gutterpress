@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, expect, test } from "bun:test";
-import { mkdtemp, rm } from "node:fs/promises";
+import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { registerHostServices } from "../../electron/server-bridge/host-services";
@@ -23,6 +23,28 @@ const call = () =>
   POST({ request: new Request("http://local.test/api/lint/project", { method: "POST", body: JSON.stringify({ projectDir: dir }) }) } as Parameters<typeof POST>[0]);
 
 class FakeBuildError extends Error {}
+
+test("live Problems includes source and target-specific image warnings without a PDF build", async () => {
+  await writeFile(path.join(dir, "manifest.yaml"), "title: Problems regression\npreset: dtrpg\npublish:\n  drivethrurpg-print:\n");
+  await writeFile(path.join(dir, "01.md"), "# Book\n\n![Large art](large.png)\n\n![Missing art](missing.png)\n");
+  const png = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jRZkAAAAASUVORK5CYII=", "base64");
+  await writeFile(path.join(dir, "large.png"), Buffer.concat([png, Buffer.alloc(11_000_000)]));
+  const lib = await import("gutterpress");
+  setLibForTests(lib);
+
+  const res = await call();
+  expect(res.status).toBe(200);
+  const entries = await res.json();
+  expect(entries).toContainEqual(expect.objectContaining({ source: "source.links.local-refs", file: "01.md" }));
+  expect(entries).toContainEqual(expect.objectContaining({
+    source: "asset.image.file-size",
+    file: "large.png",
+    filePath: path.join(dir, "large.png"),
+    severity: "warning",
+    message: expect.stringMatching(/^\[drivethrurpg-print\] Image file too large:/),
+  }));
+  expect(entries.some((p: { source: string }) => p.source.startsWith("pdf."))).toBe(false);
+});
 
 test("a check run that cannot download a pinned extension reports why as a problem, not as a failed check", async () => {
   const message = "Could not download gp-x@1.0.0 (pinned in manifest.yaml): ECONNREFUSED. Check your internet connection and try again.";

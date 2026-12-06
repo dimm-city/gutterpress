@@ -21,7 +21,7 @@
   import type { ToastController } from "#lib/components/Toast.svelte";
   import type { MarkdownFileLaunchEvent } from "#lib/platform/contract.ts";
   import type { ProblemEntry } from "#lib/platform/dtos.ts";
-  import { buildProblems, checkProblems, problemCounts } from "#lib/problems.ts";
+  import { buildProblems, checkProblems, mergeProblems, problemCounts } from "#lib/problems.ts";
   import { NOTHING_NEW_NOTICE, saveFailureReason } from "#lib/save-status.ts";
   import StatusBar from "#lib/components/StatusBar.svelte";
   import ProblemsPanel from "#lib/components/ProblemsPanel.svelte";
@@ -218,16 +218,44 @@
     onProgress: (cb) => getPlatform().onPublishProgress(cb),
     openExternal: (url) => api.shell.openExternal(url),
     onSaved: () => toast?.success?.("Publish settings saved."),
-    // The run's findings join the Problems list, held apart from the source
-    // lint like an export's (see `buildProblems`).
-    onResult: (result) => {
+    // The run's findings that need a built file (the build's diagnostics and
+    // each target's PDF checks) join the Problems list, held apart from the
+    // source lint like an export's (see `buildProblems`). Its source findings
+    // are not kept: they are the live lint's own checks against the same
+    // targets, and a copy held until the next run would go stale as the files
+    // change (a line fixed or skipped kept its mark).
+    onResult: (result, dir) => {
+      if (lifecycle.currentDir !== dir) return;
       buildProblemEntries = [
         ...buildProblems(result.diagnostics ?? []),
-        ...checkProblems([...result.sourceFindings, ...result.targets.flatMap((t) => t.findings)], lifecycle.currentDir ?? ""),
+        ...checkProblems(result.targets.flatMap((t) => t.findings), lifecycle.currentDir ?? ""),
       ];
     },
   });
   let publishOpen = $state(false);
+  let printCheckStarting = $state(false);
+  let printCheckDir = $state<string | null>(null);
+  let printCheckMessage = $state<string | null>(null);
+
+  async function runPrintChecks(): Promise<void> {
+    const dir = lifecycle.currentDir;
+    if (!dir || printCheckStarting || publishController.running || publishController.publishBusyId
+      || lifecycle.busy || exportController.exporting) return;
+    printCheckStarting = true;
+    printCheckDir = dir;
+    printCheckMessage = null;
+    try {
+      if (!(await leaveEditorBuffer()) || lifecycle.currentDir !== dir) return;
+      await publishController.publish({ printCheck: true });
+      if (lifecycle.currentDir === dir) {
+        printCheckMessage = publishController.publishError
+          || (publishController.result?.failure?.code === "CANCELED" ? "Print checks stopped." : publishController.result?.failure?.message)
+          || "Print checks finished.";
+      }
+    } finally {
+      printCheckStarting = false;
+    }
+  }
 
   // ── Left panel (#workspace-restructure) ───────────────────────────────────
   // State persisted via DesktopPrefs. Keyed separately from per-project state.
@@ -409,6 +437,13 @@
     refreshProblems();
   }
 
+  function onDraftChanged(dir: string): void {
+    if (lifecycle.currentDir !== dir) return;
+    onSnapshotRestored();
+    void projectSession.classify(dir);
+    void syncController.refreshSyncDiag(dir);
+  }
+
   // A loose markdown folder opens fine (no manifest = defaults), but has no
   // editable styles or version history. When the OPENED folder has no manifest,
   // offer a non-blocking "set it up as a book" affordance. Default true (on the
@@ -479,17 +514,6 @@
   });
   const versionsProblem = $derived(settings.current.versionHistory.autoSnapshot ? syncController.versionsProblem : null);
 
-  // Saving paused by an unfinished revision switch (#516): the Drafts card's own reads (and its
-  // "Put the book back" / "Keep the files as they are" refreshes) publish the shared snapshot, so
-  // following it sets and clears the status bar's flag. No new reads here.
-  $effect(() => {
-    const dir = lifecycle.currentDir;
-    if (!dir) return;
-    return onlineCopyCache.subscribe(dir, (snap) => {
-      if (snap.revisions) projectSession.switchUnfinished = !!snap.revisions.unfinishedSwitch;
-    });
-  });
-
   // ── Project session capability state (#12) ───────────────────────────────────
   // The classification wiring (source detection → capabilities → subPath →
   // prefs hint) lives in the ProjectSessionController. The component
@@ -501,6 +525,13 @@
   const projectSession = new ProjectSessionController({
     classifyProject: (dir) => api.app.classifyProject(dir),
     setDesktopPrefs: (prefs) => api.app.setDesktopPrefs(prefs),
+    // Saving paused by an unfinished revision switch (#516): the Drafts card's own reads (and its
+    // "Put the book back" / "Keep the files as they are" refreshes) publish the shared snapshot,
+    // which sets and clears the status bar's flag. No new reads here.
+    followDrafts: (dir, onChange) =>
+      onlineCopyCache.subscribe(dir, (snap) => {
+        if (snap.revisions) onChange(!!snap.revisions.unfinishedSwitch);
+      }),
   });
 
   // ── Project open/close lifecycle ─────────────────────────────────────────────
@@ -1065,9 +1096,12 @@
   // Book setup opens on Book; the status control sends writers to its Online
   // copy tab, the one place for saving versions, revisions and backing up.
   let projectSettingsTab = $state<"book" | "extensions" | "online-copy">("book");
-  function openOnlineCopy(): void {
+  /** Online opens with its Drafts list open (Manage drafts… in the status bar's picker). */
+  let projectSettingsDrafts = $state(false);
+  function openOnlineCopy(focus?: "drafts"): void {
     openProjectConfig();
     projectSettingsTab = "online-copy";
+    projectSettingsDrafts = focus === "drafts";
   }
   // A failed extension download's toast sends writers to Extensions, where the
   // row's Install button retries it.
@@ -1859,10 +1893,9 @@
             message: `${previewErrorDisplay.title} ${previewErrorDisplay.message}`,
             source: "desktop.preview",
           },
-          ...problems,
-          ...buildProblemEntries,
+          ...mergeProblems(problems, buildProblemEntries),
         ]
-      : [...problems, ...buildProblemEntries],
+      : mergeProblems(problems, buildProblemEntries),
   );
   let problemBadge = $derived(problemCounts(displayedProblems).badge);
 
@@ -1949,6 +1982,10 @@
    */
   function openProblem(p: ProblemEntry) {
     if (!p.filePath || !lifecycle.currentDir) return;
+    if (p.source.startsWith("asset.")) {
+      void api.shell.showInFolder(p.filePath).catch(() => toast?.error("Couldn't show this file in its folder."));
+      return;
+    }
     // A Two takes entry opens its file under the two-takes panel,
     // which is that file's own list of these problems: closing the Problems
     // list keeps the editor from being squeezed between the two.
@@ -2946,7 +2983,7 @@
   }
 
   /**
-   * Save a version now (Book setup → Online copy, Version history). Resolves
+   * Save a version now (the status bar). Resolves
    * "unchanged" when there was nothing new to save: a calm result, not a failure.
    */
   async function saveVersion(): Promise<"saved" | "unchanged"> {
@@ -2957,7 +2994,7 @@
     // Nothing new since the last version: say so without asking for a name first.
     try {
       const pending = await api.vcs.unversionedChanges(dir);
-      if (pending.changedFiles === 0 && !pending.stale) return "unchanged";
+      if (pending.files?.length === 0 && !pending.stale) return "unchanged";
     } catch {
       // Can't tell: let the save itself say so.
     }
@@ -3036,7 +3073,7 @@
 />
 
 <svelte:head>
-  <title>{lifecycle.docTitle ? `${lifecycle.docTitle} — Gutterpress` : "Gutterpress"}</title>
+  <title>{`${lifecycle.docTitle ? `${lifecycle.docTitle} — ` : ""}Gutterpress${appVersion ? ` v${appVersion}` : ""}`}</title>
 </svelte:head>
 
 <!-- inert while the start screen or Book setup is up: the workspace keeps
@@ -3293,6 +3330,13 @@
               bind:open={problemsOpen}
               onSelect={openProblem}
               toggleEl={problemsToggleEl}
+              onRunPrintChecks={() => void runPrintChecks()}
+              onStopPrintChecks={publishController.cancel}
+              printChecking={publishController.running && printCheckDir === lifecycle.currentDir}
+              printChecksDisabled={printCheckStarting || publishController.running || !!publishController.publishBusyId || lifecycle.busy || exportController.exporting}
+              printCheckMessage={printCheckDir === lifecycle.currentDir
+                ? (publishController.running ? publishController.progress.at(-1)?.message ?? "Checking print files…" : printCheckMessage)
+                : null}
             />
           {/if}
         </section>
@@ -3434,7 +3478,6 @@
   <StatusBar
     projectDir={lifecycle.currentDir}
     sourceMode={lifecycle.sourceMode}
-    canSync={!!(syncController.syncDiag?.canSync)}
     hasRemote={projectSession.projectHasRemote}
     classified={projectSession.projectCapabilities !== null}
     noHistory={projectSession.projectCapabilities?.canEnableVersionHistory === true}
@@ -3445,10 +3488,12 @@
     saveError={shownSaveError}
     problemsLoaded={problemsLoaded}
     autoSave={settings.current.versionHistory.autoSave}
-    autoBackup={settings.current.versionHistory.autoSync}
     {forceSaving}
     forceSyncing={syncController.forceSyncing}
     {readerMode}
+    canSwitchDrafts={projectSession.projectCapabilities?.canSnapshot === true}
+    onBeforeDraftChange={() => leaveEditorBuffer()}
+    {onDraftChanged}
     books={projectSession.books}
     activeBookDir={projectSession.activeBookDir}
     backup={syncController.backup}
@@ -3466,12 +3511,13 @@
     onSaveVersion={() =>
       saveVersion()
         .then((result) => {
-          // From the bar nothing else says it: the tab's own button shows this line itself.
+          // Nothing else says it.
           if (result === "unchanged") toast?.show(NOTHING_NEW_NOTICE, "info", undefined, undefined, "version-saved");
         })
         .catch(() => {})}
     onOpenSettings={() => openSettings()}
     onOpenHelp={openHelp}
+    onOpenAccounts={() => (accountsOpen = true)}
     onOpenBooks={openBooks}
   />
   {/if}
@@ -3527,6 +3573,7 @@
     projectDir={lifecycle.currentDir}
     repoRoot={projectSession.repoRoot}
     initialTab={projectSettingsTab}
+    showDrafts={projectSettingsDrafts}
     {toast}
     triggerEl={projectSettingsBtnEl}
     onClose={closeProjectSettings}
@@ -3540,7 +3587,6 @@
     onGetLatest={() => syncController.handleGetLatest()}
     onBringInMainDraft={() => syncController.handleGetLatest(true)}
     onRepair={() => syncController.handleRepair()}
-    onSaveVersion={saveVersion}
     onBrowseVersions={(id) => (versionsFor = { id: id ?? null })}
     onCloseBook={() => lifecycle.stopPreview()}
     decide={decideCount}
@@ -3665,18 +3711,23 @@
     font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Arial, sans-serif;
   }
 
+  /* The frame (app root down to the panes) never scrolls: `overflow: clip`, not
+     `hidden`. A `hidden` box is still a scroll container, so focusing or
+     scrolling to a descendant (a screen-reader-only label, a focused row)
+     scrolled it, sliding the panels under the toolbar and leaving a gap above
+     the status bar. A `clip` box cannot be scrolled at all. */
   .app-root {
     display: flex;
     flex-direction: column;
     height: 100vh;
-    overflow: hidden;
+    overflow: clip;
   }
   .shell {
     display: flex;
     flex-direction: column;
     flex: 1 1 auto;
     min-height: 0;
-    overflow: hidden;
+    overflow: clip;
   }
 
   /* ── Left panel layout region ───────────────────────────────────────────── */
@@ -3689,7 +3740,7 @@
     flex-direction: row;
     flex: 1 1 auto;
     min-height: 0;
-    overflow: hidden;
+    overflow: clip;
     position: relative;
   }
   /* When panel is closed, the LeftPanel keeps its width (300px by default)
@@ -3701,7 +3752,7 @@
     flex-direction: column;
     flex: 1 1 auto;
     min-height: 0;
-    overflow: hidden;
+    overflow: clip;
     /* Animate alongside the panel transition */
     transition: margin-left 0.18s ease-out;
     margin-left: 0;
@@ -3738,7 +3789,7 @@
     grid-template-columns: 1fr;
     flex: 1 1 auto;
     min-height: 0;
-    overflow: hidden;
+    overflow: clip;
   }
   /* Editor open: [editor | preview]. The preview is weighted heaviest
      since it's the primary output for a writer. */
@@ -3748,7 +3799,7 @@
   .pane {
     min-width: 0;
     min-height: 0;
-    overflow: hidden;
+    overflow: clip;
     display: flex;
     flex-direction: column;
   }

@@ -43,14 +43,12 @@ export interface CardInput {
   now: number;
   /** The book's title, for sentences about its online copy. */
   bookName?: string;
-  /** Where the drafts are kept: whether the open one is online, and how many others are only on this computer. */
-  drafts?: { currentBackedUp: boolean; othersOnlyHere: number };
   /**
-   * What is waiting, once read (the tab's Waiting card lists the same): versions here not online yet
-   * (`upAtLeast`: the first page of history holds no older online one, so there may be more), whether
-   * edits are saved but not in a version yet, and versions online not here yet (`from`: their one author).
+   * What is waiting, once compared (the tab's file lists show the same): files changed here that will be
+   * sent, and files changed online that will come in (`from`: who changed them, when it is one person);
+   * `draftOnlyHere`: the open draft has never been sent, so all of it goes.
    */
-  waiting?: { up: number; upAtLeast?: boolean; edits?: boolean; down: number; from?: string };
+  waiting?: { up: number; down: number; from?: string; draftOnlyHere?: boolean };
 }
 
 export interface CardView {
@@ -61,8 +59,6 @@ export interface CardView {
   action: CardAction;
   /** A second button beside the primary one ("Sign in again" beside "Check the address"). */
   secondary?: CardAction;
-  /** A muted line under the detail ("1 other draft is only on this computer."). */
-  note?: string;
   /** The book is set up and its online copy answers: the card shows where it is kept, when it was last checked, and the automatic switch. */
   showChecked?: boolean;
 }
@@ -76,33 +72,37 @@ function plainSentence(m: string | undefined): string | null {
 
 const plural = (n: number, one: string, many: string): string => `${n} ${n === 1 ? one : many}`;
 
-/** "20 seconds ago" under a minute, then "3 minutes ago" (the one time helper for the tab). */
+/** "just now" under a minute, then "3 minutes ago" (the one time helper for the tab): no ticking seconds. */
 export function checkedAgo(at: number, now: number): string {
-  const s = Math.max(0, Math.round((now - at) / 1000));
-  if (s < 5) return "just now";
-  if (s < 60) return `${s} seconds ago`;
-  return agoFull(at, now);
+  return now - at < 60_000 ? "just now" : agoFull(at, now);
 }
 
 /**
- * The title for a book whose online copy answers: the counts the Waiting card lists
- * ("7 versions aren't online yet · 2 new from Grace"), or "Everything is online".
- * Without counts yet the state's own title stays.
+ * The answer for a book whose online copy answers, in files, as the tab lists them:
+ * "2 files changed on this computer aren't online yet", "1 file changed online by
+ * Grace isn't here yet", both ("…are out of step"), or, with nothing waiting, the
+ * state's own title ("Your book is safe online"). Without counts yet the state's own title stays.
  */
-function withCounts(view: CardView, w: CardInput["waiting"]): CardView {
+function withCounts(view: CardView, w: CardInput["waiting"], autoBackup: boolean): CardView {
   if (!w) return view;
-  const parts: string[] = [];
-  if (w.up > 0) parts.push(w.upAtLeast ? `${w.up}+ versions aren't online yet` : `${plural(w.up, "version isn't", "versions aren't")} online yet`);
-  else if (w.edits) parts.push("Your latest edits aren't online yet");
-  if (w.down > 0) parts.push(w.from ? `${w.down} new from ${w.from}` : `${plural(w.down, "new version", "new versions")} online`);
-  if (parts.length === 0) return view.tone === "ok" ? { ...view, title: "Everything is online" } : view;
-  const sending = w.up > 0 || w.edits === true;
-  return { ...view, title: parts.join(" · "), tone: sending ? "warn" : "pending", icon: sending ? "cloud-upload" : "cloud-download" };
+  if (w.draftOnlyHere) {
+    return { ...view, icon: "cloud-upload", tone: "warn", title: "This draft isn't online yet", detail: "Your work is saved on this computer. Send it to keep it safe online." };
+  }
+  const are = (n: number) => (n === 1 ? "isn't" : "aren't");
+  const up = w.up > 0 ? `${plural(w.up, "file", "files")} changed on this computer ${are(w.up)} online yet` : "";
+  const down = w.down > 0 ? `${plural(w.down, "file", "files")} changed online${w.from ? ` by ${w.from}` : ""} ${are(w.down)} here yet` : "";
+  if (up && down) return { ...view, title: "Your changes and the online copy are out of step", detail: `${up}. ${down}.`, tone: "warn", icon: "refresh-cw" };
+  if (down) return { ...view, title: down, detail: "Get latest to bring them onto this computer.", tone: "pending", icon: "cloud-download" };
+  if (!up) return view;
+  // Waiting to go online is how automatic sending works, not a problem: said calmly, with when.
+  return autoBackup
+    ? { ...view, title: up, tone: "plain", icon: "cloud-upload", detail: "Gutterpress sends them on its own while you work." }
+    : { ...view, title: up, tone: "warn", icon: "cloud-upload", detail: "Sending automatically is off: send them when you're ready." };
 }
 
 export function backupCard(i: CardInput): CardView {
   const view = situationCard(i);
-  return view.showChecked ? withCounts(view, i.waiting) : view;
+  return view.showChecked ? withCounts(view, i.waiting, i.autoBackup) : view;
 }
 
 function situationCard(i: CardInput): CardView {
@@ -163,7 +163,7 @@ function situationCard(i: CardInput): CardView {
     return { icon: "cloud-download", tone: "pending", title: "New changes are online", detail: "Someone (or another computer) changed this book. Your own changes stay as they are.", action: "get-changes", showChecked: true };
   }
   if (ahead > 0) {
-    return { icon: "cloud-upload", tone: "warn", title: `${plural(ahead, "change isn't", "changes aren't")} online yet`, detail: "They're saved on this computer.", action: "back-up", showChecked: true };
+    return { icon: "cloud-upload", tone: "warn", title: `${plural(ahead, "version isn't", "versions aren't")} online yet`, detail: "They're saved on this computer.", action: "back-up", showChecked: true };
   }
   if (state === "syncing") {
     return { icon: "refresh-cw", tone: "pending", title: "Sending…", detail: i.autoBackup ? "Gutterpress sends your changes as you work." : "Sending your latest work to the online copy.", action: null };
@@ -180,11 +180,7 @@ function situationCard(i: CardInput): CardView {
   if (state === "unsent") {
     return { icon: "cloud-upload", tone: "warn", title: "Not online yet", detail: i.autoBackup ? "Your latest work is saved here and Gutterpress will send it soon." : "Your latest work is saved here. Send it when you're ready.", action: "back-up", showChecked: true };
   }
-  if (i.drafts && !i.drafts.currentBackedUp) {
-    // Never "Everything is online" while the open draft itself isn't: no count would say so.
-    return { icon: "cloud-upload", tone: "warn", title: "This draft isn't online yet", detail: "Your work is saved on this computer. Back it up to keep it safe online.", action: "back-up" };
-  }
-  return { icon: "circle-check", tone: "ok", title: "Your book is safe online", detail: known ? `Last sent ${relativeTime(at, i.now)}.` : "", action: "back-up", showChecked: true, ...(i.drafts?.othersOnlyHere ? { note: `${plural(i.drafts.othersOnlyHere, "other draft is", "other drafts are")} only on this computer.` } : {}) };
+  return { icon: "circle-check", tone: "ok", title: "Your book is safe online", detail: known ? `Last sent ${relativeTime(at, i.now)}.` : "", action: "back-up", showChecked: true };
 }
 
 /**

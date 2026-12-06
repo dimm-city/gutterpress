@@ -84,7 +84,7 @@
   } = $props();
 
   let counts = $derived(problemCounts(problems));
-  let canExpand = $derived(canExpandProblems(problems, problemsError, problemsOpen));
+  let canExpand = $derived(canExpandProblems(problems, problemsError, problemsOpen, true));
   let stripLabel = $derived(
     problemsLoading
       ? "Problems: checking"

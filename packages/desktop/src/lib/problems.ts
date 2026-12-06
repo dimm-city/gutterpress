@@ -56,7 +56,6 @@ const SOURCE_LABELS: Record<string, string> = {
   "engine.multicol.dead-column": "Empty column",
   "engine.content.overheight": "Taller than the page",
   "engine.image.low-dpi": "Image resolution",
-  "engine.pin.margin-box": "Running head on a pinned edge",
   "engine.pin.page-span": "Bottom pin not at the page foot",
   "engine.page-background.unreferenced": "Page background image not printed",
   "engine.hyphenation.unsupported": "Hyphenation not available",
@@ -115,19 +114,31 @@ export function buildProblems(
  * prints them (`[itch] …`). A finding with a file can be gone to.
  */
 export function checkProblems(
-  findings: Array<{ checkId: string; severity: ProblemEntry["severity"]; message: string; detail?: string; target?: string; file?: string; line?: number; column?: number }>,
+  findings: Array<{ checkId: string; code?: string; severity: ProblemEntry["severity"]; message: string; detail?: string; target?: string; file?: string; line?: number; column?: number }>,
   projectDir: string,
 ): ProblemEntry[] {
   return findings.map((f) => ({
     severity: f.severity,
     message: `${f.target ? `[${f.target}] ` : ""}${f.message}${f.detail ? ` ${f.detail}` : ""}`,
     source: f.checkId,
+    ...(f.code ? { code: f.code } : {}),
     ...(f.file
       ? { filePath: /^(\/|[A-Za-z]:[\\/]|\\\\)/.test(f.file) ? f.file : joinPath(projectDir, f.file), file: f.file }
       : {}),
     ...(f.line ? { line: f.line } : {}),
     ...(f.column ? { column: f.column } : {}),
   }));
+}
+
+/** Live checks and a publish run can report the same finding. Show it once. */
+export function mergeProblems(...groups: ProblemEntry[][]): ProblemEntry[] {
+  const seen = new Set<string>();
+  return groups.flat().filter((p) => {
+    const key = JSON.stringify([p.source, p.filePath, p.line, p.column, p.severity, p.message]);
+    if (seen.has(key)) return false;
+    seen.add(key);
+    return true;
+  });
 }
 
 /**
@@ -200,8 +211,9 @@ export function canExpandProblems(
   problems: ProblemEntry[],
   error: string | null,
   open: boolean,
+  canRunPrintChecks = false,
 ): boolean {
-  return problems.length > 0 || !!error || open;
+  return canRunPrintChecks || problems.length > 0 || !!error || open;
 }
 
 /**

@@ -1,46 +1,45 @@
 <script lang="ts">
   /**
-   * ProjectConnectionsSection — Book setup → Online (it was "Online
-   * copy"), built for two questions — "Is my work safe?" and "Can I go back /
-   * try another draft?":
+   * ProjectConnectionsSection — Book setup → Online. It answers, at a glance,
+   * "Is my work safe online?", "If not, what isn't, and what do I do?" and
+   * "Did someone else change the book?", by file (authors think in files):
    *
    *   0. A banner from Drafts (RevisionsList), first, when a switch didn't
    *      finish or a repair kept saved copies.
-   *   1. Status card — the one statement of whether the work is safe: the
-   *      counts ("7 versions aren't online yet · 2 new from Grace" / "Everything
-   *      is online") or the situation's title from `backupCard`
-   *      (routes/backup-card.ts: version history off, not online yet, sign in,
-   *      checking, offline, paused, can't find…), where the book is kept and
-   *      when it was last checked, the "Send changes automatically" switch, ONE
-   *      primary button (Back up now, or the situation's own) and a quiet Get latest when there is something
-   *      to get. A sign-in step sits under it when one is needed.
-   *   2. Waiting (WaitingChanges) — Going up / Coming down, each row opening
-   *      Version history on its version; hidden when nothing is waiting.
-   *   3. Saved versions — Save a version…, today's automatic versions in one
-   *      line, the newest named versions, See all versions (the Version history
-   *      screen over this one, `onBrowseVersions`). Beside it from ~1100 px:
-   *   4. Drafts (RevisionsList) — separate lines of work.
-   *   5. "Something wrong with the online copy?" — Check the connection, Repair
-   *      (a confirm that names what would be set aside) and, under More…, Start
-   *      over. It opens by itself only after two backups in a row failed for a
-   *      reason other than being offline.
+   *   1. The answer card: one sentence from `backupCard` (routes/backup-card.ts:
+   *      "Your book is safe online", "3 files changed on this computer aren't
+   *      online yet", "…out of step", or the situation: version history off,
+   *      not online yet, sign in, offline…), where the book is kept and when it
+   *      was last checked, the "Send changes automatically" switch, Get latest
+   *      when there is something to get and ONE primary button. A sign-in step
+   *      sits under it when one is needed.
+   *   2. The files (WaitingChanges): on this computer · will be sent, and
+   *      online · will come in (who, when), a file changed in both places
+   *      flagged; below them the selected file, online now beside this
+   *      computer. Hidden when nothing is waiting.
+   *   3. Three cards, out of the way: Drafts (opens the drafts list here),
+   *      Saved versions (opens Version history, `onBrowseVersions`) and
+   *      "Something wrong with the online copy?" (Check the connection, Repair,
+   *      and under More…, Start over). Drafts opens by itself when a switch
+   *      needs putting right; the tools open by themselves after two sends in
+   *      a row failed for a reason other than being offline.
    *
-   * What it reads comes from the shared online-copy snapshot
-   * (`online-copy-cache`) and one shared first page of Version history
-   * (`versionsPage`), which the status counts, Waiting and Saved versions all
-   * use; a version's changed files are looked up once (they never change). The
-   * tab paints at once from what it last read (`online-view-cache`).
+   * What it reads: the shared online-copy snapshot (`online-copy-cache`), one
+   * comparison with the online copy (`api.vcs.onlineCompare`) and the first
+   * page of Version history (for "last saved", and so Version history opens at
+   * once). It paints at once from what it last read (`online-view-cache`).
    *
    * PWA-clean (§8): api.* routes only.
    */
   import { onMount, tick } from "svelte";
-  import { api, type MainDraftAhead, type OnlineVersionEntry, type VersionChanges, type VersionEntry } from "#lib/api.ts";
+  import { api, type MainDraftAhead, type OnlineComparison, type VersionEntry } from "#lib/api.ts";
   import { friendlyHostError, unwrapRouteError } from "#lib/errors.ts";
   import { cancelInlineConfirm, dialogBehavior, requestInlineConfirm, type InlineConfirmState } from "#lib/dialog.ts";
   import { useSettings } from "#lib/settings.svelte.ts";
   import { backupState, onlineCopyName } from "#lib/backup-state.ts";
-  import { NOTHING_NEW_NOTICE, versionsLine } from "#lib/save-status.ts";
-  import { mainDraftLine, savedSummary, versionTitle, waitingRows, whenRange, whenShort } from "#lib/routes/version-timeline.ts";
+  import { agoFull } from "#lib/format.ts";
+  import { draftName } from "#lib/revision-name.ts";
+  import { mainDraftLine } from "#lib/routes/version-timeline.ts";
   import { backupCard, checkedAgo, repairSetAsideText, type CardAction } from "#lib/routes/backup-card.ts";
   import * as onlineCopy from "#lib/routes/online-copy-cache.ts";
   import BackupWizard from "#lib/components/BackupWizard.svelte";
@@ -65,13 +64,13 @@
     onGetLatest,
     onBringInMainDraft,
     onRepair,
-    onSaveVersion,
     onBrowseVersions,
     onCloseBook,
     onOpenAccounts,
     onReviewDecisions,
     decide = 0,
     toast = null,
+    showDrafts = false,
   }: {
     projectDir: string | null;
     /** The online copy's last word for this book: the host's status stream or the last Sync. */
@@ -84,7 +83,7 @@
     onBackupSetUp?: (projectDir: string) => void;
     /** Another draft was just opened, made or renamed: the files under `projectDir` changed under the open editor. */
     onProjectFilesChanged?: () => void;
-    /** Back up now / Update / Try again: the page's own pass, which gets the latest then backs up (its toasts and editor refresh). */
+    /** Send now / Update / Try again: the page's own pass, which gets the latest then backs up (its toasts and editor refresh). */
     onBackUpNow?: () => Promise<void>;
     /** Get the changes: the page's own pass that gets the latest and sends nothing (its toasts and editor refresh). */
     onGetLatest?: () => Promise<void>;
@@ -92,8 +91,6 @@
     onBringInMainDraft?: () => Promise<void>;
     /** Repair the online copy: the page's repair (its toasts and editor refresh). */
     onRepair?: () => Promise<string | null | void>;
-    /** Save a version now: the page's own save (its toast); resolves "unchanged" when there was nothing new. */
-    onSaveVersion?: () => Promise<"saved" | "unchanged">;
     /** Open the Version history screen over this one, on a version or the newest. */
     onBrowseVersions?: (id?: string) => void;
     /** Close the open book: Start over from the online copy ends with it. */
@@ -104,6 +101,8 @@
     onReviewDecisions?: () => void;
     /** Passages with two takes waiting for a decision (the same count the status bar shows). */
     decide?: number;
+    /** Open with the Drafts list open (Manage drafts…). */
+    showDrafts?: boolean;
     /** Start over's outcome: Book setup closes with the book, so it is a toast. */
     toast?: ToastController | null;
   } = $props();
@@ -142,52 +141,29 @@
   const autoBackup = $derived(settings.current.versionHistory.autoSync);
   const onGitHub = $derived(diag?.provider === "github");
   /** "GitHub · ada/harbor-lights", or the server and path. */
-  const where = $derived.by(() => {
+  const copyName = $derived.by(() => {
     if (!diag?.remoteUrl) return "";
     const name = onlineCopyName(diag.remoteUrl);
-    return onGitHub ? `GitHub · ${name.replace(/^[^/]*\//, "")}` : name;
+    return onGitHub ? name.replace(/^[^/]*\//, "") : name;
   });
+  /** Where the book is kept, inside a sentence ("This book's online copy is at …"). */
+  const where = $derived(copyName && (onGitHub ? `GitHub · ${copyName}` : copyName));
+  /** The same, as the status card's own line. */
+  const keptAt = $derived(copyName && (onGitHub ? `Kept on GitHub as ${copyName}` : `Kept at ${copyName}`));
 
-  /** Whether the open draft is online, and how many others exist only here: "safe" needs the open draft online. */
-  const drafts = $derived.by(() => {
-    const list = revisions?.revisions;
-    const current = list?.find((r) => r.current);
-    if (!list || !current) return undefined;
-    return {
-      currentBackedUp: current.where === "online" && !current.notBackedUp,
-      othersOnlyHere: list.filter((r) => !r.current && r.where === "this-computer").length,
-    };
-  });
+  const currentDraft = $derived(revisions?.revisions.find((r) => r.current));
 
-  // This computer: the first page of versions (shared with Version history), what the newest
-  // waiting ones changed, and the edits not in a version yet. Online: the versions not here yet.
+  // The first page of versions (shared with Version history) and this computer beside the online copy, by file.
   let page = $state<{ entries: VersionEntry[]; hasMore: boolean } | null>(seenView?.page ?? null);
-  let changes = $state<Record<string, VersionChanges>>(seenView?.changes ?? {});
-  let facts = $state<{ lastVersionAt: number | null; changedFiles: number | null; stale: boolean } | null>(seenView?.facts ?? null);
-  let incoming = $state<OnlineVersionEntry[] | null>(seenView?.incoming ?? null);
-  let incomingReason = $state<string | undefined>(seenView?.incomingReason);
-  let incomingAt = $state<number | null>(seenView?.incomingAt ?? null);
+  let compared = $state<OnlineComparison | null>(seenView?.compared ?? null);
   /** On another draft: what the online Main draft has that this draft has not (#524). */
-  let fromMain = $state<MainDraftAhead | null>(seenView?.mainDraft ?? null);
-  let nothingNew = $state(false);
-  let savingVersion = $state(false);
-
-  /** Versions on this computer not online yet (newest first, from the first page). */
-  const goingUp = $derived(page?.entries.filter((e) => e.backedUp === false) ?? []);
-  /** The whole first page is waiting and there is more: the count is a floor. */
-  const upAtLeast = $derived(!!page?.hasMore && goingUp.length > 0 && goingUp.length === page.entries.length);
-  const upRows = $derived(waitingRows(goingUp, (e) => changes[e.id]));
-  const downRows = $derived(incoming && waitingRows(incoming, (e) => ({ files: e.changes, more: e.moreChanges })));
-  /** The open draft has never been sent online, so all of it goes up (its versions may carry no online mark). */
-  const draftOnlyHere = $derived(revisions?.revisions.find((r) => r.current)?.where === "this-computer");
-  const edits = $derived(facts?.changedFiles ?? 0);
-  /** Who made the versions coming down, when it is one person. */
+  const fromMain = $derived<MainDraftAhead | null>((!compared?.reason && compared?.mainDraft) || null);
+  /** Who changed the files coming in, when it is one person. */
   const downFrom = $derived.by(() => {
-    const authors = new Set((incoming ?? []).map((e) => e.author));
+    const authors = new Set((compared?.online ?? []).map((f) => f.author));
     const [only] = authors;
     return authors.size === 1 && only ? only : undefined;
   });
-  const summary = $derived(page && savedSummary(page, now));
 
   const card = $derived(
     situation
@@ -200,8 +176,7 @@
           autoBackup,
           now,
           bookName,
-          drafts,
-          ...(page ? { waiting: { up: goingUp.length, upAtLeast, edits: edits > 0, down: incoming?.length ?? 0, from: downFrom } } : {}),
+          ...(compared && !compared.reason ? { waiting: { up: compared.here?.length ?? 0, down: compared.online.length, from: downFrom, draftOnlyHere: compared.here === null } } : {}),
         })
       : null,
   );
@@ -213,7 +188,7 @@
     if (projectDir) {
       void onlineCopy.refresh(projectDir, { network: false });
       void loadVersions(projectDir);
-      void loadIncoming(projectDir);
+      void loadCompare(projectDir);
     }
   }
 
@@ -256,11 +231,11 @@
 
   /** The situation the versions (and what is online) were last read for: `apply` reads them again when it changes. */
   let readFor: typeof situation = null;
-  /** The first page of Version history (read once, also for "See all", so it opens at once) and, with an online copy that answers, what is online. */
+  /** The first page of Version history (read once, so Version history opens at once) and, with an online copy that answers, the comparison with it. */
   function loadAll(dir: string) {
     readFor = situation;
     if (situation && situation !== "no-versions") void loadVersions(dir);
-    if (situation === "ready") void loadIncoming(dir);
+    if (situation === "ready") void loadCompare(dir);
   }
 
   /** After an action that changed where the book is kept: forget the snapshot and read it all again. */
@@ -282,54 +257,20 @@
   /** Best-effort: what is showing stays, rather than a guess, when a read fails. */
   async function loadVersions(dir: string) {
     try {
-      // The versions show as soon as they are read; counting edited files can take longer.
-      const unsaved = api.vcs.unversionedChanges(dir);
-      unsaved.catch(() => {});
       page = await onlineCopy.versionsPage(dir);
       view.update(dir, { page });
-      void lookUpChanges(dir);
-      const pending = await unsaved;
-      facts = { lastVersionAt: page.entries[0]?.timestamp ?? null, changedFiles: pending.changedFiles, stale: pending.stale };
-      view.update(dir, { facts });
-      if ((pending.changedFiles ?? 0) > 0) nothingNew = false;
     } catch {
       // Keep what is showing.
     }
   }
 
-  /** Waiting rows read at most this many; a version is looked up once, ever (what it changed never changes). */
-  const ROWS_LOOKED_UP = 5;
-  const PER_ROW = 2;
-  /** What the versions in the first Going up rows changed: the newest one or two of each row. */
-  async function lookUpChanges(dir: string) {
-    const ids: string[] = [];
-    let i = 0;
-    for (const row of upRows.slice(0, ROWS_LOOKED_UP)) {
-      ids.push(...goingUp.slice(i, i + Math.min(row.count, PER_ROW)).map((e) => e.id));
-      i += row.count;
-    }
-    const todo = ids.filter((id) => !changes[id]);
-    if (!todo.length) return;
-    const found = await Promise.all(todo.map((id) => api.vcs.versionChanges(dir, id).then((c) => [id, c] as const, () => null)));
-    changes = { ...changes, ...Object.fromEntries(found.filter((f) => f !== null)) };
-    view.update(dir, { changes });
-  }
-
-  /** The versions online that are not on this computer yet. */
-  async function loadIncoming(dir: string) {
+  /** This computer beside the online copy, by file. */
+  async function loadCompare(dir: string) {
     try {
-      const r = await api.vcs.onlineVersions(dir);
-      incomingReason = r.reason;
-      if (r.reason) {
-        // Offline or no online copy: say nothing about the Main draft.
-        fromMain = null;
-        view.update(dir, { incomingReason: r.reason, mainDraft: null });
-        return;
-      }
-      incoming = r.entries;
-      fromMain = r.mainDraft ?? null;
-      incomingAt = r.checkedAt ? Date.parse(r.checkedAt) || Date.now() : Date.now();
-      view.update(dir, { incoming, incomingReason: undefined, incomingAt, mainDraft: fromMain });
+      const r = await api.vcs.onlineCompare(dir);
+      // Couldn't check: keep the files last known, and say so.
+      compared = r.reason ? { ...(compared ?? { here: [], online: [] }), reason: r.reason } : r;
+      view.update(dir, { compared });
     } catch {
       // Keep what is showing.
     }
@@ -409,27 +350,12 @@
       onlineCopy.dropVersionsPage(dir);
       void onlineCopy.refresh(dir, { fresh: true });
       void loadVersions(dir);
-      void loadIncoming(dir);
+      void loadCompare(dir);
       return null;
     });
   const backUpNow = () => pass("back-up", onBackUpNow);
   const getLatest = () => pass("get-latest", onGetLatest);
   const bringInMainDraft = () => pass("bring-in", onBringInMainDraft);
-
-  // Save a version: the page saves and toasts; this line catches up.
-  async function saveVersion() {
-    if (!projectDir || !onSaveVersion || savingVersion) return;
-    savingVersion = true;
-    try {
-      nothingNew = (await onSaveVersion()) === "unchanged";
-      onlineCopy.dropVersionsPage(projectDir);
-      await loadVersions(projectDir);
-    } catch {
-      // The page shows the failure toast.
-    } finally {
-      savingVersion = false;
-    }
-  }
 
   /** Another draft is open (or renamed): the files and the newest version may have changed. Nothing here goes online again. */
   function draftsChanged() {
@@ -441,14 +367,14 @@
   }
 
   // ── The primary button ─────────────────────────────────────────────────────
-  // The full pass is Back up now, with sending automatically on or off; Get latest sends nothing
+  // The full pass is Send now, with sending automatically on or off; Get latest sends nothing
   // (docs/ux-design-contract.md, Vocabulary).
   const LABELS: Record<Exclude<CardAction, null>, string> = {
     "turn-on-versions": "Turn on version history",
     "set-up-backup": "Put this book online…",
-    "back-up": "Back up now",
+    "back-up": "Send now",
     "get-changes": "Get latest",
-    update: "Back up now",
+    update: "Send now",
     "try-again": "Try again",
     "sign-in": "Sign in",
     "review-decisions": "Choose…",
@@ -456,11 +382,11 @@
   };
   const busyLabel = (a: CardAction): string | null =>
     a === "turn-on-versions" && busy ? "Turning on…"
-    : a === "back-up" || a === "update" || a === "try-again" ? (running === "back-up" ? "Backing up…" : null)
+    : a === "back-up" || a === "update" || a === "try-again" ? (running === "back-up" ? "Sending…" : null)
     : a === "get-changes" && running === "get-latest" ? "Getting the latest…"
     : null;
   /** Get latest beside the full pass: only when there is something to get and it isn't already the one button. */
-  const offerGetLatest = $derived(situation === "ready" && !!onGetLatest && (!!incoming?.length || running === "get-latest") && card?.action !== "get-changes");
+  const offerGetLatest = $derived(situation === "ready" && !!onGetLatest && (!!compared?.online.length || running === "get-latest") && card?.action !== "get-changes");
 
   function runAction(a: CardAction) {
     switch (a) {
@@ -485,7 +411,7 @@
   }
 
   // ── Something wrong with the online copy? ──────────────────────────────────
-  let troubleOpen = $state(false);
+  let troubleOpen = $state<boolean | null>(null);
   let moreOpen = $state(false);
   let testing = $state(false);
   let testResult = $state<string | null>(null);
@@ -499,14 +425,17 @@
   /** Where the last repair put the old history, for "Show in folder". */
   let repairBackup = $state<string | null>(null);
 
-  // Two backups in a row that failed for a reason other than being offline: open the drawer.
-  $effect(() => {
-    if (!projectDir || !backup) return;
+  /**
+   * Two sends in a row failed for a reason other than being offline, and the
+   * latest word is itself a failure: the drawer opens. The counter takes each
+   * distinct status (its time and message) once, so reading it again on a
+   * re-render or a reopened tab adds nothing.
+   */
+  const failingAgain = $derived.by(() => {
+    if (!projectDir || !backup) return false;
     const seen = backup as { lastSyncAt: string | null; message?: string; seenAt?: number };
-    // Counted per distinct status (its time and message), so reopening the tab never adds one.
     const n = onlineCopy.noteBackupResult(projectDir, backup.state, `${seen.lastSyncAt}|${seen.seenAt ?? ""}|${seen.message ?? ""}`);
-    // Only while the latest word is itself a failure (being offline, or a good backup, leaves the drawer as the author had it).
-    if (n >= 2 && (backup.state === "error" || backup.state === "auth" || (backup.state as string) === "not-found")) troubleOpen = true;
+    return n >= 2 && (backup.state === "error" || backup.state === "auth" || (backup.state as string) === "not-found");
   });
 
   async function testConnection() {
@@ -606,8 +535,13 @@
     else if (message) notify?.success(message);
   }
 
-  /** Waiting shows only when something is: versions either way, edits not in a version yet, or a draft not online. */
-  const showWaiting = $derived(situation === "ready" && (goingUp.length > 0 || !!downRows?.length || edits > 0 || draftOnlyHere));
+  /** The file lists show only when something is waiting, either way. */
+  const showWaiting = $derived(situation === "ready" && !!compared && (compared.here === null || compared.here.length > 0 || compared.online.length > 0));
+  /** Drafts, opened or closed by the author; until then open when asked for (Manage drafts…) or when a switch or a repair needs putting right. */
+  let draftsShown = $state<boolean | null>(null);
+  const draftsOpen = $derived(draftsShown ?? (showDrafts || !!revisions?.unfinishedSwitch || !!revisions?.repairCopies?.length));
+  /** The tools, opened or closed by the author; until then open only after sends keep failing. */
+  const toolsOpen = $derived(troubleOpen ?? failingAgain);
   const needsSignIn = $derived(
     card?.action === "sign-in" || (signInOpen && !!card),
   );
@@ -615,12 +549,12 @@
 
 <div class="online-copy" bind:this={sectionEl} tabindex="-1">
   {#if loading}
-    <p class="hint span">Checking this book's online copy…</p>
+    <p class="hint">Checking this book's online copy…</p>
   {:else if !diag || !card || !situation}
-    <p class="hint span">Couldn't read this book's online status. <button class="ghost small" onclick={load}>Try again</button></p>
+    <p class="hint">Couldn't read this book's online status. <button class="ghost small" onclick={load}>Try again</button></p>
   {:else}
     <!-- 1. Is my work safe? One statement, where it is kept, and its one next step. -->
-    <section class="section-card status {card.tone} span" aria-labelledby="online-status-title">
+    <section class="section-card status {card.tone}" aria-labelledby="online-status-title">
       <div class="status-row">
         <span class="status-icon"><Icon name={card.icon} size={20} /></span>
         <div class="status-text">
@@ -629,7 +563,7 @@
           {#if situation === "ready"}
             <div class="status-meta">
               {#if card.showChecked && where}
-                <span>{where}{#if checking}{" · "}<span class="spin" aria-hidden="true"></span> checking now…{:else if checkedAt !== null}{" · "}checked {checkedAgo(checkedAt, now)}{/if}</span>
+                <span>{keptAt}{#if checking}{" · "}<span class="spin" aria-hidden="true"></span> checking now…{:else if checkedAt !== null}{" · "}checked {checkedAgo(checkedAt, now)}{/if}</span>
               {/if}
               <label class="auto">
                 <input type="checkbox" role="switch" checked={autoBackup} onchange={(e) => setAutoBackup(e.currentTarget.checked)} />
@@ -637,7 +571,6 @@
               </label>
             </div>
           {/if}
-          {#if card.note}<p class="note">{card.note}</p>{/if}
         </div>
         <div class="status-action">
           {#if offerGetLatest}
@@ -679,7 +612,7 @@
     {#if situation === "ready" && fromMain && onBringInMainDraft}
       {@const line = mainDraftLine(fromMain, now)}
       <!-- On another draft: the Main draft's work this draft has not got yet, brought in only when asked (#524). -->
-      <section class="section-card from-main span" aria-labelledby="from-main-title">
+      <section class="section-card from-main" aria-labelledby="from-main-title">
         <div class="from-main-row">
           <span class="from-main-icon"><Icon name="cloud-download" size={18} /></span>
           <div class="from-main-text">
@@ -691,95 +624,49 @@
       </section>
     {/if}
 
-    {#if showWaiting}
-      <!-- 2. What is waiting on each side; each row opens Version history on its version. -->
-      <div class="span">
-        <WaitingChanges
-          up={upRows}
-          upCount={goingUp.length}
-          {upAtLeast}
-          edits={edits || null}
-          {draftOnlyHere}
-          down={downRows}
-          downCount={incoming?.length ?? 0}
-          reason={incomingReason}
-          {incomingAt}
-          {checking}
-          {now}
-          onOpen={onBrowseVersions}
-        />
-      </div>
+    {#if showWaiting && projectDir && compared}
+      <!-- 2. What changed, on each side, and the selected file line by line. -->
+      <WaitingChanges {projectDir} here={compared.here} online={compared.online} reason={compared.reason} {now} />
     {/if}
 
     {#if situation !== "no-versions" && projectDir}
-      <!-- 3. Saved versions: save one now, and the way back. -->
-      <section class="section-card saved" aria-labelledby="version-history-title">
-        <header class="section-head">
-          <div>
-            <h3 id="version-history-title">Saved versions</h3>
-            {#if facts}<p class="section-sub">{versionsLine({ ...facts, now })}</p>{/if}
-          </div>
-          <button class="app-btn-primary" onclick={() => void saveVersion()} disabled={busy || savingVersion || !onSaveVersion}>
-            {savingVersion ? "Saving…" : "Save a version…"}
+      {#if versionsProblem}
+        <p class="section-card problem warn">
+          Automatic versions aren't working right now. Try Save a version. If that fails, close any other program that
+          might be using your book folder.
+        </p>
+      {/if}
+      <!-- 3. Everything else, out of the way. -->
+      <div class="more">
+        <button class="section-card more-card" aria-expanded={draftsOpen} onclick={() => (draftsShown = !draftsOpen)}>
+          <Icon name="files" size={16} /><span><b>Drafts</b>{#if currentDraft}{" · "}{draftName(currentDraft.name)}{/if}</span>
+          <span class="chev"><Icon name={draftsOpen ? "chevron-down" : "chevron-right"} size={14} /></span>
+        </button>
+        <button
+          class="section-card more-card"
+          onclick={() => onBrowseVersions?.()}
+          onpointerenter={() => projectDir && void onlineCopy.versionsPage(projectDir)}
+          onfocus={() => projectDir && void onlineCopy.versionsPage(projectDir)}
+          disabled={!onBrowseVersions}
+        >
+          <Icon name="history" size={16} /><span><b>Saved versions</b>{#if page?.entries[0]}{" · "}last saved {agoFull(page.entries[0].timestamp, now)}{/if}</span>
+          <span class="chev"><Icon name="chevron-right" size={14} /></span>
+        </button>
+        {#if situation === "ready"}
+          <button class="section-card more-card" aria-expanded={toolsOpen} onclick={() => (troubleOpen = !toolsOpen)}>
+            <Icon name="wrench" size={16} /><span><b>Something wrong with the online copy?</b></span>
+            <span class="chev"><Icon name={toolsOpen ? "chevron-down" : "chevron-right"} size={14} /></span>
           </button>
-        </header>
-        {#if versionsProblem}
-          <p class="section-note warn">
-            Automatic versions aren't working right now. Try Save a version. If that fails, close any other program that
-            might be using your book folder.
-          </p>
         {/if}
-        {#if nothingNew}<p class="section-note" role="status">{NOTHING_NEW_NOTICE}</p>{/if}
-        {#if summary}
-          <ul class="saved-list" aria-label="Saved versions">
-            {#if summary.today}
-              <li>
-                <button class="saved-row" onclick={() => onBrowseVersions?.()} disabled={!onBrowseVersions}>
-                  <span class="saved-title">Today · {summary.today.count}{summary.today.atLeast ? "+" : ""} automatic {summary.today.count === 1 && !summary.today.atLeast ? "version" : "versions"}</span>
-                  <span class="saved-when">{whenRange(summary.today.from, summary.today.to, now)}</span>
-                </button>
-              </li>
-            {/if}
-            {#each summary.named as v (v.id)}
-              <li>
-                <button class="saved-row" onclick={() => onBrowseVersions?.(v.id)} disabled={!onBrowseVersions}>
-                  <span class="saved-title"><span class="star"><Icon name="star" size={12} /></span>{versionTitle(v.message)}</span>
-                  <span class="saved-when">{whenShort(v.timestamp, now)}</span>
-                </button>
-              </li>
-            {/each}
-            {#if !summary.today && !summary.named.length && page?.entries[0]}
-              {@const v = page.entries[0]}
-              <li>
-                <button class="saved-row" onclick={() => onBrowseVersions?.(v.id)} disabled={!onBrowseVersions}>
-                  <span class="saved-title">{versionTitle(v.message)}</span>
-                  <span class="saved-when">{whenShort(v.timestamp, now)}</span>
-                </button>
-              </li>
-            {/if}
-            {#if !page?.entries.length}<li class="section-note">No versions yet.</li>{/if}
-          </ul>
-        {/if}
-        <div class="section-foot">
-          <button
-            class="ghost"
-            onclick={() => onBrowseVersions?.()}
-            onpointerenter={() => projectDir && void onlineCopy.versionsPage(projectDir)}
-            onfocus={() => projectDir && void onlineCopy.versionsPage(projectDir)}
-            disabled={!onBrowseVersions}
-          >
-            See all versions <Icon name="chevron-right" size={14} />
-          </button>
-        </div>
-      </section>
+      </div>
 
-      <!-- 4. Drafts: other lines of work (its repair banner places itself first). -->
-      <RevisionsList {projectDir} hasOnlineCopy={!!diag.remoteUrl} disabled={busy} onChanged={draftsChanged} />
+      {#if draftsOpen}
+        <!-- Drafts: other lines of work (its repair banner places itself first). -->
+        <RevisionsList {projectDir} hasOnlineCopy={!!diag.remoteUrl} disabled={busy} onChanged={draftsChanged} />
+      {/if}
 
-      <!-- 5. The tools, out of the way. -->
-      {#if situation === "ready"}
-        <details class="trouble section-card span" bind:open={troubleOpen}>
-          <summary><Icon name="chevron-right" size={13} /> Something wrong with the online copy?</summary>
+      {#if situation === "ready" && toolsOpen}
+        <section class="trouble section-card" aria-label="Something wrong with the online copy?">
           <div class="tools">
             <div class="tool">
               <div>
@@ -802,7 +689,7 @@
               <button class="ghost small" onclick={() => void askRepair()} disabled={busy}>{running === "repair" ? "Repairing…" : "Repair…"}</button>
             </div>
             {#if !moreOpen}
-              <div class="tool more"><button class="link" onclick={() => (moreOpen = true)}>More…</button></div>
+              <div class="tool more-tools"><button class="link" onclick={() => (moreOpen = true)}>More…</button></div>
             {:else}
               <div class="tool">
                 <div><strong>Start over from the online copy</strong><p class="hint">The last resort. Keeps a safety folder with everything as it is now, downloads a fresh start from the online copy, then puts your files back on top. The book closes at the end.</p></div>
@@ -815,7 +702,7 @@
               </div>
             {/if}
           </div>
-        </details>
+        </section>
       {/if}
     {/if}
   {/if}
@@ -845,14 +732,9 @@
   @import "../styles/config-section-shared.css";
   @import "../styles/dialog-shell.css";
 
-  /* One column; from ~1100 px Saved versions and Drafts sit side by side, everything else spans. */
-  .online-copy { display: grid; grid-template-columns: minmax(0, 1fr); align-items: start; gap: 14px; }
-  .span, .online-copy > :global(.drafts-banner) { grid-column: 1 / -1; }
-  /* Side by side, each card keeps its own height. */
-  .online-copy > :global(.section-card) { align-self: start; }
+  .online-copy { display: flex; flex-direction: column; gap: 14px; }
   /* Drafts' repair banner is the first thing on the tab. */
   .online-copy > :global(.drafts-banner) { order: -1; }
-  @media (min-width: 1100px) { .online-copy { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); } }
   /* Focus lands on these after an action; they are not controls. */
   .online-copy, .done, .error { outline: none; }
 
@@ -872,7 +754,6 @@
   .status-text { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 4px; }
   .status-text h3 { margin: 0; font-size: 16px; font-weight: 600; color: var(--app-text); overflow-wrap: anywhere; }
   .status-text p { margin: 0; font-size: 13px; line-height: 1.45; color: var(--app-text-secondary); overflow-wrap: anywhere; }
-  .status-text .note { font-size: 12px; color: var(--app-text-muted); }
   .status-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 16px; font-size: 13px; color: var(--app-text-secondary); }
   .status-meta > span { display: inline-flex; align-items: center; gap: 5px; overflow-wrap: anywhere; }
   .status-action { flex-shrink: 0; display: flex; align-items: center; gap: 6px; }
@@ -925,35 +806,31 @@
   @keyframes spin { to { transform: rotate(360deg); } }
   @media (prefers-reduced-motion: reduce) { .spin { animation-duration: 3s; } }
 
-  /* Saved versions: today's automatic versions, then the named ones, each a soft row. */
-  .section-card.saved .section-head { border-bottom: 0; }
-  .saved-list { list-style: none; margin: 0; padding: 0 16px 14px; display: flex; flex-direction: column; gap: 6px; }
-  .saved-row {
-    display: flex; align-items: baseline; justify-content: space-between; gap: 10px; width: 100%;
-    padding: 8px 12px; border: 1px solid var(--app-border-subtle); border-radius: 8px;
-    background: var(--app-bg); color: var(--app-text); text-align: left;
-  }
-  .saved-row:hover:not(:disabled) { background: var(--app-surface-hover); }
-  .saved-title { display: inline-flex; align-items: center; gap: 6px; min-width: 0; font-size: 13px; overflow-wrap: anywhere; }
-  .saved-when { flex-shrink: 0; font-size: 12px; color: var(--app-text-muted); font-variant-numeric: tabular-nums; }
-  .star { display: inline-flex; color: var(--app-warning-text); }
-  .star :global(svg) { fill: currentColor; }
-  .saved-list .section-note { padding: 0; }
+  .problem { margin: 0; padding: 10px 16px; font-size: 13px; }
   .warn { color: var(--app-warning-text); }
 
-  .trouble { overflow: hidden; }
-  .trouble summary {
-    display: flex; align-items: center; gap: 6px;
-    padding: 12px 20px; cursor: pointer; font-size: 13px; color: var(--app-text-secondary);
+  /* Drafts, Saved versions and the tools: three cards in a row, out of the way. */
+  .more { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; }
+  /* A row, though the shared card is a column. */
+  .more .more-card {
+    flex-direction: row; align-items: center; gap: 10px; margin: 0; padding: 12px 16px;
+    font: inherit; font-size: 13px; text-align: left; color: var(--app-text-secondary); cursor: pointer;
   }
-  .trouble summary:hover { color: var(--app-text); }
-  .trouble[open] summary :global(svg) { transform: rotate(90deg); }
+  .more-card:hover:not(:disabled) { background: var(--app-surface-hover); }
+  .more-card b { font-weight: 600; color: var(--app-text); }
+  .more-card > span:not(.chev) { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+  .more-card :global(svg) { flex-shrink: 0; color: var(--app-text-muted); }
+  .chev { display: inline-flex; }
+  @media (max-width: 720px) { .more { grid-template-columns: 1fr; } }
+
   .tools { display: flex; flex-direction: column; }
+  .trouble { overflow: hidden; }
+  .tool + .tool { border-top: 1px solid var(--app-border-subtle); }
   .tool {
     display: flex; align-items: center; justify-content: space-between; gap: 16px;
-    padding: 10px 20px; border-top: 1px solid var(--app-border-subtle);
+    padding: 10px 20px;
   }
-  .tool.more { justify-content: flex-start; }
+  .tool.more-tools { justify-content: flex-start; }
   .tool strong { font-size: 13px; font-weight: 600; color: var(--app-text); }
   .tool .hint { margin-top: 2px; }
   .tool button { flex-shrink: 0; }

@@ -122,7 +122,7 @@
   });
 
   const whereLabel = (r: Revision): string =>
-    r.where === "online" ? (r.notBackedUp ? "Not online yet" : "Online") : r.where === "online-only" ? "Online only, not on this computer yet" : "Only on this computer";
+    r.where === "online" ? (r.notBackedUp ? "Online, newer work on this computer" : "Online") : r.where === "online-only" ? "Online only, not on this computer yet" : "Only on this computer";
   const whereIcon = (r: Revision): "cloud" | "cloud-upload" | "laptop" =>
     r.where === "this-computer" ? "laptop" : r.where === "online" && r.notBackedUp ? "cloud-upload" : "cloud";
   const whereTone = (r: Revision): string =>

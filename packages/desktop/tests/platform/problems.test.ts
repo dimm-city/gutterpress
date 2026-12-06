@@ -3,6 +3,7 @@ import {
   canExpandProblems,
   closesPanelOnEscape,
   buildProblems,
+  mergeProblems,
   friendlySource,
   groupProblems,
   problemCounts,
@@ -16,6 +17,14 @@ const make = (over: Partial<ProblemEntry>): ProblemEntry => ({
   message: "msg",
   source: "source.stylelint",
   ...over,
+});
+
+test("live image warnings are listed once after publishing, alongside PDF ink findings", () => {
+  const image = make({ source: "asset.image.file-size", filePath: "/book/art.png", message: "[drivethrurpg-print] Image file too large" });
+  const ink = make({ source: "pdf.print.ink-coverage", message: "Total ink coverage too high on page 1" });
+  const otherTarget = { ...image, message: "[kdp] Image file too large" };
+  expect(mergeProblems([image], [{ ...image }, ink, otherTarget])).toEqual([image, ink, otherTarget]);
+  expect(problemCounts(mergeProblems([image], [image, ink])).warnings).toBe(2);
 });
 
 test("problemCounts: badge = errors + warnings; infos listed separately", () => {
@@ -42,6 +51,7 @@ test("problemsSummary: the badge counts in words, singular/plural, empty when ne
 test("canExpandProblems: nothing to list means nothing to expand", () => {
   // The #307 case: a clean, closed list offers no expander.
   expect(canExpandProblems([], null, false)).toBe(false);
+  expect(canExpandProblems([], null, false, true)).toBe(true);
   // Entries to list (an info-only list still has entries).
   expect(canExpandProblems([make({ severity: "error" })], null, false)).toBe(true);
   expect(canExpandProblems([make({ severity: "info" })], null, false)).toBe(true);

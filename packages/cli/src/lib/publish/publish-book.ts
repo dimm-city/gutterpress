@@ -52,6 +52,8 @@ export interface PublishProgress {
 /** One finding of a check, as both views list it. */
 export interface CheckFinding {
   checkId: string;
+  /** The kind of finding within its check (e.g. "raw_html"), when it has one. */
+  code?: string;
   severity: "error" | "warning" | "info";
   message: string;
   detail?: string;
@@ -260,7 +262,7 @@ export async function publishBook(options: PublishBookOptions, deps: PublishBook
 
     // ── 2. Get the latest ───────────────────────────────────────────────────
     stopIfCanceled();
-    await (deps.getLatest ?? ((dir) => getLatestChanges(dir, deps, () => say("latest", "Getting the latest changes…"))))(
+    if (!options.checkOnly) await (deps.getLatest ?? ((dir) => getLatestChanges(dir, deps, () => say("latest", "Getting the latest changes…"))))(
       options.projectDir,
     ).catch((e: unknown) => deps.onProgress?.(`Could not get the latest changes; publishing what is here: ${String(e)}`));
 
@@ -541,6 +543,7 @@ function findingsOf(execution: Pick<ValidationExecutionResult, "report" | "tools
     const edge = r.data?.edge;
     return {
       checkId: r.checkId,
+      ...(r.code ? { code: r.code } : {}),
       severity: r.severity,
       message: r.message,
       ...(r.detail ? { detail: r.detail } : {}),

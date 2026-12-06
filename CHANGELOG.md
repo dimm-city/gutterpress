@@ -5,8 +5,21 @@ This project follows [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.11.30] - 2026-12-06
+
 ### Added
 
+- The status bar shows the open draft's name. Click it to find and switch
+  drafts or create a new one, using the same safe actions as Book setup.
+  Pending editor changes are handled before the draft changes, and errors
+  leave the current draft in place. Keyboard navigation and narrow windows
+  are supported.
+
+- Problems has a Run print checks button with progress, Stop and inline
+  results, including for books with no publishing destinations. It checks
+  the current files without changing publishing settings or sending anything.
+- Accounts opens directly from its icon between Settings and Help in the
+  status bar.
 - **Raw HTML is reported.** Each HTML tag written into the markdown is a warning on its
   line (code `raw_html`), from the markdown check: Gutterpress cannot check HTML, and a tag
   left open styles everything after it. Comments, code, entities and HTML a plugin adds
@@ -20,12 +33,92 @@ This project follows [Semantic Versioning](https://semver.org/).
   example, not a directive. A build that validates first (the default) leaves skipped
   findings out of its log too.
 - **`checks:` sets the level of a finding code** (`raw_html: off`), over its check's level.
+- **Full sizes for images: `.gp-full-width`, `.gp-full-height` and `.gp-full` (both).** They
+  are sizes, so they combine with any position. On a pin they fill the pin box and use the
+  edges they span: `{.gp-pin .gp-bottom .gp-full-width .gp-flush}` runs across the whole
+  foot of the sheet, paper edge to paper edge, and without `.gp-flush` across the safe area.
+  A full pin whose proportions do not fit its box is cropped to fit, never spilled onto the
+  next sheet. In the desktop app they are image sizes, next to 10%–90%.
+- Clicking a problem's marker in the editor opens a popup with the problem's description and,
+  on a markdown line where a comment above changes nothing, **Skip this check on this line**,
+  which adds `<!-- gp-check-disable-next-line <code> -->` above it for just that kind of
+  finding. The popup sits above the line, and hovering a marked line shows its tooltip a line
+  clear of it, so neither covers the text after the problem.
+- The window title shows the app's version (`Field Guide — Gutterpress v0.11.30`).
 
 ### Changed
 
+- **Book setup → Online answers, by file: is my work safe online, what isn't, and did someone
+  else change the book?** The top card says it in one sentence ("Your book is safe online", "2
+  files changed on this computer aren't online yet", "1 file changed online by Grace isn't here
+  yet", or, with both, "Your changes and the online copy are out of step"), with **Get latest** and
+  **Send now**. Under it, **On this computer · will be sent** and **Online · will come in** list
+  each file with what changed ("4 paragraphs changed", "replaced", NEW), online with who, when and
+  the version's own note; a file changed in both places is flagged. Click a file to see it line by
+  line, **Online now** beside **On this computer**, before you send or get. **Drafts**, **Saved
+  versions** and **Something wrong with the online copy?** are three cards at the bottom; the
+  tab's Save a version moved to the status bar only. The line under the status reads "Kept on
+  GitHub as dc-op-manual · checked just now".
+- **One verb for the online copy: send.** **Back up now** is **Send now**, the status reads
+  **Sent 3 minutes ago**, counts are versions ("3 versions not online yet"), and getting is
+  **Get latest** everywhere. Version history says "automatic versions" and **Not online yet**; a draft
+  with newer work here reads "Online, newer work on this computer". The UX contract, Help and the
+  desktop guide say the same.
+
+- **The status bar has one control for the online copy.** The separate _Send now_, _Get
+  changes_ and _Update_ button beside the status is gone: when something is waiting, the
+  status says so, and clicking it does it (_Not online yet_ sends, _New changes online_ gets
+  them, _Changes here and online_ does both).
 - **The skip comments are `gp-check-…`.** `gutterpress-disable-next-line` is now
   `gp-check-disable-next-line`, in a stylesheet (`/* … */`) as in markdown; the old spelling
   no longer does anything.
+- **Bun 1.4.5 or later** is needed to develop and build Gutterpress (CONTRIBUTING, CI).
+  tar 8's gzip codec uses the web-stream controller's `signal`, which Bun 1.3 lacks.
+- **The engine bundles are generated, not committed.** `gutterpress-viewer.js` and
+  `gutterpress-agent.js` are built from `packages/cli/src/engine` on `bun install`, before a
+  build, a typecheck and every test run, and only when an engine source changed. Nothing
+  committed can go stale, and the byte-compare freshness test is gone.
+- **Breaking: `.gp-full` is now the full width _and_ height** (the image fills the area,
+  cropped to fill). It used to mean the full width only: rename those uses to
+  `.gp-full-width`, which renders exactly as `.gp-full` did in the text flow.
+
+### Fixed
+
+- **A running header or cross-reference no longer names a page early.** For an element without
+  its own `id` that starts a page after a natural break (a heading feeding `string-set`, for
+  example), Gutterpress measured the page before when the line spacing was tight, so the header
+  showed it one page early.
+
+- The Update control is hidden while Sending is shown, including sends
+  started by the host. Other status wording and behavior are unchanged.
+- The live Problems list now includes image and font checks, including large
+  image files, and keeps target labels. Image and font findings show the file
+  in its folder. Print-check findings join the same list without duplicate rows.
+- The status bar now shows one status message instead of repeating the local
+  save status beside the online status. Save context remains in its tooltip
+  and panel; unsaved work and failures still take priority.
+- Removed the remaining size cap on npm extension metadata. Large registry
+  responses now install through the normal CLI and desktop paths without a
+  download-limit override. Package and combined downloads remain uncapped;
+  registry integrity verification and archive-extraction checks are unchanged.
+- The editor and side panel no longer slide up under the toolbar, leaving a gap above the
+  status bar. Moving focus or scrolling to a hidden element (a screen-reader label, a row)
+  scrolled the app's frame, which now cannot scroll.
+- A problem you fix or skip loses its marker when you save. Print checks kept their own copy
+  of the source findings until the next print check; the live checks already report them.
+- A margin box that prints nothing (`content: ""`, `none` or `normal`) on an edge a pinned
+  image frees no longer warns that its content "could not be re-homed". It has nothing to
+  print, there or natively; a folio or running head on that edge is re-homed as before.
+
+### Security
+
+- The CLI's npm extension installer uses tar 8, which fixes the tar 7 advisories (no tar 7
+  release is patched). Every archive-extraction check is unchanged.
+- cross-spawn 7.1.2 (critical), ws 8.23.1, glob 14.0.7 and minimatch 11.0.10. The advisories
+  left have no patched release that their dependents accept (tar 7 in electron-builder and
+  node-gyp, minimatch 9/10 and glob 13 via electron-builder and htmlhint); each is a
+  documented exception in `security-audit.yml`.
+
 
 ## [0.11.29] - 2026-11-16
 

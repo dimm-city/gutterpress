@@ -15,6 +15,9 @@
    * is @codemirror/merge (#lib/editor/version-diff.ts), Inline or Side by
    * side, opened at the first change, with "Change 2 of 5" to step through
    * them (Alt+Down / Alt+Up). Read-only: nothing here edits, nothing is merged.
+   *
+   * `online` compares the file online with the file on this computer now
+   * (the Online tab's lists), with no choice of comparison and no version.
    */
   import { onMount } from "svelte";
   import Icon from "#lib/components/Icon.svelte";
@@ -24,14 +27,17 @@
 
   let {
     projectDir,
-    id,
+    id = "",
     path,
+    online = false,
   }: {
     projectDir: string;
-    /** The version. */
-    id: string;
+    /** The version (not with `online`). */
+    id?: string;
     /** The file, repo-relative, as the version's changed files listed it. */
     path: string;
+    /** Compare the file online with the file on this computer now, only. */
+    online?: boolean;
   } = $props();
 
   let base = $state<CompareBase>("previous");
@@ -46,7 +52,9 @@
   /** The two texts are identical: nothing to step through. */
   const same = $derived(!!texts && !texts.binary && texts.before === texts.after);
   const labels = $derived(
-    base === "previous" ? { before: "Before", after: "After · this version" } : { before: "This version", after: "Your book now" },
+    online ? { before: "Online now", after: "On this computer" }
+    : base === "previous" ? { before: "Before", after: "After · this version" }
+    : { before: "This version", after: "Your book now" },
   );
 
   /** The latest request; an answer to an earlier one is dropped. */
@@ -55,7 +63,9 @@
     base = next;
     const mine = ++asked;
     try {
-      const result = await api.vcs.compareFile(projectDir, id, path, next);
+      const result = online
+        ? await api.vcs.onlineCompareFile(projectDir, path).then((r) => (r.binary ? r : { binary: false as const, before: r.online, after: r.here }))
+        : await api.vcs.compareFile(projectDir, id, path, next);
       if (mine !== asked) return;
       texts = result;
       failed = null;
@@ -107,10 +117,12 @@
 
 <div class="compare-view">
   <div class="bar" role="toolbar" aria-label="Compare this file">
-    <div class="seg" role="group" aria-label="Compare">
-      <button class:active={base === "previous"} aria-pressed={base === "previous"} onclick={() => void load("previous")}>What this version changed</button>
-      <button class:active={base === "current"} aria-pressed={base === "current"} onclick={() => void load("current")}>Compared with your book now</button>
-    </div>
+    {#if !online}
+      <div class="seg" role="group" aria-label="Compare">
+        <button class:active={base === "previous"} aria-pressed={base === "previous"} onclick={() => void load("previous")}>What this version changed</button>
+        <button class:active={base === "current"} aria-pressed={base === "current"} onclick={() => void load("current")}>Compared with your book now</button>
+      </div>
+    {/if}
     {#if texts && !texts.binary && !same}
       <div class="seg" role="group" aria-label="Layout">
         <button class:active={mode === "inline"} aria-pressed={mode === "inline"} onclick={() => setMode("inline")}>Inline</button>
@@ -132,7 +144,7 @@
   {:else if texts?.binary}
     <p class="note">This file is a picture or another kind of file that has no text to compare.</p>
   {:else if same}
-    <p class="note">{base === "previous" ? "This version left this file as it was." : "This file is the same in your book now."}</p>
+    <p class="note">{online ? "This file is the same online and on this computer." : base === "previous" ? "This version left this file as it was." : "This file is the same in your book now."}</p>
   {:else if texts}
     <div class="labels" class:split={mode === "split"}>
       {#if mode === "split"}

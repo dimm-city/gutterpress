@@ -1,20 +1,18 @@
 <script lang="ts">
   /**
    * StatusBar — slim bottom bar hosting the start-screen (Books) button, the
-   * book switcher, the one status control with its Update button, and the
-   * settings and help buttons.
+   * book switcher, the one status control, and the Settings, Accounts and
+   * Help buttons.
    *
    * Layout (left → right):
-   *   [folder → start screen Books] | [book switcher] | [status ▾] [Update] ··· [settings] [help]
+   *   [folder → start screen Books] | [book switcher] | [draft] | [status ▾] ··· [settings] [accounts] [help]
    *
-   * The status control is two small clauses, this computer and then the online
-   * copy ("Saved here · Backed up 3 mins ago"). Its click does the one thing
-   * that fixes or explains the state: "Unsaved changes" saves, two takes open
-   * the list to decide, a lost sign-in opens the sign-in; everything else opens
-   * a small popover (StatusPopover) with one sentence and the primary action.
-   * The Update button replaces Get latest and Sync: it shows only when there is
-   * something to get or send (and always in manual mode, where nothing happens
-   * on its own). A reader sees none of this: they get the latest on their own.
+   * One status message shows the most useful next thing. The current draft
+   * opens a quick picker; local-save detail stays in the status tooltip/panel.
+   * When there is something to get or send, a click on the status does it
+   * (Get changes, Send now, Update); otherwise it opens the popover. There is
+   * no second button for the same thing. A reader sees none of this: they get
+   * the latest on their own.
    * The words come from the pure `statusLine` (#lib/save-status); the live
    * state comes from the sync controller. The Problems badge stays on the
    * editor toolbar.
@@ -23,6 +21,7 @@
    * No node: builtins or gutterpress value imports.
    */
   import { onMount } from "svelte";
+  import DraftPicker from "#lib/components/DraftPicker.svelte";
   import BookSwitcher from "#lib/components/BookSwitcher.svelte";
   import Icon from "#lib/components/Icon.svelte";
   import StatusPopover from "#lib/components/StatusPopover.svelte";
@@ -35,8 +34,6 @@
     projectDir = null as string | null,
     /** Source mode — the status control only shows for folder sources. */
     sourceMode = "folder" as "folder" | "url",
-    /** Whether the book can back up (an https online copy with a saved sign-in). */
-    canSync = false,
     /** Whether the book has an online copy at all (any address), even one Gutterpress
      *  can't back up to: an unknown state is then "Checking online…", never a bare "Saved". */
     hasRemote = false,
@@ -60,14 +57,15 @@
      *  waiting for the author's Save, not about to save itself — so it reads
      *  "Unsaved changes", never "Saving…". */
     autoSave = true,
-    /** Settings → Saving "Back up online automatically". */
-    autoBackup = true,
     /** Whether a manual force-save is in progress. */
     forceSaving = false,
     /** Whether a manual Back up / Update is in progress. */
     forceSyncing = false,
-    /** A reader sees no status control and no Update. */
+    /** A reader sees no status control. */
     readerMode = false,
+    canSwitchDrafts = false,
+    onBeforeDraftChange = undefined as (() => Promise<boolean>) | undefined,
+    onDraftChanged = undefined as ((dir: string) => void) | undefined,
     /** Books in the open project's repo; switcher shows only when > 1. */
     books = [] as ProjectBookEntry[],
     /** The book the session currently targets. */
@@ -90,8 +88,8 @@
     updatesAvailable = false,
     /** Save now (the click on "Unsaved changes", and Try again after a failed save). */
     onSave = undefined as (() => void | Promise<void>) | undefined,
-    /** Open Book setup on Online. */
-    onOpenBackup = undefined as (() => void) | undefined,
+    /** Open Book setup on Online ("drafts": with its Drafts list open). */
+    onOpenBackup = undefined as ((focus?: "drafts") => void) | undefined,
     /** Open the Problems list on the two-takes entries. */
     onOpenProblems = undefined as (() => void) | undefined,
     /** Turn on version history for a plain folder. */
@@ -100,12 +98,12 @@
     onSaveVersion = undefined as (() => void | Promise<unknown>) | undefined,
     onOpenSettings = undefined as (() => void) | undefined,
     onOpenHelp = undefined as (() => void) | undefined,
+    onOpenAccounts = undefined as (() => void) | undefined,
     /** Called by the folder button: opens the start screen's Books tab. */
     onOpenBooks = undefined as (() => void) | undefined,
   }: {
     projectDir?: string | null;
     sourceMode?: "folder" | "url";
-    canSync?: boolean;
     hasRemote?: boolean;
     classified?: boolean;
     noHistory?: boolean;
@@ -113,13 +111,15 @@
     checked?: boolean;
     decide?: number;
     problemsLoaded?: boolean;
-    autoBackup?: boolean;
     savePhase?: "clean" | "dirty" | "saving" | "error";
     saveError?: string | null;
     autoSave?: boolean;
     forceSaving?: boolean;
     forceSyncing?: boolean;
     readerMode?: boolean;
+    canSwitchDrafts?: boolean;
+    onBeforeDraftChange?: () => Promise<boolean>;
+    onDraftChanged?: (dir: string) => void;
     books?: ProjectBookEntry[];
     activeBookDir?: string | null;
     backup?: LastBackup | null;
@@ -131,12 +131,13 @@
     gettingLatest?: boolean;
     updatesAvailable?: boolean;
     onSave?: () => void | Promise<void>;
-    onOpenBackup?: () => void;
+    onOpenBackup?: (focus?: "drafts") => void;
     onOpenProblems?: () => void;
     onTurnOnHistory?: () => void | Promise<void>;
     onSaveVersion?: () => void | Promise<unknown>;
     onOpenSettings?: () => void;
     onOpenHelp?: () => void;
+    onOpenAccounts?: () => void;
     onOpenBooks?: () => void;
   } = $props();
 
@@ -158,8 +159,6 @@
       savePhase,
       saveError,
       autoSave,
-      autoBackup,
-      canSync,
       forceSaving,
       versionsProblem,
       switchPaused,
@@ -191,6 +190,7 @@
     if (refocus) statusBtn?.focus();
   }
   const busy = $derived(forceSyncing || gettingLatest || forceSaving);
+  const draftBusy = $derived(busy || backup?.state === "syncing" || switchPaused);
 
   /** `fromPopover`: the action came from the panel, so focus goes back to the control; the bar's own button keeps focus where it is. */
   function run(id: StatusActionId, fromPopover = false): void {
@@ -230,14 +230,6 @@
     else popoverOpen = false;
   }
 
-  // The Update button: its tooltip says exactly what it will do.
-  const buttonTitle = $derived(
-    line.button?.action === "get-changes"
-      ? "Get the changes from the online copy. Your own changes stay as they are."
-      : line.button?.action === "back-up"
-        ? "Send your changes to the online copy."
-        : "Get the latest changes from the online copy, then send yours.",
-  );
 
   // Book switcher: only when the open repo actually has more than one book.
   let showBookSwitcher = $derived(!!projectDir && sourceMode === "folder" && books.length > 1);
@@ -245,7 +237,7 @@
 </script>
 
 <div class="status-bar" role="group" aria-label="Application status">
-  <!-- Left cluster: [folder → start screen Books] | [book switcher] | [status] [Update].
+  <!-- Left cluster: [folder → start screen Books] | [book switcher] | [status].
        A divider precedes each group after the first, so a hidden switcher or
        status control leaves no stray line. Settings and help sit at the far right. -->
   <div class="status-left">
@@ -261,6 +253,14 @@
       <span class="divider" aria-hidden="true"></span>
       <BookSwitcher {books} {activeBookDir} onSelect={(path) => onSwitchBook?.(path)} />
     {/if}
+    {#if showStatus && canSwitchDrafts && projectDir}
+      <span class="divider" aria-hidden="true"></span>
+      {#key projectDir}
+        <DraftPicker {projectDir} disabled={draftBusy}
+          beforeChange={() => onBeforeDraftChange?.() ?? Promise.resolve(false)}
+          onChanged={(dir) => onDraftChanged?.(dir)} onManage={() => onOpenBackup?.("drafts")} />
+      {/key}
+    {/if}
     {#if showStatus}
       <span class="divider" aria-hidden="true"></span>
       <div class="status-wrap">
@@ -270,33 +270,26 @@
           bind:this={statusBtn}
           data-state={line.key}
           onclick={clickStatus}
-          title={line.left ? `${line.left}. ${line.title}` : line.title}
+          title={line.title}
           aria-label={line.text}
           aria-haspopup={line.click === "popover" ? "dialog" : undefined}
           aria-expanded={line.click === "popover" ? popoverOpen : undefined}
-        ><Icon name={line.icon} size={13} />{#if line.left}<span class="clause here">{line.left}</span><span class="sep" aria-hidden="true">·</span>{/if}<span class="clause status-text">{line.right}</span></button>
+        ><Icon name={line.icon} size={13} /><span class="status-text">{line.text}</span></button>
         {#if popoverOpen}
           <StatusPopover {line} {busy} onAction={(id) => run(id, true)} onClose={closePopover} />
         {/if}
       </div>
       <!-- Changes only when the state does, never on the minute tick. -->
       <span class="sr-only" aria-live="polite" aria-atomic="true">{line.announce}</span>
-      {#if line.button && canSync}
-        <button
-          type="button"
-          class="status-icon-btn labelled"
-          class:has-updates={line.key === "behind" || line.key === "behind-ahead"}
-          onclick={() => run(line.button!.action, false)}
-          disabled={busy}
-          title={buttonTitle}
-        ><Icon name="refresh-cw" size={14} /><span>{forceSyncing || gettingLatest ? "Updating…" : line.button.label}</span></button>
-      {/if}
     {/if}
   </div>
 
   <div class="shell-actions" aria-label="Application actions">
     <button class="status-icon-btn" onclick={() => onOpenSettings?.()} title="Settings (Ctrl+,)" aria-label="Settings">
       <Icon name="settings" size={14} />
+    </button>
+    <button class="status-icon-btn" onclick={onOpenAccounts} title="Accounts" aria-label="Accounts">
+      <Icon name="circle-user" size={14} />
     </button>
     <button class="status-icon-btn" onclick={onOpenHelp} title="Help" aria-label="Help">
       <Icon name="circle-help" size={14} />
@@ -357,23 +350,6 @@
     outline: 2px solid var(--app-focus-ring);
     outline-offset: 1px;
   }
-  /* Update is the one icon button with a word. With changes waiting online it
-     takes the accent and a dot, so the cue is never colour alone. */
-  .labelled {
-    gap: 4px;
-    font-size: 12px;
-  }
-  .labelled.has-updates {
-    color: var(--app-link);
-    font-weight: 600;
-  }
-  .labelled.has-updates::after {
-    content: "";
-    width: 6px;
-    height: 6px;
-    border-radius: 50%;
-    background: currentColor;
-  }
   .status-icon-btn:disabled {
     cursor: default;
   }
@@ -403,15 +379,10 @@
   .status-control:focus-visible { outline: 2px solid var(--app-focus-ring); outline-offset: 1px; }
   .status-control.pending { font-style: italic; }
   .status-control.warn { color: var(--app-warning-text); }
-  /* The separator is the one thing that fades: text never carries opacity. */
-  .sep { opacity: 0.6; }
   .status-control.error { color: var(--app-error-text); font-weight: 600; }
   /* Narrow (the app's single-pane layout): the line gives way to the buttons beside it. */
-  /* Under 820px the "Saved here" clause moves into the tooltip: icon and the
-     online clause stay. */
   @media screen and (max-width: 820px) {
     .status-control { max-width: 200px; }
-    .status-control .here, .status-control .sep { display: none; }
   }
   .sr-only {
     position: absolute;

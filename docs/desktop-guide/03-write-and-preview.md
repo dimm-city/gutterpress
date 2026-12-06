@@ -33,8 +33,8 @@ table, an image or a [snippet](04-snippets.md).
 
 **Save** (Ctrl+S) saves now; it turns blue when there are unsaved changes. Edits are also saved
 automatically unless you turn that off in Settings → Saving. The status control in the
-status bar starts with **Saved** (for example **Saved on this computer**) and reads **Saving…**
-or **Unsaved changes** while edits are not written yet; [more on it here](09-versions-and-backup.md#the-status-control).
+status bar shows one message: **Saving…** or **Unsaved changes** while edits are not written
+yet, then the status of the online copy when there is one; [more on it here](09-versions-and-backup.md#the-status-control).
 
 ### Pick a class from a list
 
@@ -158,6 +158,14 @@ The page keys work when you are not typing in the editor or a field.
 The **Problems** badge in the editor toolbar checks your book as you work and reads
 **No problems** or a summary. Click it to open the list at the bottom of the editor: problems are
 grouped by file, and clicking one opens the file at the line it is about. Esc closes the list.
+
+The live checks include image file sizes, image transparency and font files. Clicking an image
+or font finding shows the file in its folder. Choose **Run print checks** inside Problems to
+check ink coverage (TAC), image resolution and other print rules. Progress and results stay
+in the panel; **Stop** cancels the check. Nothing is sent, no online changes are brought in,
+and publishing settings stay as they are. If the book has print destinations, their rules
+apply; otherwise its own print rules apply. You can open Problems to run this check even
+when the live checks have found nothing.
 
 ![The Problems panel under the editor, reporting a missing image](images/problems-panel.jpg)
 

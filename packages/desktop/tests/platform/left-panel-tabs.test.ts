@@ -67,20 +67,20 @@ describe("status bar structure", () => {
     return i;
   };
 
-  test("left cluster: Books (folder) button, the book switcher, the one status control, then the Update button", () => {
+  test("left cluster: Books (folder) button, the book switcher, then the one status control", () => {
     const order = [
       at('<Icon name="folder"'),
       at("<BookSwitcher"),
+      at("<DraftPicker"),
       at('class="status-control'),
-      at('class="status-icon-btn labelled"'),
       at('class="shell-actions"'),
     ];
     expect([...order].sort((a, b) => a - b)).toEqual(order);
     expect(at('class="shell-actions"')).toBeGreaterThan(at('class="status-left"'));
   });
 
-  test("right side: only settings then help", () => {
-    const order = [at('class="shell-actions"'), at('name="settings"'), at('name="circle-help"')];
+  test("right side: Settings, Accounts, Help", () => {
+    const order = [at('class="shell-actions"'), at('name="settings"'), at('name="circle-user"'), at('name="circle-help"')];
     expect([...order].sort((a, b) => a - b)).toEqual(order);
     expect(markup).not.toContain("status-right");
   });
@@ -91,28 +91,13 @@ describe("status bar structure", () => {
     expect(markup).not.toContain("SyncStatusPill");
   });
 
-  /** The one Update button: the last block of the left cluster, inside the block a reader never gets. */
-  const update = () => {
-    const start = at("{#if line.button && canSync}");
-    return markup.slice(start, markup.indexOf("</div>", start));
-  };
-
-  test("a reader gets no status control and no Update button", () => {
+  test("a reader gets no status control, and there is no second button to get or send", () => {
     expect(markup).toContain("{#if showStatus}");
     expect(src).toContain("showStatus = $derived(!!projectDir && sourceMode === \"folder\" && !readerMode)");
-    expect(update()).toContain("run(line.button!.action, false)");
-    // The old Get latest and Sync buttons are gone: one button, driven by the state.
+    // The old Get latest, Sync and Update buttons are gone: the status itself gets and sends.
     expect(markup).not.toContain("get-latest");
     expect(markup).not.toContain('"Sync"');
-    expect(markup.match(/class="status-icon-btn labelled"/g)).toHaveLength(1);
-  });
-
-  test("the Update button is disabled while a pass runs, shows Updating…, and its tooltip says what it does", () => {
-    const block = update();
-    expect(block).toContain("disabled={busy}");
-    expect(block).toContain('"Updating…"');
-    expect(block).toContain("title={buttonTitle}");
-    expect(src).toContain("const busy = $derived(forceSyncing || gettingLatest || forceSaving)");
+    expect(markup).not.toContain("labelled");
     // Back up now lives in the status popover and Book setup, not as a second button in the bar.
     expect(markup).not.toContain("Back up now");
   });
@@ -122,7 +107,7 @@ describe("status bar structure", () => {
       /\{#if showBookSwitcher\}\s*<span class="divider" aria-hidden="true"><\/span>\s*<BookSwitcher[^\n]*\n\s*\{\/if\}/,
     );
     expect(markup).toMatch(/\{#if showStatus\}\s*<span class="divider" aria-hidden="true"><\/span>\s*<div class="status-wrap">\s*<button[^>]*class="status-control/);
-    expect(markup.match(/class="divider"/g)).toHaveLength(2);
+    expect(markup.match(/class="divider"/g)).toHaveLength(3);
   });
 
   test("aria-live carries only the time-free line, so the minute tick is silent", () => {

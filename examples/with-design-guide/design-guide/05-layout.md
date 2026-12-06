@@ -85,7 +85,7 @@ position word plus optional size and spacing words that compose:
   <div style="float: right; width: 30%; margin: 0 0 1em 1em; background: var(--color-tint); border: var(--border-thin); height: 60pt; display: flex; align-items: center; justify-content: center;">
     <span style="font-family: var(--font-display); font-size: var(--fs-small); color: var(--color-ink-faint);">.gp-right .gp-size-30</span>
   </div>
-  <p>A 30%-width right float via <code>{.gp-right .gp-size-30}</code> &mdash; no stylesheet required. Sizes (<code>.gp-size-10</code> to <code>.gp-size-90</code>) and wrap spacing (<code>.gp-tight/.gp-loose</code>) compose with either float, and <code>.gp-center</code>/<code>.gp-full</code>/<code>.gp-bleed</code> cover the no-wrap layouts.</p>
+  <p>A 30%-width right float via <code>{.gp-right .gp-size-30}</code> &mdash; no stylesheet required. Sizes (<code>.gp-size-10</code> to <code>.gp-size-90</code>) and wrap spacing (<code>.gp-tight/.gp-loose</code>) compose with either float, and <code>.gp-center</code>/<code>.gp-full-width</code>/<code>.gp-bleed</code> cover the no-wrap layouts.</p>
   <p style="clear: both;">Inside an <code>@page</code> block, <code>{.gp-pin .gp-bottom .gp-right}</code> pins an image to the page corner instead of flowing. See the User Guide's Chapter 3 for the full vocabulary.</p>
 </div>
 </div>
@@ -155,8 +155,9 @@ Content that must not split across a page break.
 <tr><td>@columns 3</td><td>@columns 3 &hellip; @end-columns</td><td>Three narrow columns for dense lists</td></tr>
 <tr><td>.img-float-right</td><td>![alt](src){.img-float-right}</td><td>Float image right, 44% width, text wraps</td></tr>
 <tr><td>.img-float-left</td><td>![alt](src){.img-float-left}</td><td>Float image left, 44% width, text wraps</td></tr>
-<tr><td>.gp-left / .gp-right / .gp-center / .gp-full / .gp-bleed</td><td>![alt](src){.gp-right}</td><td>Core image positions (no project CSS needed)</td></tr>
+<tr><td>.gp-left / .gp-right / .gp-center / .gp-bleed</td><td>![alt](src){.gp-right}</td><td>Core image positions (no project CSS needed)</td></tr>
 <tr><td>.gp-size-10 &hellip; .gp-size-90</td><td>![alt](src){.gp-right .gp-size-30}</td><td>Core image sizes &mdash; 10% to 90% of the column, in 10% steps</td></tr>
+<tr><td>.gp-full-width / .gp-full-height / .gp-full</td><td>![alt](src){.gp-full-width}</td><td>The full width, the full height, or both (cropped to fill)</td></tr>
 <tr><td>.gp-shape</td><td>![alt](src){.gp-right .gp-shape}</td><td>Wrap text to a floated image's alpha silhouette</td></tr>
 <tr><td>.gp-pin (+ .gp-top/.gp-bottom/.gp-left/.gp-right)</td><td>![alt](src){.gp-pin .gp-bottom}</td><td>Pin an image to its @page container instead of flowing, on the printer's art-safe line of its edges</td></tr>
 <tr><td>.no-break</td><td>@section .no-break</td><td>Prevent block from splitting across pages</td></tr>

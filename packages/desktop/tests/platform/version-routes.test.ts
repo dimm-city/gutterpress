@@ -5,6 +5,8 @@
  *  - `vcs/version-changes` validates the id, then lists one version's
  *    changed files;
  *  - `vcs/online-versions` forwards to the lib with the host's token store;
+ *  - `vcs/online-compare` forwards to the lib with the host's token store,
+ *    and `vcs/online-compare-file` validates the path first;
  *  - `vcs/compare-file` validates the id and the path before the lib sees
  *    them;
  *  - `vcs/open-version-preview` / `close-version-preview` reach the host's
@@ -17,6 +19,8 @@ import { makeHostServices } from "../support/host-services-fake";
 import { setLibForTests, type LibModule } from "../../src/routes/api/_lib/route";
 import { POST as listSnapshotsPage } from "../../src/routes/api/vcs/list-snapshots-page/+server";
 import { POST as onlineVersions } from "../../src/routes/api/vcs/online-versions/+server";
+import { POST as onlineCompare } from "../../src/routes/api/vcs/online-compare/+server";
+import { POST as onlineCompareFile } from "../../src/routes/api/vcs/online-compare-file/+server";
 import { POST as versionChanges } from "../../src/routes/api/vcs/version-changes/+server";
 import { POST as compareFile } from "../../src/routes/api/vcs/compare-file/+server";
 import { POST as openVersionPreview } from "../../src/routes/api/vcs/open-version-preview/+server";
@@ -140,6 +144,31 @@ describe("POST /api/vcs/online-versions", () => {
     fakeLib({ listOnlineVersions: async (o: { maxAgeMs: number }) => ((seen = o), { entries: [] }) });
     await onlineVersions({ request: request({ projectDir: "/abs/project", maxAgeMs: 0 }) } as never);
     expect(seen!.maxAgeMs).toBe(0);
+  });
+});
+
+describe("POST /api/vcs/online-compare + online-compare-file", () => {
+  test("compare forwards with the host's token store; the file route validates the path, then forwards", async () => {
+    const services = openProject();
+    let seen: { projectDir: string; tokenStore: unknown; maxAgeMs: number } | null = null;
+    const calls: unknown[] = [];
+    fakeLib({
+      compareWithOnline: async (o: typeof seen) => ((seen = o), { here: [], online: [] }),
+      compareWithOnlineFile: async (...args: unknown[]) => (calls.push(args), { binary: false, online: "a", here: "b" }),
+    });
+    const res = await onlineCompare({ request: request({ projectDir: "/abs/project" }) } as never);
+    expect(await res.json()).toEqual({ here: [], online: [] });
+    expect(seen!.projectDir).toBe("/abs/project");
+    expect(seen!.tokenStore).toBe(services.remote.tokenStore);
+    expect(seen!.maxAgeMs).toBe(20_000);
+    for (const path of ["", "/etc/passwd", "../x.md", "C:\\x.md", undefined]) {
+      const { status } = await caught(onlineCompareFile({ request: request({ projectDir: "/abs/project", path }) } as never));
+      expect(status).toBe(400);
+    }
+    expect(calls).toEqual([]);
+    const file = await onlineCompareFile({ request: request({ projectDir: "/abs/project", path: "chapters/a.md" }) } as never);
+    expect(await file.json()).toEqual({ binary: false, online: "a", here: "b" });
+    expect(calls).toEqual([["/abs/project", "chapters/a.md"]]);
   });
 });
 

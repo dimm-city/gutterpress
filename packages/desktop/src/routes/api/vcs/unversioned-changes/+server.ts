@@ -2,13 +2,13 @@ import { friendlyVcsError } from '../../../../../electron/server-bridge/friendly
 import { defineRoute, loadLib, requireProjectDir } from '../../_lib/route';
 import type { RequestHandler } from './$types';
 
-// "Saved, but not in a version yet": how many files changed since the book's
+// "Saved, but not in a version yet": the files that changed since the book's
 // last version. The save-status dialog reads it to reconcile "your edits are
 // saved" with "your last version is days old". Read-only — the lib walks the
 // working tree against the index with isomorphic-git (no system git, §7) and
 // never touches history. Counts the OPEN BOOK's folder only (a book inside a
 // larger repo ignores its siblings) and skips app-written plugin files.
-// `changedFiles` is null for a plain folder (no version history to compare
+// `files` (repo-relative) is null for a plain folder (no version history to compare
 // against); `stale` means a crashed version attempt may have left staged work.
 
 export const POST: RequestHandler = defineRoute<{ projectDir: string }>({
@@ -17,8 +17,8 @@ export const POST: RequestHandler = defineRoute<{ projectDir: string }>({
   }),
   call: async ({ body }) => {
     const lib = await loadLib();
-    const found = await lib.countUnversionedChanges(body.projectDir);
-    return { changedFiles: found ? found.changedFiles : null, stale: found ? found.stale : false };
+    const found = await lib.listUnversionedChanges(body.projectDir);
+    return { files: found ? found.files : null, stale: found ? found.stale : false };
   },
   onError: (e) => friendlyVcsError(e, 'vcs/unversioned-changes'),
 });

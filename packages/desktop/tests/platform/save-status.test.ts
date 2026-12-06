@@ -6,7 +6,7 @@
  */
 import { describe, expect, test } from "bun:test";
 import { bannedTermsIn } from "../../../cli/src/test-helpers/vocabulary";
-import { NOTHING_NEW_NOTICE, saveFailureReason, statusLine, versionsLine, type BackupSyncState, type StatusBackup, type StatusLineInput } from "../../src/lib/save-status";
+import { NOTHING_NEW_NOTICE, saveFailureReason, statusLine, type BackupSyncState, type StatusBackup, type StatusLineInput } from "../../src/lib/save-status";
 
 const NOW = Date.parse("2026-09-30T12:00:00Z");
 const MIN = 60_000;
@@ -39,6 +39,16 @@ const text = (over?: Over) => statusLine(input(over)).text;
 const key = (over?: Over) => statusLine(input(over)).key;
 
 describe("statusLine: saving", () => {
+  test("one message replaces the redundant local/online pair; save context stays available", () => {
+    for (const sync of ["synced", "unsent", "offline", "auth", "error", "syncing"] as const) {
+      const line = statusLine(input({ hasRemote: true, sync }));
+      expect(line.text).not.toContain("Saved here");
+      expect(line.text).not.toContain(" · ");
+    }
+    const unsaved = statusLine(input({ savePhase: "dirty", autoSave: false, saveKey: "Cmd+S" }));
+    expect(unsaved.text).toBe("Unsaved changes");
+    expect(unsaved.title).toContain("Cmd+S");
+  });
   test("typing is 'Saving…', in flight, and a click does nothing", () => {
     for (const savePhase of ["dirty", "saving"] as const) {
       expect(statusLine(input({ savePhase }))).toMatchObject({ text: "Saving…", icon: "refresh-cw", tone: "pending", click: "none" });
@@ -48,7 +58,7 @@ describe("statusLine: saving", () => {
 
   test("with autosave off, unsaved work is 'Unsaved changes', and the click saves", () => {
     expect(statusLine(input({ savePhase: "dirty", autoSave: false }))).toMatchObject({
-      text: "Unsaved changes · Ctrl+S to save",
+      text: "Unsaved changes",
       headline: "Unsaved changes",
       icon: "pen-line",
       tone: "warn",
@@ -56,7 +66,7 @@ describe("statusLine: saving", () => {
       clickAction: "save",
     });
     expect(text({ savePhase: "dirty", autoSave: false, forceSaving: true })).toBe("Saving…");
-    expect(text({ savePhase: "dirty", autoSave: false, saveKey: "Cmd+S" })).toBe("Unsaved changes · Cmd+S to save");
+    expect(text({ savePhase: "dirty", autoSave: false, saveKey: "Cmd+S" })).toBe("Unsaved changes");
   });
 
   test("a failed save outranks everything, shows the reason and offers Try again", () => {
@@ -71,80 +81,74 @@ describe("statusLine: where it stands with the online copy", () => {
   const online = { hasRemote: true };
 
   test("an online copy with no answer yet says it is checking, never a bare 'Saved'", () => {
-    expect(statusLine(input(online))).toMatchObject({ key: "checking", text: "Saved here · Checking online…", tone: "pending" });
-    expect(text({ ...online, sync: "idle" })).toBe("Saved here · Checking online…");
+    expect(statusLine(input(online))).toMatchObject({ key: "checking", text: "Checking online…", tone: "pending" });
+    expect(text({ ...online, sync: "idle" })).toBe("Checking online…");
   });
 
   test("once the renderer's own check has answered, it stops saying it is checking", () => {
-    expect(statusLine(input({ ...online, checked: true }))).toMatchObject({ key: "nothing-new", text: "Saved here · Nothing new online" });
+    expect(statusLine(input({ ...online, checked: true }))).toMatchObject({ key: "nothing-new", text: "Nothing new online" });
   });
 
   test("online carries a relative time that follows the clock", () => {
     const at = ago(3 * MIN);
-    expect(text({ ...online, sync: "synced", extra: { lastSyncAt: at } })).toBe("Saved here · Saved online 3 minutes ago");
-    expect(statusLine(input({ ...online, sync: "synced", extra: { lastSyncAt: at }, now: NOW + 60 * MIN })).text).toBe("Saved here · Saved online 1 hour ago");
-    expect(statusLine(input({ ...online, sync: "synced", extra: { lastSyncAt: ago(2 * 60 * MIN) } })).text).toBe("Saved here · Saved online 2 hours ago");
-    expect(text({ ...online, sync: "synced", extra: { lastSyncAt: ago(0) } })).toBe("Saved here · Saved online just now");
-    expect(text({ ...online, sync: "synced" })).toBe("Saved here · Saved online");
+    expect(text({ ...online, sync: "synced", extra: { lastSyncAt: at } })).toBe("Sent 3 minutes ago");
+    expect(statusLine(input({ ...online, sync: "synced", extra: { lastSyncAt: at }, now: NOW + 60 * MIN })).text).toBe("Sent 1 hour ago");
+    expect(statusLine(input({ ...online, sync: "synced", extra: { lastSyncAt: ago(2 * 60 * MIN) } })).text).toBe("Sent 2 hours ago");
+    expect(text({ ...online, sync: "synced", extra: { lastSyncAt: ago(0) } })).toBe("Sent just now");
+    expect(text({ ...online, sync: "synced" })).toBe("Sent");
   });
 
   test("the announcement leaves the time out, so a minute ticking over is not announced", () => {
     const at = (m: number) => statusLine(input({ ...online, sync: "synced", extra: { lastSyncAt: ago(m * MIN) } })).announce;
     expect(at(1)).toBe(at(40));
-    expect(at(1)).toBe("Saved here · Saved online");
+    expect(at(1)).toBe("Sent");
   });
 
   test("a local-only answer is marked as still being confirmed in the tooltip", () => {
     const l = statusLine(input({ ...online, sync: "synced", extra: { lastSyncAt: ago(2 * MIN), local: true } }));
-    expect(l.text).toBe("Saved here · Saved online 2 minutes ago");
+    expect(l.text).toBe("Sent 2 minutes ago");
     expect(l.title).toContain("Checking online in the background");
   });
 
   test("sending, from the host or a manual pass", () => {
-    expect(statusLine(input({ ...online, sync: "syncing" }))).toMatchObject({ key: "backing-up", text: "Saved here · Sending…", tone: "pending" });
-    expect(text({ ...online, backingUp: true, sync: "synced" })).toBe("Saved here · Sending…");
-    expect(text({ ...online, gettingLatest: true })).toBe("Saved here · Getting changes…");
+    expect(statusLine(input({ ...online, sync: "syncing" }))).toMatchObject({ key: "backing-up", text: "Sending…", tone: "pending" });
+    expect(text({ ...online, backingUp: true, sync: "synced" })).toBe("Sending…");
+    expect(text({ ...online, gettingLatest: true })).toBe("Getting the latest…");
   });
 
-  test("in manual mode the Update button stays while a pass runs (the bar shows it disabled)", () => {
-    expect(statusLine(input({ ...online, canSync: true, autoBackup: false, backingUp: true })).button).toEqual({ label: "Update", action: "update" });
-    expect(statusLine(input({ ...online, canSync: true, autoBackup: true, backingUp: true })).button).toBeUndefined();
+  test("Sending, from the host or the author, is only the status", () => {
+    for (const state of [{ sync: "syncing" as const }, { backingUp: true, sync: "synced" as const }]) {
+      expect(statusLine(input({ ...online, ...state }))).toMatchObject({ text: "Sending…", click: "popover" });
+    }
   });
 
   test("sending outranks the ahead/behind it is about to fix", () => {
     expect(key({ ...online, backingUp: true, sync: "synced", updatesAvailable: true, extra: { ahead: 2 } })).toBe("backing-up");
   });
 
-  test("ahead: a count when the host gave one, a Send button and a Send now action", () => {
-    const l = statusLine(input({ ...online, canSync: true, sync: "unsent", extra: { ahead: 3 } }));
-    expect(l).toMatchObject({ key: "ahead", text: "Saved here · 3 changes not online yet", icon: "cloud-upload", tone: "warn" });
-    expect(l.primary).toEqual({ id: "back-up", label: "Send now" });
-    expect(l.button).toEqual({ label: "Send now", action: "back-up" });
-    expect(text({ ...online, sync: "synced", extra: { ahead: 1 } })).toBe("Saved here · 1 change not online yet");
-    expect(text({ ...online, sync: "unsent" })).toBe("Saved here · Not online yet");
+  test("ahead: a count when the host gave one; a click sends", () => {
+    const l = statusLine(input({ ...online, sync: "unsent", extra: { ahead: 3 } }));
+    expect(l).toMatchObject({ key: "ahead", text: "3 versions not online yet", icon: "cloud-upload", tone: "warn", click: "action", clickAction: "back-up" });
+    expect(text({ ...online, sync: "synced", extra: { ahead: 1 } })).toBe("1 version not online yet");
+    expect(text({ ...online, sync: "unsent" })).toBe("Not online yet");
   });
 
-  test("behind: from the check or the host, with a Get the changes action", () => {
+  test("behind: from the check or the host; a click gets the changes", () => {
     for (const over of [{ updatesAvailable: true, sync: "synced" as const }, { sync: "synced" as const, extra: { behind: true } }]) {
       const l = statusLine(input({ ...online, ...over }));
-      expect(l).toMatchObject({ key: "behind", text: "Saved here · New changes online", icon: "cloud-download", tone: "plain" });
-      expect(l.primary).toEqual({ id: "get-changes", label: "Get changes" });
-      expect(l.button).toEqual({ label: "Get changes", action: "get-changes" });
+      expect(l).toMatchObject({ key: "behind", text: "New changes online", icon: "cloud-download", tone: "plain", click: "action", clickAction: "get-changes" });
     }
   });
 
   test("behind and ahead is one Update", () => {
     const l = statusLine(input({ ...online, updatesAvailable: true, sync: "unsent", extra: { ahead: 2 } }));
-    expect(l).toMatchObject({ key: "behind-ahead", text: "Saved here · Changes here and online", headline: "New changes online and on this computer" });
-    expect(l.detail).toBe("Update brings in the online changes, then sends yours. If the same passage changed in both places, you'll choose which to keep.");
-    expect(l.primary).toEqual({ id: "update", label: "Update" });
-    expect(l.button).toEqual({ label: "Update", action: "update" });
+    expect(l).toMatchObject({ key: "behind-ahead", text: "Changes here and online", click: "action", clickAction: "update" });
   });
 
   test("offline", () => {
     expect(statusLine(input({ ...online, sync: "offline" }))).toMatchObject({
       key: "offline",
-      text: "Saved here · Offline — will send when you're back",
+      text: "Offline — will send when you're back",
       icon: "cloud-off",
     });
   });
@@ -153,7 +157,7 @@ describe("statusLine: where it stands with the online copy", () => {
     for (const sync of ["auth", "connect"] as const) {
       expect(statusLine(input({ ...online, sync }))).toMatchObject({
         key: "sign-in",
-        text: "Saved here · Sign in to send",
+        text: "Sign in to send",
         icon: "key-round",
         tone: "warn",
         click: "action",
@@ -165,7 +169,7 @@ describe("statusLine: where it stands with the online copy", () => {
   });
 
   test("an online copy that can't be found is its own state", () => {
-    expect(statusLine(input({ ...online, sync: "not-found" }))).toMatchObject({ key: "not-found", text: "Saved here · Can't find the online copy" });
+    expect(statusLine(input({ ...online, sync: "not-found" }))).toMatchObject({ key: "not-found", text: "Can't find the online copy" });
   });
 
   test("the host's 'can't find this online copy' error reads as not found", () => {
@@ -175,43 +179,43 @@ describe("statusLine: where it stands with the online copy", () => {
 
   test("a paused backup shows the host's own explanation as the tooltip and in the popover", () => {
     const l = statusLine(input({ ...online, sync: "error", message: "The online copy is full." }));
-    expect(l).toMatchObject({ key: "paused", text: "Saved here · Sending paused", title: "The online copy is full." });
+    expect(l).toMatchObject({ key: "paused", text: "Sending paused", title: "The online copy is full." });
     expect(l.detail).toContain("The online copy is full.");
-    expect(l.primary).toEqual({ id: "open-backup", label: "Open online storage" }); // "full" is not cleared by waiting
+    expect(l.primary).toEqual({ id: "open-backup", label: "Open Online" }); // "full" is not cleared by waiting
   });
 
   test("an online copy Gutterpress can't send over is said plainly", () => {
     // Claims nothing about what is or isn't online.
-    expect(text({ ...online, sync: "local" })).toBe("Saved here · Online copy managed outside Gutterpress");
-    expect(text({ ...online, remoteNeeds: "own-tools" })).toBe("Saved here · Online copy managed outside Gutterpress");
+    expect(text({ ...online, sync: "local" })).toBe("Online copy managed outside Gutterpress");
+    expect(text({ ...online, remoteNeeds: "own-tools" })).toBe("Online copy managed outside Gutterpress");
   });
 });
 
 describe("statusLine: no online copy", () => {
   test("versions but no online copy", () => {
-    expect(text({ sync: "local" })).toBe("Saved here · Not online yet");
+    expect(text({ sync: "local" })).toBe("Not online yet");
     expect(statusLine(input())).toMatchObject({ key: "no-online", icon: "laptop" });
     expect(statusLine(input()).primary).toEqual({ id: "open-backup", label: "Put this book online…" });
   });
 
   test("a plain folder has no version history, and says how to get it", () => {
     const l = statusLine(input({ noHistory: true }));
-    expect(l).toMatchObject({ key: "no-history", text: "Saved here · No version history", icon: "history" });
+    expect(l).toMatchObject({ key: "no-history", text: "No version history", icon: "history" });
     expect(l.primary).toEqual({ id: "turn-on-history", label: "Turn on version history" });
   });
 
-  test("before the book is classified, nothing is claimed beyond 'Saved here'", () => {
-    expect(statusLine(input({ classified: false }))).toMatchObject({ key: "unknown", text: "Saved here" });
+  test("before the book is classified, nothing is claimed beyond 'Saved'", () => {
+    expect(statusLine(input({ classified: false }))).toMatchObject({ key: "unknown", text: "Saved" });
   });
 });
 
 describe("statusLine: two takes", () => {
   test("outranks a quiet or noisy online copy, counts passages, and a click opens the list", () => {
     const l = statusLine(input({ hasRemote: true, sync: "synced", decide: 2 }));
-    expect(l).toMatchObject({ key: "decide", text: "Saved here · 2 passages to decide", icon: "triangle-alert", tone: "warn", click: "action", clickAction: "open-problems" });
-    expect(text({ hasRemote: true, sync: "offline", decide: 1 })).toBe("Saved here · 1 passage to decide");
+    expect(l).toMatchObject({ key: "decide", text: "2 passages to decide", icon: "triangle-alert", tone: "warn", click: "action", clickAction: "open-problems" });
+    expect(text({ hasRemote: true, sync: "offline", decide: 1 })).toBe("1 passage to decide");
     // Before the Problems list has loaded the host's count fills in; after, the list is the truth.
-    expect(text({ sync: "synced", extra: { decide: 3 }, hasRemote: true })).toBe("Saved here · 3 passages to decide");
+    expect(text({ sync: "synced", extra: { decide: 3 }, hasRemote: true })).toBe("3 passages to decide");
     expect(key({ sync: "synced", extra: { decide: 3 }, hasRemote: true, problemsLoaded: true, decide: 0 })).toBe("backed-up");
   });
 
@@ -228,7 +232,7 @@ describe("statusLine: versions that need attention", () => {
     for (const sync of [undefined, "local", "synced", "unsent"] as const) {
       expect(statusLine(input({ versionsProblem: problem, sync }))).toMatchObject({
         key: "versions-failing",
-        text: "Saved here · Versions need attention",
+        text: "Versions need attention",
         title: problem.message,
         icon: "triangle-alert",
         tone: "warn",
@@ -243,9 +247,9 @@ describe("statusLine: versions that need attention", () => {
 
   test("never hides a sign-in, a pause or a backup in flight", () => {
     const online = { hasRemote: true, versionsProblem: problem };
-    expect(text({ ...online, sync: "auth" })).toBe("Saved here · Sign in to send");
-    expect(text({ ...online, sync: "error" })).toBe("Saved here · Sending paused");
-    expect(text({ ...online, sync: "syncing" })).toBe("Saved here · Sending…");
+    expect(text({ ...online, sync: "auth" })).toBe("Sign in to send");
+    expect(text({ ...online, sync: "error" })).toBe("Sending paused");
+    expect(text({ ...online, sync: "syncing" })).toBe("Sending…");
   });
 
   test("does not hide a save in flight either", () => {
@@ -267,21 +271,11 @@ describe("statusLine: precedence", () => {
 });
 
 describe("statusLine: buttons, tooltips and tone shapes", () => {
-  test("the bar button shows only when there is something to get or send", () => {
-    const base = { hasRemote: true, canSync: true, autoBackup: false } as const;
-    expect(statusLine(input({ ...base, sync: "synced", extra: { lastSyncAt: ago(MIN) } })).button).toBeUndefined();
-    expect(statusLine(input({ ...base, autoBackup: true, sync: "synced", extra: { lastSyncAt: ago(MIN) } })).button).toBeUndefined();
-    expect(statusLine(input({ ...base, checked: true })).button).toBeUndefined();
-  });
-
-  test("one name per action: Get changes, Send now, Update only for both", () => {
-    const base = { hasRemote: true, canSync: true } as const;
-    const behind = statusLine(input({ ...base, updatesAvailable: true, sync: "synced" }));
-    const ahead = statusLine(input({ ...base, sync: "unsent" }));
-    const both = statusLine(input({ ...base, updatesAvailable: true, sync: "unsent" }));
-    expect([behind.button?.label, behind.primary?.label]).toEqual(["Get changes", "Get changes"]);
-    expect([ahead.button?.label, ahead.primary?.label]).toEqual(["Send now", "Send now"]);
-    expect([both.button?.label, both.primary?.label]).toEqual(["Update", "Update"]);
+  test("a click does the fix only when there is something to get or send; otherwise it explains", () => {
+    const base = { hasRemote: true } as const;
+    expect(statusLine(input({ ...base, sync: "synced", extra: { lastSyncAt: ago(MIN) } })).click).toBe("popover");
+    expect(statusLine(input({ ...base, checked: true })).click).toBe("popover");
+    expect(statusLine(input({ ...base, sync: "unsent" })).clickAction).toBe("back-up");
   });
 
   test("Send now in the backed-up popover is the quiet button", () => {
@@ -292,10 +286,10 @@ describe("statusLine: buttons, tooltips and tone shapes", () => {
 
   test("a pause that waiting won't fix sends the author to Online; a transient one offers Try again", () => {
     const full = statusLine(input({ hasRemote: true, sync: "error", message: "The online copy is full." }));
-    expect(full.primary).toEqual({ id: "open-backup", label: "Open online storage" });
+    expect(full.primary).toEqual({ id: "open-backup", label: "Open Online" });
     const net = statusLine(input({ hasRemote: true, sync: "error", message: "The connection timed out. Try again in a moment." }));
     expect(net.primary).toEqual({ id: "try-again", label: "Try again" });
-    expect(net.secondary).toEqual({ id: "open-backup", label: "Open online storage" });
+    expect(net.secondary).toEqual({ id: "open-backup", label: "Open Online" });
     expect(net.detail).toBe("Sending stopped for now. Your work is safe on this computer.");
     expect(statusLine(input({ hasRemote: true, sync: "error" })).primary?.id).toBe("try-again");
   });
@@ -310,7 +304,7 @@ describe("statusLine: buttons, tooltips and tone shapes", () => {
     }
     expect(statusLine(input({ hasRemote: true, sync: "offline" })).headline).toBe("You're offline");
     expect(statusLine(input({ savePhase: "error" })).headline).toBe("Couldn't save");
-    expect(statusLine(input({ hasRemote: true, sync: "synced", extra: { lastSyncAt: ago(0) } })).headline).toBe("Saved online just now");
+    expect(statusLine(input({ hasRemote: true, sync: "synced", extra: { lastSyncAt: ago(0) } })).headline).toBe("Sent just now");
   });
 
   test("the checking popover says what was last known", () => {
@@ -381,31 +375,9 @@ describe("vocabulary", () => {
   });
 });
 
-describe("versionsLine: the line about this computer", () => {
-  test("names when the last version was made", () => {
-    expect(versionsLine({ lastVersionAt: NOW - 10 * MIN, changedFiles: 0, now: NOW })).toBe("Saved · last version 10 minutes ago");
-    expect(versionsLine({ lastVersionAt: NOW - 3 * DAY, changedFiles: null, now: NOW })).toBe("Saved · last version 3 days ago");
-    expect(versionsLine({ lastVersionAt: NOW, changedFiles: 0, now: NOW })).toBe("Saved · last version just now");
-  });
-
-  test("says how many files are saved but not in a version yet", () => {
-    expect(versionsLine({ lastVersionAt: NOW - DAY, changedFiles: 1, now: NOW })).toBe("Saved · last version 1 day ago · 1 file not in a version yet");
-    expect(versionsLine({ lastVersionAt: NOW - DAY, changedFiles: 4, now: NOW })).toBe("Saved · last version 1 day ago · 4 files not in a version yet");
-  });
-
-  test("work a crashed attempt may have left is not claimed as safe", () => {
-    expect(versionsLine({ lastVersionAt: NOW - DAY, changedFiles: 0, stale: true, now: NOW })).toBe(
-      "Saved · last version 1 day ago · some recent work may not be in a version yet",
-    );
-  });
-
-  test("a book with no versions yet says so", () => {
-    expect(versionsLine({ lastVersionAt: null, changedFiles: 0, now: NOW })).toBe("Saved · no versions yet");
-  });
-
+describe("NOTHING_NEW_NOTICE", () => {
   test("never uses a banned term", () => {
-    const all = [versionsLine({ lastVersionAt: NOW, changedFiles: 2, now: NOW }), NOTHING_NEW_NOTICE].join(" ");
-    expect(bannedTermsIn(all)).toEqual([]);
+    expect(bannedTermsIn(NOTHING_NEW_NOTICE)).toEqual([]);
   });
 });
 
@@ -434,7 +406,7 @@ describe("an unfinished revision switch (#516)", () => {
   test("says saving is paused, in amber, and opens Online", () => {
     const l = statusLine(input({ switchPaused: true, hasRemote: true, sync: "synced" }));
     expect(l.key).toBe("switch-paused");
-    expect(l.text).toBe("Saved here · Saving is paused — see Drafts");
+    expect(l.text).toBe("Saving is paused — see Drafts");
     expect(l.tone).toBe("warn");
     expect(l.click).toBe("action");
     expect(l.clickAction).toBe("open-backup");

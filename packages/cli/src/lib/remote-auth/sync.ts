@@ -44,7 +44,7 @@ import { randomUUID } from "node:crypto";
 import pkg from "../../../package.json" with { type: "json" };
 import { defaultGitHttp } from "./git-http.ts";
 
-import { countUnversionedChanges, DEFAULT_BRANCH, isContained, readRevisionRefs, resolveGitAuthor, withRepoLock } from "../source-provider.ts";
+import { listUnversionedChanges, DEFAULT_BRANCH, isContained, readRevisionRefs, resolveGitAuthor, withRepoLock } from "../source-provider.ts";
 import { errorLogData, type LogData, resolveLogger } from "./operation-log.ts";
 import { convergeMerge } from "./converge-merge.ts";
 import { pushRef } from "./push.ts";
@@ -633,8 +633,8 @@ export async function localBackupStatus(
   const pending =
     options.countUnversioned === false
       ? null
-      : await countUnversionedChanges(projectDir, { repair: false }).catch(() => null);
-  const unversioned = pending ? pending.changedFiles + (pending.stale ? 1 : 0) : 0;
+      : await listUnversionedChanges(projectDir, { repair: false }).catch(() => null);
+  const unversioned = pending ? pending.files.length + (pending.stale ? 1 : 0) : 0;
   const unsaved = unversioned > 0 ? { unversioned } : {};
   const there = online.get(current);
   if (!there) return { state: "unsent", ahead: 0, behind: false, ...unsaved, ...main };

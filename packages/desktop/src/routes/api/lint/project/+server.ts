@@ -13,7 +13,7 @@ export const POST: RequestHandler = defineRoute<{ projectDir: string }>({
     try {
       execution = await lib.executeValidation({
         input: projectDir,
-        category: 'source',
+        category: 'source,asset',
         phase: 'pre-build',
       });
     } catch (e) {
@@ -40,8 +40,9 @@ export const POST: RequestHandler = defineRoute<{ projectDir: string }>({
         line: r.line,
         column: r.column,
         severity: r.severity,
-        message: r.message,
+        message: `${r.target ? `[${r.target}] ` : ''}${r.message}`,
         source: r.checkId,
+        ...(r.code ? { code: r.code } : {}),
       };
     });
   },

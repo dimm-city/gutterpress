@@ -286,7 +286,7 @@ export {
   providerFor,
   restoreVersionWithBackup,
   isNoChangesError,
-  countUnversionedChanges,
+  listUnversionedChanges,
   whenGitIdle,
   AUTO_SNAPSHOT_MESSAGE,
   RESTORE_BACKUP_MESSAGE,
@@ -325,10 +325,12 @@ export {
   listVersionChanges,
   listOnlineVersions,
   compareVersionFile,
+  compareWithOnline,
+  compareWithOnlineFile,
   exportVersionTree,
   VERSION_CHANGES_SHOWN,
 } from "../lib/version-changes.ts";
-export type { VersionEntry, OnlineVersionEntry, MainDraftAhead, VersionChanges, VersionFileChange, CompareBase } from "../lib/version-changes.ts";
+export type { VersionEntry, OnlineVersionEntry, MainDraftAhead, VersionChanges, VersionFileChange, CompareBase, ComparedFile, OnlineComparison } from "../lib/version-changes.ts";
 
 // ── Host-timer cadence policy (auto-snapshot / auto-sync delays) ──────────────
 export {

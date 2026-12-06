@@ -124,6 +124,12 @@ export interface ProjectSessionDeps {
   classifyProject: (dir: string) => Promise<ProjectClassification>;
   /** Persist the re-detected source hint (fire-and-forget on the component side). */
   setDesktopPrefs: (prefs: Record<string, unknown>) => Promise<unknown>;
+  /**
+   * Follow the book's drafts as Drafts reads and settles them (the shared
+   * online-copy snapshot): `onChange` gets whether a switch is unfinished.
+   * Returns the call that stops following.
+   */
+  followDrafts?: (dir: string, onChange: (unfinishedSwitch: boolean) => void) => () => void;
 }
 
 export class ProjectSessionController {
@@ -169,6 +175,8 @@ export class ProjectSessionController {
    */
   reset(): void {
     this.classifyGen++;
+    this.stopFollowing?.();
+    this.stopFollowing = null;
     this.projectCapabilities = null;
     this.projectSubPath = "";
     this.projectHasRemote = false;
@@ -188,6 +196,18 @@ export class ProjectSessionController {
    * from the shared drafts snapshot (`unfinishedSwitch`); cleared when Drafts settles it or another book opens.
    */
   switchUnfinished = $state(false);
+
+  /** Stops following the open book's drafts (`followDrafts`). */
+  private stopFollowing: (() => void) | null = null;
+
+  /** Follow `dir`'s drafts for this classify; a later classify or reset takes over. */
+  private follow(dir: string, gen: number): void {
+    this.stopFollowing?.();
+    this.stopFollowing =
+      this.deps.followDrafts?.(dir, (unfinished) => {
+        if (gen === this.classifyGen) this.switchUnfinished = unfinished;
+      }) ?? null;
+  }
 
   /**
    * Classify the opened folder (#12) so capability-gated actions (#13/#25) can
@@ -217,6 +237,9 @@ export class ProjectSessionController {
           this.books.some((book) => book.path === this.activeBookDir) ||
           (this.activeBookDir === dir && result.hasManifest);
         this.deps.setDesktopPrefs({ projectSource: result.source }).catch(() => {});
+        // The unfinished-switch flag then follows Drafts' own reads and settles
+        // of the book that opens: the resolved one, which becomes currentDir.
+        this.follow(this.activeBookDir ?? dir, gen);
         // NOTE: the remote diagnosis (SyncController.refreshSyncDiag) is NOT
         // fired from here. Fired here it would be silently discarded on
         // essentially every open: refreshSyncDiag's stale-guard compares
@@ -230,6 +253,7 @@ export class ProjectSessionController {
       .catch(() => {
         if (gen !== this.classifyGen) return;
         this.projectCapabilities = null;
+        this.follow(dir, gen);
       });
   }
 }

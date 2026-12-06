@@ -46,7 +46,6 @@ export const IMAGE_POSITION_OPTIONS: readonly ImageClassOption[] = [
   { class: "gp-center", short: "center", aliases: ["center"], label: "Center" },
   { class: "gp-left", short: "left", aliases: ["float-left"], label: "Float left" },
   { class: "gp-right", short: "right", aliases: ["float-right"], label: "Float right" },
-  { class: "gp-full", short: "full", aliases: ["full-width"], label: "Full width" },
   { class: "gp-bleed", short: "bleed", aliases: ["full-bleed"], label: "Full bleed (own page, edge-to-edge)" },
   { class: "gp-pin", short: "pin", label: "Pin to page" },
 ] as const;
@@ -61,6 +60,9 @@ export const IMAGE_SIZE_OPTIONS: readonly ImageClassOption[] = [
   { class: "gp-size-70", short: "70", label: "70%" },
   { class: "gp-size-80", short: "80", label: "80%" },
   { class: "gp-size-90", short: "90", label: "90%" },
+  { class: "gp-full-width", short: "full-width", aliases: ["full-width"], label: "Full width" },
+  { class: "gp-full-height", short: "full-height", label: "Full height" },
+  { class: "gp-full", short: "full", label: "Full width and height (cropped to fill)" },
 ] as const;
 
 export const IMAGE_SPACING_OPTIONS: readonly ImageClassOption[] = [

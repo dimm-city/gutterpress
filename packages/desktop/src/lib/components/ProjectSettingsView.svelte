@@ -71,6 +71,7 @@
     projectDir,
     repoRoot = null,
     initialTab = "book",
+    showDrafts = false,
     toast = null,
     onOpenFile,
     onClose,
@@ -83,7 +84,6 @@
     onGetLatest,
     onBringInMainDraft,
     onRepair,
-    onSaveVersion,
     onBrowseVersions,
     onCloseBook,
     onOpenAccounts,
@@ -96,6 +96,8 @@
     repoRoot?: string | null;
     /** Tab to open on. Read once at mount (the view is keyed per open). */
     initialTab?: "book" | "extensions" | "online-copy";
+    /** Online opens with its Drafts list open. */
+    showDrafts?: boolean;
     toast?: ToastController | null;
     /** Open one of the book's files (absolute path) in the editor; the parent
      *  closes this view first. Advanced › Open manifest.yaml, and a stylesheet's Open. */
@@ -120,8 +122,6 @@
     onBringInMainDraft?: () => Promise<void>;
     /** The Online tab's Repair the online copy: the page's repair. */
     onRepair?: () => Promise<string | null | void>;
-    /** The Online tab's Save a version: the page's save; resolves "unchanged" when there was nothing new. */
-    onSaveVersion?: () => Promise<"saved" | "unchanged">;
     /** Online › History: the parent opens the Version history screen over this one. */
     onBrowseVersions?: (id?: string) => void;
     /** Close the book: the Online copy tab's Start over from the online copy ends with it. */
@@ -338,7 +338,7 @@
 
       {#if activeTab === "online-copy"}
         <!-- This book's versions, revisions and online copy: signing in to its GitHub account or server happens here, in place; Version history replaces the tab's content. -->
-        <ProjectConnectionsSection bind:this={onlineCopy} {projectDir} {backup} {versionsProblem} {onVersionHistoryEnabled} {onBackupSetUp} {onProjectFilesChanged} {onBackUpNow} {onGetLatest} {onBringInMainDraft} {onRepair} {onSaveVersion} {onBrowseVersions} {onCloseBook} {onOpenAccounts} {decide} {onReviewDecisions} {toast} />
+        <ProjectConnectionsSection bind:this={onlineCopy} {projectDir} {showDrafts} {backup} {versionsProblem} {onVersionHistoryEnabled} {onBackupSetUp} {onProjectFilesChanged} {onBackUpNow} {onGetLatest} {onBringInMainDraft} {onRepair} {onBrowseVersions} {onCloseBook} {onOpenAccounts} {decide} {onReviewDecisions} {toast} />
       {/if}
 
       {#if activeTab === "advanced"}
