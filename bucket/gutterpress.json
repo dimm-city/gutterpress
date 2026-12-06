@@ -1,15 +1,15 @@
 {
-  "version": "0.11.29",
+  "version": "0.11.30",
   "description": "Convert Markdown and CSS into print-ready PDFs.",
   "homepage": "https://github.com/dimm-city/gutterpress",
   "license": {
     "identifier": "MPL-2.0",
-    "url": "https://github.com/dimm-city/gutterpress/blob/v0.11.29/LICENSE"
+    "url": "https://github.com/dimm-city/gutterpress/blob/v0.11.30/LICENSE"
   },
   "architecture": {
     "64bit": {
-      "url": "https://github.com/dimm-city/gutterpress/releases/download/v0.11.29/gutterpress-cli-windows-x64.exe#/gutterpress.exe",
-      "hash": "e8c9e5afec78e06430c78398ce684bd4c3f8ab437c55f4a9cd12c7e21150cbc8"
+      "url": "https://github.com/dimm-city/gutterpress/releases/download/v0.11.30/gutterpress-cli-windows-x64.exe#/gutterpress.exe",
+      "hash": "7e8e4ad0cc8d5e79d0e48aa6837fafa8efdbbd46427a1763cea4e43b56bce241"
     }
   },
   "bin": "gutterpress.exe",
