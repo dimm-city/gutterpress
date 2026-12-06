@@ -5,7 +5,7 @@ This project follows [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
-## [0.11.30] - 2026-11-30
+## [0.11.30] - 2026-12-06
 
 ### Added
 
