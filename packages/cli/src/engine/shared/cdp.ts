@@ -47,17 +47,21 @@ import { requireChromiumExecutable } from "../../lib/chromium.ts";
  * 34pp/53pp book builds produce identical page counts and sizes on both
  * milestones. So 151 was a *floor for the incident's
  * discovery*, not a requirement of the fix. It is pinned rather than probed —
- * running on anything below 148 is still an error rather than a guess — but
- * 148 is the honestly-supported floor because it's also what Electron's
- * bundled Chromium ships (42.1.0 → 148.0.7778.97 as of 2026-08-08), and the
- * desktop app needs to drive its own Chromium for native-engine PDF export
- * (see packages/desktop/electron's engine-browser module). Raising or
- * lowering this floor again means re-measuring and treating every changed
- * measurement as a finding. No command in this repo re-runs that
- * measurement, so it would have to be rebuilt first. See the provenance note
- * at the top of docs/engine/ENGINE.md.
+ * running on anything below the floor is an error rather than a guess.
+ *
+ * WHY 152 (since 0.11.31): Chromium 152 is the first that prints an image
+ * referenced only from an `@page` rule (#152; measured 2026-09-03, 151 still
+ * dropped it). Below it the build had to preload every stylesheet image and
+ * warn about the ones it could not; from 152 on neither is needed. The desktop
+ * app drives its own Chromium for native-engine PDF export (Electron 45,
+ * Chromium 156; see packages/desktop/electron's engine-browser module), so the
+ * floor must stay at or below what Electron ships. Raising or lowering this
+ * floor again means re-measuring and treating every changed measurement as a
+ * finding. No command in this repo re-runs that measurement, so it would have
+ * to be rebuilt first. See the provenance note at the top of
+ * docs/engine/ENGINE.md.
  */
-export const REQUIRED_MILESTONE = 148;
+export const REQUIRED_MILESTONE = 152;
 
 /**
  * Refuse to paginate on a browser below the floor. The invariant belongs to
