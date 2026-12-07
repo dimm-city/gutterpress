@@ -52,10 +52,14 @@ import { requireChromiumExecutable } from "../../lib/chromium.ts";
  * WHY 152 (since 0.11.31): Chromium 152 is the first that prints an image
  * referenced only from an `@page` rule (#152; measured 2026-09-03, 151 still
  * dropped it). Below it the build had to preload every stylesheet image and
- * warn about the ones it could not; from 152 on neither is needed. The desktop
- * app drives its own Chromium for native-engine PDF export (Electron 45,
- * Chromium 156; see packages/desktop/electron's engine-browser module), so the
- * floor must stay at or below what Electron ships. Raising or lowering this
+ * warn about the ones it could not; from 152 on neither is needed.
+ *
+ * WHAT ELSE MUST AGREE: the desktop exports with Electron's own Chromium, so
+ * the floor must stay at or below what Electron ships
+ * (packages/desktop/tests/platform/electron-chromium-floor.test.ts fails
+ * otherwise); docs/engine/ENGINE.md states the floor
+ * (engine/shared/required-milestone-docs.test.ts); and the Docker image's
+ * Chromium is checked against it in docker-ci.yml. Raising or lowering this
  * floor again means re-measuring and treating every changed measurement as a
  * finding. No command in this repo re-runs that measurement, so it would have
  * to be rebuilt first. See the provenance note at the top of

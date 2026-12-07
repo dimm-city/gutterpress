@@ -17,7 +17,7 @@ import {
  *
  * Chromium before 152 fetched an image referenced only from inside an `@page`
  * rule and then painted nothing — no error, no missing object, a perfectly
- * valid PDF of blank paper (#152). The engine now requires 152, which paints
+ * valid PDF of blank paper (#152). The engine's minimum is past 152, which paints
  * it with no help from the build; this test is what would notice it stopping.
  *
  * This test is deliberately the WHOLE product path — `runBuild`, a manifest, a
@@ -119,7 +119,7 @@ testIf(
 
     expect(
       diff,
-      `The @page background image printed NOTHING (mean-abs-diff ${diff.toFixed(4)} against the same book with the declaration removed). Chromium before 152 discarded an image referenced only from inside an @page rule (#152); the engine requires 152, so this means that fix has regressed.`,
+      `The @page background image printed NOTHING (mean-abs-diff ${diff.toFixed(4)} against the same book with the declaration removed). Chromium before 152 discarded an image referenced only from inside an @page rule (#152); the engine's minimum is past 152, so this means that fix has regressed.`,
     ).toBeGreaterThan(1);
   },
   240_000,

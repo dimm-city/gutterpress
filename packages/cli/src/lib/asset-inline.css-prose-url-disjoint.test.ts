@@ -20,8 +20,8 @@ import type { AssetCopy } from "./asset-inline.ts";
  * either document order. So the moment a CSS URL and a prose URL could
  * coincide, an author writing `![](images/tile.png)` for a file their
  * stylesheet also used as the page background silently lost the background —
- * 292 blank pages in a valid PDF, no error anywhere. The engine now requires
- * 152; the invariant stays because it also keeps same-named files apart.
+ * 292 blank pages in a valid PDF, no error anywhere. The engine's minimum is
+ * past 152; the invariant stays because it also keeps same-named files apart.
  *
  * Content-addressing makes that collision UNREPRESENTABLE rather than
  * detected: the hash is computed by the build, so nothing an author, a

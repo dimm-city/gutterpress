@@ -56,8 +56,8 @@ something makes one. Almost every gotcha below is a consequence of that.
   chrome-free pages. Keep an empty background fill in the suppressed box so a
   patterned margin band stays continuous.
 
-- **An `@page { background }` image prints** (Chromium 152 and later, which the
-  engine requires). Before 152 an image referenced only from an `@page` rule
+- **An `@page { background }` image prints** (the engine's minimum Chromium,
+  `REQUIRED_MILESTONE`, is past the fix). Before Chromium 152 an image referenced only from an `@page` rule
   was dropped (dimm-city/gutterpress#152, resolved). Gradients in `@page {
   background }` still paint nothing at all, a separate and still-open bug:
   dimm-city/gutterpress#149.

@@ -27,6 +27,11 @@ This project follows [Semantic Versioning](https://semver.org/).
   keychain call** (`safeStorage.decryptStringAsync`); the synchronous one is deprecated in
   Electron 45 and removed in 46.
 
+- **The engine's minimum Chromium is checked everywhere it must hold.** A test runs the
+  desktop's bundled Electron against it, Docker CI checks the image's Chromium, and
+  `docs/engine/ENGINE.md` is the one document that states the number, held to the
+  constant by a test. Changing the minimum is one constant and one line.
+
 ### Removed
 
 - **The `@page` background workaround.** Builds no longer add a `<link rel="preload">` for

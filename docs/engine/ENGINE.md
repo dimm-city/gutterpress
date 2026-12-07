@@ -94,6 +94,21 @@ a milestone bump as a code change: raise the pin deliberately, and re-measure
 every fact in this document by hand before shipping — the spike harness that
 produced them no longer exists (see the note at the top of this file).
 
+**Changing the pin.** Edit `REQUIRED_MILESTONE` and the line at the top of this
+file; nothing else states the number. Tests hold the rest to it:
+`required-milestone-docs.test.ts` (this file says the same number, and no other
+document states one), the desktop's `electron-chromium-floor.test.ts` (Electron's
+bundled Chromium is at or above it) and `docker-ci.yml` (so is the Docker image's).
+
+**A workaround for a Chromium bug carries its own expiry test.** When the build
+works around something a later Chromium fixes, record the fixing milestone as a
+constant and add a canary test with two halves. One fails once
+`REQUIRED_MILESTONE` reaches that milestone, and says what to delete. The other
+re-measures the bug on whichever Chromium runs it, so the recorded milestone
+cannot drift from reality. The `@page` background preload (#152) worked this
+way: when the pin reached 152 its canary named the code to delete, and it was
+removed in 0.11.31.
+
 ---
 
 ## 3. The cascade rules that are not what you expect
