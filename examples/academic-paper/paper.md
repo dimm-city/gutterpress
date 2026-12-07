@@ -649,7 +649,7 @@ The fresh measurements are from one machine, one Chromium build and one font sta
 
 **Bibliographies are manual.** References in this system are a numbered Markdown list and standard reference links, as this article's are; there is no citation processor, and an author with a reference manager must export the list. Integrating a CSL processor at the Markdown layer is a natural extension that would not touch the engine.
 
-**One engine, pinned.** Everything depends on Chromium 152 or later being present, on the system for the command line or bundled with Electron for the desktop. The pin is deliberate (Section 3.1) and must be raised by hand, with the record's facts re-measured.
+**One engine, pinned.** Everything depends on a Chromium at or above the pinned minimum being present, on the system for the command line or bundled with Electron for the desktop. The pin is deliberate (Section 3.1) and must be raised by hand, with the record's facts re-measured.
 
 ## 10 Conclusion
 

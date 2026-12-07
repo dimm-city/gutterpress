@@ -110,7 +110,7 @@ Labelled `upstream` and written up for authors in
 "Chrome wins once it ships." Re-verified empirically 2026-08-24 by
 differential testing against Chrome 151.0.7922.75; #149 and #150 remain open.
 #152 is fixed upstream (measured 2026-09-03 against Chrome 152), and since
-0.11.31 the engine requires 152, so the build no longer works around it.
+0.11.31 the engine's minimum is past it, so the build no longer works around it.
 
 - [ ] **#149** a gradient in `@page { background }` paints nothing — linear,
       radial and repeating alike; a solid colour in the same place paints the

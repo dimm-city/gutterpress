@@ -170,13 +170,13 @@ test("runBuild never launches a browser for an html build", async () => {
 test("a launch failure surfaces as a BuildError after the gates, and nothing is left to close", async () => {
   installMocks(fakeBrowser().browser);
   launchMock.mockImplementation(async () => {
-    throw new Error("The Gutterpress engine requires Chromium 152+; found Chrome/120.0.0.0 at /fake/chromium.");
+    throw new Error(`The Gutterpress engine requires Chromium ${cdp.REQUIRED_MILESTONE}+; found Chrome/120.0.0.0 at /fake/chromium.`);
   });
   const { dir, outDir } = await makeValidProject("gutterpress-browser-launch");
   try {
     await expect(
       runBuild({ inputDir: dir, format: "pdf", outDir, rawArgs: {} })
-    ).rejects.toThrow(/Could not launch a Chromium browser for the PDF build: .*requires Chromium 152\+/);
+    ).rejects.toThrow(new RegExp(`Could not launch a Chromium browser for the PDF build: .*requires Chromium ${cdp.REQUIRED_MILESTONE}\\+`));
     expect(launchMock).toHaveBeenCalledTimes(1);
   } finally {
     await rm(dir, { recursive: true, force: true });

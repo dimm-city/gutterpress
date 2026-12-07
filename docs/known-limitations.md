@@ -103,7 +103,7 @@ produces a non-zero diff against the same page without it.
 **fixed upstream in Chrome 152** (measured 2026-09-03: 151.0.7922.75 dropped a
 `url()` image referenced only from an `@page` rule; 152.0.7977.54 paints it).
 
-Since 0.11.31 the engine requires Chromium 152 (`REQUIRED_MILESTONE`), so an
+Since 0.11.31 the engine's minimum Chromium (`REQUIRED_MILESTONE`) is past this fix, so an
 `@page` background or margin-box image prints with nothing extra to write. The
 build no longer preloads stylesheet images or reports
 `engine.page-background.unreferenced`. Re-measured on Chrome 158.0.8127.36
