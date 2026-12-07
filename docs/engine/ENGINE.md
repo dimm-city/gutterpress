@@ -4,7 +4,7 @@ Every row here was **measured**, not read from a spec or a compatibility table,
 and each names the spike that produced it. If you are building anything on
 Chromium's print path, this is the ground truth to build against.
 
-**Gutterpress is pinned to Chrome 148** (`REQUIRED_MILESTONE` in
+**Gutterpress is pinned to Chrome 152** (`REQUIRED_MILESTONE` in
 `packages/cli/src/engine/shared/cdp.ts`; launching an older engine throws). Everything below is a
 property of *that engine*, not of "Chromium" in general — §2 is a worked example
 of a milestone bump silently disabling a shim with no error anywhere, which is

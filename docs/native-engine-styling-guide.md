@@ -56,17 +56,10 @@ something makes one. Almost every gotcha below is a consequence of that.
   chrome-free pages. Keep an empty background fill in the suppressed box so a
   patterned margin band stays continuous.
 
-- **An `@page { background }` image is dropped unless something else in the
-  document references the same URL — it is not a size threshold.** An
-  earlier version of this note blamed image dimensions (450×582 painting,
-  638×825 and up dropping) and told you to resample tiles and verify at
-  production size; both halves were wrong — the trigger is being the SOLE
-  reference, regardless of size. **[handled]** — the build stages every
-  image your project stylesheets reference and declares it with a `<link
-  rel="preload" as="image">` in the built `<head>`, which is the second
-  reference Chromium needs, so the ordinary case needs no workaround from
-  you. Tracked: dimm-city/gutterpress#152. Gradients in `@page { background
-  }` still paint nothing at all, a separate and still-open bug:
+- **An `@page { background }` image prints** (Chromium 152 and later, which the
+  engine requires). Before 152 an image referenced only from an `@page` rule
+  was dropped (dimm-city/gutterpress#152, resolved). Gradients in `@page {
+  background }` still paint nothing at all, a separate and still-open bug:
   dimm-city/gutterpress#149.
 
 ## 2. The whole-document shrink-to-fit trap
@@ -382,7 +375,6 @@ spell-check-style source findings; from the CLI they print as warnings.
 | Taller than the page | Content that print splits but the screen preview clips — the two will not agree there (§4). |
 | Image resolution | Below the DPI floor; may look soft in print. |
 | Running head on a pinned edge | A margin box sits on an edge a pinned image frees, and its `content` isn't a value the build can re-home; it will not print on that page — simplify the content, or pin the image to another edge. |
-| Page background not preloaded | An `@page` background image the build can't stage and preload — remote, reached from CSS outside your project stylesheets, or also used as an `<img src>` — so Chromium prints the background colour alone (§1). |
 | Hyphenation not available | Text styled `hyphens: auto` is in a language the browser making this PDF has no hyphenation dictionary for (the desktop app's Electron has none on Linux), so nothing is hyphenated automatically and lines break differently than in a browser that has one. Silent wherever hyphenation works. |
 
 If you add a check to the engine, give it a code in `BUILD_DIAGNOSTIC_CODES`

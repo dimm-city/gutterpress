@@ -15,11 +15,10 @@ import {
 /**
  * END TO END: an author's `@page { background: url(...) }` reaches the PDF.
  *
- * Chromium fetches an image referenced only from inside an `@page` rule and
- * then paints nothing — no error, no missing object, a perfectly valid PDF of
- * blank paper (docs/known-limitations.md §3, #152). `assemble.ts` therefore
- * emits a `<link rel="preload" as="image">` for every image the project's
- * stylesheets staged, which is the second reference Chromium needs.
+ * Chromium before 152 fetched an image referenced only from inside an `@page`
+ * rule and then painted nothing — no error, no missing object, a perfectly
+ * valid PDF of blank paper (#152). The engine now requires 152, which paints
+ * it with no help from the build; this test is what would notice it stopping.
  *
  * This test is deliberately the WHOLE product path — `runBuild`, a manifest, a
  * stylesheet, a real Chromium, a real PDF — because every unit-level fixture
@@ -120,7 +119,7 @@ testIf(
 
     expect(
       diff,
-      `The @page background image printed NOTHING (mean-abs-diff ${diff.toFixed(4)} against the same book with the declaration removed). Chromium discards an image referenced only from inside an @page rule; the fix is the <link rel="preload" as="image"> assemble.ts emits for every staged CSS image.`,
+      `The @page background image printed NOTHING (mean-abs-diff ${diff.toFixed(4)} against the same book with the declaration removed). Chromium before 152 discarded an image referenced only from inside an @page rule (#152); the engine requires 152, so this means that fix has regressed.`,
     ).toBeGreaterThan(1);
   },
   240_000,

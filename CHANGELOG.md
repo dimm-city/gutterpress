@@ -5,8 +5,15 @@ This project follows [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.11.31] - 2026-12-07
+
 ### Changed
 
+- **Gutterpress now requires Chrome (or Chromium, Edge) 152 or later** (was 148). An
+  older browser is refused with a message saying which version is needed. 152 is the
+  first Chromium that prints an image referenced only from an `@page` rule (#152), so
+  the build no longer has to work around it. The desktop app ships its own Chromium
+  (156), so this only affects the command line.
 - **Desktop: Electron 45** (was 42), with Chromium 156 and Node 24.23. Electron 42 is out of
   Electron's support window (it supports 43–45), and its V8 (14.8) sometimes threw away the
   result of a debugger call while the app collected garbage. That made the desktop tests'
@@ -19,6 +26,14 @@ This project follows [Semantic Versioning](https://semver.org/).
 - **Desktop: accounts saved by older versions are read with Electron's asynchronous
   keychain call** (`safeStorage.decryptStringAsync`); the synchronous one is deprecated in
   Electron 45 and removed in 46.
+
+### Removed
+
+- **The `@page` background workaround.** Builds no longer add a `<link rel="preload">` for
+  every stylesheet image, and the `engine.page-background.unreferenced` warning ("Page
+  background image not printed") is gone: on Chromium 152 and later an `@page` background
+  or margin-box image prints with nothing else referencing it. Re-measured on Chrome 158.
+  An end-to-end test still checks the pixels of an `@page` background in a built PDF.
 
 ## [0.11.30] - 2026-12-06
 
