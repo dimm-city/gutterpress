@@ -23,7 +23,7 @@ export interface UserStoreDeps {
   /** The app's own folder, where older versions kept their copies. */
   appDir: () => string;
   /** Decrypt a token an older version saved (base64 keychain ciphertext). */
-  decrypt: (cipherBase64: string) => string;
+  decrypt: (cipherBase64: string) => Promise<string>;
   log: { event: (line: string) => unknown; error: (line: string) => unknown };
 }
 

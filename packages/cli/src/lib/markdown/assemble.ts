@@ -151,7 +151,7 @@ export interface AssembleBookHtmlOptions {
    * paints the sole-referenced image, 151 dropped it). The preload changes
    * nothing on a fixed Chromium, and it still protects every Chromium the
    * engine accepts below that (`REQUIRED_MILESTONE` in `engine/shared/cdp.ts`,
-   * 148 — what Electron 42 ships), so it stays until the floor reaches the
+   * 148), so it stays until the floor reaches the
    * fix. The expiry canary,
    * `engine/compiler/page-background-chromium-bug.canary.test.ts`, goes red
    * the day the floor is raised that far — delete this option, the `.map()`

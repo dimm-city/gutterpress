@@ -23,7 +23,7 @@ import { build } from "./build.ts";
  * inside an `@page` rule prints as nothing. Chromium fixed it in milestone
  * `PAGE_BACKGROUND_FIXED_MILESTONE` (152 — measured 2026-09-03; 151 still
  * dropped it). The emitter stays while the engine still ACCEPTS a Chromium
- * below that fix (`REQUIRED_MILESTONE`, 148 — what Electron 42 ships), because
+ * below that fix (`REQUIRED_MILESTONE`, 148), because
  * on a fixed Chromium the preload changes nothing and below it the image
  * would be lost. **The day the floor reaches the fix, the first test below
  * goes red: delete the preload emitter (`preloadImages` in `assemble.ts`, the

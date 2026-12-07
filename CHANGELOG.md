@@ -5,6 +5,21 @@ This project follows [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Changed
+
+- **Desktop: Electron 45** (was 42), with Chromium 156 and Node 24.23. Electron 42 is out of
+  Electron's support window (it supports 43–45), and its V8 (14.8) sometimes threw away the
+  result of a debugger call while the app collected garbage. That made the desktop tests'
+  calls into the app fail at random, reported by Playwright as "Execution context was
+  destroyed": 74–380 of 10,000 calls on Electron 42, none on 44 or 45.
+- **Desktop: file dialogs open where the last one was used.** Since Electron 43 a dialog
+  with no starting folder opens in Downloads. The app now remembers the folder of the last
+  file or folder picked, and opens the next dialog there (Open book, Insert image, Add
+  images, Choose the PDF, Save PDF).
+- **Desktop: accounts saved by older versions are read with Electron's asynchronous
+  keychain call** (`safeStorage.decryptStringAsync`); the synchronous one is deprecated in
+  Electron 45 and removed in 46.
+
 ## [0.11.30] - 2026-12-06
 
 ### Added
