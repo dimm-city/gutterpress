@@ -565,11 +565,12 @@ buttons.
   context stays in the tooltip or popover. The time follows the clock, one tick
   a minute, and is never announced. Unsaved work and failed saves take priority,
   followed by version-history problems, passages to decide and online-copy news.
-  A shape carries the tone, not colour alone. A click does the useful next thing:
-  save unsaved work, open passages to decide, get or send changes (get the
-  online changes, send yours, or both when both places have changes), or explain
-  the state in the existing small popover. Tooltips explain the state and any
-  action. There is no second button for the same thing. At narrow widths the
+  A shape carries the tone, not colour alone. A click always opens the small
+  popover, whatever the state, and never acts by itself: the popover's button is
+  what changes with the state (**Save now**, **Choose which to keep**, **Get the
+  changes**, **Send now**, **Get theirs, then send**, **Sign in**, **Open
+  Drafts**, …), so nothing happens that the author did not pick (0.11.31).
+  Tooltips explain the state. There is no second button for the same thing. At narrow widths the
   message ellipsizes; the draft name and status remain reachable. The Online tab keeps
   **Send now** and **Get latest**. A Reader sees no status or draft controls
   and no online toasts; latest changes arrive automatically.

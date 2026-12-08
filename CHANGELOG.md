@@ -9,6 +9,12 @@ This project follows [Semantic Versioning](https://semver.org/).
 
 ### Changed
 
+- **Desktop: clicking the save status always opens its panel, and never sends or gets by
+  itself.** "Not online yet", "New changes online" and "Changes here and online" used to
+  send or get the moment you clicked them, as did "Unsaved changes", "passages to decide",
+  "Sign in to send" and "Saving is paused". Now every state opens the same small panel,
+  and its button is what changes: **Send now**, **Get the changes**, **Get theirs, then
+  send**, **Save now**, **Choose which to keep**, **Sign in**, **Open Drafts**.
 - **Gutterpress now requires Chrome (or Chromium, Edge) 152 or later** (was 148). An
   older browser is refused with a message saying which version is needed. 152 is the
   first Chromium that prints an image referenced only from an `@page` rule (#152), so
