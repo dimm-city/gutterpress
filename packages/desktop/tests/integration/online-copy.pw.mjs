@@ -437,12 +437,12 @@ await evalJs(`(() => {
   return true;
 })()`);
 
-// Open Book setup on Online copy from the status bar: a state with something to fix goes
-// straight there (sign-in); the rest open the popover, whose "Online…" link goes there.
+// Open Book setup on Online copy from the status bar. A click on the status always opens
+// its popover; its "Online…" link goes there (or, when signing in is the fix, Sign in).
 async function openTabFromBar() {
   await click(".status-bar .status-control");
-  await sleep(250);
-  if (await evalJs(`!!document.querySelector('.status-popover')`)) await click(".status-popover .link");
+  check(await waitFor(`!!document.querySelector('.status-popover')`), "a click on the status opens its popover");
+  if (!(await click(".status-popover button", "Online…"))) await click(".status-popover button", "Sign in");
 }
 
 await click(draftToggle);
@@ -907,7 +907,7 @@ await closeSettings();
 await sleep(500);
 await onlyStatus("automatic sending off");
 
-// Changes online: the toast names the action, the status says so, and a click on it gets them.
+// Changes online: the toast names the action, the status says so, and its popover gets them.
 await evalJs(`window.__sync.updatesOnline = true; window.dispatchEvent(new Event('focus')); true`);
 const prompt = `[...document.querySelectorAll('.toast')].find((t) => t.querySelector('.toast-message')?.textContent.trim() === 'New changes are online for this book.')`;
 const statusText = `document.querySelector('.status-bar .status-control').innerText.replace(/\\s+/g, ' ').trim()`;
@@ -923,13 +923,17 @@ const shape = await evalJs(`(() => {
 })()`);
 log(`status with news: ${JSON.stringify(shape)}`);
 check(shape.action === "Get changes", `the toast names the action (${shape.action})`);
-check(/Click to get the changes/.test(shape.title), `the status's tooltip says a click gets them (${shape.title})`);
+check(/Click for details/.test(shape.title) && !/Click to/.test(shape.title), `the status's tooltip says a click shows details, not that it acts (${shape.title})`);
 await onlyStatus("new changes online");
 await sleep(600); // let the toast finish fading in
 await screenshot(join(tmpdir(), "online-copy-bar-sync-updates.png"));
 await click(".status-bar .status-control");
+check(await waitFor(`!!document.querySelector('.status-popover')`), "a click on New changes online opens the popover");
+await sleep(300);
+check(await evalJs(`window.__sync.calls.length === 0`), "the click alone gets nothing: it only opens the popover");
+check(await click(".status-popover button", "Get the changes"), "the popover offers Get the changes");
 check(await waitFor(`${statusText} === 'Getting the latest…'`), "while it runs the status reads Getting the latest…");
-check(await evalJs(`window.__sync.calls.length === 1 && window.__sync.calls[0].push === false`), "a click on New changes online asked for the pass that sends nothing (push: false)");
+check(await evalJs(`window.__sync.calls.length === 1 && window.__sync.calls[0].push === false`), "Get the changes asked for the pass that sends nothing (push: false)");
 await evalJs(`window.__sync.release(); true`);
 check(await waitFor(`!(${prompt}) && /^(?!New changes)/.test(${statusText})`), "the cue and the stale toast clear once the changes are in");
 

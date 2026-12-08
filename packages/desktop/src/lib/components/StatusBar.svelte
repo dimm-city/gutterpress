@@ -192,9 +192,9 @@
   const busy = $derived(forceSyncing || gettingLatest || forceSaving);
   const draftBusy = $derived(busy || backup?.state === "syncing" || switchPaused);
 
-  /** `fromPopover`: the action came from the panel, so focus goes back to the control; the bar's own button keeps focus where it is. */
-  function run(id: StatusActionId, fromPopover = false): void {
-    closePopover(fromPopover);
+  /** A popover button: close the panel, focus back on the status control, then act. */
+  function run(id: StatusActionId): void {
+    closePopover(true);
     switch (id) {
       case "save":
         void onSave?.();
@@ -224,10 +224,9 @@
     }
   }
 
+  /** The status always opens its popover; the popover's buttons are what change with the state. */
   function clickStatus(): void {
-    if (line.click === "action" && line.clickAction) run(line.clickAction);
-    else if (line.click === "popover") popoverOpen = !popoverOpen;
-    else popoverOpen = false;
+    popoverOpen = !popoverOpen;
   }
 
 
@@ -272,11 +271,11 @@
           onclick={clickStatus}
           title={line.title}
           aria-label={line.text}
-          aria-haspopup={line.click === "popover" ? "dialog" : undefined}
-          aria-expanded={line.click === "popover" ? popoverOpen : undefined}
+          aria-haspopup="dialog"
+          aria-expanded={popoverOpen}
         ><Icon name={line.icon} size={13} /><span class="status-text">{line.text}</span></button>
         {#if popoverOpen}
-          <StatusPopover {line} {busy} onAction={(id) => run(id, true)} onClose={closePopover} />
+          <StatusPopover {line} {busy} onAction={run} onClose={closePopover} />
         {/if}
       </div>
       <!-- Changes only when the state does, never on the minute tick. -->

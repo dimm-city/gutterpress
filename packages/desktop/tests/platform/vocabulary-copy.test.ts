@@ -82,7 +82,7 @@ describe("Update, Get the changes and Send now", () => {
     expect(read("lib/routes/sync-controller.svelte.ts")).toContain('{ label: "Get changes", onClick: () => void this.handleGetLatest() }');
   });
 
-  test("Send now is the Online tab's full pass, and Help describes it and the status that gets and sends", () => {
+  test("Send now is the Online tab's full pass, and Help describes it and the status panel that gets and sends", () => {
     const tab = read("lib/components/ProjectConnectionsSection.svelte");
     expect(tab).toContain('"back-up": "Send now"');
     expect(tab).toContain('update: "Send now"');
@@ -90,7 +90,8 @@ describe("Update, Get the changes and Send now", () => {
     const help = markup("lib/components/HelpContent.svelte");
     expect(help).toContain("<em>Send now</em>");
     expect(help).toContain("<em>Get latest</em>");
-    expect(help).toContain("<em>New changes online</em> gets them, <em>Not online yet</em> sends yours");
+    expect(help).toContain("<em>New changes online</em> offers <em>Get the changes</em>, <em>Not online yet</em> offers <em>Send now</em>");
+    expect(help).toContain("Clicking the save status never sends or gets anything by itself.");
   });
 });
 
