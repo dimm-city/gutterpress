@@ -83,7 +83,7 @@
     {#if line.primary}
       <button
         type="button"
-        class={line.primaryQuiet ? "quiet" : "app-btn-primary primary"}
+        class="app-btn {line.primaryQuiet ? 'app-btn-ghost' : 'app-btn-primary'}"
         disabled={busy && line.primary.id !== "open-backup"}
         onclick={() => onAction(line.primary!.id)}
       >{line.primary.label}</button>
@@ -121,18 +121,8 @@
   .headline.error { color: var(--app-error-text); }
   .detail { margin: 0; line-height: 1.45; }
   .actions { display: flex; align-items: center; gap: 12px; margin-top: 6px; flex-wrap: wrap; }
-  .primary { font-size: 12px; padding: 5px 12px; }
-  .quiet {
-    font-size: 12px;
-    padding: 4px 11px;
-    background: transparent;
-    color: var(--app-text);
-    border: 1px solid var(--app-border);
-    border-radius: 4px;
-    cursor: pointer;
-  }
-  .quiet:hover:not(:disabled) { background: var(--app-surface-hover); }
-  .quiet:focus-visible { outline: 2px solid var(--app-focus-ring); outline-offset: 1px; }
+  /* The shared button (theme.css: .app-btn with .app-btn-primary or .app-btn-ghost), a size smaller for the popover. */
+  .actions .app-btn { font-size: 12px; padding: 5px 12px; }
   .link {
     border: none;
     background: transparent;
