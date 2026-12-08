@@ -33,7 +33,7 @@ import { EXTENSIONS_DIR, LEGACY_PLUGINS_DIR, VENDORED_NPM_DIR } from "./plugin-v
 import { DEFAULT_BRANCH, gitScopeFor, nextInHistory, startHistoryWalk, type SnapshotEntry } from "./source-provider.ts";
 import { currentBranchOrThrow, repoDirFor, resolveTransport } from "./remote-auth/transport.ts";
 import { defaultGitHttp } from "./remote-auth/git-http.ts";
-import { refreshRemoteCopies } from "./remote-auth/sync.ts";
+import { mainDraftVersionsMissing, refreshRemoteCopies } from "./remote-auth/sync.ts";
 import type { HostCredential, TokenStore } from "./remote-auth/token-store.ts";
 import { countChanged, diffSequences, textLines } from "./text-diff.ts";
 
@@ -419,11 +419,13 @@ export async function listOnlineVersions(options: {
 
 /**
  * On a draft other than the Main draft: what the online Main draft has that
- * this draft has not. The same all-branch check brought it in, so no fetch.
+ * this draft has not, counted as the status bar counts it (no merge versions,
+ * nothing when bringing it in would change no file). The same all-branch check
+ * brought it in, so no fetch.
  */
 async function mainDraftAhead(dir: string, remote: string, branch: string, local: string, cache: Record<string, unknown>): Promise<MainDraftAhead | undefined> {
   const mainTip = branch === DEFAULT_BRANCH ? null : await resolveOrNull(dir, `refs/remotes/${remote}/${DEFAULT_BRANCH}`);
-  const fromMain = mainTip ? await commitsAhead(dir, mainTip, local, cache) : [];
+  const fromMain = (await mainDraftVersionsMissing(dir, mainTip, local, cache)).map(toEntry);
   return fromMain.length
     ? {
         count: fromMain.length,
