@@ -55,17 +55,9 @@ jobs:
           cache-from: type=gha
           cache-to: ${{ github.event_name == 'push' && 'type=gha,mode=max' || '' }}
 
-      # The image installs Debian's `chromium`, whatever version that is. The
-      # engine refuses one below its minimum (REQUIRED_MILESTONE in
-      # packages/cli/src/engine/shared/cdp.ts), so check here rather than in an
+      # The image installs Debian's `chromium`, whatever version that is, and the
+      # engine refuses one below its minimum. Build a new book in the image, so
+      # the engine's own check (and a real PDF) runs here rather than in an
       # author's first build.
-      - name: The image's Chromium meets the engine's minimum
-        run: |
-          min=$(sed -n 's/^export const REQUIRED_MILESTONE = \([0-9]*\);$/\1/p' packages/cli/src/engine/shared/cdp.ts)
-          version=$(docker run --rm --entrypoint chromium gutterpress:ci --version)
-          major=$(grep -oE '[0-9]+(\.[0-9]+){3}' <<<"$version" | head -1 | cut -d. -f1)
-          echo "$version; the engine's minimum is $min"
-          if [ -z "$min" ] || [ -z "$major" ] || [ "$major" -lt "$min" ]; then
-            echo "::error::The image's Chromium ($version) is below the engine's minimum ($min), or either could not be read"
-            exit 1
-          fi
+      - name: The image builds a book
+        run: docker run --rm --entrypoint sh gutterpress:ci -c 'gutterpress new book && cd book && gutterpress build'

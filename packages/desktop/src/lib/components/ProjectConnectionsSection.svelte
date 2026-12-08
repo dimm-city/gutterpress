@@ -561,32 +561,30 @@
           <h3 id="online-status-title">{card.title}</h3>
           {#if card.detail}<p>{card.detail}</p>{/if}
           {#if situation === "ready" && card.showChecked && where}
-            <div class="status-meta">
-              <span>{keptAt}{#if checking}{" · "}<span class="spin" aria-hidden="true"></span> checking now…{:else if checkedAt !== null}{" · "}checked {checkedAgo(checkedAt, now)}{/if}</span>
-            </div>
+            <p class="status-meta">{keptAt}{#if checking}{" · "}<span class="spin" aria-hidden="true"></span> checking now…{:else if checkedAt !== null}{" · "}checked {checkedAgo(checkedAt, now)}{/if}</p>
           {/if}
         </div>
         <!-- Right: the action, when there is one, and under it the switch for sending automatically. -->
         <div class="status-side">
-        <div class="status-action">
-          {#if offerGetLatest}
-            <button class="quiet" onclick={() => void getLatest()} disabled={busy}>{running === "get-latest" ? "Getting the latest…" : "Get latest"}</button>
+          <div class="status-action">
+            {#if offerGetLatest}
+              <button class="quiet" onclick={() => void getLatest()} disabled={busy}>{running === "get-latest" ? "Getting the latest…" : "Get latest"}</button>
+            {/if}
+            {#if card.action && card.action !== "sign-in" && (card.action !== "review-decisions" || onReviewDecisions)}
+              <button class="app-btn-primary" onclick={() => runAction(card.action)} disabled={busy}>
+                {busyLabel(card.action) ?? LABELS[card.action]}
+              </button>
+            {/if}
+            {#if card.secondary}
+              <button class="ghost" onclick={() => runAction(card.secondary ?? null)} disabled={busy}>{card.secondary === "sign-in" ? "Sign in again" : LABELS[card.secondary]}</button>
+            {/if}
+          </div>
+          {#if situation === "ready"}
+            <label class="auto">
+              <input type="checkbox" role="switch" checked={autoBackup} onchange={(e) => setAutoBackup(e.currentTarget.checked)} />
+              Send changes automatically
+            </label>
           {/if}
-          {#if card.action && card.action !== "sign-in" && (card.action !== "review-decisions" || onReviewDecisions)}
-            <button class="app-btn-primary" onclick={() => runAction(card.action)} disabled={busy}>
-              {busyLabel(card.action) ?? LABELS[card.action]}
-            </button>
-          {/if}
-          {#if card.secondary}
-            <button class="ghost" onclick={() => runAction(card.secondary ?? null)} disabled={busy}>{card.secondary === "sign-in" ? "Sign in again" : LABELS[card.secondary]}</button>
-          {/if}
-        </div>
-        {#if situation === "ready"}
-          <label class="auto">
-            <input type="checkbox" role="switch" checked={autoBackup} onchange={(e) => setAutoBackup(e.currentTarget.checked)} />
-            Send changes automatically
-          </label>
-        {/if}
         </div>
       </div>
 
@@ -757,8 +755,6 @@
   .status-text { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 4px; }
   .status-text h3 { margin: 0; font-size: 16px; font-weight: 600; color: var(--app-text); overflow-wrap: anywhere; }
   .status-text p { margin: 0; font-size: 13px; line-height: 1.45; color: var(--app-text-secondary); overflow-wrap: anywhere; }
-  .status-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 16px; font-size: 13px; color: var(--app-text-secondary); }
-  .status-meta > span { display: inline-flex; align-items: center; gap: 5px; overflow-wrap: anywhere; }
   .status-side { flex-shrink: 0; display: flex; flex-direction: column; align-items: flex-end; gap: 10px; }
   .status-side .auto { font-size: 13px; color: var(--app-text-secondary); }
   .status-action { display: flex; align-items: center; gap: 6px; }
@@ -805,7 +801,7 @@
   @media (prefers-reduced-motion: reduce) { .auto input[role="switch"]::before { transition: none; } }
 
   .spin {
-    width: 11px; height: 11px; border-radius: 50%; flex-shrink: 0;
+    display: inline-block; vertical-align: -1px; width: 11px; height: 11px; border-radius: 50%;
     border: 2px solid var(--app-border); border-top-color: var(--app-accent);
     animation: spin 0.9s linear infinite;
   }
