@@ -308,6 +308,8 @@ export interface ProjectConfigFields {
   authors?: string[];
   /** The manifest's `chapters` — null is the deliberate "all chapter files" sentinel. */
   sourceFiles?: string[] | null;
+  /** The manifest's `pdfx.images: jpeg` — a smaller PDF/X file. */
+  jpegPrintImages?: boolean;
 }
 
 /**

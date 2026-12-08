@@ -3,7 +3,7 @@ import fs from "node:fs";
 import fsp from "node:fs/promises";
 import os from "node:os";
 import { randomBytes } from "node:crypto";
-import { loadManifestWithPath, MANIFEST_FILENAMES, resolveConfig } from "./manifest";
+import { loadManifestWithPath, MANIFEST_FILENAMES, resolveConfig, resolveConfigForTarget } from "./manifest";
 import { renderChaptersToFile } from "./markdown/index";
 import { restoreForCommand } from "./extension-restore.ts";
 import { loadPluginsWithCss, type LoadedPluginsWithCss } from "./markdown/plugins";
@@ -19,6 +19,8 @@ import {
   transparentPages,
   stripAnnotations,
 } from "./ghostscript";
+import { jpegPdfxImages } from "./pdfx-jpeg";
+import { ruleTargets } from "./targets";
 import { writeBuildFingerprint, type BuildFingerprintInput } from "./build-fingerprint";
 import { blackTextToGray } from "./black-text-gray";
 import { lastPageMode } from "../engine/shared/synthesis.ts";
@@ -57,6 +59,10 @@ export interface BuildRunnerOptions {
   pdfFileOverride?: string | null;
   title?: string;
   pdfxFlavor?: PdfxFlavor;
+  /** How a PDF/X build saves its pictures, over the manifest's `pdfx.images`. */
+  pdfxImages?: "lossless" | "jpeg";
+  /** The publish targets this file is for, whose ink limits it keeps to. Default: the book's. */
+  targets?: string[];
   iccPath?: string;
   manifestPath?: string;
   stripAnnotations?: boolean;
@@ -226,6 +232,8 @@ export interface BuildContext {
    */
   manifestPath: string;
   config: ReturnType<typeof resolveConfig>;
+  /** The lowest ink limit (percent) this file is checked against: the book's, or a target's. */
+  maxInk: number;
   gates: Gates;
   /**
    * Where the build actually writes. A build assembles a COMPLETE output tree
@@ -304,6 +312,7 @@ export async function resolveBuildContext(
     format === "pdfx"
       ? {
           flavor: opts.pdfxFlavor,
+          images: opts.pdfxImages,
           icc: opts.iccPath,
           stripAnnotations: opts.stripAnnotations,
         }
@@ -362,6 +371,10 @@ export async function resolveBuildContext(
     target,
     manifestDir,
     manifestPath,
+    maxInk: Math.min(
+      config.ink.maxTac,
+      ...ruleTargets(opts.targets ?? config.targets).map((id) => resolveConfigForTarget({}, manifest, id).ink.maxTac)
+    ),
     config,
     gates,
     prevalidatedLayoutWarningKeys: new Set(),
@@ -1019,6 +1032,14 @@ class PdfOutput implements OutputStrategy {
           rasterDpi: config.pdfx.rasterDpi,
           signal: opts.signal,
         });
+        if (config.pdfx.images === "jpeg") {
+          log.info("Saving pictures as JPEG");
+          await jpegPdfxImages(path.resolve(pdfFile), {
+            maxInk: ctx.maxInk,
+            stagingDir: stage,
+            signal: opts.signal,
+          });
+        }
       }
 
 
@@ -1057,6 +1078,7 @@ class PdfOutput implements OutputStrategy {
             transparency: pdfxMode ? config.pdfx.transparency : null,
             flattenPages: pdfxMode ? config.pdfx.flattenPages : null,
             rasterDpi: pdfxMode ? (config.pdfx.rasterDpi ?? null) : null,
+            images: pdfxMode ? config.pdfx.images : null,
           },
         },
         `Wrote: ${reportedPdf}`,

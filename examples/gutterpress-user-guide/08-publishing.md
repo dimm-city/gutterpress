@@ -153,6 +153,9 @@ rules:
   flattened whole anyway: list its number in `pdfx: { flattenPages: [4] }`.
   For sharper artwork, set `pdfx: { rasterDpi: 600 }` (larger files); a
   lower value such as 200 makes the file smaller and the artwork softer.
+- **A print file too big to upload.** Tick **Make the PDF/X smaller** in the
+  Publish view, or set `pdfx: { images: jpeg }`. Pictures are saved as high
+  quality JPEGs that stay within the printer's ink limit; text is not changed.
 
 @end-section
 

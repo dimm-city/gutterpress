@@ -471,6 +471,10 @@ function resolveWithPreset(
       `Manifest field \`pdfx.rasterDpi\` must be a whole number from 72 to 1200, got ${JSON.stringify(rasterDpi)}.`
     );
   }
+  const images = c.pdfx?.images ?? m.pdfx?.images;
+  if (images !== undefined && images !== "lossless" && images !== "jpeg") {
+    throw new UsageError(`Manifest field \`pdfx.images\` must be "lossless" or "jpeg", got ${JSON.stringify(images)}.`);
+  }
   // Extensions, in manifest order — which IS the load order and the cascade
   // order; nothing re-sorts them. An entry with `enabled: false` (#30) stays
   // in the manifest but is skipped here so it is never loaded.

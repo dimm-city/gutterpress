@@ -4,6 +4,7 @@ import {
   UsageError,
   parseFormat,
   parsePdfxFlavor,
+  parsePdfxImages,
   rejectExtraPositionals,
   rejectUnknownFlags,
   resolvePort,
@@ -51,6 +52,14 @@ test("parsePdfxFlavor returns undefined only when omitted", () => {
 test("parsePdfxFlavor passes through valid flavors when format is pdfx", () => {
   expect(parsePdfxFlavor("x1a", "pdfx")).toBe("x1a");
   expect(parsePdfxFlavor("x3", "pdfx")).toBe("x3");
+});
+
+test("parsePdfxImages takes lossless or jpeg, with --format pdfx only", () => {
+  expect(parsePdfxImages(undefined, "pdf")).toBeUndefined();
+  expect(parsePdfxImages("jpeg", "pdfx")).toBe("jpeg");
+  expect(parsePdfxImages("lossless", "pdfx")).toBe("lossless");
+  expect(() => parsePdfxImages("jpeg", "pdf")).toThrow("--pdfx-images is only valid with --format pdfx (got --format pdf).");
+  expect(() => parsePdfxImages("jpg", "pdfx")).toThrow('Invalid --pdfx-images value: "jpg". Expected "lossless" or "jpeg".');
 });
 
 test("parsePdfxFlavor throws when format is not pdfx", () => {
