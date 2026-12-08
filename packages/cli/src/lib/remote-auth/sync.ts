@@ -641,7 +641,7 @@ export async function localBackupStatus(
   if (here === there) return { state: unversioned > 0 ? "unsent" : "synced", ahead: 0, behind: false, ...unsaved, ...main };
   const hereHasThere = await isContained(dir, there, here, cache);
   const thereHasHere = await isContained(dir, here, there, cache);
-  const ahead = thereHasHere ? 0 : await versionsMissing(dir, here, there, cache);
+  const ahead = thereHasHere ? 0 : (await missingCommits(dir, here, there, cache)).length;
   return {
     state: thereHasHere && unversioned === 0 ? "synced" : "unsent",
     ahead,
@@ -651,14 +651,14 @@ export async function localBackupStatus(
   };
 }
 
-/** How many of `from`'s versions `base` has not got, within the last AHEAD_DEPTH; 0 when either is missing. */
-async function versionsMissing(dir: string, from: string | undefined, base: string, cache: GitCache): Promise<number> {
-  if (!from || from === base) return 0;
+/** `from`'s versions that `base` has not got, within the last AHEAD_DEPTH; none when either is missing. */
+async function missingCommits(dir: string, from: string | null | undefined, base: string, cache: GitCache): Promise<ReadCommitResult[]> {
+  if (!from || from === base) return [];
   const known = new Set(
     (await git.log({ fs, dir, ref: base, depth: AHEAD_DEPTH, cache }).catch(() => [])).map((c) => c.oid),
   );
   const theirs = await git.log({ fs, dir, ref: from, depth: AHEAD_DEPTH, cache }).catch(() => []);
-  return theirs.filter((c) => !known.has(c.oid)).length;
+  return theirs.filter((c) => !known.has(c.oid));
 }
 
 /**
@@ -674,14 +674,8 @@ export async function mainDraftVersionsMissing(
   here: string,
   cache: GitCache,
 ): Promise<ReadCommitResult[]> {
-  if (!mainTip || mainTip === here) return [];
-  const known = new Set(
-    (await git.log({ fs, dir, ref: here, depth: AHEAD_DEPTH, cache }).catch(() => [])).map((c) => c.oid),
-  );
-  const theirs = (await git.log({ fs, dir, ref: mainTip, depth: AHEAD_DEPTH, cache }).catch(() => [])).filter(
-    (c) => !known.has(c.oid) && c.commit.parent.length < 2,
-  );
-  if (!theirs.length || !(await bringsWork(dir, cache, here, mainTip))) return [];
+  const theirs = (await missingCommits(dir, mainTip, here, cache)).filter((c) => c.commit.parent.length < 2);
+  if (!theirs.length || !(await bringsWork(dir, cache, here, mainTip!))) return [];
   return theirs;
 }
 

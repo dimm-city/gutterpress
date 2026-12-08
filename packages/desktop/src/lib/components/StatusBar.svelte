@@ -9,10 +9,9 @@
    *
    * One status message shows the most useful next thing. The current draft
    * opens a quick picker; local-save detail stays in the status tooltip/panel.
-   * When there is something to get or send, a click on the status does it
-   * (Get changes, Send now, Update); otherwise it opens the popover. There is
-   * no second button for the same thing. A reader sees none of this: they get
-   * the latest on their own.
+   * A click on the status always opens the popover; its buttons (Get changes,
+   * Send now, Update…) change with the status, the click never does. A reader
+   * sees none of this: they get the latest on their own.
    * The words come from the pure `statusLine` (#lib/save-status); the live
    * state comes from the sync controller. The Problems badge stays on the
    * editor toolbar.
@@ -86,7 +85,7 @@
     gettingLatest = false,
     /** The last check found changes online this computer has not got. */
     updatesAvailable = false,
-    /** Save now (the click on "Unsaved changes", and Try again after a failed save). */
+    /** Save now (Save now on "Unsaved changes", and Try again after a failed save). */
     onSave = undefined as (() => void | Promise<void>) | undefined,
     /** Open Book setup on Online ("drafts": with its Drafts list open). */
     onOpenBackup = undefined as ((focus?: "drafts") => void) | undefined,

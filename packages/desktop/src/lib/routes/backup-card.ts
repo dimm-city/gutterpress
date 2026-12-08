@@ -85,21 +85,21 @@ export function checkedAgo(at: number, now: number): string {
  */
 function withCounts(view: CardView, w: CardInput["waiting"], autoBackup: boolean): CardView {
   if (!w) return view;
+  // Something waiting to go means Send now is offered, even on a card that otherwise had nothing to do.
+  const action = view.action ?? ("back-up" as const);
   if (w.draftOnlyHere) {
-    return { ...view, icon: "cloud-upload", tone: "warn", title: "This draft isn't online yet", detail: "Your work is saved on this computer. Send it to keep it safe online.", action: view.action ?? "back-up" };
+    return { ...view, icon: "cloud-upload", tone: "warn", title: "This draft isn't online yet", detail: "Your work is saved on this computer. Send it to keep it safe online.", action };
   }
   const are = (n: number) => (n === 1 ? "isn't" : "aren't");
   const up = w.up > 0 ? `${plural(w.up, "file", "files")} changed on this computer ${are(w.up)} online yet` : "";
   const down = w.down > 0 ? `${plural(w.down, "file", "files")} changed online${w.from ? ` by ${w.from}` : ""} ${are(w.down)} here yet` : "";
-  if (up && down) return { ...view, title: "Your changes and the online copy are out of step", detail: `${up}. ${down}.`, tone: "warn", icon: "refresh-cw", action: view.action ?? "back-up" };
+  if (up && down) return { ...view, title: "Your changes and the online copy are out of step", detail: `${up}. ${down}.`, tone: "warn", icon: "refresh-cw", action };
   if (down) return { ...view, title: down, detail: "Get latest to bring them onto this computer.", tone: "pending", icon: "cloud-download" };
   if (!up) return view;
   // Waiting to go online is how automatic sending works, not a problem: said calmly, with when.
-  // Something is waiting to go, so Send now is offered even on a card that otherwise had nothing to do.
-  const send = { action: view.action ?? ("back-up" as const) };
   return autoBackup
-    ? { ...view, title: up, tone: "plain", icon: "cloud-upload", detail: "Gutterpress sends them on its own while you work.", ...send }
-    : { ...view, title: up, tone: "warn", icon: "cloud-upload", detail: "Sending automatically is off: send them when you're ready.", ...send };
+    ? { ...view, title: up, tone: "plain", icon: "cloud-upload", detail: "Gutterpress sends them on its own while you work.", action }
+    : { ...view, title: up, tone: "warn", icon: "cloud-upload", detail: "Sending automatically is off: send them when you're ready.", action };
 }
 
 export function backupCard(i: CardInput): CardView {

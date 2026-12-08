@@ -1660,13 +1660,11 @@ const publishRunner = new PublishRunner({
   sendProgress: (progress) => safeSend("publish:progress", progress),
   isWithinProject: (absPath) => isWithinAnyRootCanonical(absPath, fsGuardImpl.projectRoots()),
   pickFolder: async (defaultPath) => {
-    const options: Electron.OpenDialogOptions = {
+    const picked = await desktopHooksImpl.showOpenDialog({
       title: "Save the files to this folder",
       defaultPath,
       properties: ["openDirectory", "createDirectory"],
-    };
-    const win = mainWindow && !mainWindow.isDestroyed() ? mainWindow : null;
-    const picked = win ? await dialog.showOpenDialog(win, options) : await dialog.showOpenDialog(options);
+    });
     return picked.canceled ? null : (picked.filePaths[0] ?? null);
   },
   registerPickedPath: (absPath) => pickedFilesImpl.register([absPath]),
