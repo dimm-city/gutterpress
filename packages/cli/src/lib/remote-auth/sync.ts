@@ -39,7 +39,7 @@
 // Atomic writes for git metadata — see git-fs.ts. Drop-in for node:fs.
 import { gitFs as fs } from "../git-fs.ts";
 
-import git from "isomorphic-git";
+import git, { type ReadCommitResult, type WalkerEntry } from "isomorphic-git";
 import { randomUUID } from "node:crypto";
 import pkg from "../../../package.json" with { type: "json" };
 import { defaultGitHttp } from "./git-http.ts";
@@ -624,7 +624,7 @@ export async function localBackupStatus(
   // Commit reads only, after every pass: the shared read cache keeps the pack
   // loaded between ticks instead of reading it again for each walk.
   const cache = await gitReadCache(dir);
-  const fromMain = current === DEFAULT_BRANCH ? 0 : await versionsMissing(dir, online.get(DEFAULT_BRANCH), here, cache);
+  const fromMain = current === DEFAULT_BRANCH ? 0 : (await mainDraftVersionsMissing(dir, online.get(DEFAULT_BRANCH), here, cache)).length;
   const main = fromMain > 0 ? { fromMain } : {};
   // Work saved to disk but not yet in a version (edited outside the app, or the
   // app stopped before its automatic version) is not backed up either.
@@ -659,6 +659,54 @@ async function versionsMissing(dir: string, from: string | undefined, base: stri
   );
   const theirs = await git.log({ fs, dir, ref: from, depth: AHEAD_DEPTH, cache }).catch(() => []);
   return theirs.filter((c) => !known.has(c.oid)).length;
+}
+
+/**
+ * The online Main draft's versions this draft has not got, as an author means
+ * it (#524). A merge version is left out: it carries no work of its own. And
+ * when bringing the Main draft in would change none of this draft's files —
+ * this draft was merged into it, say, by a pull request — there is nothing to
+ * bring, so none are listed.
+ */
+export async function mainDraftVersionsMissing(
+  dir: string,
+  mainTip: string | null | undefined,
+  here: string,
+  cache: GitCache,
+): Promise<ReadCommitResult[]> {
+  if (!mainTip || mainTip === here) return [];
+  const known = new Set(
+    (await git.log({ fs, dir, ref: here, depth: AHEAD_DEPTH, cache }).catch(() => [])).map((c) => c.oid),
+  );
+  const theirs = (await git.log({ fs, dir, ref: mainTip, depth: AHEAD_DEPTH, cache }).catch(() => [])).filter(
+    (c) => !known.has(c.oid) && c.commit.parent.length < 2,
+  );
+  if (!theirs.length || !(await bringsWork(dir, cache, here, mainTip))) return [];
+  return theirs;
+}
+
+/** True when combining `theirs` into `ours` would change a file: one `theirs` changed since they parted that `ours` does not already have. */
+async function bringsWork(dir: string, cache: GitCache, ours: string, theirs: string): Promise<boolean> {
+  const base = ((await git.findMergeBase({ fs, dir, cache, oids: [ours, theirs] }).catch(() => [])) as string[])[0];
+  if (!base) return true; // nothing shared: say so rather than claim there is nothing
+  if (base === theirs) return false;
+  let brings = false;
+  await git.walk({
+    fs,
+    dir,
+    cache,
+    trees: [git.TREE({ ref: base }), git.TREE({ ref: theirs }), git.TREE({ ref: ours })],
+    map: async (_path: string, [then, there, here]: Array<WalkerEntry | null>) => {
+      if (brings) return null;
+      const [thenOid, thereOid, hereOid] = await Promise.all([then?.oid(), there?.oid(), here?.oid()]);
+      if (thereOid === thenOid || thereOid === hereOid) return null; // unchanged there, or already here
+      const types = await Promise.all([then, there, here].map((e) => (e ? e.type() : Promise.resolve(undefined))));
+      if (types.includes("tree")) return true; // look inside
+      brings = true;
+      return null;
+    },
+  });
+  return brings;
 }
 
 /** The book's online copy changed hands (sign-in changed, disconnected, new address): drop what was known about it. */

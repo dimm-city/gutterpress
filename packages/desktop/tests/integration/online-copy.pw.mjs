@@ -48,7 +48,7 @@
  *      flagged and shown first, Online now beside On this computer; a click
  *      shows another. Get latest runs the pass with `push: false` and sends
  *      nothing; Send now runs one full pass; once nothing is waiting the card
- *      says the book is safe online and the lists go. Send now, clicked like a
+ *      says the book is safe online and the lists go, with no Send now. Send now, clicked like a
  *      person does, disables itself while it sends, which drops focus to
  *      <body>; Escape pressed then still closes Book setup (the original #448
  *      bug, fixed by dialogBehavior in #451).
@@ -807,7 +807,13 @@ const cardTitle = () => evalJs(`document.querySelector('#project-settings-panel 
 check(await waitFor(`document.querySelector('#project-settings-panel .status-text h3')?.textContent.trim() === "Your changes and the online copy are out of step"`), `both sides have changes: out of step (${await cardTitle()})`);
 check((await evalJs(`document.querySelector('#project-settings-panel .status-text p')?.textContent.trim()`)) === "2 files changed on this computer aren't online yet. 2 files changed online by Grace aren't here yet.", "and says how many files on each side, and who changed them online");
 check((await cardButtons()) === "Get latest|Send now", `one primary, Send now, with Get latest beside it (${await cardButtons()})`);
-check(await evalJs(`!!document.querySelector('#project-settings-panel .status-meta input[role="switch"]:checked') && /Kept on GitHub as ada\\/harbor-lights/.test(document.querySelector('#project-settings-panel .status-meta').textContent)`), "the card says where the book is kept and carries the Send changes automatically switch");
+check(await evalJs(`!!document.querySelector('#project-settings-panel .status-side input[role="switch"]:checked') && /Kept on GitHub as ada\\/harbor-lights/.test(document.querySelector('#project-settings-panel .status-meta').textContent)`), "the card says where the book is kept and carries the Send changes automatically switch");
+check(await evalJs(`(() => {
+  const sw = document.querySelector('#project-settings-panel .status-side .auto').getBoundingClientRect();
+  const text = document.querySelector('#project-settings-panel .status-text').getBoundingClientRect();
+  const btn = document.querySelector('#project-settings-panel .status-action button:last-child').getBoundingClientRect();
+  return sw.left >= text.right && sw.top >= btn.bottom && Math.abs(sw.right - btn.right) < 2;
+})()`), "the switch sits on the right, under the button, aligned with it");
 const lists = () => evalJs(`(() => {
   const p = document.querySelector('#project-settings-panel .wc');
   const rows = (label) => [...p.querySelectorAll(\`.wc-list[aria-label="\${label}"] .wc-row\`)].map((r) => r.textContent.replace(/\\s+/g, ' ').trim());
@@ -842,15 +848,19 @@ check(await evalJs(`window.__sync.calls.length === 2 && window.__sync.calls[1].p
 // The pass sends everything: the open draft is online and nothing is waiting.
 await evalJs(`window.__revisions.revisions.forEach((r) => { if (r.current) { r.where = 'online'; r.notBackedUp = false; } }); window.__compare = { here: [], online: [] }; window.__sync.release(); true`);
 check(await waitFor(`document.querySelector('#project-settings-panel .status-text h3')?.textContent.trim() === 'Your book is safe online' && !document.querySelector('#project-settings-panel .wc')`), `the card then says the book is safe online, and the lists go (${await cardTitle()})`);
-check((await cardButtons()) === "Send now", `online, it still offers Send now (${await cardButtons()})`);
+check((await cardButtons()) === "", `safe online, there is nothing to send and no button (${await cardButtons()})`);
+check(await evalJs(`!!document.querySelector('#project-settings-panel .status-side input[role="switch"]')`), "the Send changes automatically switch stays, on the right");
+await screenshot(join(tmpdir(), "online-copy-tab-safe.png"));
 
 // Another draft (#524): the online check says the Main draft has work this draft lacks;
 // Bring them in runs the Get latest pass that also combines the Main draft, and sends nothing.
 const fromMainCard = `document.querySelector('#project-settings-panel .from-main')`;
 check(await evalJs(`!${fromMainCard}`), "with nothing new on the Main draft, there is no Main draft line");
 await evalJs(`window.__compare = { here: [], online: [], mainDraft: { count: 4, authors: ["Hern"], latestAt: Date.now() - 86400000 } }; true`);
-await click("#project-settings-panel .status-action button", "Send now");
-await evalJs(`window.__sync.release(); true`);
+// Safe online there is no Send now to run a pass, so the author comes back to the tab: it checks again.
+await closeDialog();
+check(await waitFor(`!document.querySelector('#project-settings-panel')`), "Book setup closed");
+await openTabFromBar();
 check(await waitFor(`/^The Main draft has 4 changes this draft doesn't have yet\.$/.test(${fromMainCard}?.querySelector('h3')?.textContent.trim() ?? '')`), "the next online check says the Main draft has 4 changes this draft doesn't have yet");
 check(await evalJs(`/^by Hern · Yesterday, /.test(${fromMainCard}.querySelector('.section-sub').textContent.trim())`), "with who made them and when");
 await screenshot(join(tmpdir(), "online-copy-from-main.png"));
@@ -863,6 +873,12 @@ check(await waitFor(`!${fromMainCard}`), "once they are in, the line goes");
 
 // Send now, then Escape: the button is disabled while it sends, so the focus a click gave
 // it drops to <body>, outside Book setup. Escape must still close Book setup (#448, #451).
+// A file waiting to go, so there is a Send now: the tab, opened again, checks.
+await evalJs(`window.__compare = { here: [{ path: "01-alpha.md", kind: "changed", hint: "1 paragraph changed", text: true }], online: [] }; true`);
+await closeDialog();
+check(await waitFor(`!document.querySelector('#project-settings-panel')`), "Book setup closed");
+await openTabFromBar();
+check(await waitFor(`${statusActions}.some((b) => b.textContent.trim() === 'Send now')`), `with a file waiting to go, the card offers Send now (${await cardButtons()})`);
 const sendNowBtn = `${statusActions}.find((b) => b.textContent.trim() === 'Send now')`;
 check(await mouseClick(sendNowBtn), "Send now, clicked");
 check(await waitFor(`${statusActions}.some((b) => b.disabled)`), "it is disabled while it sends");
@@ -941,7 +957,7 @@ check(await waitFor(`!(${prompt}) && /^(?!New changes)/.test(${statusText})`), "
 await evalJs(`window.__compare = { here: [{ path: "01-alpha.md", kind: "changed", hint: "1 paragraph changed", text: true }], online: [] }; true`);
 await openTabFromBar();
 check(await waitFor(`${statusActions}.map((b) => b.textContent.trim()).join('|') === 'Send now'`), `with automatic sending off, the status card still offers Send now (${await cardButtons()})`);
-check(await evalJs(`!!document.querySelector('#project-settings-panel .status-meta input[role="switch"]:not(:checked)')`), "the card's switch shows sending automatically is off");
+check(await evalJs(`!!document.querySelector('#project-settings-panel .status-side input[role="switch"]:not(:checked)')`), "the card's switch shows sending automatically is off");
 await screenshot(join(tmpdir(), "online-copy-tab-manual.png"));
 await click("#project-settings-panel .status-action button", "Send now");
 check(await waitFor(`${statusActions}.some((b) => b.textContent.trim() === 'Sending…')`), "Send now reads Sending… while it runs");

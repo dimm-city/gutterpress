@@ -22,9 +22,9 @@ describe("backupCard", () => {
     expect(c.title).toBe("Checking your online copy…");
     expect(c.detail).toContain("2 hours ago");
   });
-  test("safe says when it was last sent; where it is kept is the card's own line", () => {
+  test("safe says when it was last sent, and offers nothing to do: there is nothing to send", () => {
     const c = card({ backup: synced() });
-    expect(c).toMatchObject({ title: "Your book is safe online", tone: "ok", action: "back-up", showChecked: true });
+    expect(c).toMatchObject({ title: "Your book is safe online", tone: "ok", action: null, showChecked: true });
     expect(c.detail).toBe("Last sent 3 minutes ago.");
   });
   test("ahead, behind, both", () => {
@@ -130,7 +130,10 @@ describe("the counts the file lists show", () => {
     expect(card({ backup: synced(), waiting: { up: 0, down: 1, from: "Grace" } }).title).toBe("1 file changed online by Grace isn't here yet");
   });
   test("nothing waiting keeps the state's own title", () => {
-    expect(card({ backup: synced(), waiting: { up: 0, down: 0 } })).toMatchObject({ title: "Your book is safe online", tone: "ok" });
+    expect(card({ backup: synced(), waiting: { up: 0, down: 0 } })).toMatchObject({ title: "Your book is safe online", tone: "ok", action: null });
+    // Files waiting to go: Send now is offered even though the last pass said the copy was up to date.
+    expect(card({ backup: synced(), waiting: { up: 7, down: 0 } }).action).toBe("back-up");
+    expect(card({ backup: synced(), waiting: { up: 0, down: 0, draftOnlyHere: true } }).action).toBe("back-up");
     expect(card({ backup: null, waiting: { up: 0, down: 0 } }).title).toBe("Your online copy is set up");
     expect(card({ backup: synced({ ahead: 2 }), waiting: { up: 0, down: 0 } }).title).toBe("2 versions aren't online yet");
   });

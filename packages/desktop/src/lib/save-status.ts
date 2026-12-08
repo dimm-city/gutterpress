@@ -440,8 +440,6 @@ export function statusLine(i: StatusLineInput): StatusLine {
         detail: "Your latest work is in the online copy.",
         icon: "circle-check",
         tone: "ok",
-        primary: { id: "back-up", label: "Send now" },
-        primaryQuiet: true,
       });
     }
     // Checked, nothing new online, but nothing said what this computer has to send.

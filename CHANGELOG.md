@@ -38,6 +38,23 @@ This project follows [Semantic Versioning](https://semver.org/).
   `docs/engine/ENGINE.md` is the one document that states the number, held to the
   constant by a test. Changing the minimum is one constant and one line.
 
+### Fixed
+
+- **Desktop: the status panel's button looks like the app's other buttons.** It had the
+  primary colour without the shared button shape (`app-btn`), so it showed the browser's
+  square, bevelled border. Its quiet button uses the shared outline style too.
+- **Desktop: a draft is no longer told the Main draft has changes when there is nothing to
+  bring in.** The count was every version the Main draft had that the draft did not, so a
+  draft merged into the Main draft (a pull request's merge version) was told "1 change"
+  with nothing new in it. Merge versions are no longer counted, and when bringing the Main
+  draft in would change none of the draft's files, nothing is shown. The status bar and
+  the Online tab count the same way.
+
+- **Desktop: no Send now when there is nothing to send.** "Your book is safe online" and
+  the status bar's "Sent" panel no longer offer **Send now**; it appears when files or
+  versions are waiting to go. The **Send changes automatically** switch moved to the right
+  of the Online tab's card, under the button.
+
 ### Removed
 
 - **The `@page` background workaround.** Builds no longer add a `<link rel="preload">` for

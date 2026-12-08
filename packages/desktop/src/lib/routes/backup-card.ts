@@ -86,18 +86,20 @@ export function checkedAgo(at: number, now: number): string {
 function withCounts(view: CardView, w: CardInput["waiting"], autoBackup: boolean): CardView {
   if (!w) return view;
   if (w.draftOnlyHere) {
-    return { ...view, icon: "cloud-upload", tone: "warn", title: "This draft isn't online yet", detail: "Your work is saved on this computer. Send it to keep it safe online." };
+    return { ...view, icon: "cloud-upload", tone: "warn", title: "This draft isn't online yet", detail: "Your work is saved on this computer. Send it to keep it safe online.", action: view.action ?? "back-up" };
   }
   const are = (n: number) => (n === 1 ? "isn't" : "aren't");
   const up = w.up > 0 ? `${plural(w.up, "file", "files")} changed on this computer ${are(w.up)} online yet` : "";
   const down = w.down > 0 ? `${plural(w.down, "file", "files")} changed online${w.from ? ` by ${w.from}` : ""} ${are(w.down)} here yet` : "";
-  if (up && down) return { ...view, title: "Your changes and the online copy are out of step", detail: `${up}. ${down}.`, tone: "warn", icon: "refresh-cw" };
+  if (up && down) return { ...view, title: "Your changes and the online copy are out of step", detail: `${up}. ${down}.`, tone: "warn", icon: "refresh-cw", action: view.action ?? "back-up" };
   if (down) return { ...view, title: down, detail: "Get latest to bring them onto this computer.", tone: "pending", icon: "cloud-download" };
   if (!up) return view;
   // Waiting to go online is how automatic sending works, not a problem: said calmly, with when.
+  // Something is waiting to go, so Send now is offered even on a card that otherwise had nothing to do.
+  const send = { action: view.action ?? ("back-up" as const) };
   return autoBackup
-    ? { ...view, title: up, tone: "plain", icon: "cloud-upload", detail: "Gutterpress sends them on its own while you work." }
-    : { ...view, title: up, tone: "warn", icon: "cloud-upload", detail: "Sending automatically is off: send them when you're ready." };
+    ? { ...view, title: up, tone: "plain", icon: "cloud-upload", detail: "Gutterpress sends them on its own while you work.", ...send }
+    : { ...view, title: up, tone: "warn", icon: "cloud-upload", detail: "Sending automatically is off: send them when you're ready.", ...send };
 }
 
 export function backupCard(i: CardInput): CardView {
@@ -180,7 +182,8 @@ function situationCard(i: CardInput): CardView {
   if (state === "unsent") {
     return { icon: "cloud-upload", tone: "warn", title: "Not online yet", detail: i.autoBackup ? "Your latest work is saved here and Gutterpress will send it soon." : "Your latest work is saved here. Send it when you're ready.", action: "back-up", showChecked: true };
   }
-  return { icon: "circle-check", tone: "ok", title: "Your book is safe online", detail: known ? `Last sent ${relativeTime(at, i.now)}.` : "", action: "back-up", showChecked: true };
+  // Safe online: nothing to send, so nothing is offered (withCounts adds Send now if files are waiting).
+  return { icon: "circle-check", tone: "ok", title: "Your book is safe online", detail: known ? `Last sent ${relativeTime(at, i.now)}.` : "", action: null, showChecked: true };
 }
 
 /**

@@ -288,10 +288,9 @@ describe("statusLine: buttons, tooltips and tone shapes", () => {
     expect(statusLine(input({ ...base, sync: "unsent" })).primary?.id).toBe("back-up");
   });
 
-  test("Send now in the backed-up popover is the quiet button", () => {
+  test("the Sent popover offers no Send now: everything is online, there is nothing to send", () => {
     const l = statusLine(input({ hasRemote: true, sync: "synced" }));
-    expect(l.primary).toEqual({ id: "back-up", label: "Send now" });
-    expect(l.primaryQuiet).toBe(true);
+    expect(l.primary).toBeUndefined();
   });
 
   test("a pause that waiting won't fix sends the author to Online; a transient one offers Try again", () => {
