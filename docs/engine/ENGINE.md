@@ -105,9 +105,10 @@ works around something a later Chromium fixes, record the fixing milestone as a
 constant and add a canary test with two halves. One fails once
 `REQUIRED_MILESTONE` reaches that milestone, and says what to delete. The other
 re-measures the bug on whichever Chromium runs it, so the recorded milestone
-cannot drift from reality. The `@page` background preload (#152) worked this
-way: when the pin reached 152 its canary named the code to delete, and it was
-removed in 0.11.31.
+cannot drift from reality. The `@page` background preload (#152) shows why the
+second half matters: when the pin reached 152 its canary named the code to
+delete, it was removed in 0.11.31, and it had to come back because the fix in
+152 covers the default `@page` rule but not a named page's.
 
 ---
 

@@ -156,6 +156,13 @@ export async function renderChapters(
     // readable on POSIX hosts (canonicalChapterId already normalised slashes).
     readText: (relPath) => readFile(join(inputDir, canonicalChapterId(relPath)), "utf-8"),
     projectCss: book.pages ? `${book.layered.trim()}\n${book.pages}` : inlined.css,
+    // SHIM — spec gap #152. Every staged CSS image gets a
+    // `<link rel="preload" as="image">`, or Chromium prints an `@page`
+    // background as blank paper. See `preloadImages` in ./assemble.ts for the
+    // full rationale. Plugin CSS
+    // images (#238) need the same treatment, now that plugin `styles` files
+    // go through the same inliner.
+    preloadImages: cssAssetCopies.map((c) => c.to),
     title: opts.title,
     language: opts.language,
     print: opts.print,

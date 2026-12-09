@@ -97,19 +97,19 @@ produces a non-zero diff against the same page without it.
 
 ---
 
-## 3. An `@page` image was dropped unless referenced elsewhere (resolved)
+## 3. An `@page` image is dropped unless referenced elsewhere (worked around)
 
 **Tracking:** [#152](https://github.com/dimm-city/gutterpress/issues/152) ·
-**fixed upstream in Chrome 152** (measured 2026-09-03: 151.0.7922.75 dropped a
-`url()` image referenced only from an `@page` rule; 152.0.7977.54 paints it).
+**partly fixed upstream in Chrome 152** (measured 2026-09-03: 151.0.7922.75
+dropped a `url()` image referenced only from the default `@page` rule;
+152.0.7977.54 paints it).
 
-Since 0.11.31 the engine's minimum Chromium (`REQUIRED_MILESTONE`) is past this fix, so an
-`@page` background or margin-box image prints with nothing extra to write. The
-build no longer preloads stylesheet images or reports
-`engine.page-background.unreferenced`. Re-measured on Chrome 158.0.8127.36
-(mean absolute pixel difference from the same page without the image): page
-background alone 230.72, with an `<img>` naming the same file 230.72, a
-`@top-center` background alone 17.05.
+A named page's image is still dropped: `@page wall { background: url() }` on
+an element with `page: wall` prints the background colour alone (measured on
+Chrome 158.0.8127.107, 2026-12-09). The build therefore adds a
+`<link rel="preload" as="image">` for every image your stylesheets reference,
+which makes Chromium print it. 0.11.31-beta.1 to beta.6 left the preload out,
+and named-page backgrounds printed blank.
 
 `packages/cli/src/lib/build-runner.page-background.test.ts` still builds a book
 with an `@page` background and checks the pixels in the PDF, so a regression
