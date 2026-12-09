@@ -50,9 +50,10 @@ import { requireChromiumExecutable } from "../../lib/chromium.ts";
  * running on anything below the floor is an error rather than a guess.
  *
  * WHY 152 (since 0.11.31): Chromium 152 is the first that prints an image
- * referenced only from an `@page` rule (#152; measured 2026-09-03, 151 still
- * dropped it). Below it the build had to preload every stylesheet image and
- * warn about the ones it could not; from 152 on neither is needed.
+ * referenced only from the default `@page` rule (#152; measured 2026-09-03,
+ * 151 still dropped it). An image in a named page's rule is still dropped, so
+ * the build still preloads every stylesheet image (`preloadImages` in
+ * lib/markdown/assemble.ts).
  *
  * WHAT ELSE MUST AGREE: the desktop exports with Electron's own Chromium, so
  * the floor must stay at or below what Electron ships

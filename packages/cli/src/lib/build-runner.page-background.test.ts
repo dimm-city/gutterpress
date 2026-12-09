@@ -15,10 +15,14 @@ import {
 /**
  * END TO END: an author's `@page { background: url(...) }` reaches the PDF.
  *
- * Chromium before 152 fetched an image referenced only from inside an `@page`
- * rule and then painted nothing — no error, no missing object, a perfectly
- * valid PDF of blank paper (#152). The engine's minimum is past 152, which paints
- * it with no help from the build; this test is what would notice it stopping.
+ * Chromium fetches an image referenced only from inside an `@page` rule and
+ * then paints nothing — no error, no missing object, a perfectly valid PDF of
+ * blank paper (#152). Chromium 152 fixed that for the default `@page` rule but
+ * not for a named page's rule, so `assemble.ts` still emits a
+ * `<link rel="preload" as="image">` for every image the project's stylesheets
+ * staged. Both shapes are tested: 0.11.31 removed the preload on the strength
+ * of the default-rule case alone, and every named-page wall in a real book
+ * printed blank.
  *
  * This test is deliberately the WHOLE product path — `runBuild`, a manifest, a
  * stylesheet, a real Chromium, a real PDF — because every unit-level fixture
@@ -64,8 +68,8 @@ function heavyTexture(): Buffer {
   return pngRgb(448, 448, () => [next(), next(), next()]);
 }
 
-/** A one-chapter book; `pageBackground` is the only difference between runs. */
-async function makeBook(pageBackground: string): Promise<string> {
+/** A one-chapter book; `css` is the only difference between runs. */
+async function makeBook(css: string, chapter = "# Paper\n\nOne page of text.\n"): Promise<string> {
   const dir = await makeTempDir("gp-page-bg-e2e-");
   dirs.push(dir);
   await mkdir(path.join(dir, "images"), { recursive: true });
@@ -73,10 +77,10 @@ async function makeBook(pageBackground: string): Promise<string> {
   await writeFile(path.join(dir, "images", "texture.png"), heavyTexture());
   await writeFile(
     path.join(dir, "styles", "book.css"),
-    `@page { size: 5in 3in; margin: 0.4in;${pageBackground} }\nbody { font: 12pt/1.4 serif }\n`,
+    `@page { size: 5in 3in; margin: 0.4in; }\n${css}\nbody { font: 12pt/1.4 serif }\n`,
     "utf-8",
   );
-  await writeFile(path.join(dir, "chapter-01.md"), "# Paper\n\nOne page of text.\n", "utf-8");
+  await writeFile(path.join(dir, "chapter-01.md"), chapter, "utf-8");
   await writeFile(
     path.join(dir, "manifest.yaml"),
     "title: Page Background\nstyles:\n  - styles/book.css\n",
@@ -100,27 +104,38 @@ async function buildToPdf(inputDir: string, tag: string): Promise<string> {
   return result.pdfPath!;
 }
 
+/** The pixel difference page 1 makes with `css` against the same book without it. */
+async function backgroundDiff(css: string, chapter?: string): Promise<number> {
+  const work = await makeTempDir("gp-page-bg-raster-");
+  dirs.push(work);
+  const withBg = await buildToPdf(await makeBook(css, chapter), "with");
+  const without = await buildToPdf(await makeBook("", chapter), "without");
+  return meanAbsDiff(
+    rasterizePdfPage(rasterizer!, withBg, work, "with"),
+    rasterizePdfPage(rasterizer!, without, work, "without"),
+  );
+}
+
+const NOTHING = (diff: number) =>
+  `The @page background image printed NOTHING (mean-abs-diff ${diff.toFixed(4)} against the same book with the declaration removed). Chromium discards an image referenced only from inside an @page rule (#152); the fix is the <link rel="preload" as="image"> assemble.ts emits for every staged CSS image.`;
+
 testIf(
   "a book's @page background image reaches the printed PDF",
   async () => {
-    const work = await makeTempDir("gp-page-bg-raster-");
-    dirs.push(work);
+    const diff = await backgroundDiff(`@page { background: #ffffff url("../images/texture.png") repeat; }`);
+    expect(diff, NOTHING(diff)).toBeGreaterThan(1);
+  },
+  240_000,
+);
 
-    const withBg = await buildToPdf(
-      await makeBook(` background: #ffffff url("../images/texture.png") repeat;`),
-      "with",
+testIf(
+  "a named page's background image reaches the printed PDF",
+  async () => {
+    const diff = await backgroundDiff(
+      `@page wall { background: #ffffff url("../images/texture.png") repeat; }\n.wall { page: wall }`,
+      `<div class="wall">\n\n# Paper\n\nOne page of text.\n\n</div>\n`,
     );
-    const without = await buildToPdf(await makeBook(""), "without");
-
-    const diff = meanAbsDiff(
-      rasterizePdfPage(rasterizer!, withBg, work, "with"),
-      rasterizePdfPage(rasterizer!, without, work, "without"),
-    );
-
-    expect(
-      diff,
-      `The @page background image printed NOTHING (mean-abs-diff ${diff.toFixed(4)} against the same book with the declaration removed). Chromium before 152 discarded an image referenced only from inside an @page rule (#152); the engine's minimum is past 152, so this means that fix has regressed.`,
-    ).toBeGreaterThan(1);
+    expect(diff, NOTHING(diff)).toBeGreaterThan(1);
   },
   240_000,
 );

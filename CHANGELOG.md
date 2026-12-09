@@ -14,6 +14,14 @@ This project follows [Semantic Versioning](https://semver.org/).
   and the PDF/X markers are not changed. The 244-page Dimm City Field Guide went from 1,392 MB
   to 492 MB. The default is still lossless.
 
+### Fixed
+
+- **Page backgrounds set on a named page print again.** 0.11.31-beta.1 to beta.6 stopped
+  preloading stylesheet images, on the reading that Chromium 152 no longer needs it. It
+  does still need it for a named page (`@page wall { background: url(...) }` with
+  `page: wall`): those pages printed their background colour alone, which blanked the
+  walls on 200 of the Dimm City Field Guide's 244 pages. The preload is back.
+
 ## [0.11.31] - 2026-12-07
 
 ### Changed
