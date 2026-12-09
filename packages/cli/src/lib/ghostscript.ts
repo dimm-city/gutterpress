@@ -625,8 +625,8 @@ export async function convertToPdfxCmyk(
     "-dDownsampleMonoImages=false",
     // Lossless pictures. Converting to CMYK re-encodes every colour image,
     // and pdfwrite's default picks JPEG at a low quality: blotches and halos
-    // in a flattened page, which a printer reproduces. Flate is also smaller
-    // than a JPEG good enough for print.
+    // in a flattened page, which a printer reproduces. `pdfx.images: jpeg`
+    // compresses them afterwards, measuring each one (pdfx-jpeg.ts).
     "-dAutoFilterColorImages=false",
     "-dColorImageFilter=/FlateEncode",
     "-dAutoFilterGrayImages=false",

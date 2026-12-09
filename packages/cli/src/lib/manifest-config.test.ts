@@ -105,6 +105,25 @@ describe("manifest-config", () => {
   });
 
   describe("setManifestFields", () => {
+    test("jpegPrintImages turns pdfx.images on and off, leaving the rest of pdfx alone", async () => {
+      const dir = projectDir();
+      const original = "title: Book\npdfx:\n  # for our printer\n  flavor: x3\n";
+      writeManifest(dir, original);
+      expect((await setManifestFields(dir, { jpegPrintImages: true })).jpegPrintImages).toBe(true);
+      expect(readManifest(dir)).toBe(`${original}  images: jpeg\n`);
+      expect((await setManifestFields(dir, { jpegPrintImages: false })).jpegPrintImages).toBeUndefined();
+      expect(readManifest(dir)).toBe(original);
+
+      // No section, or an empty one: made when needed, and not left behind.
+      for (const start of ["title: Book\n", "title: Book\npdfx:\n"]) {
+        writeManifest(dir, start);
+        await setManifestFields(dir, { jpegPrintImages: true });
+        expect(readManifest(dir)).toBe("title: Book\npdfx:\n  images: jpeg\n");
+        await setManifestFields(dir, { jpegPrintImages: false });
+        expect(readManifest(dir)).toBe("title: Book\n");
+      }
+    });
+
     test("writes title + authors into an empty manifest", async () => {
       const dir = projectDir();
       writeManifest(dir, "");

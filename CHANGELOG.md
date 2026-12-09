@@ -5,6 +5,15 @@ This project follows [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Added
+
+- **A smaller PDF/X, for books whose print file is too big to upload.** `pdfx.images: jpeg`
+  (or `--pdfx-images jpeg` for one build, or **Make the PDF/X smaller** in the app's Publish
+  view) saves the pictures as high quality JPEGs at full resolution. Each one is measured and
+  stays within the ink limit the file is checked against, or stays lossless; text, vector art
+  and the PDF/X markers are not changed. The 244-page Dimm City Field Guide went from 1,392 MB
+  to 492 MB. The default is still lossless.
+
 ## [0.11.31] - 2026-12-07
 
 ### Changed

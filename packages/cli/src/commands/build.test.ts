@@ -121,6 +121,8 @@ describe("build command — citty arg parsing → runBuild dispatch", () => {
         "pdfx",
         "--pdfx-flavor",
         "x3",
+        "--pdfx-images",
+        "jpeg",
         "--icc",
         "/profiles/x3.icc",
         "--title",
@@ -136,6 +138,7 @@ describe("build command — citty arg parsing → runBuild dispatch", () => {
     });
 
     expect(captured?.pdfxFlavor).toBe("x3");
+    expect(captured?.pdfxImages).toBe("jpeg");
     expect(captured?.iccPath).toBe("/profiles/x3.icc");
     expect(captured?.title).toBe("My Book");
     expect(captured?.manifestPath).toBe("/tmp/manifest.yaml");

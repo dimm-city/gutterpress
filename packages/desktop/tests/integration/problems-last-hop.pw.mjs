@@ -278,7 +278,7 @@ try {
   await atStep("Targets");
   await wizard.locator(".add-targets li").filter({ hasText: "A folder on this computer" }).locator("button").click();
   await wizard.locator(`input[id="pw-send-local"]:checked`).waitFor({ timeout: 10_000 });
-  await wizard.locator(".setting input[type=checkbox]").uncheck();
+  await wizard.locator(".setting", { hasText: "Check the files before sending" }).locator("input[type=checkbox]").uncheck();
   await wizard.locator(".view-actions .app-btn-primary").click();
   await atStep("Set up");
   await wizard.locator(".view-actions .app-btn-primary").click();

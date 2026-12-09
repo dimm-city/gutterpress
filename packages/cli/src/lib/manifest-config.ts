@@ -14,7 +14,7 @@
  * Bundle-safe (CLAUDE.md §1/§3): no runtime package.json reads, no computed
  * dynamic imports, no bundlers.
  */
-import { isSeq, isMap, YAMLSeq, Scalar } from "yaml";
+import { isSeq, isMap, YAMLMap, YAMLSeq, Scalar } from "yaml";
 import {
   loadManifestDoc,
   writeManifestDoc as writeDoc,
@@ -28,6 +28,8 @@ export interface ProjectConfigFields {
   authors?: string[];
   /** `chapters` — the markdown inputs (null means "all chapter files"). */
   sourceFiles?: string[] | null;
+  /** `pdfx.images: jpeg` — a smaller PDF/X file. */
+  jpegPrintImages?: boolean;
 }
 
 /** Compute the difference of a partial update (only keys the caller set). */
@@ -80,6 +82,14 @@ export async function setManifestFields(
     else doc.set("chapters", f);
   }
 
+  if (hasKey(updates, "jpegPrintImages")) {
+    if (!isMap(doc.get("pdfx", true))) doc.set("pdfx", doc.createNode({}));
+    const pdfx = doc.get("pdfx", true) as YAMLMap;
+    if (updates.jpegPrintImages) pdfx.set("images", "jpeg");
+    else pdfx.delete("images");
+    if (pdfx.items.length === 0) doc.delete("pdfx");
+  }
+
   await writeDoc(file, doc);
   return readManifestFields(projectDir);
 }
@@ -113,6 +123,7 @@ export async function readManifestFields(projectDir: string): Promise<ProjectCon
       // key stays undefined so the form can distinguish "not set" from "null".
       out.sourceFiles = null;
     }
+    if (doc.getIn(["pdfx", "images"]) === "jpeg") out.jpegPrintImages = true;
     return out;
   } catch {
     return {};

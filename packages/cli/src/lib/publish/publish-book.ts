@@ -303,6 +303,7 @@ export async function publishBook(options: PublishBookOptions, deps: PublishBook
       skipPostValidate: true,
       signal: options.signal,
       ...(options.allowShrink ? { allowShrink: true } : {}),
+      targets: targetIds,
       rawArgs: { command: "publish", targets: targetIds },
     };
     const buildPdf = async (format: "pdf" | "pdfx", withPlainPdf: boolean, onConverting: () => void) => {

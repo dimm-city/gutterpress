@@ -211,23 +211,27 @@ export function parseFormat(
   );
 }
 
-/** Parse `--pdfx-flavor`, which is only valid alongside `--format pdfx`. */
-export function parsePdfxFlavor(
-  raw: unknown,
-  format: BuildFormat
-): PdfxFlavor | undefined {
+/** Parse a flag that takes one of two values and is only valid alongside `--format pdfx`. */
+function parsePdfxChoice<T extends string>(flag: string, raw: unknown, format: BuildFormat, choices: [T, T]): T | undefined {
   if (raw === undefined) return undefined;
-  if (raw === "") throw new UsageError("--pdfx-flavor requires a value.");
+  if (raw === "") throw new UsageError(`${flag} requires a value.`);
   if (format !== "pdfx") {
     throw new UsageError(
-      `--pdfx-flavor is only valid with --format pdfx (got --format ${format}).`
+      `${flag} is only valid with --format pdfx (got --format ${format}).`
     );
   }
-  if (raw === "x1a" || raw === "x3") return raw;
+  const choice = choices.find((c) => c === raw);
+  if (choice) return choice;
   throw new UsageError(
-    `Invalid --pdfx-flavor value: "${raw}". Expected "x1a" or "x3".`
+    `Invalid ${flag} value: "${raw}". Expected "${choices[0]}" or "${choices[1]}".`
   );
 }
+
+export const parsePdfxFlavor = (raw: unknown, format: BuildFormat): PdfxFlavor | undefined =>
+  parsePdfxChoice("--pdfx-flavor", raw, format, ["x1a", "x3"]);
+
+export const parsePdfxImages = (raw: unknown, format: BuildFormat): "lossless" | "jpeg" | undefined =>
+  parsePdfxChoice("--pdfx-images", raw, format, ["lossless", "jpeg"]);
 
 /** Parse `--port`, defaulting to {@link NETWORK.DEFAULT_PORT} (0 = OS-assigned). */
 export function resolvePort(raw: unknown): number {
