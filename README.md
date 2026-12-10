@@ -2,6 +2,8 @@
 
 **Write a book in Markdown. Lay it out with CSS. Export a print-ready PDF.**
 
+Gutterpress is made by the team behind [Dimm City RPG](https://dimm.city), who use it to set the Dimm City books. Product page: [dimm.city/tools/gutterpress](https://dimm.city/tools/gutterpress).
+
 Gutterpress is a desktop application (with a CLI for power users) that turns a folder of markdown files into a professionally typeset PDF — the kind you'd send to an offset printer or a print-on-demand service. Under the hood it uses a native Chromium print engine for layout, following the W3C-recommended CSS Paged Media spec. You write content; Gutterpress handles page breaks, running headers, columns, page numbers, and all the print-specific work that web browsers usually skip.
 
 ## Get the desktop app
