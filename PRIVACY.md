@@ -1,6 +1,6 @@
 # Privacy Policy — Gutterpress
 
-**Effective date:** 2026-10-23
+**Effective date:** 2026-12-12
 
 Gutterpress is a desktop application and command-line tool that turns
 Markdown into print-ready PDFs. This policy covers the one built-in feature
@@ -53,12 +53,14 @@ to mint short-lived access tokens on demand. It is never written to your
 project folder, never committed to Git, and never leaves your machine except
 in requests sent directly to Google's own token endpoint.
 
-- **Desktop app** — encrypted at rest using Electron's `safeStorage`, which
-  defers to your operating system's own credential vault (Keychain on
-  macOS, DPAPI on Windows, libsecret/kwallet on Linux where available).
-- **Command-line tool** — stored in a private file with `0600` permissions
-  (readable only by you) inside your user configuration directory, the same
-  store used for every other publish provider's credentials.
+The desktop app and the command-line tool share one store: a private file
+with `0600` permissions (readable only by your user account) inside your
+user configuration directory, the same file that holds your other saved
+accounts. It is **not encrypted at rest**: anyone or any program able to
+read files as your user account can read it. Older versions of the desktop
+app kept their own copy encrypted by your operating system's credential
+vault; that copy is moved into this file once, when you update, and the
+old encrypted file is kept, renamed, in the app's own folder as a backup.
 
 Access tokens minted from the refresh token live only in memory for the
 duration of a single publish, and are never written to disk, logged, or
