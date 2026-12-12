@@ -16,6 +16,9 @@ This project follows [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 
+- **The "You're connected" page after Google Drive sign-in shows its dash
+  correctly** instead of `â€”`, and now wears Dimm City colors.
+
 - **Page backgrounds set on a named page print again.** 0.11.31-beta.1 to beta.6 stopped
   preloading stylesheet images, on the reading that Chromium 152 no longer needs it. It
   does still need it for a named page (`@page wall { background: url(...) }` with

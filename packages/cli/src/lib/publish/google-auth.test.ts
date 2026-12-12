@@ -114,6 +114,8 @@ test("happy path: real loopback listener + real fetch redirect completes the flo
   // the browser would after the user clicks Allow.
   const res = await fetch(`${redirectUri}/?code=fake-auth-code&state=${state}`);
   expect(res.status).toBe(200);
+  // Without a charset the browser shows the page's em dash as "â€”".
+  expect(res.headers.get("content-type")).toBe("text/html; charset=utf-8");
   expect(await res.text()).toContain("connected");
 
   const cred = await donePromise;
