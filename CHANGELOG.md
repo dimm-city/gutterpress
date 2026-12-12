@@ -14,6 +14,14 @@ This project follows [Semantic Versioning](https://semver.org/).
   and the PDF/X markers are not changed. The 244-page Dimm City Field Guide went from 1,392 MB
   to 492 MB. The default is still lossless.
 
+### Changed
+
+- **Privacy policy corrected.** It said the desktop app encrypts your Google
+  Drive sign-in with your operating system's credential vault. Since the app and
+  the terminal began sharing one account store (ADR 0012), that sign-in is kept
+  in a private file readable only by your user account, not encrypted at rest.
+  The policy now says so.
+
 ### Fixed
 
 - **The "You're connected" page after Google Drive sign-in shows its dash
