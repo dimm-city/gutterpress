@@ -5,6 +5,11 @@ This project follows [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Fixed
+
+- **The "You're connected" page after Google Drive sign-in shows its dash
+  correctly** instead of `â€”`, and now wears Dimm City colors.
+
 ## [0.11.30] - 2026-12-06
 
 ### Added
