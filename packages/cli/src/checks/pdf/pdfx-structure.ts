@@ -117,7 +117,10 @@ export function getPdfxOutputIntentIssues(
  * The file is judged by the PDF/X version it declares, as long as that is one
  * of the two DriveThru accepts ("PDF/X-1a:2001 or PDF/X-3:2002"), not by the
  * book's `pdfx.flavor`: a file another tool exported as X-3 is fine (#566).
- * A file that declares no version is judged by the book's `flavor`.
+ * A version containing "PDF/X-1" counts as X-1a: PDF/X-1a:2001 files declare
+ * `/GTS_PDFXVersion (PDF/X-1:2001)` and put the "a" in `/GTS_PDFXConformance`
+ * (`PDF/X-1a:2001`), which is then required. One containing "PDF/X-3" counts
+ * as X-3. A file that declares no version is judged by the book's `flavor`.
  */
 export function getPdfxMetadataIssues(
   objects: JsonObject,
