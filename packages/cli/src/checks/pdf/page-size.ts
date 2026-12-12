@@ -21,24 +21,30 @@ const check: Check = {
       ];
     }
 
-    const page = await doc.getPage(1);
-    const size = getPageSize(page);
-
+    // Every page, not just the first: a PDF exported as spreads has a single
+    // first page and double-width pages after it (#565).
     const { width, height, tolerance } = ctx.config.page;
-    if (
-      Math.abs(size.w - width) >= tolerance ||
-      Math.abs(size.h - height) >= tolerance
-    ) {
-      return [
-        finding(check.id, {
-          severity: "error",
-          message: `Page size mismatch: expected ~${width}x${height} pts, got ${Math.round(size.w)}x${Math.round(size.h)} pts.`,
-          file: ctx.pdfPath,
-        }),
-      ];
+    const wrong: Array<{ n: number; w: number; h: number }> = [];
+    for (let n = 1; n <= doc.numPages; n++) {
+      const size = getPageSize(await doc.getPage(n));
+      if (Math.abs(size.w - width) >= tolerance || Math.abs(size.h - height) >= tolerance) {
+        wrong.push({ n, w: size.w, h: size.h });
+      }
     }
+    const first = wrong[0];
+    if (!first) return [];
 
-    return [];
+    const spreads =
+      Math.abs(first.w - 2 * width) < tolerance && Math.abs(first.h - height) < tolerance
+        ? " Twice the width: was the PDF exported as spreads instead of single pages?"
+        : "";
+    return [
+      finding(check.id, {
+        severity: "error",
+        message: `Page size mismatch on ${wrong.length} page(s), first page ${first.n}: expected ~${width}x${height} pts, got ${Math.round(first.w)}x${Math.round(first.h)} pts.${spreads}`,
+        file: ctx.pdfPath,
+      }),
+    ];
   },
 };
 

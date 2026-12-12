@@ -24,6 +24,16 @@ This project follows [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 
+- **A PDF exported as spreads no longer passes the page-size check.** `pdf.print.page-size`
+  now measures every page, not just the first, and names the first page that differs. When
+  that page is twice the expected width, it asks whether the PDF was exported as spreads,
+  DriveThru's Affinity "All Spreads" error (#565).
+- **A PDF/X-3:2002 file passes the DriveThru checks.** DriveThru accepts PDF/X-1a:2001 or
+  PDF/X-3:2002, but `pdf.print.pdfx-metadata` required whichever version the book's
+  `pdfx.flavor` names, so an X-3 file from another tool failed under the default `x1a`. A
+  file is now judged by the version it declares; any other PDF/X version is still reported
+  (#566).
+
 - **The "You're connected" page after Google Drive sign-in shows its dash
   correctly** instead of `â€”`, and now wears Dimm City colors.
 

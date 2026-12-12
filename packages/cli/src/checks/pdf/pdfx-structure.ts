@@ -41,11 +41,6 @@ function getInfoDict(objects: JsonObject): JsonObject | null {
   return resolveRef(objects, trailer["/Info"]);
 }
 
-function expectedVersionMarkers(flavor: PdfxFlavor): string[] {
-  if (flavor === "x3") return ["PDF/X-3"];
-  return ["PDF/X-1a", "PDF/X-1"];
-}
-
 export function parseQpdfObjectsJson(stdout: string): JsonObject | null {
   try {
     return getObjectsRoot(JSON.parse(stdout));
@@ -118,6 +113,12 @@ export function getPdfxOutputIntentIssues(
   return issues;
 }
 
+/**
+ * The file is judged by the PDF/X version it declares, as long as that is one
+ * of the two DriveThru accepts ("PDF/X-1a:2001 or PDF/X-3:2002"), not by the
+ * book's `pdfx.flavor`: a file another tool exported as X-3 is fine (#566).
+ * A file that declares no version is judged by the book's `flavor`.
+ */
 export function getPdfxMetadataIssues(
   objects: JsonObject,
   flavor: PdfxFlavor
@@ -133,17 +134,21 @@ export function getPdfxMetadataIssues(
   const version = info["/GTS_PDFXVersion"];
   if (typeof version !== "string" || version.length === 0) {
     issues.push("DOCINFO is missing /GTS_PDFXVersion.");
-  } else if (!expectedVersionMarkers(flavor).some((marker) => version.includes(marker))) {
-    issues.push(`DOCINFO /GTS_PDFXVersion (${version}) does not match requested ${flavor}.`);
+  } else if (!version.includes("PDF/X-1") && !version.includes("PDF/X-3")) {
+    issues.push(`DOCINFO /GTS_PDFXVersion (${version}) is not PDF/X-1a or PDF/X-3.`);
   }
 
-  if (flavor === "x1a") {
+  const isX1a =
+    typeof version === "string" && version.length > 0
+      ? version.includes("PDF/X-1")
+      : flavor === "x1a";
+  if (isX1a) {
     const conformance = info["/GTS_PDFXConformance"];
     if (typeof conformance !== "string" || conformance.length === 0) {
       issues.push("DOCINFO is missing /GTS_PDFXConformance for PDF/X-1a.");
     } else if (!conformance.includes("PDF/X-1a")) {
       issues.push(
-        `DOCINFO /GTS_PDFXConformance (${conformance}) does not match requested x1a.`
+        `DOCINFO /GTS_PDFXConformance (${conformance}) does not match PDF/X-1a.`
       );
     }
   }
