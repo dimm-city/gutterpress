@@ -48,7 +48,7 @@
  * (`engine/shared/cdp.ts`'s `launchChromium`) launches its external Chromium
  * with `--font-render-hinting=none` and `--disable-gpu`; a `BrowserWindow`
  * gets neither by default. Measured 2026-08-09 with a scratch Electron app
- * (same Electron 42.1.0 / Chromium 148 this app ships): printing identical
+ * (Electron 42.1.0 / Chromium 148, what the app shipped then): printing identical
  * serif-heavy HTML to PDF with those two switches set via
  * `app.commandLine.appendSwitch` before `app.whenReady()`, vs. not set at
  * all, produced PDFs whose ONLY byte difference was the `/CreationDate` /

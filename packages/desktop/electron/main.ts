@@ -16,6 +16,7 @@ import path from "node:path";
 import os from "node:os";
 import { appendFile, copyFile, mkdir, readdir, readFile, rename, rm, stat, writeFile } from "node:fs/promises";
 import { basename } from "node:path";
+import { createDialogDir } from "./dialog-dir";
 import * as fs from "node:fs";
 import { fileURLToPath } from "node:url";
 import { scanForProjects, type ScanDeps } from "./discover-projects";
@@ -218,7 +219,7 @@ const userStores = createUserStores({
   loadLib,
   whenReady: () => app.whenReady(),
   appDir: () => app.getPath("userData"),
-  decrypt: (cipher) => safeStorage.decryptString(Buffer.from(cipher, "base64")),
+  decrypt: async (cipher) => (await safeStorage.decryptStringAsync(Buffer.from(cipher, "base64"))).result,
   log: { event: logAppEvent, error: logAppError },
 });
 const electronTokenStore = userStores.tokenStore;
@@ -1123,18 +1124,22 @@ async function askUnsavedChanges(fileName: string | null): Promise<UnsavedChoice
   return response === 0 ? "save" : response === 1 ? "discard" : "cancel";
 }
 
+const dialogDir = createDialogDir();
+
 const desktopHooksImpl: DesktopHooks = {
   showOpenDialog: async (options) => {
     const win = mainWindow && !mainWindow.isDestroyed() ? mainWindow : null;
-    return win
-      ? await dialog.showOpenDialog(win, options as Electron.OpenDialogOptions)
-      : await dialog.showOpenDialog(options as Electron.OpenDialogOptions);
+    const opts = dialogDir.start(options as Electron.OpenDialogOptions);
+    const result = win ? await dialog.showOpenDialog(win, opts) : await dialog.showOpenDialog(opts);
+    if (!result.canceled) dialogDir.remember(result.filePaths[0]);
+    return result;
   },
   showSaveDialog: async (options) => {
     const win = mainWindow && !mainWindow.isDestroyed() ? mainWindow : null;
-    return win
-      ? await dialog.showSaveDialog(win, options as Electron.SaveDialogOptions)
-      : await dialog.showSaveDialog(options as Electron.SaveDialogOptions);
+    const opts = dialogDir.start(options as Electron.SaveDialogOptions);
+    const result = win ? await dialog.showSaveDialog(win, opts) : await dialog.showSaveDialog(opts);
+    if (!result.canceled) dialogDir.remember(result.filePath);
+    return result;
   },
   confirmNpmPluginInstall: async (packageName) => {
     const win = mainWindow && !mainWindow.isDestroyed() ? mainWindow : null;
@@ -1655,13 +1660,11 @@ const publishRunner = new PublishRunner({
   sendProgress: (progress) => safeSend("publish:progress", progress),
   isWithinProject: (absPath) => isWithinAnyRootCanonical(absPath, fsGuardImpl.projectRoots()),
   pickFolder: async (defaultPath) => {
-    const options: Electron.OpenDialogOptions = {
+    const picked = await desktopHooksImpl.showOpenDialog({
       title: "Save the files to this folder",
       defaultPath,
       properties: ["openDirectory", "createDirectory"],
-    };
-    const win = mainWindow && !mainWindow.isDestroyed() ? mainWindow : null;
-    const picked = win ? await dialog.showOpenDialog(win, options) : await dialog.showOpenDialog(options);
+    });
     return picked.canceled ? null : (picked.filePaths[0] ?? null);
   },
   registerPickedPath: (absPath) => pickedFilesImpl.register([absPath]),
@@ -1925,7 +1928,7 @@ app.whenReady().then(async () => {
   //
   // Electron's `net` module exposes `net.isOnline()` (and a `.online` property)
   // but is NOT a NodeJS.EventEmitter — `app.net` does not exist and `net.on()`
-  // does not exist either (confirmed: Electron 42 d.ts, TS2339). Instead we poll
+  // does not exist either (confirmed: Electron 42 and 45 d.ts, TS2339). Instead we poll
   // `net.isOnline()` at a low-frequency interval and fire on a false→true
   // transition. 15 s is cheap (one boolean IPC) and fast enough to feel ambient.
   let wasOnline = net.isOnline();

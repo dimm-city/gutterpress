@@ -37,6 +37,8 @@ type PdfxFingerprintConfig = {
   transparency?: "flatten-page" | "preserve-text" | null;
   flattenPages?: number[] | null;
   rasterDpi?: number | null;
+  /** How pictures were saved (`pdfx.images`); null when no PDF/X pass ran. Provenance only. */
+  images?: "lossless" | "jpeg" | null;
 };
 
 export type BuildFingerprintInput = {
@@ -296,6 +298,7 @@ export async function writeBuildFingerprint(input: BuildFingerprintInput): Promi
         transparency: input.pdfx.transparency ?? null,
         flattenPages: input.pdfx.flattenPages ?? null,
         rasterDpi: input.pdfx.rasterDpi ?? null,
+        images: input.pdfx.images ?? null,
       },
       outputDir: input.recordedOutputDir
         ? path.resolve(input.recordedOutputDir)

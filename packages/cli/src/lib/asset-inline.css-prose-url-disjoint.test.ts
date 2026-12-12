@@ -15,15 +15,13 @@ import type { AssetCopy } from "./asset-inline.ts";
  * `inlineOne` content-addresses every CSS image instead of keeping the
  * author's project-relative path for in-project ones.
  *
- * Chromium does not paint a `url()` image owned by an `@page` rule unless the
- * document gives that exact URL a second reference of the RIGHT KIND — and an
- * `<img src>` to the same URL is the wrong kind. Measured, it does not merely
- * fail to protect the page box: it breaks it, 12/12, with or without the
- * `<link rel="preload">` the build emits, in either document order. So the
- * moment a CSS URL and a prose URL can coincide, an author writing
- * `![](images/tile.png)` for a file their stylesheet also uses as the page
- * background silently loses the background — 292 blank pages in a valid PDF,
- * no error anywhere.
+ * Before Chromium 152 (#152), Chromium did not paint a `url()` image owned by
+ * an `@page` rule when an `<img src>` named the same URL: measured 12/12, in
+ * either document order. So the moment a CSS URL and a prose URL could
+ * coincide, an author writing `![](images/tile.png)` for a file their
+ * stylesheet also used as the page background silently lost the background —
+ * 292 blank pages in a valid PDF, no error anywhere. The engine's minimum is
+ * past 152; the invariant stays because it also keeps same-named files apart.
  *
  * Content-addressing makes that collision UNREPRESENTABLE rather than
  * detected: the hash is computed by the build, so nothing an author, a

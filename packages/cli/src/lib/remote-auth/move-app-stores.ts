@@ -41,7 +41,7 @@ interface OldEntry {
 
 export async function moveAppStores(
   appDir: string,
-  decrypt: (cipherBase64: string) => string,
+  decrypt: (cipherBase64: string) => string | Promise<string>,
   stores: {
     tokenStore: Pick<FileTokenStore, "addMissing">;
     selections: Pick<PublishSelectionsStore, "addMissingFrom">;
@@ -58,7 +58,7 @@ export async function moveAppStores(
       if (!entry?.host || !entry.kind || !entry.tokenCipher) continue;
       let token: string;
       try {
-        token = decrypt(entry.tokenCipher);
+        token = await decrypt(entry.tokenCipher);
       } catch {
         moved.unreadable++;
         continue;

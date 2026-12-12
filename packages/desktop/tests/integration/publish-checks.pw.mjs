@@ -144,7 +144,7 @@ try {
     await page.locator("button.publish-btn").click();
     const wizard = page.locator(".app-view.wizard");
     await wizard.waitFor({ state: "visible", timeout: 5_000 });
-    if (!(await wizard.locator(".setting input").isChecked())) fail("checks were not on by default");
+    if (!(await wizard.locator(".setting", { hasText: "Check the files before sending" }).locator("input").isChecked())) fail("checks were not on by default");
     const nextStep = async (label) => {
       await wizard.locator(".steps li.current").filter({ hasText: label }).waitFor({ timeout: 10_000 });
       await wizard.locator(".view-actions .app-btn-primary").click();

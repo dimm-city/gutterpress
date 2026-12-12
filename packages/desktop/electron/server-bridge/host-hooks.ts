@@ -18,6 +18,7 @@ interface DialogFilter {
 
 interface OpenDialogOptions {
   title?: string;
+  defaultPath?: string;
   properties?: string[];
   filters?: DialogFilter[];
 }

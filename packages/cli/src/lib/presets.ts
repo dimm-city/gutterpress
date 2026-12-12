@@ -83,6 +83,7 @@ export const DTRPG_PRESET: VendorPreset = {
     // Unset: Ghostscript's 720 DPI for whole pages, 300 for preserve-text
     // artwork. The key must exist: resolveConfig only merges keys a preset has.
     rasterDpi: undefined,
+    images: "lossless",
   },
   page: {
     // SPEC: 8.625 x 11.25in is the interior FILE size for an 8.5 x 11in book,
@@ -207,6 +208,7 @@ export const BOOK_PRESET: VendorPreset = {
     transparency: "flatten-page",
     flattenPages: [],
     rasterDpi: undefined,
+    images: "lossless",
   },
   page: {
     width: 432,

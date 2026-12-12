@@ -47,17 +47,26 @@ import { requireChromiumExecutable } from "../../lib/chromium.ts";
  * 34pp/53pp book builds produce identical page counts and sizes on both
  * milestones. So 151 was a *floor for the incident's
  * discovery*, not a requirement of the fix. It is pinned rather than probed —
- * running on anything below 148 is still an error rather than a guess — but
- * 148 is the honestly-supported floor because it's also what Electron's
- * bundled Chromium ships (42.1.0 → 148.0.7778.97 as of 2026-08-08), and the
- * desktop app needs to drive its own Chromium for native-engine PDF export
- * (see packages/desktop/electron's engine-browser module). Raising or
- * lowering this floor again means re-measuring and treating every changed
- * measurement as a finding. No command in this repo re-runs that
- * measurement, so it would have to be rebuilt first. See the provenance note
- * at the top of docs/engine/ENGINE.md.
+ * running on anything below the floor is an error rather than a guess.
+ *
+ * WHY 152 (since 0.11.31): Chromium 152 is the first that prints an image
+ * referenced only from the default `@page` rule (#152; measured 2026-09-03,
+ * 151 still dropped it). An image in a named page's rule is still dropped, so
+ * the build still preloads every stylesheet image (`preloadImages` in
+ * lib/markdown/assemble.ts).
+ *
+ * WHAT ELSE MUST AGREE: the desktop exports with Electron's own Chromium, so
+ * the floor must stay at or below what Electron ships
+ * (packages/desktop/tests/platform/electron-chromium-floor.test.ts fails
+ * otherwise); docs/engine/ENGINE.md states the floor
+ * (engine/shared/required-milestone-docs.test.ts); and the Docker image's
+ * Chromium is checked against it in docker-ci.yml. Raising or lowering this
+ * floor again means re-measuring and treating every changed measurement as a
+ * finding. No command in this repo re-runs that measurement, so it would have
+ * to be rebuilt first. See the provenance note at the top of
+ * docs/engine/ENGINE.md.
  */
-export const REQUIRED_MILESTONE = 148;
+export const REQUIRED_MILESTONE = 152;
 
 /**
  * Refuse to paginate on a browser below the floor. The invariant belongs to

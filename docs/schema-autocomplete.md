@@ -330,6 +330,7 @@ PDF/X conversion settings, used by `gutterpress build --format pdfx`.
 - `transparency` (string) - `flatten-page` (default) leaves a page that uses transparency to Ghostscript, which flattens the whole page and loses its text; `preserve-text` flattens only the artwork to a picture (300 DPI, or `rasterDpi`) and keeps the text live on top, except on pages whose text is itself translucent or blended, uses a Type 3 font, or is pattern-filled or a clip, and pages with a repeating or conic gradient, which fall back to `flatten-page`. See `docs/publishing.md`.
 - `flattenPages` (integer[]) - with `preserve-text`, pages (as the build numbers them) flattened whole anyway, e.g. a page with a cover or tint over its text. Default: none.
 - `rasterDpi` (integer, 72-1200) - resolution of every picture made from a transparent page (whole-page flattening and `preserve-text` artwork). Unset: 720 for whole pages, 300 for `preserve-text` artwork.
+- `images` (string) - `lossless` (default) keeps every pixel; `jpeg` makes a much smaller file, each picture at the strongest high quality JPEG compression that stays within the ink limit. See `docs/publishing.md`.
 
 #### `print` (object)
 Page-count rules applied when the PDF is built.

@@ -33,6 +33,10 @@ Each target shows whether it is **Connected**, or **Needs a key** (**Needs sign-
 Drive). **Add a target** lists the others; **Remove from book** takes one out. Untick a target to
 skip it this time without removing it; that choice is yours alone, saved on this computer.
 
+**Make the PDF/X smaller** shows when a target you send takes a PDF/X. Tick it when the print file is
+too big to upload: its pictures are saved as high quality JPEGs that stay within the ink limit, and
+text is not changed. The choice is saved with the book, so your team shares it.
+
 **Check the files before sending (recommended)** is ticked unless you untick it. Ticked, your book
 is checked first, then each file against the rules of each target it goes to.
 

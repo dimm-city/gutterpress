@@ -431,10 +431,27 @@ smaller and softer; fine rules and textures show it first. 300 DPI, the
 (`pdf.print.image-resolution`'s default); DriveThruRPG's quick specification
 does not state one.
 
-Every picture in a PDF/X build is saved losslessly: the flattened pages, the
-`preserve-text` artwork, and the book's own images, which converting to CMYK
-re-encodes. Ghostscript's default JPEG left blotches and halos at edges that a
-printer reproduces, and a JPEG good enough for print came out larger.
+**A smaller file.** Every picture in a PDF/X build is saved losslessly by
+default: the flattened pages, the `preserve-text` artwork, and the book's own
+images, which converting to CMYK re-encodes. `pdfx.images: jpeg` saves them as
+high quality JPEGs instead, at full resolution:
+
+```yaml
+pdfx:
+  images: jpeg   # default: lossless
+```
+
+`--pdfx-images jpeg` does the same for one build, and the app's Publish view has
+**Make the PDF/X smaller**. The 244-page Dimm City Field Guide went from 1,392 MB
+to 492 MB, which adds about 2 minutes to a 28-minute build.
+
+A JPEG rounds its colours, which can push dark art over a printer's ink limit, so
+each picture is measured and gets the strongest compression that keeps it within
+the limit the file is checked against: `maxTac` of `pdf.print.ink-coverage`, or a
+publish target's if that is lower. A picture stays lossless when no JPEG of it is
+within the limit (art already at or over it) or smaller (flat colour, or a
+picture of text). Text, vector art, page boxes and the output profile are not
+changed.
 
 Known limits of the pages that are split:
 
@@ -445,7 +462,8 @@ Known limits of the pages that are split:
   Ghostscript's own page image. The 228-page Dimm City Field Guide, with
   translucent shadows and tints on 179 pages, is 326 MB with `preserve-text`
   at the default 300 DPI and 759 MB at 600 DPI. Resolution, not the mode,
-  drives the size; `pdfx.rasterDpi` sets it in either mode. Keeping the text
+  drives the size; `pdfx.rasterDpi` sets it in either mode, and
+  `pdfx.images: jpeg` shrinks either. Keeping the text
   live is `preserve-text`'s benefit, not the size. Compare PDF/X against PDF/X: an RGB `--format pdf` build is not
   a baseline for a CMYK PDF/X file. One blend mode
   anywhere in a book can make Chromium wrap most of its pages in transparency
