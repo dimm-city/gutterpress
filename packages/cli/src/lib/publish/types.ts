@@ -11,8 +11,8 @@
  *     directly through ambient globals — hosts inject a {@link TokenStore},
  *     and tests inject {@link PublishDeps.fetch} / {@link PublishDeps.runCommand}.
  *   - Credentials are keyed by provider host (e.g. "itch.io") in the same
- *     TokenStore the Git remote features use: the CLI's 0600 file store, the
- *     desktop's safeStorage-backed store.
+ *     TokenStore the Git remote features use: one 0600 file store shared by
+ *     the CLI and the desktop (ADR 0012).
  *
  * SECURITY INVARIANT: token values never appear in logs, error messages,
  * spawned argv (process lists are world-readable — pass secrets via env), or
