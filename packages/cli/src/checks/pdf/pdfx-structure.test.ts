@@ -76,13 +76,16 @@ describe("PDF/X structural inspection", () => {
   });
 
   test("a PDF/X version DriveThru does not accept is reported", () => {
-    const objects = {
-      "5 0 R": { "/GTS_PDFXVersion": "PDF/X-4", "/Trapped": "/False" },
-      trailer: { "/Info": "5 0 R" },
-    };
-    expect(getPdfxMetadataIssues(objects, "x1a")).toEqual([
-      "DOCINFO /GTS_PDFXVersion (PDF/X-4) is not PDF/X-1a or PDF/X-3.",
-    ]);
+    // The 2003 revisions too: DriveThru names PDF/X-1a:2001 and PDF/X-3:2002.
+    for (const version of ["PDF/X-4", "PDF/X-3:2003", "PDF/X-1a:2003"]) {
+      const objects = {
+        "5 0 R": { "/GTS_PDFXVersion": version, "/Trapped": "/False" },
+        trailer: { "/Info": "5 0 R" },
+      };
+      expect(getPdfxMetadataIssues(objects, "x1a")).toEqual([
+        `DOCINFO /GTS_PDFXVersion (${version}) is not PDF/X-1a:2001 or PDF/X-3:2002.`,
+      ]);
+    }
   });
 
   test("requires an OutputConditionIdentifier, and one that names a known embedded profile's condition", () => {

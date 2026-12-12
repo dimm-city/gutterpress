@@ -284,7 +284,7 @@ checks:
 |---|---|---|---|
 | `pdf.print.ink-coverage` | `maxTac` | The total ink limit in percent, measured at each page's heaviest spot. The PDF/X conversion does not apply it: the ICC profile sets the ink (CGATS21_CRPC1 keeps it to about 240%) | 240 for `dtrpg`, 400 for `book` |
 | `pdf.print.ink-coverage` | `tacTolerance` | How far over `maxTac` a page may measure | 0.5 |
-| `pdf.print.page-size` | `tolerance` | How far, in points, each of the PDF's pages may differ from `page.width` and `page.height` | 0.5 |
+| `pdf.print.page-size` | `tolerance` | How far, in points, the PDF's page may differ from `page.width` and `page.height` | 0.5 |
 | `pdf.print.image-resolution` | `minImageResolution` | The lowest DPI an image may print at; 0 for no floor | 300 (itch.io: 0) |
 | `pdf.print.bleed` | `bleedSize` | The bleed, in points, the top, bottom and outside edge of each page must have | 9 |
 | `asset.image.file-size` | `maxImageSize` | The largest image file, in bytes; 0 for no limit | 10000000 (itch.io: 0) |

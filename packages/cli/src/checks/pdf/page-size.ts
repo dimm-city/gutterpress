@@ -21,31 +21,43 @@ const check: Check = {
       ];
     }
 
-    // Every page, not just the first: a PDF exported as spreads has a single
-    // first page and double-width pages after it (#565).
+    // Page 1 is the book's size. A later page may have its own (a named
+    // page's `size`), so later pages are only checked for the spreads shape:
+    // an export as spreads has a single first page, then pages twice as wide
+    // (DriveThru's Affinity "All Spreads" error, #565).
     const { width, height, tolerance } = ctx.config.page;
-    let wrong = 0;
-    let first: { n: number; w: number; h: number } | undefined;
-    for (let n = 1; n <= doc.numPages; n++) {
+    const close = (a: number, b: number) => Math.abs(a - b) < tolerance;
+    const results: CheckResult[] = [];
+    const firstSize = getPageSize(await doc.getPage(1));
+    if (!close(firstSize.w, width) || !close(firstSize.h, height)) {
+      results.push(
+        finding(check.id, {
+          severity: "error",
+          message: `Page size mismatch: expected ~${width}x${height} pts, got ${Math.round(firstSize.w)}x${Math.round(firstSize.h)} pts.`,
+          file: ctx.pdfPath,
+        })
+      );
+    }
+
+    let spreads = 0;
+    let firstSpread: { n: number; w: number; h: number } | undefined;
+    for (let n = 2; n <= doc.numPages; n++) {
       const size = getPageSize(await doc.getPage(n));
-      if (Math.abs(size.w - width) >= tolerance || Math.abs(size.h - height) >= tolerance) {
-        wrong++;
-        first ??= { n, w: size.w, h: size.h };
+      if (close(size.w, 2 * width) && close(size.h, height)) {
+        spreads++;
+        firstSpread ??= { n, w: size.w, h: size.h };
       }
     }
-    if (!first) return [];
-
-    const spreads =
-      Math.abs(first.w - 2 * width) < tolerance && Math.abs(first.h - height) < tolerance
-        ? " Twice the width: was the PDF exported as spreads instead of single pages?"
-        : "";
-    return [
-      finding(check.id, {
-        severity: "error",
-        message: `Page size mismatch on ${wrong} page(s), first page ${first.n}: expected ~${width}x${height} pts, got ${Math.round(first.w)}x${Math.round(first.h)} pts.${spreads}`,
-        file: ctx.pdfPath,
-      }),
-    ];
+    if (firstSpread) {
+      results.push(
+        finding(check.id, {
+          severity: "error",
+          message: `${spreads} page(s), starting at page ${firstSpread.n}, are twice the expected width (${Math.round(firstSpread.w)}x${Math.round(firstSpread.h)} pts, expected ~${width}x${height} pts): was the PDF exported as spreads instead of single pages?`,
+          file: ctx.pdfPath,
+        })
+      );
+    }
+    return results;
   },
 };
 

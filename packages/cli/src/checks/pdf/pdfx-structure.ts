@@ -113,14 +113,18 @@ export function getPdfxOutputIntentIssues(
   return issues;
 }
 
+const X1A_VERSIONS = ["PDF/X-1:2001", "PDF/X-1a:2001"];
+const X3_VERSION = "PDF/X-3:2002";
+
 /**
  * The file is judged by the PDF/X version it declares, as long as that is one
  * of the two DriveThru accepts ("PDF/X-1a:2001 or PDF/X-3:2002"), not by the
  * book's `pdfx.flavor`: a file another tool exported as X-3 is fine (#566).
- * A version containing "PDF/X-1" counts as X-1a: PDF/X-1a:2001 files declare
- * `/GTS_PDFXVersion (PDF/X-1:2001)` and put the "a" in `/GTS_PDFXConformance`
- * (`PDF/X-1a:2001`), which is then required. One containing "PDF/X-3" counts
- * as X-3. A file that declares no version is judged by the book's `flavor`.
+ * The accepted versions are matched exactly: a PDF/X-1a:2001 file declares
+ * `/GTS_PDFXVersion (PDF/X-1:2001)` (some tools write `PDF/X-1a:2001`) and
+ * puts the "a" in `/GTS_PDFXConformance`, which is then required; an X-3 file
+ * declares `PDF/X-3:2002`. Other versions, the 2003 revisions included, are
+ * reported. A file that declares no version is judged by the book's `flavor`.
  */
 export function getPdfxMetadataIssues(
   objects: JsonObject,
@@ -137,13 +141,15 @@ export function getPdfxMetadataIssues(
   const version = info["/GTS_PDFXVersion"];
   if (typeof version !== "string" || version.length === 0) {
     issues.push("DOCINFO is missing /GTS_PDFXVersion.");
-  } else if (!version.includes("PDF/X-1") && !version.includes("PDF/X-3")) {
-    issues.push(`DOCINFO /GTS_PDFXVersion (${version}) is not PDF/X-1a or PDF/X-3.`);
+  } else if (!X1A_VERSIONS.includes(version) && version !== X3_VERSION) {
+    issues.push(
+      `DOCINFO /GTS_PDFXVersion (${version}) is not PDF/X-1a:2001 or PDF/X-3:2002.`
+    );
   }
 
   const isX1a =
     typeof version === "string" && version.length > 0
-      ? version.includes("PDF/X-1")
+      ? X1A_VERSIONS.includes(version)
       : flavor === "x1a";
   if (isX1a) {
     const conformance = info["/GTS_PDFXConformance"];
