@@ -1,5 +1,5 @@
 import { describe, expect, test, beforeEach, afterEach } from "bun:test";
-import { mkdtempSync, mkdirSync, renameSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { chmodSync, mkdtempSync, mkdirSync, renameSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { inotifyWatchCount } from "../test-helpers/inotify";
@@ -123,7 +123,8 @@ describe.skipIf(process.platform !== "linux")("DirectoryWatcher", () => {
       await until(() => seen.includes("chapters/a.md"));
       expect(seen).toContain("chapters/a.md");
     } finally {
-      rmSync(path.join(root, "locked"), { recursive: true, force: true });
+      // Readable again, so afterEach can remove it.
+      chmodSync(path.join(root, "locked"), 0o700);
     }
   });
 });
