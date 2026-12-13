@@ -24,6 +24,7 @@ import { loadPluginsWithCss } from '../lib/markdown/plugins';
 import { restoreForCommand } from '../lib/extension-restore';
 import { BOOK_HTML_FILENAME } from '../lib/desktop';
 import { imageRefKey } from '../lib/static-serve';
+import { DirectoryWatcher } from '../lib/watch-dirs';
 import type { ServerState } from './server-context';
 import type { PrintSpec, ResolvedExtensionConfig } from '../schema/manifest.types';
 import type { PrintPadding } from '../engine/shared/synthesis.ts';
@@ -515,17 +516,26 @@ async function addAndAwaitWatch(watcher: FSWatcher, roots: string[]): Promise<vo
  * stylesheets are inlined at render time, so an external dependency needs
  * watching, not staging.
  */
-export function createFileWatcher(state: ServerState): FSWatcher {
+export function createFileWatcher(state: ServerState): FSWatcher | DirectoryWatcher {
   const inputResolved = path.resolve(state.currentInputPath);
-  const watcher = watch(inputResolved, {
-    persistent: true,
-    ignoreInitial: true,
-    ignored: (candidatePath: string) => isIgnoredWatchPath(candidatePath, inputResolved),
-    awaitWriteFinish: {
-      stabilityThreshold: 100,
-      pollInterval: 50,
-    },
-  });
+  const ignored = (candidatePath: string) => isIgnoredWatchPath(candidatePath, inputResolved);
+  // chokidar watches every file on its own. On Linux that is one inotify watch
+  // and one live handle per file, so the book is watched folder by folder
+  // there (lib/watch-dirs.ts); the rebuild debounce below already waits out a
+  // write in progress, which is what `awaitWriteFinish` is for.
+  const watcher =
+    process.platform === "linux"
+      ? new DirectoryWatcher(inputResolved, { ignored, followSymlinks: true })
+      : watch(inputResolved, {
+          persistent: true,
+          ignoreInitial: true,
+          ignored,
+          awaitWriteFinish: {
+            stabilityThreshold: 100,
+            pollInterval: 50,
+          },
+        });
+  watcher.on("error", (err) => warn(`Could not watch part of ${inputResolved}: ${err}`));
   let desiredExternals = new Set<string>();
   const externalWatcher = watch([], {
     persistent: true,

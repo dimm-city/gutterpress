@@ -21,6 +21,7 @@ import {
   isIgnoredWatchPath,
 } from './file-watcher';
 import { resolveConfig } from '../lib/manifest';
+import { inotifyWatchCount } from '../test-helpers/inotify';
 import type { ServerState } from './server-context';
 import type { PreviewServerOptions } from '../types';
 
@@ -595,6 +596,22 @@ describe('createFileWatcher', () => {
 
     await watcher.close();
   });
+
+  // A watch on every FILE is what made a large book folder cost gigabytes of
+  // memory on Linux (lib/watch-dirs.ts).
+  test.skipIf(process.platform !== 'linux')("on Linux, watches the book's folders and not each file in them", async () => {
+    await mkdirp(join(testDir, 'images'));
+    for (let i = 0; i < 200; i++) await writeFile(join(testDir, 'images', `${i}.png`), 'x');
+    const before = inotifyWatchCount();
+    const watcher = createFileWatcher(state);
+
+    await waitForWatcherReady(watcher);
+
+    // The book folder and images/, not the 201 files.
+    expect(inotifyWatchCount() - before).toBe(2);
+
+    await watcher.close();
+  }, 30000);
 
   test('triggers rebuild on markdown file change', async () => {
     const watcher = createFileWatcher(state);
