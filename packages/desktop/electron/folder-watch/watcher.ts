@@ -5,7 +5,7 @@
  * WHY THIS EXISTS
  * ---------------
  * The open project is watched by ONE recursive watch (`watchProject`: native
- * `fs.watch` on macOS/Windows, chokidar on Linux). Watch events are
+ * `fs.watch` on macOS/Windows, one watch per folder on Linux). Watch events are
  * coarse (a save can fire rename + change), so a change is debounced before the
  * renderer is notified, and non-source subtrees (`.git` from automatic
  * snapshots, build output, vendored plugins) are filtered so they never
@@ -24,7 +24,7 @@
 
 import { watch as fsWatch } from "node:fs";
 import path from "node:path";
-import { watch as chokidarWatch } from "chokidar";
+import { DirectoryWatcher } from "gutterpress";
 
 /** What the folder watcher needs from an OS watcher: stop it, and hear its errors. */
 export interface WatchHandle {
@@ -105,9 +105,10 @@ export function isIgnoredWatchEntry(relativePath: string): boolean {
  * macOS and Windows have native recursive watching, so `fs.watch` is one cheap
  * handle there. Linux has none: Node emulates it by putting an inotify watch on
  * EVERY file and folder, `.git/objects`, `dist` and `node_modules` included
- * (thousands of watches, a main-process stall while they are set up, and the
- * system's watch limit used up). So on Linux chokidar does the walking, and it
- * is told not to enter the ignored subtrees at all.
+ * (a live handle each: gigabytes of main-process memory on a folder with
+ * hundreds of thousands of files, a stall while they are set up, and the
+ * system's watch limit used up). So on Linux the lib's `DirectoryWatcher`
+ * watches the folders only, and never enters the ignored subtrees at all.
  */
 export function watchProject(
   dir: string,
@@ -115,13 +116,12 @@ export function watchProject(
   cb: (event: string, filename: string | Buffer | null) => void,
 ): WatchHandle {
   if (process.platform !== "linux") return fsWatch(dir, options, cb);
-  const watcher = chokidarWatch(dir, {
-    ignoreInitial: true,
+  const watcher = new DirectoryWatcher(dir, {
     // Node's recursive fs.watch does not follow symlinks (a symlinked art library stays unwatched).
     followSymlinks: false,
     ignored: (candidate) => isIgnoredWatchEntry(path.relative(dir, candidate)),
   });
-  watcher.on("all", (event, changed) => cb(event, path.relative(dir, changed)));
+  watcher.on("all", (event: string, changed: string) => cb(event, path.relative(dir, changed)));
   return watcher;
 }
 

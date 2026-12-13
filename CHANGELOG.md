@@ -44,6 +44,13 @@ This project follows [Semantic Versioning](https://semver.org/).
   `page: wall`): those pages printed their background colour alone, which blanked the
   walls on 200 of the Dimm City Field Guide's 244 pages. The preload is back.
 
+- **Linux: a book folder with very many files no longer uses gigabytes of memory.** The
+  desktop app and `gutterpress preview` each kept a watch on every file in the folder. A
+  folder with 300,000 files took the app past 2 GB and used up the system's limit on
+  watches. They now watch the folders and not the files in them: the same folder takes
+  about 350 MB at most, with about 3,000 watches. `.git`, `dist` and `node_modules` were
+  already left out. macOS and Windows are unchanged.
+
 ## [0.11.31] - 2026-12-07
 
 ### Changed
