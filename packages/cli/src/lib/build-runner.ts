@@ -20,6 +20,7 @@ import {
   stripAnnotations,
 } from "./ghostscript";
 import { jpegPdfxImages } from "./pdfx-jpeg";
+import { addPdfxXmp } from "./pdfx-xmp";
 import { ruleTargets } from "./targets";
 import { writeBuildFingerprint, type BuildFingerprintInput } from "./build-fingerprint";
 import { blackTextToGray } from "./black-text-gray";
@@ -1040,6 +1041,7 @@ class PdfOutput implements OutputStrategy {
             signal: opts.signal,
           });
         }
+        await addPdfxXmp(path.resolve(pdfFile), pdfxMode);
       }
 
 

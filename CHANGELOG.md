@@ -16,6 +16,15 @@ This project follows [Semantic Versioning](https://semver.org/).
 
 ### Changed
 
+- **A PDF/X file states its version as XMP, and every PDF names the Gutterpress version that
+  made it.** A PDF/X build now carries an XMP metadata packet that names PDF/X-1a:2001 (or
+  PDF/X-3:2002), as Adobe's applications write one, beside the same entries in the document
+  information. DriveThruRPG's uploader warns that a Gutterpress contents file "is not in PDF
+  X/1-a format"; whether the packet clears that warning is not confirmed yet. The `Creator`
+  of a PDF and a PDF/X is now `Gutterpress` and its version, such as `Gutterpress 0.11.31`
+  (it was `gutterpress`). The `Producer` is unchanged: the browser or Ghostscript version
+  that wrote the file.
+
 - **Privacy policy corrected.** It said the desktop app encrypts your Google
   Drive sign-in with your operating system's credential vault. Since the app and
   the terminal began sharing one account store (ADR 0012), that sign-in is kept
