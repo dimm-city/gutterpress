@@ -8,6 +8,7 @@
  * pdfx pipeline (Ghostscript PDF/X-1a, ICC, ink coverage).
  */
 import { PDFDocument, PDFName, PDFNumber, rgb } from "pdf-lib";
+import { PACKAGE_VERSION } from "../../lib/version.ts";
 import { printScale } from "../shared/pdf-inspect.ts";
 import { signaturePadding, type LastPageMode } from "../shared/synthesis.ts";
 import type { PageTrim } from "./tier2.ts";
@@ -114,9 +115,9 @@ export async function postprocess(
 
   // Preserve-unless-provided: only fields the caller passed are written;
   // Producer stays whatever the renderer put there. Creator is always
-  // Gutterpress, not Chromium's user-agent string: Ghostscript's pdfwrite keeps
-  // the input's Info entries, so a PDF/X file carries it too (#497).
-  doc.setCreator("gutterpress");
+  // Gutterpress and its version, not Chromium's user-agent string: Ghostscript's
+  // pdfwrite keeps the input's Info entries, so a PDF/X file carries it too (#497).
+  doc.setCreator(`Gutterpress ${PACKAGE_VERSION}`);
   if (opts.title) doc.setTitle(opts.title);
   if (opts.author) doc.setAuthor(opts.author);
   if (opts.subject) doc.setSubject(opts.subject);

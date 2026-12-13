@@ -501,6 +501,14 @@ function psFileName(path: string): string {
   return `${out})`;
 }
 
+/** What a PDF/X file of this flavor calls itself: its version and, for X-1a, its conformance level. */
+export function pdfxNames(flavor: PdfxFlavor): { version: string; conformance: string | null } {
+  return {
+    version: flavor === "x3" ? "PDF/X-3:2002" : "PDF/X-1:2001",
+    conformance: flavor === "x1a" ? "PDF/X-1a:2001" : null,
+  };
+}
+
 /**
  * Generate the PostScript definition file for the PDF/X output intent.
  *
@@ -519,8 +527,7 @@ function makePdfxDefPs(params: {
   title: string;
   output: OutputCondition;
 }): string {
-  const pdfxVersion = params.pdfx === "x3" ? "PDF/X-3:2002" : "PDF/X-1:2001";
-  const pdfxConformance = params.pdfx === "x1a" ? "PDF/X-1a:2001" : null;
+  const { version: pdfxVersion, conformance: pdfxConformance } = pdfxNames(params.pdfx);
   const { identifier, condition, registered } = params.output;
   const normalizedIccPath = params.iccPath.replace(/\\/g, "/");
   const iccComponents = 4;
