@@ -7,6 +7,12 @@ This project follows [Semantic Versioning](https://semver.org/).
 
 ### Changed
 
+- **Privacy policy corrected.** It said the desktop app encrypts your Google
+  Drive sign-in with your operating system's credential vault. Since the app and
+  the terminal began sharing one account store (ADR 0012), that sign-in is kept
+  in a private file readable only by your user account, not encrypted at rest.
+  The policy now says so.
+
 - The npm package's `homepage` is now the Gutterpress product page,
   https://dimm.city/tools/gutterpress, and both READMEs link to it and to
   Dimm City RPG.

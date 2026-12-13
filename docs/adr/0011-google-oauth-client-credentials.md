@@ -125,6 +125,14 @@ connect for every user of that build:
    refresh tokens expire after ~7 days, and only ~100 test users are
    allowed. Verify current Google policy details at implementation time —
    they shift.
+   **Done** (checked 2026-12-12): the app is *In production*, External,
+   with no sensitive or restricted scopes, so there is no 7-day expiry and
+   no user cap. It lives in the shared `dimm-city` Cloud project, whose
+   other (web) clients also register `openid`, `email` and `profile`, and
+   whose branding points at `https://dimm.city`. Gutterpress still requests
+   `drive.file` alone. Brand verification is not done, so Google's consent
+   screen shows the domain rather than an app name and logo; Drive
+   connect works without it.
 
 ## Consequences
 
