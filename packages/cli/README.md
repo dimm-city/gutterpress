@@ -2,6 +2,8 @@
 
 Command-line interface for Gutterpress — markdown to print-ready PDF.
 
+Gutterpress is made by the team behind [Dimm City RPG](https://dimm.city). Product page and desktop app: [dimm.city/tools/gutterpress](https://dimm.city/tools/gutterpress).
+
 The CLI is for power users who want to script builds, run in CI, batch-process projects, or work outside the desktop app. If you just want to write a book and export a PDF, use the [desktop app](https://github.com/dimm-city/gutterpress#get-the-desktop-app) instead.
 
 ## Install

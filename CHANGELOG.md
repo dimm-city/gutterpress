@@ -31,6 +31,10 @@ This project follows [Semantic Versioning](https://semver.org/).
   in a private file readable only by your user account, not encrypted at rest.
   The policy now says so.
 
+- The npm package's `homepage` is now the Gutterpress product page,
+  https://dimm.city/tools/gutterpress, and both READMEs link to it and to
+  Dimm City RPG.
+
 ### Fixed
 
 - **A PDF exported as spreads no longer passes the page-size check.** `pdf.print.page-size`
