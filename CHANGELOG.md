@@ -13,6 +13,10 @@ This project follows [Semantic Versioning](https://semver.org/).
   in a private file readable only by your user account, not encrypted at rest.
   The policy now says so.
 
+- The npm package's `homepage` is now the Gutterpress product page,
+  https://dimm.city/tools/gutterpress, and both READMEs link to it and to
+  Dimm City RPG.
+
 ## [0.11.30] - 2026-12-06
 
 ### Added
