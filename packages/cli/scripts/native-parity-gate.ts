@@ -273,6 +273,13 @@ const DEFAULT_FIXTURES = [
   // padded box (print 8pp, viewer 7pp). Only a break the cascade keeps is a
   // site now; the fixture's winning `verso` still gets its blank.
   join(REPO, "docs", "fixtures", "overridden-recto-break", "book"),
+  // stacked-page-breaks: an `@page-break` in front of a block that opens its
+  // own page, and two `@page-break`s in a row. Print leaves the empty box
+  // between the two breaks alone on a blank page; the viewer took the second
+  // break for one already made, because its block sat at the top of a column
+  // (print 5pp, viewer 3pp). Found on a 245-page book the viewer showed as
+  // 243: one stray `@page-break` before a learning path.
+  join(REPO, "docs", "fixtures", "stacked-page-breaks", "book"),
 ];
 
 type DivergenceKind = "pageCount" | "pageMap" | "targetCounter" | "headingPageMap" | "prediction";
