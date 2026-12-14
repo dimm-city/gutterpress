@@ -167,6 +167,22 @@ degrades:
 - **Monolithic replaced content (a tall image) taller than one page gets
   sliced** mid-artwork. Cap art with `max-height` + `object-fit: contain` so
   it always fits one page, or give it its own page.
+- **The PDF cuts every page at the top and the foot of its text area, and
+  prints what crosses the cut on the page before or after.** A tilted picture
+  that opens a page (`transform: rotate()` about its centre raises one corner)
+  leaves that corner as a sliver at the foot of the previous page; a card
+  pulled up with a negative `margin-top` after a forced break leaves its top
+  line there. Measured on Chromium 158 for a transform, a relative offset, a
+  negative margin, a `box-shadow` and an `outline`, at the top and at the foot.
+  No `@page` setting changes it (`padding`, `border` and `overflow` were
+  tried): the page area is the printable area, which is why pinned art gets its
+  own page geometry (§3, `.gp-pin`). The preview shows the piece in the margin
+  of its own page, so the difference is invisible until the PDF. Keep an
+  in-flow component's ink inside its own box at the top and the foot: tilt from
+  the top corner that would otherwise rise (`transform-origin: 100% 0` for a
+  negative angle), and give a box that opens a page after a forced break no
+  negative top margin. The preview's **Page margins** overlay outlines each
+  place a box crosses the line, and its legend lists the pages.
 - **Practical recipe for "text page with art pinned at the foot":** plain
   block flow, art as the last in-flow element, `max-height` capped,
   `break-inside: avoid` on the figure. Every flex/grid/auto-margin variant of

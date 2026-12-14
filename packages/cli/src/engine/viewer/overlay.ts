@@ -11,7 +11,9 @@
  *               art;
  *  - `margins`  the page's own content box, the sheet inset by that page's
  *               `@page` margins, as a thin solid line. It is the BOOK's
- *               choice, not the printer's, and the legend says so.
+ *               choice, not the printer's, and the legend says so. With it
+ *               on, a box that crosses the top or the foot of its page's
+ *               area, where the PDF cuts the page, is flagged (`findCuts`).
  *
  * The two safe layers judge the book's INK against the rule that applies to
  * it, the way the printer does, each judging only its own: `safe` each line of
@@ -73,7 +75,7 @@
  * Removal: delete this file and the `setOverlay` hook in decorate.ts. Nothing
  * else depends on it.
  */
-import { PX_PER_PT, cssZoomOf, indexInStrip, type StripInfo } from "./fragment.ts";
+import { PX_PER_PT, cssZoomOf, indexInStrip, stripMetrics, type StripInfo } from "./fragment.ts";
 import {
   classifyRect,
   pageBoxes,
@@ -146,7 +148,7 @@ export interface OverlaySummary {
   on: boolean;
   /** the layers that are drawn (all false when off) */
   layers: OverlayLayers;
-  /** ink that leaves its safe area by accident, as far as the layers that are on judge it: `counts.text + art + bleed + offPage` */
+  /** what the layers that are on found wrong: ink that leaves its safe area by accident, and boxes the PDF will cut (`counts.text + art + bleed + offPage + cut`) */
   issues: number;
   /** intentional ink that leaves it on purpose (shown, not counted) */
   intended: number;
@@ -159,9 +161,10 @@ export interface OverlaySummary {
   /**
    * one per outlined rect: past a safe line on the trimmed page (text, art), in the bleed band, off the sheet, placed
    * on purpose. Only ink whose layer is on is judged: text by `safe`, art by `art`, so the bleed band and off-page
-   * counts hold what those layers looked at.
+   * counts hold what those layers looked at. `cut` is the `margins` layer's: one per page edge (the top or the foot of
+   * a page's area) that a box crosses.
    */
-  counts: { text: number; art: number; bleed: number; offPage: number; intended: number };
+  counts: { text: number; art: number; bleed: number; offPage: number; intended: number; cut: number };
 }
 
 export const OVERLAY_OFF: OverlaySummary = {
@@ -172,7 +175,7 @@ export const OVERLAY_OFF: OverlaySummary = {
   bleedPt: 0,
   safePt: 0,
   artSafePt: 0,
-  counts: { text: 0, art: 0, bleed: 0, offPage: 0, intended: 0 },
+  counts: { text: 0, art: 0, bleed: 0, offPage: 0, intended: 0, cut: 0 },
 };
 
 /** One drawn page, as `decorate()` knows it. */
@@ -277,7 +280,8 @@ export const OVERLAY_CSS = `
   background: color-mix(in srgb, var(--gp-ov-warn) 16%, transparent);
 }
 .gp-ov-flag[data-kind="bleed"],
-.gp-ov-flag[data-kind="off-page"] {
+.gp-ov-flag[data-kind="off-page"],
+.gp-ov-flag[data-kind="cut"] {
   outline: var(--gp-ov-flag-w) solid var(--gp-ov-error);
   background: color-mix(in srgb, var(--gp-ov-error) 18%, transparent);
 }
@@ -535,6 +539,75 @@ const inches = (px: number) => +(Math.abs(px) / 96).toFixed(2);
 /** pt to inches, as the legend words a rule ("0.125in"). */
 const ptIn = (pt: number) => `${+(pt / 72).toFixed(3)}in`;
 
+/** A page edge a box crosses: the band past it, and the innermost box that reaches into that band. */
+interface Cut {
+  host: HTMLElement;
+  edge: "top" | "bottom";
+  band: Rect;
+  el: Element;
+}
+
+/**
+ * The boxes under `strip` that cross the top or the foot of their column, one
+ * `Cut` per page edge. A column is the page's area as the PDF has it, and
+ * Chromium's printable area IS the page area (pin-edges.ts has the
+ * measurements): the PDF cuts a box there and prints the piece past the line
+ * on the page before or after, where the preview shows it in the margin of its
+ * own page. So a tilted picture that opens a page leaves its raised corner at
+ * the foot of the page before.
+ *
+ * Every box counts, painted or not: what reaches past its own box (an outline
+ * drawn by a pseudo-element, a shadow) cannot be measured, and a component
+ * that makes room for it does so with its box. Not judged: an inline box (its
+ * height is the font's, not the line's) and a box that is hidden or clipped
+ * away (a formula's copy for screen readers). Pinned and full-bleed art needs
+ * no exception: it reaches the paper through its page's geometry, so it lies
+ * inside its column.
+ */
+function findCuts(
+  strip: HTMLElement,
+  pageOf: (r: DOMRect) => Painted | undefined,
+  zoom: number,
+  cuts: Map<string, Cut>,
+): void {
+  const { height, rowStride } = stripMetrics(strip);
+  const origin = strip.getBoundingClientRect().top;
+  for (const el of strip.querySelectorAll<HTMLElement>("*")) {
+    if (!(el instanceof HTMLElement)) continue;
+    for (const r of el.getClientRects()) {
+      if (r.width <= 0 || r.height <= 0) continue;
+      // The top of the column the box is in, on screen: its row's, found from
+      // the middle of the part of the box that fits one column.
+      const middle = r.top + Math.min(r.height / zoom, height) * (zoom / 2);
+      const top = origin + Math.floor((middle - origin) / zoom / rowStride) * rowStride * zoom;
+      const past = { top: (top - r.top) / zoom, bottom: (r.bottom - top) / zoom - height };
+      for (const edge of ["top", "bottom"] as const) {
+        if (past[edge] <= TOL_PX) continue;
+        const target = pageOf(r);
+        const cs = getComputedStyle(el);
+        if (!target || cs.display === "inline" || cs.visibility !== "visible" || cs.clip !== "auto") break;
+        target.rect ??= target.sheet.getBoundingClientRect();
+        const key = `${target.host.dataset.page} ${edge}`;
+        const was = cuts.get(key);
+        const x = (r.left - target.rect.left) / zoom;
+        const left = Math.min(x, was?.band.x ?? x);
+        const right = Math.max(x + r.width / zoom, was ? was.band.x + was.band.w : 0);
+        const h = Math.max(past[edge], was?.band.h ?? 0);
+        const line = (top - target.rect.top) / zoom + (edge === "top" ? 0 : height);
+        cuts.set(key, {
+          host: target.host,
+          edge,
+          band: { x: left, y: edge === "top" ? line - h : line, w: right - left, h },
+          el: !was || was.el.contains(el) ? el : was.el,
+        });
+      }
+    }
+  }
+}
+
+/** How many of the pages with a cut the legend names before it says "and N more". */
+const CUT_PAGES_NAMED = 20;
+
 /** `localStorage` key for whether the legend is folded. */
 const LEGEND_FOLD_KEY = "gutterpress.overlay-legend-collapsed";
 
@@ -555,11 +628,11 @@ try {
  * The legend, in the root beside the canvas: a header (the title and a button
  * that folds the rest away) over one row per enabled layer (swatch, name, its
  * values in inches and the edges they apply to), where the numbers come from,
- * what the `safe` layer found, and — when the host binds a key for it
+ * what the layers found (with the pages a box is cut on), and — when the host binds a key for it
  * (`<html data-overlay-key>`) — how to hide it. Everything is set as text; the
  * only markup is the spec's link and the button.
  */
-function legend(layers: OverlayLayers, area: PrintArea | null, summary: OverlaySummary): HTMLElement {
+function legend(layers: OverlayLayers, area: PrintArea | null, summary: OverlaySummary, cutPages: number[]): HTMLElement {
   const el = div("gp-ov-legend");
   const body = div("gp-ov-body");
   body.id = "gp-ov-body";
@@ -637,6 +710,15 @@ function legend(layers: OverlayLayers, area: PrintArea | null, summary: OverlayS
     if (counts.intended) found.push(`${counts.intended} placed on purpose`);
     add("gp-ov-found", found.join(" · "));
   }
+  if (counts.cut) {
+    // the pages are named: a flag is a thin band, easy to scroll past in a long book
+    const more = cutPages.length - CUT_PAGES_NAMED;
+    const pages = cutPages.slice(0, CUT_PAGES_NAMED).join(", ") + (more > 0 ? ` and ${more} more` : "");
+    add(
+      "gp-ov-found",
+      `${counts.cut} cut at the top or foot of a page, where the PDF prints the cut piece on the page before or after: page ${pages}`,
+    );
+  }
   const key = document.documentElement.dataset.overlayKey;
   if (key) add("gp-ov-note", `${key} hides`);
 
@@ -675,7 +757,8 @@ function legend(layers: OverlayLayers, area: PrintArea | null, summary: OverlayS
  * (`printAreaFromMeta`, shared/print-area.ts); `null` falls back to each
  * sheet's own size. Only
  * the two safe layers judge the book's ink, each its own rule (`safe` text,
- * `art` art): with a layer off there are no flags and no count for its rule.
+ * `art` art), and `margins` the boxes that cross a page's top or foot: with a
+ * layer off there are no flags and no count for its rule.
  */
 export function paintOverlay(
   pages: readonly OverlayPage[],
@@ -724,7 +807,8 @@ export function paintOverlay(
   }
 
   const flags: Flag[] = [];
-  const counts = { text: 0, art: 0, bleed: 0, offPage: 0, intended: 0 };
+  const counts = { text: 0, art: 0, bleed: 0, offPage: 0, intended: 0, cut: 0 };
+  const cuts = new Map<string, Cut>();
   const seen = new Set<string>();
   const range = document.createRange();
   const source = area?.spec?.label ?? "the safe area";
@@ -810,6 +894,7 @@ export function paintOverlay(
       return painted.get(strip.offset + indexInStrip(ax, ay, strip));
     };
     for (const child of strip.el.childNodes) inspect(child, pageOf, zoom);
+    if (layers.margins) findCuts(strip.el, pageOf, zoom, cuts);
   }
   // Page furniture (folios, running heads, chips) is drawn on the sheets, not in
   // the strips, so each sheet is walked for it.
@@ -824,16 +909,29 @@ export function paintOverlay(
     el.title = f.title;
     f.host.appendChild(el);
   }
+  for (const cut of cuts.values()) {
+    const el = div("gp-ov-flag", cut.band);
+    el.dataset.kind = "cut";
+    el.dataset.edge = cut.edge;
+    const name = cut.el.localName + (cut.el.classList[0] ? `.${cut.el.classList[0]}` : "");
+    el.title =
+      cut.edge === "top"
+        ? `${name} reaches ${inches(cut.band.h)}in above the top of this page's text area. The PDF cuts it off there and prints the cut piece at the foot of the page before.`
+        : `${name} reaches ${inches(cut.band.h)}in below the foot of this page's text area. The PDF cuts it off there and prints the cut piece at the top of the next page.`;
+    cut.host.appendChild(el);
+  }
+  counts.cut = cuts.size;
   const summary: OverlaySummary = {
     on: true,
     layers,
-    issues: counts.text + counts.art + counts.bleed + counts.offPage,
+    issues: counts.text + counts.art + counts.bleed + counts.offPage + counts.cut,
     intended: counts.intended,
     bleedPt: area?.bleed ?? 0,
     safePt: area?.safe ?? 0,
     artSafePt: area?.artSafe ?? 0,
     counts,
   };
-  root?.appendChild(legend(layers, area, summary));
+  const cutPages = [...new Set([...cuts.values()].map((cut) => Number(cut.host.dataset.page)))].sort((a, b) => a - b);
+  root?.appendChild(legend(layers, area, summary, cutPages));
   return summary;
 }

@@ -762,7 +762,7 @@
     // safe, art, margins} naming the layers that are on (one it leaves out is
     // off). Returns the summary {on, layers: {bleed, safe, art, margins},
     // issues, intended, bleedPt, safePt, artSafePt, counts: {text, art, bleed,
-    // offPage, intended}}, or null when the viewer predates it. `style`
+    // offPage, intended, cut}}, or null when the viewer predates it. `style`
     // ({strength: 'subtle' | 'normal' | 'strong', colors: {bleed, safe, art,
     // margins} as '#rrggbb', color: an alias of colors.safe}) is optional: it
     // only sets the overlay's own tokens, and a call that carries it while the

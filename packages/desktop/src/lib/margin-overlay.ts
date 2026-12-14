@@ -31,7 +31,7 @@ export interface MarginOverlaySummary {
   on: boolean;
   /** the layers that are drawn; text is only judged while `safe` is one of them, art while `art` is */
   layers: MarginOverlayLayers;
-  /** text and art that leave their safe area by accident, or the trim (the count in the toolbar) */
+  /** text and art that leave their safe area by accident, or the trim, and boxes the PDF will cut (the count in the toolbar) */
   issues: number;
   /** art placed on purpose (.gp-bleed, .gp-pin, …) outside it — shown softly, never counted */
   intended: number;
@@ -41,8 +41,8 @@ export interface MarginOverlaySummary {
   safePt: number;
   /** the ART rule's inset on the top, bottom and outer edge in pt (`page.artSafe`, else `page.safe`) */
   artSafePt: number;
-  /** what `issues` is made of, plus the placed art: one per outlined rect */
-  counts: { text: number; art: number; bleed: number; offPage: number; intended: number };
+  /** what `issues` is made of, plus the placed art: one per outlined rect; `cut` is one per page edge (top or foot) a box crosses, found while `margins` is on */
+  counts: { text: number; art: number; bleed: number; offPage: number; intended: number; cut: number };
 }
 
 /** A viewer result, or null for anything that is not one (older viewer, off). */
@@ -72,6 +72,7 @@ export function overlaySummaryFrom(detail: {
       bleed: count(detail.counts?.bleed),
       offPage: count(detail.counts?.offPage),
       intended: count(detail.counts?.intended),
+      cut: count(detail.counts?.cut),
     },
   };
 }
@@ -124,7 +125,7 @@ export function overlayTooltip(on: boolean, summary: MarginOverlaySummary | null
   if (summary && (summary.layers.safe || summary.layers.art)) {
     const { text, art, bleed, offPage } = summary.counts;
     const outside = [text > 0 && `${text} text`, art > 0 && `${art} art`].filter(Boolean).join(", ");
-    if (summary.issues === 0) {
+    if (text + art + bleed + offPage === 0) {
       found.push(`${summary.layers.safe && summary.layers.art ? "everything" : summary.layers.safe ? "all text" : "all art"} inside the safe area`);
     }
     if (outside) found.push(`${outside} outside the safe area`);
@@ -132,5 +133,7 @@ export function overlayTooltip(on: boolean, summary: MarginOverlaySummary | null
     if (offPage > 0) found.push(`${offPage} off the page`);
     if (summary.intended > 0) found.push(`${summary.intended} placed on purpose`);
   }
+  // the margins layer's one finding: a box that crosses a page's top or foot, which the PDF cuts there
+  if (summary?.layers.margins && summary.counts.cut > 0) found.push(`${summary.counts.cut} cut at a page's top or foot`);
   return ["Hide print overlays", ...found].join(" · ");
 }

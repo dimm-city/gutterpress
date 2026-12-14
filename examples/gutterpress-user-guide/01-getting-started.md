@@ -129,6 +129,8 @@ With **Safe area: text** or **Safe area: art** on, anything that strays from its
 - a **red outline** on anything that crosses the trim into the bleed band or off the page. Art that runs all the way to the edge of the page is a good bleed and is left alone; art that stops partway into the bleed band is outlined;
 - a **dotted pink outline**, softly, on art you placed on purpose: `.gp-bleed` images, `.gp-pin` / `.gp-flush` pinned art, `.gp-behind` images and `@page full-bleed` pages. These are expected to reach the edge, so they are shown but not counted.
 
+With **Page margins** on, a box that reaches past the top or the foot of its page's text area is outlined in red, and the legend counts those places and lists their pages. The PDF cuts the page at that line and prints the cut piece on the page before or after, where the preview shows it on its own page. A tilted picture that opens a page is the usual cause: its raised corner prints as a sliver at the foot of the page before.
+
 **The legend.** A small legend in the bottom-right corner of the preview stays put as you scroll and zoom. It has a row for each layer that is on, with its colour and its sizes in inches, where the numbers come from, and what the safe area layers found:
 
 ```

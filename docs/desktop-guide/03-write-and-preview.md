@@ -113,10 +113,13 @@ The preview shows your book's pages exactly as they will print, and updates as y
   (**Safe area: art**, a dotted line) and your own **page margins** (a thin solid line). Text,
   pictures and boxes that leave their safe line are outlined amber while they stay on the page and
   red once they cross the trim; each safe area layer outlines only what its own rule covers. Art
-  you placed on purpose (full-bleed images, pinned art) is outlined softly and not counted. A small
+  you placed on purpose (full-bleed images, pinned art) is outlined softly and not counted. With
+  **Page margins** on, a box that reaches past the top or the foot of its page's text area is
+  outlined red too, and the legend lists the pages: the PDF cuts it there and prints the cut piece
+  on the page before or after. A small
   legend in the corner of the preview names each layer with its sizes in inches, says where they
   come from and counts what was found. The number on the button is how many things leave a safe
-  area; hover for a one-line summary. It works in Read and Edit, the app remembers your choice, and
+  area or will be cut; hover for a one-line summary. It works in Read and Edit, the app remembers your choice, and
   it is for your eyes only: it is never printed, never in an exported PDF, and it does not move
   anything.
   - **Pick the layers.** The small arrow beside the button opens a menu with a tick box and a

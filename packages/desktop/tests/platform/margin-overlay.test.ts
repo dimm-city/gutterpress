@@ -224,7 +224,7 @@ describe("the viewer's finding", () => {
       bleedPt: 9,
       safePt: 36,
       artSafePt: 18,
-      counts: { text: 1, art: 1, bleed: 0, offPage: 0, intended: 0 },
+      counts: { text: 1, art: 1, bleed: 0, offPage: 0, intended: 0, cut: 0 },
     });
     // a viewer that predates the layers drew them all
     expect(overlaySummaryFrom({ on: true })).toEqual({
@@ -235,7 +235,7 @@ describe("the viewer's finding", () => {
       bleedPt: 0,
       safePt: 0,
       artSafePt: 0,
-      counts: { text: 0, art: 0, bleed: 0, offPage: 0, intended: 0 },
+      counts: { text: 0, art: 0, bleed: 0, offPage: 0, intended: 0, cut: 0 },
     });
   });
 
@@ -265,7 +265,7 @@ describe("the toolbar tooltip", () => {
     bleedPt: 9,
     safePt: 18,
     artSafePt: 18,
-    counts: { text: 0, art: 0, bleed: 0, offPage: 0, intended: 0 },
+    counts: { text: 0, art: 0, bleed: 0, offPage: 0, intended: 0, cut: 0 },
     ...over,
   });
 
@@ -277,7 +277,7 @@ describe("the toolbar tooltip", () => {
         intended: 1,
         safePt: 36,
         artSafePt: 18,
-        counts: { text: 2, art: 1, bleed: 1, offPage: 1, intended: 1 },
+        counts: { text: 2, art: 1, bleed: 1, offPage: 1, intended: 1, cut: 0 },
       }),
     );
     expect(t).toBe(
@@ -286,9 +286,19 @@ describe("the toolbar tooltip", () => {
     expect(t).not.toContain("\n");
   });
 
+  test("on: boxes the PDF will cut are named beside what the safe layers found, and only while the margins layer is on", () => {
+    const cut = summary({ issues: 2, counts: { text: 0, art: 0, bleed: 0, offPage: 0, intended: 0, cut: 2 } });
+    expect(overlayTooltip(true, cut)).toBe(
+      "Hide print overlays · everything inside the safe area · 2 cut at a page's top or foot",
+    );
+    expect(overlayTooltip(true, { ...cut, layers: { ...cut.layers, margins: false } })).toBe(
+      "Hide print overlays · everything inside the safe area",
+    );
+  });
+
   test("on: a clean book says so, and a lone kind of finding is named alone", () => {
     expect(overlayTooltip(true, summary())).toBe("Hide print overlays · everything inside the safe area");
-    const t = overlayTooltip(true, summary({ issues: 1, counts: { text: 0, art: 1, bleed: 0, offPage: 0, intended: 0 } }));
+    const t = overlayTooltip(true, summary({ issues: 1, counts: { text: 0, art: 1, bleed: 0, offPage: 0, intended: 0, cut: 0 } }));
     expect(t).toBe("Hide print overlays · 1 art outside the safe area");
     expect(t).not.toContain("text");
     expect(t).not.toContain("placed on purpose");
