@@ -572,6 +572,24 @@ function findCuts(
 ): void {
   const { height, rowStride } = stripMetrics(strip);
   const origin = strip.getBoundingClientRect().top;
+  // The pitch the rows are laid out at. Chromium places a row in whole layout
+  // units, so each starts a fraction of a pixel short of the declared pitch,
+  // and sixty pages into a chapter run that is a pixel. Measured, then: a
+  // chapter's fragment that starts in the gap above a declared row top is at
+  // the real one, and the furthest one down gives the pitch.
+  let pitch = rowStride;
+  let rows = 0;
+  for (const chapter of strip.children) {
+    for (const r of chapter.getClientRects()) {
+      const y = (r.top - origin) / zoom;
+      const row = Math.round(y / rowStride);
+      const short = row * rowStride - y;
+      if (row > rows && short >= 0 && short < rowStride - height) {
+        rows = row;
+        pitch = y / row;
+      }
+    }
+  }
   for (const el of strip.querySelectorAll<HTMLElement>("*")) {
     if (!(el instanceof HTMLElement)) continue;
     for (const r of el.getClientRects()) {
@@ -579,7 +597,7 @@ function findCuts(
       // The top of the column the box is in, on screen: its row's, found from
       // the middle of the part of the box that fits one column.
       const middle = r.top + Math.min(r.height / zoom, height) * (zoom / 2);
-      const top = origin + Math.floor((middle - origin) / zoom / rowStride) * rowStride * zoom;
+      const top = origin + Math.floor((middle - origin) / zoom / pitch) * pitch * zoom;
       const past = { top: (top - r.top) / zoom, bottom: (r.bottom - top) / zoom - height };
       for (const edge of ["top", "bottom"] as const) {
         if (past[edge] <= TOL_PX) continue;

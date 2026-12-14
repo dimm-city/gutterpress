@@ -15,7 +15,7 @@
  *     own rule, what the legend says and how it folds, and that switching any of it on changes
  *     NOTHING about the book — plus `fixtures/mirrored-sheets.html` for the
  *     margins layer on a book whose recto and verso margins mirror, and
- *     `fixtures/cut-edges.html` for the boxes that layer flags where the PDF
+ *     `fixtures/cut-edges.html` (and `cut-edges-long.html`, a long run) for the boxes that layer flags where the PDF
  *     cuts a page.
  */
 import { serveDir } from "./test-support/serve-dir.ts";
@@ -1618,6 +1618,43 @@ testIf(
         await page.close();
       }
     }, "cut-edges.html");
+  },
+  RENDER_TEST_TIMEOUT_MS,
+);
+
+testIf(
+  "a long run of pages is judged against where its rows are laid out, not where the declared pitch puts them",
+  async () => {
+    await withFixture(async (url) => {
+      const page = await (await getBrowser()).newPage();
+      try {
+        await page.goto(url);
+        await page.waitForFunction("window.Gutterpress?.totalPages > 0");
+        const found = await page.evaluate(() => {
+          const g = (window as any).Gutterpress;
+          const summary = g.decoration.setOverlay({ margins: true });
+          const tops = Array.from(document.querySelectorAll(".next:not(.card)"), (el) => el.getBoundingClientRect().top);
+          const strip = document.querySelector(".gp-strip")!;
+          const declared = parseFloat(getComputedStyle(strip).getPropertyValue("--gp-content-h")) + parseFloat(getComputedStyle(strip).rowGap);
+          const flags = document.querySelector("gp-overlay")!.shadowRoot!.querySelectorAll<HTMLElement>('.gp-ov-flag[data-kind="cut"]');
+          return {
+            pages: g.totalPages,
+            // how far the last page before the card's starts above where the declared pitch puts it
+            drift: (tops.length - 1) * declared - (tops[tops.length - 1]! - tops[0]!),
+            cut: summary.counts.cut,
+            flags: Array.from(flags).map((f) => ({ page: f.parentElement!.dataset.page, height: Math.round(parseFloat(f.style.height)) })),
+          };
+        });
+        expect(found.pages).toBe(90);
+        // the fixture is long enough that the declared pitch is off by more than the tolerance
+        expect(found.drift).toBeGreaterThan(2);
+        // only the one box that does start above its page
+        expect(found.flags).toEqual([{ page: "90", height: 6 }]);
+        expect(found.cut).toBe(1);
+      } finally {
+        await page.close();
+      }
+    }, "cut-edges-long.html");
   },
   RENDER_TEST_TIMEOUT_MS,
 );
