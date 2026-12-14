@@ -14,7 +14,9 @@
  *     drawn alone and in its own colour, that each safe layer judges only its
  *     own rule, what the legend says and how it folds, and that switching any of it on changes
  *     NOTHING about the book — plus `fixtures/mirrored-sheets.html` for the
- *     margins layer on a book whose recto and verso margins mirror.
+ *     margins layer on a book whose recto and verso margins mirror, and
+ *     `fixtures/cut-edges.html` (and `cut-edges-long.html`, a long run) for the boxes that layer flags where the PDF
+ *     cuts a page.
  */
 import { serveDir } from "./test-support/serve-dir.ts";
 import { test, expect, afterAll, describe } from "bun:test";
@@ -326,7 +328,7 @@ testIf(
           bleedPt: 9,
           safePt: 18,
           artSafePt: 9,
-          counts: { text: 3, art: 4, bleed: 3, offPage: 1, intended: 1 },
+          counts: { text: 3, art: 4, bleed: 3, offPage: 1, intended: 1, cut: 0 },
         });
 
         const flags = await page.evaluate(() =>
@@ -421,7 +423,7 @@ testIf(
         expect(await page.evaluate(() => (window as any).Gutterpress.decoration.overlay())).toMatchObject({
           issues: 11,
           intended: 1,
-          counts: { text: 3, art: 4, bleed: 3, offPage: 1, intended: 1 },
+          counts: { text: 3, art: 4, bleed: 3, offPage: 1, intended: 1, cut: 0 },
         });
         for (const d of await page.evaluate(alignment)) expect(d).toBeLessThan(0.5);
         await page.evaluate(() => (window as any).Gutterpress.setSpread(false));
@@ -466,7 +468,7 @@ testIf(
         // still draws its line (on the text line: one distance), as it is a layer of its own
         const one = await withMeta('{"width":300,"height":375,"bleed":9,"safe":18}');
         expect(one.summary).toMatchObject({ safePt: 18, artSafePt: 18, issues: 13 });
-        expect(one.summary.counts).toEqual({ text: 3, art: 6, bleed: 3, offPage: 1, intended: 1 });
+        expect(one.summary.counts).toEqual({ text: 3, art: 6, bleed: 3, offPage: 1, intended: 1, cut: 0 });
         expect(one.arts).toBeGreaterThan(0);
         // no spec: the rule is just "the safe area"
         expect(one.nearTrim).toBe("text 0.15in from the trim; the safe area needs 0.25in");
@@ -623,7 +625,7 @@ testIf(
           bleedPt: 0,
           safePt: 0,
           artSafePt: 0,
-          counts: { text: 0, art: 0, bleed: 0, offPage: 1, intended: 0 },
+          counts: { text: 0, art: 0, bleed: 0, offPage: 1, intended: 0, cut: 0 },
         });
         const sheets = await page.evaluate(() => document.querySelectorAll(".gp-sheet").length);
         const drawn = await page.evaluate(() => {
@@ -811,11 +813,11 @@ testIf(
           }, state);
 
         const none = { bleed: 0, trim: 0, tint: 0, safe: 0, art: 0, margins: 0, flags: 0 };
-        const quiet = { text: 0, art: 0, bleed: 0, offPage: 0, intended: 0 };
+        const quiet = { text: 0, art: 0, bleed: 0, offPage: 0, intended: 0, cut: 0 };
         // what the whole fixture holds, and its two halves: each safe layer judges only its own rule
-        const found = { text: 3, art: 4, bleed: 3, offPage: 1, intended: 1 };
-        const textFound = { text: 3, art: 0, bleed: 1, offPage: 1, intended: 0 }; // five flags: the folio and four lines of text
-        const artFound = { text: 0, art: 4, bleed: 2, offPage: 0, intended: 1 }; // seven flags, one of them placed on purpose
+        const found = { text: 3, art: 4, bleed: 3, offPage: 1, intended: 1, cut: 0 };
+        const textFound = { text: 3, art: 0, bleed: 1, offPage: 1, intended: 0, cut: 0 }; // five flags: the folio and four lines of text
+        const artFound = { text: 0, art: 4, bleed: 2, offPage: 0, intended: 1, cut: 0 }; // seven flags, one of them placed on purpose
 
         // bleed: the band and the trim line, and nothing else — nothing is judged
         const bleed = await drawn({ bleed: true });
@@ -1562,6 +1564,97 @@ testIf(
         await page.close();
       }
     }, "mirrored-sheets.html");
+  },
+  RENDER_TEST_TIMEOUT_MS,
+);
+
+testIf(
+  "the margins layer flags a box that crosses the top or the foot of its page, once per page edge, and only while it is on",
+  async () => {
+    await withFixture(async (url) => {
+      const page = await (await getBrowser()).newPage();
+      try {
+        await page.goto(url);
+        await page.waitForFunction("window.Gutterpress?.totalPages > 0");
+        const read = (layers: unknown) =>
+          page.evaluate((l: unknown) => {
+            const summary = (window as any).Gutterpress.decoration.setOverlay(l);
+            const shadow = document.querySelector("gp-overlay")!.shadowRoot!;
+            return {
+              issues: summary.issues,
+              cut: summary.counts.cut,
+              flags: Array.from(shadow.querySelectorAll<HTMLElement>('.gp-ov-flag[data-kind="cut"]')).map((f) => ({
+                page: f.parentElement!.dataset.page,
+                edge: f.dataset.edge,
+                names: f.title.split(" ")[0],
+                height: Math.round(parseFloat(f.style.height)),
+                title: f.title,
+              })),
+              found: Array.from(shadow.querySelectorAll(".gp-ov-found")).map((e) => e.textContent),
+            };
+          }, layers);
+
+        const on = await read({ margins: true });
+        // the tilted box's corner and the sunk box on page 2; the wrapper and its card are ONE place on page 3, named
+        // after the inner box; the tall inline box and the hidden box on page 4 are not boxes the PDF cuts
+        expect(on.flags.map(({ page, edge, names, height }) => ({ page, edge, names, height }))).toEqual([
+          { page: "2", edge: "top", names: "div.next", height: 8 },
+          { page: "2", edge: "bottom", names: "div.sunk", height: 5 },
+          { page: "3", edge: "top", names: "div.card", height: 6 },
+        ]);
+        expect(on.cut).toBe(3);
+        expect(on.issues).toBe(3);
+        expect(on.flags[0]!.title).toContain("prints the cut piece at the foot of the page before");
+        expect(on.flags[1]!.title).toContain("prints the cut piece at the top of the next page");
+        expect(on.found).toEqual([
+          "3 cut at the top or foot of a page, where the PDF prints the cut piece on the page before or after: page 2, 3",
+        ]);
+
+        // the other layers do not look for it
+        const off = await read({ bleed: true, safe: true, art: true });
+        expect(off.flags).toEqual([]);
+        expect(off.cut).toBe(0);
+      } finally {
+        await page.close();
+      }
+    }, "cut-edges.html");
+  },
+  RENDER_TEST_TIMEOUT_MS,
+);
+
+testIf(
+  "a long run of pages is judged against where its rows are laid out, not where the declared pitch puts them",
+  async () => {
+    await withFixture(async (url) => {
+      const page = await (await getBrowser()).newPage();
+      try {
+        await page.goto(url);
+        await page.waitForFunction("window.Gutterpress?.totalPages > 0");
+        const found = await page.evaluate(() => {
+          const g = (window as any).Gutterpress;
+          const summary = g.decoration.setOverlay({ margins: true });
+          const tops = Array.from(document.querySelectorAll(".next:not(.card)"), (el) => el.getBoundingClientRect().top);
+          const strip = document.querySelector(".gp-strip")!;
+          const declared = parseFloat(getComputedStyle(strip).getPropertyValue("--gp-content-h")) + parseFloat(getComputedStyle(strip).rowGap);
+          const flags = document.querySelector("gp-overlay")!.shadowRoot!.querySelectorAll<HTMLElement>('.gp-ov-flag[data-kind="cut"]');
+          return {
+            pages: g.totalPages,
+            // how far the last page before the card's starts above where the declared pitch puts it
+            drift: (tops.length - 1) * declared - (tops[tops.length - 1]! - tops[0]!),
+            cut: summary.counts.cut,
+            flags: Array.from(flags).map((f) => ({ page: f.parentElement!.dataset.page, height: Math.round(parseFloat(f.style.height)) })),
+          };
+        });
+        expect(found.pages).toBe(90);
+        // the fixture is long enough that the declared pitch is off by more than the tolerance
+        expect(found.drift).toBeGreaterThan(2);
+        // only the one box that does start above its page
+        expect(found.flags).toEqual([{ page: "90", height: 6 }]);
+        expect(found.cut).toBe(1);
+      } finally {
+        await page.close();
+      }
+    }, "cut-edges-long.html");
   },
   RENDER_TEST_TIMEOUT_MS,
 );

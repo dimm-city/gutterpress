@@ -534,7 +534,7 @@ test("overlayChanged hands the viewer's finding to the toolbar, and 'off' clears
     bleedPt: 9,
     safePt: 0,
     artSafePt: 18,
-    counts: { text: 2, art: 1, bleed: 0, offPage: 0, intended: 0 },
+    counts: { text: 2, art: 1, bleed: 0, offPage: 0, intended: 0, cut: 0 },
   });
   h.ctrl.handleEvent({ name: "overlayChanged", detail: { on: false, issues: 0, intended: 0, bleedPt: 0 } });
   expect(h.overlaySummary).toBeNull();

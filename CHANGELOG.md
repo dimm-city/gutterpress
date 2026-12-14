@@ -14,6 +14,15 @@ This project follows [Semantic Versioning](https://semver.org/).
   and the PDF/X markers are not changed. The 244-page Dimm City Field Guide went from 1,392 MB
   to 492 MB. The default is still lossless.
 
+- **The preview's print overlays show where the PDF will cut something off.** The PDF cuts every
+  page at the top and the foot of its text area, and prints whatever crosses that line on the
+  page before or after: a tilted picture that opens a page leaves its raised corner as a
+  sliver at the foot of the page before. The preview shows the piece on its own page, so
+  nothing looked wrong until the PDF. With the **Page margins** layer on, each place a box
+  crosses the line is outlined in red, the legend lists the pages, and the count on the print
+  overlays button includes them. The 244-page Dimm City Field Guide has twelve. The PDF itself
+  is unchanged; the styling guide says how a component avoids it.
+
 ### Changed
 
 - **A PDF/X file states its version as XMP, and every PDF names the Gutterpress version that

@@ -1,0 +1,29 @@
+<!--
+  A long run of pages whose height is not a whole pixel (overlay.ts, findCuts).
+  Chromium lays each row out a fraction of a pixel short of the declared pitch
+  (here about 0.03px), so by page 90 a box at the top of its page starts more
+  than two pixels above where the declared pitch puts that page. Nothing here
+  leaves its page except the last box, which starts 6px above it.
+-->
+<!doctype html>
+<html>
+  <head>
+    <meta charset="utf-8" />
+    <style>
+      @page { size: 400px 500.028px; margin: 40.007px 40px; }
+      body { margin: 0; }
+      /* the viewer reads forced breaks from stylesheets, not inline styles */
+      .next { break-before: page; height: 100px; background: #ccc; }
+      .card { margin-top: -6px; }
+    </style>
+  </head>
+  <body>
+    <main id="run"></main>
+    <script>
+      const run = document.getElementById("run");
+      for (let i = 0; i < 90; i++) run.append(Object.assign(document.createElement("div"), { className: "next" }));
+      run.lastElementChild.className = "next card";
+    </script>
+    <script src="gutterpress-viewer.js"></script>
+  </body>
+</html>
