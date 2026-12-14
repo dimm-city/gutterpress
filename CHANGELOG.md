@@ -37,6 +37,14 @@ This project follows [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 
+- **The preview shows the blank page that two page breaks in a row make.** An `@page-break`
+  in front of a block that already starts its own page (or two `@page-break`s together)
+  leaves a blank page in the PDF. The preview dropped it when that block had no top margin,
+  so its page count was lower than the PDF's: one such break in a 245-page book, plus the
+  blank a later left-page opener then needed, showed as 244 pages in the preview and 248 in
+  the padded PDF. The preview now shows the blank page; the PDF is unchanged. To get rid of
+  the page, delete the extra `@page-break`.
+
 - **A PDF exported as spreads no longer passes the page-size check.** `pdf.print.page-size`
   checked only the first page. It now also reports later pages that are twice the expected
   width at the same height, names the page they start on, and asks whether the PDF was
