@@ -5,6 +5,8 @@ This project follows [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.11.31] - 2026-12-15
+
 ### Added
 
 - **A smaller PDF/X, for books whose print file is too big to upload.** `pdfx.images: jpeg`
@@ -44,6 +46,35 @@ This project follows [Semantic Versioning](https://semver.org/).
   https://dimm.city/tools/gutterpress, and both READMEs link to it and to
   Dimm City RPG.
 
+- **Desktop: clicking the save status always opens its panel, and never sends or gets by
+  itself.** "Not online yet", "New changes online" and "Changes here and online" used to
+  send or get the moment you clicked them, as did "Unsaved changes", "passages to decide",
+  "Sign in to send" and "Saving is paused". Now every state opens the same small panel,
+  and its button is what changes: **Send now**, **Get the changes**, **Get theirs, then
+  send**, **Save now**, **Choose which to keep**, **Sign in**, **Open Drafts**.
+- **Gutterpress now requires Chrome (or Chromium, Edge) 152 or later** (was 148). An
+  older browser is refused with a message saying which version is needed. 152 is the
+  first Chromium that prints an image referenced only from an `@page` rule (#152), so
+  the build no longer has to work around it. The desktop app ships its own Chromium
+  (156), so this only affects the command line.
+- **Desktop: Electron 45** (was 42), with Chromium 156 and Node 24.23. Electron 42 is out of
+  Electron's support window (it supports 43–45), and its V8 (14.8) sometimes threw away the
+  result of a debugger call while the app collected garbage. That made the desktop tests'
+  calls into the app fail at random, reported by Playwright as "Execution context was
+  destroyed": 74–380 of 10,000 calls on Electron 42, none on 44 or 45.
+- **Desktop: file dialogs open where the last one was used.** Since Electron 43 a dialog
+  with no starting folder opens in Downloads. The app now remembers the folder of the last
+  file or folder picked, and opens the next dialog there (Open book, Insert image, Add
+  images, Choose the PDF, Save PDF).
+- **Desktop: accounts saved by older versions are read with Electron's asynchronous
+  keychain call** (`safeStorage.decryptStringAsync`); the synchronous one is deprecated in
+  Electron 45 and removed in 46.
+
+- **The engine's minimum Chromium is checked everywhere it must hold.** A test runs the
+  desktop's bundled Electron against it, Docker CI checks the image's Chromium, and
+  `docs/engine/ENGINE.md` is the one document that states the number, held to the
+  constant by a test. Changing the minimum is one constant and one line.
+
 ### Fixed
 
 - **The preview shows the blank page that two page breaks in a row make.** An `@page-break`
@@ -80,41 +111,6 @@ This project follows [Semantic Versioning](https://semver.org/).
   watches. They now watch the folders and not the files in them: the same folder takes
   about 350 MB at most, with about 3,000 watches. `.git`, `dist` and `node_modules` were
   already left out. macOS and Windows are unchanged.
-
-## [0.11.31] - 2026-12-07
-
-### Changed
-
-- **Desktop: clicking the save status always opens its panel, and never sends or gets by
-  itself.** "Not online yet", "New changes online" and "Changes here and online" used to
-  send or get the moment you clicked them, as did "Unsaved changes", "passages to decide",
-  "Sign in to send" and "Saving is paused". Now every state opens the same small panel,
-  and its button is what changes: **Send now**, **Get the changes**, **Get theirs, then
-  send**, **Save now**, **Choose which to keep**, **Sign in**, **Open Drafts**.
-- **Gutterpress now requires Chrome (or Chromium, Edge) 152 or later** (was 148). An
-  older browser is refused with a message saying which version is needed. 152 is the
-  first Chromium that prints an image referenced only from an `@page` rule (#152), so
-  the build no longer has to work around it. The desktop app ships its own Chromium
-  (156), so this only affects the command line.
-- **Desktop: Electron 45** (was 42), with Chromium 156 and Node 24.23. Electron 42 is out of
-  Electron's support window (it supports 43–45), and its V8 (14.8) sometimes threw away the
-  result of a debugger call while the app collected garbage. That made the desktop tests'
-  calls into the app fail at random, reported by Playwright as "Execution context was
-  destroyed": 74–380 of 10,000 calls on Electron 42, none on 44 or 45.
-- **Desktop: file dialogs open where the last one was used.** Since Electron 43 a dialog
-  with no starting folder opens in Downloads. The app now remembers the folder of the last
-  file or folder picked, and opens the next dialog there (Open book, Insert image, Add
-  images, Choose the PDF, Save PDF).
-- **Desktop: accounts saved by older versions are read with Electron's asynchronous
-  keychain call** (`safeStorage.decryptStringAsync`); the synchronous one is deprecated in
-  Electron 45 and removed in 46.
-
-- **The engine's minimum Chromium is checked everywhere it must hold.** A test runs the
-  desktop's bundled Electron against it, Docker CI checks the image's Chromium, and
-  `docs/engine/ENGINE.md` is the one document that states the number, held to the
-  constant by a test. Changing the minimum is one constant and one line.
-
-### Fixed
 
 - **Desktop: the status panel's button looks like the app's other buttons.** It had the
   primary colour without the shared button shape (`app-btn`), so it showed the browser's
