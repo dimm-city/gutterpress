@@ -111,6 +111,16 @@ describe("moving the app's own copies into the shared store", () => {
     expect(await tokenStore.get("github.com")).toBeNull();
   });
 
+  test("an asynchronous keychain (Electron's decryptStringAsync) is awaited, and its refusal counted", async () => {
+    await writeAppCredentials({
+      "github.com": { host: "github.com", kind: "github-oauth", tokenCipher: encrypt("gho_async"), createdAt: 1 },
+      "gitlab.com": { host: "gitlab.com", kind: "token", tokenCipher: Buffer.from("junk").toString("base64"), createdAt: 1 },
+    });
+    const decryptAsync = async (cipher: string) => decrypt(cipher);
+    expect(await moveAppStores(appDir, decryptAsync, { tokenStore, selections })).toEqual({ accounts: 1, unreadable: 1, choices: 0 });
+    expect((await tokenStore.get("github.com"))?.token).toBe("gho_async");
+  });
+
   test("a book's own choices are added without replacing the shared ones", async () => {
     await selections.setSettings("/books/a", "gdrive", { credential: "work" });
     const old = new PublishSelectionsStore(path.join(appDir, "publish-selections.json"));

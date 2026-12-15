@@ -33,7 +33,7 @@ export interface PreviewEvent {
     /** overlayChanged: the art rule's inset in pt (`page.artSafe`, else `page.safe`). */
     artSafePt?: number;
     /** overlayChanged: what `issues` is made of, and the placed art. */
-    counts?: { text?: number; art?: number; bleed?: number; offPage?: number; intended?: number };
+    counts?: { text?: number; art?: number; bleed?: number; offPage?: number; intended?: number; cut?: number };
     currentPage?: number;
     totalPages?: number;
     /** sourceLineChanged / elementActivated: 1-based markdown source line. */

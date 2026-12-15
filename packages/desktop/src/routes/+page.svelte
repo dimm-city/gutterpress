@@ -208,6 +208,8 @@
     listProviders: (dir) => api.publish.listProviders(dir),
     setTarget: (dir, target, inBook) => api.publish.setTarget(dir, target, inBook),
     setConfig: (dir, providerId, values) => api.publish.setConfig(dir, providerId, values),
+    readManifest: (dir) => api.manifest.read(dir),
+    writeManifest: (dir, updates) => api.manifest.setFields(dir, updates),
     // #221 — provider-neutral destinations picker.
     listDestinations: (dir, providerId) => api.publish.listDestinations(dir, providerId),
     createDestination: (dir, providerId, name) => api.publish.createDestination(dir, providerId, name),

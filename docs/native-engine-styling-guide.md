@@ -56,17 +56,10 @@ something makes one. Almost every gotcha below is a consequence of that.
   chrome-free pages. Keep an empty background fill in the suppressed box so a
   patterned margin band stays continuous.
 
-- **An `@page { background }` image is dropped unless something else in the
-  document references the same URL — it is not a size threshold.** An
-  earlier version of this note blamed image dimensions (450×582 painting,
-  638×825 and up dropping) and told you to resample tiles and verify at
-  production size; both halves were wrong — the trigger is being the SOLE
-  reference, regardless of size. **[handled]** — the build stages every
-  image your project stylesheets reference and declares it with a `<link
-  rel="preload" as="image">` in the built `<head>`, which is the second
-  reference Chromium needs, so the ordinary case needs no workaround from
-  you. Tracked: dimm-city/gutterpress#152. Gradients in `@page { background
-  }` still paint nothing at all, a separate and still-open bug:
+- **An `@page { background }` image prints**, on named pages too: the build
+  preloads every stylesheet image, because Chromium still drops an image used
+  only by a named page's rule (dimm-city/gutterpress#152). Gradients in `@page {
+  background }` still paint nothing at all, a separate and still-open bug:
   dimm-city/gutterpress#149.
 
 ## 2. The whole-document shrink-to-fit trap
@@ -174,6 +167,22 @@ degrades:
 - **Monolithic replaced content (a tall image) taller than one page gets
   sliced** mid-artwork. Cap art with `max-height` + `object-fit: contain` so
   it always fits one page, or give it its own page.
+- **The PDF cuts every page at the top and the foot of its text area, and
+  prints what crosses the cut on the page before or after.** A tilted picture
+  that opens a page (`transform: rotate()` about its centre raises one corner)
+  leaves that corner as a sliver at the foot of the previous page; a card
+  pulled up with a negative `margin-top` after a forced break leaves its top
+  line there. Measured on Chromium 158 for a transform, a relative offset, a
+  negative margin, a `box-shadow` and an `outline`, at the top and at the foot.
+  No `@page` setting changes it (`padding`, `border` and `overflow` were
+  tried): the page area is the printable area, which is why pinned art gets its
+  own page geometry (§3, `.gp-pin`). The preview shows the piece in the margin
+  of its own page, so the difference is invisible until the PDF. Keep an
+  in-flow component's ink inside its own box at the top and the foot: tilt from
+  the top corner that would otherwise rise (`transform-origin: 100% 0` for a
+  negative angle), and give a box that opens a page after a forced break no
+  negative top margin. The preview's **Page margins** overlay outlines each
+  place a box crosses the line, and its legend lists the pages.
 - **Practical recipe for "text page with art pinned at the foot":** plain
   block flow, art as the last in-flow element, `max-height` capped,
   `break-inside: avoid` on the figure. Every flex/grid/auto-margin variant of
@@ -382,7 +391,6 @@ spell-check-style source findings; from the CLI they print as warnings.
 | Taller than the page | Content that print splits but the screen preview clips — the two will not agree there (§4). |
 | Image resolution | Below the DPI floor; may look soft in print. |
 | Running head on a pinned edge | A margin box sits on an edge a pinned image frees, and its `content` isn't a value the build can re-home; it will not print on that page — simplify the content, or pin the image to another edge. |
-| Page background not preloaded | An `@page` background image the build can't stage and preload — remote, reached from CSS outside your project stylesheets, or also used as an `<img src>` — so Chromium prints the background colour alone (§1). |
 | Hyphenation not available | Text styled `hyphens: auto` is in a language the browser making this PDF has no hyphenation dictionary for (the desktop app's Electron has none on Linux), so nothing is hyphenated automatically and lines break differently than in a browser that has one. Silent wherever hyphenation works. |
 
 If you add a check to the engine, give it a code in `BUILD_DIAGNOSTIC_CODES`

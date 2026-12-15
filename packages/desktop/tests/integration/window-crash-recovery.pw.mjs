@@ -68,10 +68,12 @@ try {
     reloaded = await electronApp.evaluate(async ({ BrowserWindow }) => {
       const win = BrowserWindow.getAllWindows().find((w) => w.webContents.getURL().startsWith("app://"));
       if (!win || win.webContents.isCrashed() || win.webContents.isLoading()) return false;
+      // Asked while the fresh page replaces the old one, the call fails
+      // ("Render frame was disposed", Electron 45) or never answers: not yet.
       const state = await Promise.race([
-        win.webContents.executeJavaScript(
-          "({ marked: window.__beforeCrash === true, text: document.body.innerText.trim().length })",
-        ),
+        win.webContents
+          .executeJavaScript("({ marked: window.__beforeCrash === true, text: document.body.innerText.trim().length })")
+          .catch(() => null),
         new Promise((r) => setTimeout(() => r(null), 2000)),
       ]);
       return !!state && !state.marked && state.text > 0;
@@ -84,7 +86,9 @@ try {
   console.error(e);
   exitCode = 1;
 } finally {
-  electronApp.process().kill("SIGKILL");
+  // Wait for the app to exit before removing its profile, as the other drives do:
+  // its helper processes still write there for a moment after a bare SIGKILL.
+  await electronApp.close().catch(() => electronApp.process().kill("SIGKILL"));
   if (process.env.KEEP) console.log(userDataDir); else rmSync(userDataDir, { recursive: true, force: true });
 }
 process.exit(exitCode);

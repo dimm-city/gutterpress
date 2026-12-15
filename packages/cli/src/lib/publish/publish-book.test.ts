@@ -159,6 +159,12 @@ describe("making the files", () => {
     );
   });
 
+  test("the build is told which targets its file is for, so it keeps to their ink limits", async () => {
+    await writeBook("publish:\n  local:\n    format: pdfx\n");
+    await publishBook({ projectDir: book, targets: ["drivethrurpg-print"], checkOnly: true }, deps());
+    expect(builds.map((b) => b.targets)).toEqual([["drivethrurpg-print"]]);
+  });
+
   test("a website target gets its own build, after the PDFs", async () => {
     await writeBook("publish:\n  local:\n  azure-swa:\n    environment: prod\n");
     await publishBook({ projectDir: book, checkOnly: true }, deps());

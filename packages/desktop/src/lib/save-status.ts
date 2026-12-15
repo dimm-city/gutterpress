@@ -99,7 +99,12 @@ export type StatusKey =
   | "no-history"
   | "unknown";
 
-/** What a click, or a button in the popover, does. The page maps each to a handler. */
+/**
+ * What a button in the status popover does. The page maps each to a handler.
+ * A click on the status itself only ever opens the popover: what it offers
+ * changes with the state, the click does not, so nothing happens that the
+ * author did not pick.
+ */
 export type StatusActionId =
   | "save"
   | "back-up"
@@ -131,10 +136,6 @@ export interface StatusLine {
   icon: "circle-check" | "refresh-cw" | "pen-line" | "cloud-upload" | "triangle-alert" | "circle-x" | "cloud" | "cloud-download" | "cloud-off" | "key-round" | "laptop" | "history";
   /** `pending` is in flight (a spinner); `warn` needs the author; `error` is a failed save; `plain` is information. */
   tone: "ok" | "pending" | "warn" | "error" | "plain";
-  /** What a click on the status does: do the fix, open the popover, or nothing. */
-  click: "action" | "popover" | "none";
-  /** The action behind `click: "action"`. */
-  clickAction?: StatusActionId;
   /** The popover's one primary action, if any. */
   primary?: StatusAction;
   /** The primary is a quiet outline button: nothing is wrong, the action is optional. */
@@ -154,8 +155,6 @@ interface Spec {
   detail?: string;
   icon: StatusLine["icon"];
   tone: StatusLine["tone"];
-  click?: StatusLine["click"];
-  clickAction?: StatusActionId;
   primary?: StatusAction;
   primaryQuiet?: boolean;
   secondary?: StatusAction;
@@ -172,8 +171,6 @@ function make(s: Spec): StatusLine {
     detail: s.detail ?? s.title,
     icon: s.icon,
     tone: s.tone,
-    click: s.click ?? "popover",
-    ...(s.clickAction ? { clickAction: s.clickAction } : {}),
     ...(s.primary ? { primary: s.primary } : {}),
     ...(s.primaryQuiet ? { primaryQuiet: true } : {}),
     ...(s.secondary ? { secondary: s.secondary } : {}),
@@ -241,12 +238,11 @@ export function statusLine(i: StatusLineInput): StatusLine {
     return make({
       key: "switch-paused",
       right: "Saving is paused — see Drafts",
-      title: "Switching drafts didn't finish, so saving is paused. Click to open Drafts and put the book back or keep the files as they are.",
+      title: "Switching drafts didn't finish, so saving is paused. Click for what you can do.",
       detail: "Switching drafts didn't finish, so saving and building are paused. Book setup → Online → Drafts lets you put the book back, or keep the files as they are.",
       icon: "triangle-alert",
       tone: "warn",
-      click: "action",
-      clickAction: "open-backup",
+      primary: { id: "open-backup", label: "Open Drafts" },
     });
   }
   // 2. Autosave off: the author's own Save is the fix.
@@ -257,11 +253,11 @@ export function statusLine(i: StatusLineInput): StatusLine {
       right: "Unsaved changes",
       announce: "Unsaved changes",
       headline: "Unsaved changes",
-      title: `Your changes aren't saved to this computer yet. Click to save now (${key}).`,
+      title: `Your changes aren't saved to this computer yet. Click for details, or press ${key} to save.`,
+      detail: `Your changes aren't saved to this computer yet. ${key} saves them too.`,
       icon: "pen-line",
       tone: "warn",
-      click: "action",
-      clickAction: "save",
+      primary: { id: "save", label: "Save now" },
     });
   }
   // 1. Typing, autosave on.
@@ -272,7 +268,6 @@ export function statusLine(i: StatusLineInput): StatusLine {
       title: "Saving your latest changes to this computer.",
       icon: "refresh-cw",
       tone: "pending",
-      click: "none",
     });
   }
   // 17. A failing safety net is a different problem from the online copy.
@@ -294,11 +289,11 @@ export function statusLine(i: StatusLineInput): StatusLine {
     return make({
       key: "decide",
       right: `${plural(decide, "passage", "passages")} to decide`,
-      title: `${plural(decide, "passage was", "passages were")} changed in both places, and the book holds both. Click to choose which to keep.`,
+      title: `${plural(decide, "passage was", "passages were")} changed in both places, and the book holds both. Click for details.`,
+      detail: `${plural(decide, "passage was", "passages were")} changed in both places, and the book holds both until you choose which to keep.`,
       icon: "triangle-alert",
       tone: "warn",
-      click: "action",
-      clickAction: "open-problems",
+      primary: { id: "open-problems", label: "Choose which to keep" },
     });
   }
 
@@ -326,12 +321,10 @@ export function statusLine(i: StatusLineInput): StatusLine {
       return make({
         key: "sign-in",
         right: "Sign in to send",
-        title: "The online copy needs you to sign in. Click to sign in.",
+        title: "The online copy needs you to sign in. Click for details.",
         detail: "The online copy needs you to sign in before it can send. " + SAFE,
         icon: "key-round",
         tone: "warn",
-        click: "action",
-        clickAction: "open-backup",
         primary: { id: "open-backup", label: "Sign in" },
       });
     }
@@ -367,22 +360,22 @@ export function statusLine(i: StatusLineInput): StatusLine {
       return make({
         key: "behind-ahead",
         right: "Changes here and online",
-        title: "Both this computer and the online copy have changes the other lacks. Click to update: get theirs, then send yours.",
+        title: "Both this computer and the online copy have changes the other lacks. Click for details.",
+        detail: "Both this computer and the online copy have changes the other lacks. Updating gets theirs, then sends yours.",
         icon: "cloud",
         tone: "plain",
-        click: "action",
-        clickAction: "update",
+        primary: { id: "update", label: "Get theirs, then send" },
       });
     }
     if (behind) {
       return make({
         key: "behind",
         right: "New changes online",
-        title: "Someone, or another computer, changed this book online. Click to get the changes. Your own changes stay as they are.",
+        title: "Someone, or another computer, changed this book online. Click for details.",
+        detail: "Someone, or another computer, changed this book online. Getting the changes leaves your own as they are.",
         icon: "cloud-download",
         tone: "plain",
-        click: "action",
-        clickAction: "get-changes",
+        primary: { id: "get-changes", label: "Get the changes" },
       });
     }
     if (ahead) {
@@ -391,11 +384,11 @@ export function statusLine(i: StatusLineInput): StatusLine {
       return make({
         key: "ahead",
         right,
-        title: `${n > 0 ? `${plural(n, "version is", "versions are")}` : "Your latest changes are"} saved on this computer but not in the online copy yet. Click to send now.`,
+        title: `${n > 0 ? `${plural(n, "version is", "versions are")}` : "Your latest changes are"} saved on this computer but not in the online copy yet. Click for details.`,
+        detail: `${n > 0 ? `${plural(n, "version is", "versions are")}` : "Your latest changes are"} saved on this computer but not in the online copy yet.`,
         icon: "cloud-upload",
         tone: "warn",
-        click: "action",
-        clickAction: "back-up",
+        primary: { id: "back-up", label: "Send now" },
       });
     }
   }
@@ -447,8 +440,6 @@ export function statusLine(i: StatusLineInput): StatusLine {
         detail: "Your latest work is in the online copy.",
         icon: "circle-check",
         tone: "ok",
-        primary: { id: "back-up", label: "Send now" },
-        primaryQuiet: true,
       });
     }
     // Checked, nothing new online, but nothing said what this computer has to send.
@@ -468,7 +459,7 @@ export function statusLine(i: StatusLineInput): StatusLine {
     return make({
       key: "no-history",
       right: "No version history",
-      title: "Nothing is keeping earlier versions of this book, so you can't go back. Click to turn on version history.",
+      title: "Nothing is keeping earlier versions of this book, so you can't go back. Click for details.",
       detail: "Nothing is keeping earlier versions of this book, so you can't go back. Turning it on keeps them on this computer. Nothing is uploaded.",
       icon: "history",
       tone: "plain",
@@ -480,7 +471,7 @@ export function statusLine(i: StatusLineInput): StatusLine {
     return make({
       key: "no-online",
       right: "Not online yet",
-      title: "Your book is saved on this computer only. Click to send it online.",
+      title: "Your book is saved on this computer only. Click for details.",
       detail: "Your book is saved on this computer only. If this computer is lost or broken, so is your book.",
       icon: "laptop",
       tone: "plain",
@@ -494,7 +485,6 @@ export function statusLine(i: StatusLineInput): StatusLine {
     title: "Your changes are saved on this computer.",
     icon: "circle-check",
     tone: "ok",
-    click: "none",
   });
 }
 

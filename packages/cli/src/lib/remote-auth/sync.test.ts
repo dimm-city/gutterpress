@@ -2460,6 +2460,40 @@ describe("bringing the Main draft's work into another draft (#524)", () => {
     }
   });
 
+  /** The draft, sent, then merged into the Main draft online with a merge version (a pull request's merge). */
+  async function mergeDraftIntoMainOnline(h: Harness, name: string): Promise<void> {
+    await syncProject({ projectDir: h.projectDir, push: true });
+    await git.merge({ fs, dir: h.serverDir, ours: "main", theirs: name, fastForward: false, author: WRITER, message: `Merge ${name}` });
+    await git.checkout({ fs, dir: h.serverDir, ref: "main", force: true });
+  }
+
+  test("a draft merged into the Main draft is not told the Main draft has news: the merge brings nothing", async () => {
+    const h = await setupClone();
+    try {
+      await startDraft(h, "second-edition", { "notes.md": "Draft notes.\n" });
+      await mergeDraftIntoMainOnline(h, "second-edition");
+      await syncProject({ projectDir: h.projectDir, push: false });
+      expect((await localBackupStatus(h.projectDir))?.fromMain).toBeUndefined();
+      expect((await listOnlineVersions({ projectDir: h.projectDir })).mainDraft).toBeUndefined();
+    } finally {
+      await h.cleanup();
+    }
+  });
+
+  test("after that merge, real work on the Main draft is counted, and the merge is not", async () => {
+    const h = await setupClone();
+    try {
+      await startDraft(h, "second-edition", { "notes.md": "Draft notes.\n" });
+      await mergeDraftIntoMainOnline(h, "second-edition");
+      await serverCommit(h.serverDir, { "chapter-02.md": "# Two\n" }, "Added chapter two");
+      await syncProject({ projectDir: h.projectDir, push: false });
+      expect((await localBackupStatus(h.projectDir))?.fromMain).toBe(1);
+      expect((await listOnlineVersions({ projectDir: h.projectDir })).mainDraft?.count).toBe(1);
+    } finally {
+      await h.cleanup();
+    }
+  });
+
   test("an ordinary pass on a draft keeps the Main draft's count fresh, on the draft's own schedule", async () => {
     const h = await setupClone();
     try {

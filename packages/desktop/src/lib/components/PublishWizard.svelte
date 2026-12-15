@@ -294,6 +294,15 @@
           </section>
         {/if}
 
+        {#if controller.sendsPdfx}
+          <label class="setting">
+            <input type="checkbox" checked={controller.jpegPrintImages} disabled={busy} onchange={(e) => controller.setJpegPrintImages(e.currentTarget.checked)} />
+            <span class="dest-main">
+              <span class="setting-title">Make the PDF/X smaller</span>
+              <span class="dest-desc">Saves its pictures as high quality JPEGs that stay within the ink limit. Text stays sharp. Saved with the book.</span>
+            </span>
+          </label>
+        {/if}
         <label class="setting">
           <input type="checkbox" checked={!controller.skipChecks} onchange={(e) => (controller.skipChecks = !e.currentTarget.checked)} />
           <span class="dest-main">

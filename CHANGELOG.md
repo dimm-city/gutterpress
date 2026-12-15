@@ -5,7 +5,36 @@ This project follows [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.11.31] - 2026-12-15
+
+### Added
+
+- **A smaller PDF/X, for books whose print file is too big to upload.** `pdfx.images: jpeg`
+  (or `--pdfx-images jpeg` for one build, or **Make the PDF/X smaller** in the app's Publish
+  view) saves the pictures as high quality JPEGs at full resolution. Each one is measured and
+  stays within the ink limit the file is checked against, or stays lossless; text, vector art
+  and the PDF/X markers are not changed. The 244-page Dimm City Field Guide went from 1,392 MB
+  to 492 MB. The default is still lossless.
+
+- **The preview's print overlays show where the PDF will cut something off.** The PDF cuts every
+  page at the top and the foot of its text area, and prints whatever crosses that line on the
+  page before or after: a tilted picture that opens a page leaves its raised corner as a
+  sliver at the foot of the page before. The preview shows the piece on its own page, so
+  nothing looked wrong until the PDF. With the **Page margins** layer on, each place a box
+  crosses the line is outlined in red, the legend lists the pages, and the count on the print
+  overlays button includes them. The 244-page Dimm City Field Guide has twelve. The PDF itself
+  is unchanged; the styling guide says how a component avoids it.
+
 ### Changed
+
+- **A PDF/X file states its version as XMP, and every PDF names the Gutterpress version that
+  made it.** A PDF/X build now carries an XMP metadata packet that names PDF/X-1a:2001 (or
+  PDF/X-3:2002), as Adobe's applications write one, beside the same entries in the document
+  information. DriveThruRPG's uploader warns that a Gutterpress contents file "is not in PDF
+  X/1-a format"; whether the packet clears that warning is not confirmed yet. The `Creator`
+  of a PDF and a PDF/X is now `Gutterpress` and its version, such as `Gutterpress 0.11.31`
+  (it was `gutterpress`). The `Producer` is unchanged: the browser or Ghostscript version
+  that wrote the file.
 
 - **Privacy policy corrected.** It said the desktop app encrypts your Google
   Drive sign-in with your operating system's credential vault. Since the app and
@@ -16,6 +45,95 @@ This project follows [Semantic Versioning](https://semver.org/).
 - The npm package's `homepage` is now the Gutterpress product page,
   https://dimm.city/tools/gutterpress, and both READMEs link to it and to
   Dimm City RPG.
+
+- **Desktop: clicking the save status always opens its panel, and never sends or gets by
+  itself.** "Not online yet", "New changes online" and "Changes here and online" used to
+  send or get the moment you clicked them, as did "Unsaved changes", "passages to decide",
+  "Sign in to send" and "Saving is paused". Now every state opens the same small panel,
+  and its button is what changes: **Send now**, **Get the changes**, **Get theirs, then
+  send**, **Save now**, **Choose which to keep**, **Sign in**, **Open Drafts**.
+- **Gutterpress now requires Chrome (or Chromium, Edge) 152 or later** (was 148). An
+  older browser is refused with a message saying which version is needed. 152 is the
+  first Chromium that prints an image referenced only from an `@page` rule (#152), so
+  the build no longer has to work around it. The desktop app ships its own Chromium
+  (156), so this only affects the command line.
+- **Desktop: Electron 45** (was 42), with Chromium 156 and Node 24.23. Electron 42 is out of
+  Electron's support window (it supports 43–45), and its V8 (14.8) sometimes threw away the
+  result of a debugger call while the app collected garbage. That made the desktop tests'
+  calls into the app fail at random, reported by Playwright as "Execution context was
+  destroyed": 74–380 of 10,000 calls on Electron 42, none on 44 or 45.
+- **Desktop: file dialogs open where the last one was used.** Since Electron 43 a dialog
+  with no starting folder opens in Downloads. The app now remembers the folder of the last
+  file or folder picked, and opens the next dialog there (Open book, Insert image, Add
+  images, Choose the PDF, Save PDF).
+- **Desktop: accounts saved by older versions are read with Electron's asynchronous
+  keychain call** (`safeStorage.decryptStringAsync`); the synchronous one is deprecated in
+  Electron 45 and removed in 46.
+
+- **The engine's minimum Chromium is checked everywhere it must hold.** A test runs the
+  desktop's bundled Electron against it, Docker CI checks the image's Chromium, and
+  `docs/engine/ENGINE.md` is the one document that states the number, held to the
+  constant by a test. Changing the minimum is one constant and one line.
+
+### Fixed
+
+- **The preview shows the blank page that two page breaks in a row make.** An `@page-break`
+  in front of a block that already starts its own page (or two `@page-break`s together)
+  leaves a blank page in the PDF. The preview dropped it when that block had no top margin,
+  so its page count was lower than the PDF's: one such break in a 245-page book, plus the
+  blank a later left-page opener then needed, showed as 244 pages in the preview and 248 in
+  the padded PDF. The preview now shows the blank page; the PDF is unchanged. To get rid of
+  the page, delete the extra `@page-break`.
+
+- **A PDF exported as spreads no longer passes the page-size check.** `pdf.print.page-size`
+  checked only the first page. It now also reports later pages that are twice the expected
+  width at the same height, names the page they start on, and asks whether the PDF was
+  exported as spreads: DriveThru's Affinity "All Spreads" error (#565). A later page of any
+  other size, such as a named page with its own `size`, still passes.
+- **A PDF/X-3:2002 file passes the DriveThru checks.** DriveThru accepts PDF/X-1a:2001 or
+  PDF/X-3:2002, but `pdf.print.pdfx-metadata` required whichever version the book's
+  `pdfx.flavor` names, so an X-3 file from another tool failed under the default `x1a`. A
+  file is now judged by the version it declares, if it is one of those two; any other
+  version, the 2003 revisions included, is reported (#566).
+
+- **The "You're connected" page after Google Drive sign-in shows its dash
+  correctly** instead of `â€”`, and now wears Dimm City colors.
+
+- **Page backgrounds set on a named page print again.** 0.11.31-beta.1 to beta.6 stopped
+  preloading stylesheet images, on the reading that Chromium 152 no longer needs it. It
+  does still need it for a named page (`@page wall { background: url(...) }` with
+  `page: wall`): those pages printed their background colour alone, which blanked the
+  walls on 200 of the Dimm City Field Guide's 244 pages. The preload is back.
+
+- **Linux: a book folder with very many files no longer uses gigabytes of memory.** The
+  desktop app and `gutterpress preview` each kept a watch on every file in the folder. A
+  folder with 300,000 files took the app past 2 GB and used up the system's limit on
+  watches. They now watch the folders and not the files in them: the same folder takes
+  about 350 MB at most, with about 3,000 watches. `.git`, `dist` and `node_modules` were
+  already left out. macOS and Windows are unchanged.
+
+- **Desktop: the status panel's button looks like the app's other buttons.** It had the
+  primary colour without the shared button shape (`app-btn`), so it showed the browser's
+  square, bevelled border. Its quiet button uses the shared outline style too.
+- **Desktop: a draft is no longer told the Main draft has changes when there is nothing to
+  bring in.** The count was every version the Main draft had that the draft did not, so a
+  draft merged into the Main draft (a pull request's merge version) was told "1 change"
+  with nothing new in it. Merge versions are no longer counted, and when bringing the Main
+  draft in would change none of the draft's files, nothing is shown. The status bar and
+  the Online tab count the same way.
+
+- **Desktop: no Send now when there is nothing to send.** "Your book is safe online" and
+  the status bar's "Sent" panel no longer offer **Send now**; it appears when files or
+  versions are waiting to go. The **Send changes automatically** switch moved to the right
+  of the Online tab's card, under the button.
+
+### Removed
+
+- **The `@page` background workaround.** Builds no longer add a `<link rel="preload">` for
+  every stylesheet image, and the `engine.page-background.unreferenced` warning ("Page
+  background image not printed") is gone: on Chromium 152 and later an `@page` background
+  or margin-box image prints with nothing else referencing it. Re-measured on Chrome 158.
+  An end-to-end test still checks the pixels of an `@page` background in a built PDF.
 
 ## [0.11.30] - 2026-12-06
 

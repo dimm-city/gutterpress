@@ -316,7 +316,24 @@ export function synthesizeColumnBreaks(model: GcpmModel): void {
     // Rects are zoom-scaled, the column height is not — see cssZoomOf.
     // The number is not used to SIZE the spacer (see below); only its
     // null/non-null verdict matters — "is this forced break still unsatisfied".
-    if (columnReserve((edge - stripTop) / cssZoomOf(strip), stripMetrics(strip).height) === null) continue;
+    const offset = (edge - stripTop) / cssZoomOf(strip);
+    if (columnReserve(offset, stripMetrics(strip).height) === null) {
+      // At its column's top, but behind an empty box an earlier forced break
+      // put there (an `@page-break` in front of a block that opens its own
+      // page): print breaks between the two and leaves that box alone on a
+      // blank page. The blank is a box a full column tall, as in
+      // `compensateRectoBreaks` — Chromium drops a forced break that would
+      // leave a column with nothing of height in it — and the spacer below
+      // then starts the next column, where a site of no height would
+      // otherwise stay at the foot of the blank one.
+      if (prop !== "break-before" || offset >= FRAGMENT_EPSILON_PX) continue;
+      if (!sharesColumnWithEarlierBox(site, rect, strip)) continue;
+      const blank = document.createElement("div");
+      blank.className = "gp-column-break-spacer";
+      blank.setAttribute("aria-hidden", "true");
+      blank.style.cssText = "height: var(--gp-content-h); break-inside: avoid; margin: 0; padding: 0; border: 0;";
+      site.before(blank);
+    }
     const spacer = document.createElement("div");
     spacer.className = "gp-column-break-spacer";
     spacer.setAttribute("aria-hidden", "true");
@@ -338,6 +355,31 @@ export function synthesizeColumnBreaks(model: GcpmModel): void {
     if (prop === "break-after") el.after(spacer);
     else site.before(spacer);
   }
+}
+
+/**
+ * Whether an earlier box of the author's sits in the column `site` starts:
+ * the sibling before it (the viewer's own spacers aside) starts in that
+ * column. `site` is at the column's top (`rect`, its first fragment), so that
+ * box has no height, and only a forced break can have put it there — at an
+ * unforced one it stays at the foot of the column before. A box that started
+ * in an earlier column does not count: where a fixed-height box's text spills
+ * over, its last fragment has no height here either, and print breaks nothing
+ * behind it (measured on percentage-height-page-root.test.ts).
+ */
+function sharesColumnWithEarlierBox(site: Element, rect: DOMRect, strip: HTMLElement): boolean {
+  let before = site.previousElementSibling;
+  while (before && (before.classList.contains("gp-column-break-spacer") || !before.getClientRects().length))
+    before = before.previousElementSibling;
+  const start = before?.getClientRects()[0];
+  if (!start) return false;
+  const { stride, rowStride } = stripMetrics(strip);
+  const origin = strip.getBoundingClientRect();
+  const zoom = cssZoomOf(strip);
+  // The column and row a rect starts in, as `indexInStrip` finds them.
+  const column = (r: DOMRect) =>
+    `${Math.floor(((r.left - origin.left) / zoom + 1) / stride)}:${Math.floor(((r.top - origin.top) / zoom + 1) / rowStride)}`;
+  return column(start) === column(rect);
 }
 
 /**

@@ -94,10 +94,10 @@ test("writeBuildFingerprint records the PDF/X transparency settings (provenance)
           ),
         ) as { keyConfig: { pdfx: Record<string, unknown> } }
       ).keyConfig.pdfx;
-    const set = await read({ transparency: "preserve-text", flattenPages: [4, 13], rasterDpi: 600 });
-    expect([set.transparency, set.flattenPages, set.rasterDpi]).toEqual(["preserve-text", [4, 13], 600]);
+    const set = await read({ transparency: "preserve-text", flattenPages: [4, 13], rasterDpi: 600, images: "jpeg" });
+    expect([set.transparency, set.flattenPages, set.rasterDpi, set.images]).toEqual(["preserve-text", [4, 13], 600, "jpeg"]);
     const unset = await read({});
-    expect([unset.transparency, unset.flattenPages, unset.rasterDpi]).toEqual([null, null, null]);
+    expect([unset.transparency, unset.flattenPages, unset.rasterDpi, unset.images]).toEqual([null, null, null, null]);
   } finally {
     await rm(dir, { recursive: true, force: true });
   }

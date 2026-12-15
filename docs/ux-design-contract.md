@@ -72,7 +72,7 @@ section and the vocabulary review in #448 differ, this section wins.
 | **Restore this version** | revert, checkout | going back to a version |
 | **online copy** | online backup (noun), remote, repository, online repository/address/location | the book kept online |
 | **Send** / **Sent** / **Sending…** / **Not online yet** | back up (verb), sync, push, upload | the online copy's one verb. "Sent" is shown only when a pass sent your work or there was nothing to send. |
-| **Send now** / **Sending…** | Back up now, Sync, push, upload | the Online tab's one primary button, whenever the book can send, with sending automatically on or off (#485): one pass that gets the latest changes from the online copy, then sends yours, at once. After a failure it reads **Try again**. In the status bar the status itself is the control: when something is waiting, a click on it sends, gets or does both (#548). |
+| **Send now** / **Sending…** | Back up now, Sync, push, upload | the Online tab's one primary button when something is waiting to go, with sending automatically on or off (#485): one pass that gets the latest changes from the online copy, then sends yours, at once. When the book is safe online there is nothing to send and no button; the **Send changes automatically** switch sits on the right of the card, under where the button goes. After a failure it reads **Try again**. In the status bar a click on the status opens its popover, whose button sends, gets or does both (0.11.31). |
 | **Get latest** / **Getting the latest…** | pull, fetch, Get them, Get changes (as a button) | brings in the online copy's changes and sends nothing; this computer's own versions wait for the next send. On the Online tab's status card it is a quiet button beside Send now when versions are waiting online, and the one button when only the online copy has news; in Version history it is the button on the versions not on this computer yet. The "New changes are online for this book." toast's action reads **Get changes**. |
 | **Bring them in** / **Bringing them in…** | merge, pull, main, branch | on a draft other than the Main draft, the Online tab's line "The Main draft has N changes this draft doesn't have yet." (with who made them and when) offers it: the Get latest pass that also combines the online Main draft into this draft, overlapping passages becoming two takes as in any sync. Nothing is combined unless the author asks, and nothing is sent; the next send sends it. The Main draft is looked at on the draft's own schedule (each automatic pass, or the update check when sending automatically is off), and new work there raises the toast "The Main draft has N changes this draft doesn't have yet." with **Bring them in**, once per discovery, as "New changes are online for this book." does on the Main draft. Shown only when the online check could read the Main draft (#524). |
 | **draft**, **New draft**, **Main draft**, **You are here** | branch, revision, copy (for a branch), version (for a branch) | "copy" means only the online copy. Code and the routes keep the word "revision", and so does the history message "Saved before switching revision" (a file format in existing books). |
@@ -565,11 +565,12 @@ buttons.
   context stays in the tooltip or popover. The time follows the clock, one tick
   a minute, and is never announced. Unsaved work and failed saves take priority,
   followed by version-history problems, passages to decide and online-copy news.
-  A shape carries the tone, not colour alone. A click does the useful next thing:
-  save unsaved work, open passages to decide, get or send changes (get the
-  online changes, send yours, or both when both places have changes), or explain
-  the state in the existing small popover. Tooltips explain the state and any
-  action. There is no second button for the same thing. At narrow widths the
+  A shape carries the tone, not colour alone. A click always opens the small
+  popover, whatever the state, and never acts by itself: the popover's button is
+  what changes with the state (**Save now**, **Choose which to keep**, **Get the
+  changes**, **Send now**, **Get theirs, then send**, **Sign in**, **Open
+  Drafts**, …), so nothing happens that the author did not pick (0.11.31).
+  Tooltips explain the state. There is no second button for the same thing. At narrow widths the
   message ellipsizes; the draft name and status remain reachable. The Online tab keeps
   **Send now** and **Get latest**. A Reader sees no status or draft controls
   and no online toasts; latest changes arrive automatically.

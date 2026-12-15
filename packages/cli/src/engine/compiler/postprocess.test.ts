@@ -1,6 +1,7 @@
 import { expect, test } from "bun:test";
 import { decodePDFRawStream, PDFArray, PDFDocument, PDFName, PDFNumber, PDFRawStream } from "pdf-lib";
 import { postprocess } from "./postprocess.ts";
+import { PACKAGE_VERSION } from "../../lib/version.ts";
 import type { PageTrim } from "./tier2.ts";
 import type { LastPageMode } from "../shared/synthesis.ts";
 
@@ -152,12 +153,12 @@ test("crop marks sit on the trim's lines, which the in-sheet bleed moves", async
   expect(content).toContain("630 828 m");
 });
 
-test("the Creator is gutterpress, not the renderer's user agent", async () => {
+test("the Creator is Gutterpress and its version, not the renderer's user agent", async () => {
   const source = await PDFDocument.create();
   source.addPage([612, 792]);
   source.setCreator("HeadlessChrome/141");
   const r = await postprocess(await source.save(), { geometry });
   // Read as stored: pdf-lib would otherwise name itself as Producer on load.
   const out = await PDFDocument.load(r.bytes, { updateMetadata: false });
-  expect(out.getCreator()).toBe("gutterpress");
+  expect(out.getCreator()).toBe(`Gutterpress ${PACKAGE_VERSION}`);
 });

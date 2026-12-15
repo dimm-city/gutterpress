@@ -1,7 +1,7 @@
 {
   "name": "@dimm-city/gutterpress-desktop",
   "private": true,
-  "version": "0.11.30",
+  "version": "0.11.31-beta.11",
   "type": "module",
   "main": "out/main/main.js",
   "imports": {
@@ -41,7 +41,6 @@
     "@codemirror/view": "^6.36.2",
     "@lezer/highlight": "^1.2.3",
     "@sveltejs/kit": "^3.1.1",
-    "chokidar": "^5.0.0",
     "electron-updater": "^6.6.2",
     "gutterpress": "workspace:*",
     "semver": "~7.7.3",
@@ -55,7 +54,7 @@
     "@typescript-eslint/parser": "^8.74.0",
     "concurrently": "^9.1.0",
     "cross-env": "^7.0.3",
-    "electron": "^42.11.10",
+    "electron": "^45.6.1",
     "electron-builder": "^26.15.3",
     "electron-vite": "^5.0.0",
     "eslint": "^9.0.0",

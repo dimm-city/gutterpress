@@ -234,6 +234,13 @@ export interface GutterpressManifest {
      * Unset: Ghostscript's default (720) and 300 for `preserve-text` artwork.
      */
     rasterDpi?: number;
+    /**
+     * How pictures are saved. `lossless` (the default) keeps every pixel;
+     * `jpeg` makes a much smaller file, each picture at the strongest
+     * compression that stays within the ink limit (`pdf.print.ink-coverage`'s
+     * `maxTac`, or a stricter target's).
+     */
+    images?: "lossless" | "jpeg";
   };
   /**
    * Native-engine print-production options with no other manifest home
@@ -376,6 +383,7 @@ export interface ResolvedConfig {
     transparency: "flatten-page" | "preserve-text";
     flattenPages: number[];
     rasterDpi?: number;
+    images: "lossless" | "jpeg";
   };
   print: {
     signature: number;

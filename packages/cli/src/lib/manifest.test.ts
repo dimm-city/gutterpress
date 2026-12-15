@@ -332,6 +332,14 @@ describe("resolveConfig characterization — merge precedence (finding #24 refac
     expect(resolveConfig({}, {}).checks["asset.image.alpha-channel"]).not.toBe("off");
   });
 
+  test("pdfx.images: every preset defaults to lossless, manifest or CLI opts in, typos throw", () => {
+    expect(resolveConfig({}, {}).pdfx.images).toBe("lossless");
+    expect(resolveConfig({}, { preset: "book" }).pdfx.images).toBe("lossless");
+    expect(resolveConfig({}, { pdfx: { images: "jpeg" } }).pdfx.images).toBe("jpeg");
+    expect(resolveConfig({ pdfx: { images: "lossless" } }, { pdfx: { images: "jpeg" } }).pdfx.images).toBe("lossless");
+    expect(() => resolveConfig({}, { pdfx: { images: "jpg" as never } })).toThrow(/pdfx\.images/);
+  });
+
   test("pdfx.flattenPages and pdfx.rasterDpi: unset by default, validated when set", () => {
     expect(resolveConfig({}, {}).pdfx.flattenPages).toEqual([]);
     expect(resolveConfig({}, {}).pdfx.rasterDpi).toBeUndefined();

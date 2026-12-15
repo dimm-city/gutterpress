@@ -1,0 +1,7 @@
+/* A block that opens its own page and has no top margin: at the top of a
+   page it sits at the page's very edge, where the preview once took its break
+   for one already made. */
+.own-page {
+  break-before: page;
+  margin-top: 0;
+}

@@ -200,7 +200,6 @@ export type BuildDiagnosticCode =
   | "engine.content.overheight"
   | "engine.image.low-dpi"
   | "engine.pin.page-span"
-  | "engine.page-background.unreferenced"
   | "engine.hyphenation.unsupported"
   | "engine.ready.timeout";
 
@@ -214,7 +213,6 @@ export const BUILD_DIAGNOSTIC_CODES: readonly BuildDiagnosticCode[] = [
   "engine.content.overheight",
   "engine.image.low-dpi",
   "engine.pin.page-span",
-  "engine.page-background.unreferenced",
   "engine.hyphenation.unsupported",
   "engine.ready.timeout",
 ];
@@ -1290,101 +1288,15 @@ export async function build(opts: BuildOptions): Promise<BuildResult> {
     // mirrors exactly that. This build-time result is authoritative;
     // findings are capped like the sibling audits so malformed generated
     // markup cannot flood the Problems panel.
-    //
-    // Unreferenced @page image: Chromium fetches a `url()` referenced only
-    // from inside an `@page` rule and then paints nothing — the sheet prints
-    // with its background color alone (docs/known-limitations.md §3, #152).
-    // MEASURED on Chrome 151.0.7922.75, 96dpi raster, mean absolute pixel
-    // difference against the same page with no background image: the sole
-    // reference scores 0.0000, and a `<link rel="preload" as="image">` or an
-    // `html { background }` for the same URL restores it (89.3574 both). An
-    // `<img>` does NOT: under this pipeline's print sequence it scores 0.0000,
-    // and it scores 0.0000 with a preload present too — measured 12/12, either
-    // document order. A margin box's own `background-image` fails the same way
-    // (0.0000 alone, 8.0345 with a preload), which is why the whole `@page`
-    // rule — not just the page box — is what "owns" a URL here. This CANNOT be
-    // a CSS-source lint (#151's ruling): `checkCss` sees CSS source only, and
-    // the references that decide the outcome are in the HTML. The built
-    // document knows them, exactly.
-    //
-    // `assemble.ts` now preloads every staged CSS image, so this fires only on
-    // what that cannot cover: a remote `url(https://…)` in `@page` (never
-    // staged), CSS that reaches the document without passing through
-    // `inlineStyles` (plugin CSS), and — as the backstop for
-    // asset-inline.ts's content-addressing invariant — a `[src]` element
-    // naming a CSS image's URL.
+
     {
-      const { leaks, multicol, layerTraps, pageBackgrounds } = JSON.parse(
+      const { leaks, multicol, layerTraps } = JSON.parse(
         await page.evaluate<string>(`(() => {
           const desc = ${DESC_JS};
           const leaks = [];
           const multicol = [];
           const layerTraps = [];
           const seenLayerTraps = new Set();
-
-          // Images referenced ONLY from inside an @page rule. Chromium fetches
-          // them and then paints nothing — see the pass comment above.
-          const pageBackgrounds = (() => {
-            const absolute = (u) => {
-              try { return new URL(u, document.baseURI).href } catch { return u }
-            };
-            const urlsIn = (text) => {
-              const out = [];
-              const re = /url\\(\\s*(['"]?)([^'")]*)\\1\\s*\\)/g;
-              let m;
-              while ((m = re.exec(text))) if (m[2]) out.push(m[2]);
-              return out;
-            };
-            const owned = new Map();
-            // Resolved by something OTHER than an @page rule — a CSS rule
-            // outside @page, or an element's inline style. Unconditionally
-            // protective: the image is a StyleImage the load already resolved.
-            const cssReferenced = new Set();
-            // Named by a <link rel="preload">. Protective, unless an element
-            // src names the same URL (see srcNamed).
-            const preloaded = new Set();
-            // Named by an element's src. NEVER protective — measured, this is
-            // the one reference type that BREAKS the page box, and it breaks
-            // it whether or not a preload is present (12/12, either document
-            // order). An element reference is evidence of the failure, not of
-            // safety.
-            const srcNamed = new Set();
-            for (const el of document.querySelectorAll("[src]"))
-              srcNamed.add(absolute(el.getAttribute("src")));
-            for (const el of document.querySelectorAll("link[rel~=preload][href]"))
-              preloaded.add(absolute(el.getAttribute("href")));
-            for (const el of document.querySelectorAll("[style]"))
-              for (const u of urlsIn(el.getAttribute("style"))) cssReferenced.add(absolute(u));
-            const walk = (rules, owner) => {
-              for (const rule of rules) {
-                let own = owner;
-                if (rule.constructor.name === "CSSPageRule")
-                  own = "@page" + (rule.selectorText ? " " + rule.selectorText : "");
-                else if (owner && rule.name) own = owner + " { @" + rule.name + " }";
-                for (const u of urlsIn(rule.style ? rule.style.cssText : "")) {
-                  if (!own) cssReferenced.add(absolute(u));
-                  else if (!owned.has(absolute(u))) owned.set(absolute(u), { url: u, where: own });
-                }
-                if (rule.cssRules) walk(rule.cssRules, own);
-              }
-            };
-            for (const sheet of document.styleSheets) {
-              let rules;
-              try { rules = sheet.cssRules } catch { continue }
-              walk(rules, null);
-            }
-            // PROTECTED iff another CSS rule resolves it, OR a preload names
-            // it and no element src names it too. "Something else mentions
-            // this URL" is NOT the test — that inference is inverted for
-            // [src], the very reference type that breaks the page box.
-            return [...owned]
-              .filter(([abs, hit]) =>
-                !/^data:/i.test(hit.url) &&
-                !cssReferenced.has(abs) &&
-                !(preloaded.has(abs) && !srcNamed.has(abs)))
-              .map(([, hit]) => hit)
-              .slice(0, 20);
-          })();
 
           const stackingReasons = (el, cs) => {
             const reasons = [];
@@ -1509,13 +1421,12 @@ export async function build(opts: BuildOptions): Promise<BuildResult> {
               }
             }
           }
-          return JSON.stringify({ leaks, multicol, layerTraps, pageBackgrounds });
+          return JSON.stringify({ leaks, multicol, layerTraps });
         })()`),
       ) as {
         leaks: string[];
         multicol: string[];
         layerTraps: Array<{ behind: string; ancestor: string; detail: string }>;
-        pageBackgrounds: Array<{ url: string; where: string }>;
       };
       for (const d of leaks)
         diagnose(
@@ -1529,13 +1440,6 @@ export async function build(opts: BuildOptions): Promise<BuildResult> {
           `${trap.behind} cannot paint behind the page as intended because ancestor ${trap.ancestor} ${trap.detail}. Remove or narrowly scope that containment style around the .gp-behind element.`,
         );
       if (layerTraps.length) log(`audit: ${layerTraps.length} trapped layer warning(s)`);
-      for (const hit of pageBackgrounds)
-        diagnose(
-          "engine.page-background.unreferenced",
-          `"${hit.url}" is only referenced from "${hit.where}", and Chromium will not print an image referenced nowhere else — the page prints with its background color alone, with no error. Gutterpress stages and preloads every image your book's stylesheets reference, so this one is outside that: it is remote (a url(https://...), which is never staged), or it comes from CSS that does not pass through your stylesheets, or an element in the document uses the same URL as its src, which drops it on its own. Use a local image, referenced from one of your book's stylesheets, and not also used as an <img>.`,
-        );
-      if (pageBackgrounds.length)
-        log(`audit: ${pageBackgrounds.length} unreferenced @page background image(s)`);
       for (const d of multicol)
         diagnose(
           "engine.multicol.dead-column",

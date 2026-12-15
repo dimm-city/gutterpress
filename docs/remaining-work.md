@@ -109,9 +109,9 @@ Labelled `upstream` and written up for authors in
 **silently**; each entry carries a workaround and a removal trigger. No shims —
 "Chrome wins once it ships." Re-verified empirically 2026-08-24 by
 differential testing against Chrome 151.0.7922.75; #149 and #150 remain open.
-#152 is fixed upstream (measured 2026-09-03 against Chrome 152) — the entry
-stays only because the engine's Chromium floor (`REQUIRED_MILESTONE`) is
-still 148.
+#152 is fixed upstream for the default `@page` rule (measured 2026-09-03
+against Chrome 152) but not for a named page's rule, so the build still
+preloads stylesheet images.
 
 - [ ] **#149** a gradient in `@page { background }` paints nothing — linear,
       radial and repeating alike; a solid colour in the same place paints the
@@ -121,7 +121,7 @@ still 148.
       `mix-blend-mode`; `text-shadow` and `border-radius` on the same box paint
 - [ ] A maintainer with a Google account should file the two that still
       reproduce (#149, #150) against Chromium — #152 is fixed upstream in
-      Chrome 152 and must not be filed; our issues stay open as the citable reference and re-test
+      Chrome 152 for the default `@page` rule only; our issues stay open as the citable reference and re-test
       trigger. Still open as of 2026-08-26: `tools/file-upstream-chromium-bugs.mjs`
       (added 2026-08-24) fills the tracker wizard, but the human sign-in/
       reCAPTCHA/submit step hasn't run yet — no crbug links exist in

@@ -50,5 +50,14 @@ jobs:
         with:
           context: .
           push: false
+          load: true
+          tags: gutterpress:ci
           cache-from: type=gha
           cache-to: ${{ github.event_name == 'push' && 'type=gha,mode=max' || '' }}
+
+      # The image installs Debian's `chromium`, whatever version that is, and the
+      # engine refuses one below its minimum. Build a new book in the image, so
+      # the engine's own check (and a real PDF) runs here rather than in an
+      # author's first build.
+      - name: The image builds a book
+        run: docker run --rm --entrypoint sh gutterpress:ci -c 'gutterpress new book && cd book && gutterpress build'

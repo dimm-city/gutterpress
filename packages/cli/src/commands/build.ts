@@ -10,6 +10,7 @@ import {
 import {
   parseFormat,
   parsePdfxFlavor,
+  parsePdfxImages,
   rejectExtraPositionals,
   rejectUnknownFlags,
   UsageError,
@@ -21,6 +22,7 @@ const commandArgs = {
   out: { type: "string", description: "Output directory. For --format pdf|pdfx, --out may also be a .pdf file path." },
   title: { type: "string", description: "Document title (overrides manifest)" },
   "pdfx-flavor": { type: "string", description: "PDF/X flavor (x1a or x3). --format pdfx only." },
+  "pdfx-images": { type: "string", description: "How pictures are saved: lossless, or jpeg for a smaller file. --format pdfx only." },
   icc: { type: "string", description: "CMYK output ICC profile for --format pdfx (default: the preset's pdfx.icc)" },
   manifest: { type: "string", description: "Path to manifest.yaml" },
   "strip-annotations": { type: "boolean", description: "Strip PDF annotations for PDF/X compliance" },
@@ -71,6 +73,7 @@ export default defineCommand({
       const format = parseFormat(args.format, { default: "pdf" });
       log.info(`Format: ${format}`);
       const pdfxFlavor = parsePdfxFlavor(args["pdfx-flavor"], format);
+      const pdfxImages = parsePdfxImages(args["pdfx-images"], format);
       const { outDir, pdfFileOverride } = splitOutPath(
         typeof args.out === "string" ? args.out : undefined,
         format
@@ -84,6 +87,7 @@ export default defineCommand({
         pdfFileOverride,
         title: typeof args.title === "string" ? args.title : undefined,
         pdfxFlavor,
+        pdfxImages,
         iccPath: typeof args.icc === "string" ? args.icc : undefined,
         manifestPath,
         stripAnnotations: typeof args["strip-annotations"] === "boolean" ? args["strip-annotations"] : undefined,

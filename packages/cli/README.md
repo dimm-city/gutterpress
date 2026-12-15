@@ -196,6 +196,7 @@ gutterpress preview [input-dir] [options]
   --debug                 Debug mode (preserve temporary files)
   --out <dir>             Output directory                              (pdf|pdfx only)
   --pdfx-flavor <flavor>  PDF/X flavor: x1a | x3                        (pdfx only)
+  --pdfx-images <how>     Pictures: lossless | jpeg (a smaller file)    (pdfx only)
   --icc <path>            CMYK output ICC profile for --format pdfx (default: the preset's pdfx.icc)
   --manifest <path>       Path to manifest.yaml                          (pdf|pdfx only)
   --strip-annotations     Strip PDF annotations for PDF/X compliance    (pdfx only)
@@ -218,6 +219,7 @@ gutterpress build [input-dir] [options]
   --out <path>            Output file or directory. For pdf|pdfx, --out may also be a .pdf file path.
   --title <title>         Override manifest title
   --pdfx-flavor <flavor>  PDF/X flavor: x1a | x3   (--format pdfx only)
+  --pdfx-images <how>     Pictures: lossless | jpeg (a smaller file)   (--format pdfx only)
   --icc <path>            CMYK output ICC profile for --format pdfx (default: the preset's pdfx.icc)
   --manifest <path>       Path to manifest.yaml
   --strip-annotations     Strip PDF annotations for PDF/X compliance

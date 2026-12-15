@@ -4,7 +4,7 @@ Every row here was **measured**, not read from a spec or a compatibility table,
 and each names the spike that produced it. If you are building anything on
 Chromium's print path, this is the ground truth to build against.
 
-**Gutterpress is pinned to Chrome 148** (`REQUIRED_MILESTONE` in
+**Gutterpress is pinned to Chrome 152** (`REQUIRED_MILESTONE` in
 `packages/cli/src/engine/shared/cdp.ts`; launching an older engine throws). Everything below is a
 property of *that engine*, not of "Chromium" in general — §2 is a worked example
 of a milestone bump silently disabling a shim with no error anywhere, which is
@@ -93,6 +93,22 @@ it, and a shim cannot defend itself by asking whether the feature exists. Treat
 a milestone bump as a code change: raise the pin deliberately, and re-measure
 every fact in this document by hand before shipping — the spike harness that
 produced them no longer exists (see the note at the top of this file).
+
+**Changing the pin.** Edit `REQUIRED_MILESTONE` and the line at the top of this
+file; nothing else states the number. Tests hold the rest to it:
+`required-milestone-docs.test.ts` (this file says the same number, and no other
+document states one), the desktop's `electron-chromium-floor.test.ts` (Electron's
+bundled Chromium is at or above it) and `docker-ci.yml` (so is the Docker image's).
+
+**A workaround for a Chromium bug carries its own expiry test.** When the build
+works around something a later Chromium fixes, record the fixing milestone as a
+constant and add a canary test with two halves. One fails once
+`REQUIRED_MILESTONE` reaches that milestone, and says what to delete. The other
+re-measures the bug on whichever Chromium runs it, so the recorded milestone
+cannot drift from reality. The `@page` background preload (#152) shows why the
+second half matters: when the pin reached 152 its canary named the code to
+delete, it was removed in 0.11.31, and it had to come back because the fix in
+152 covers the default `@page` rule but not a named page's.
 
 ---
 

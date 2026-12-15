@@ -266,8 +266,15 @@ interface CallbackResult {
   code: string;
 }
 
-const SUCCESS_HTML =
-  '<html><body style="font:16px system-ui;padding:3rem"><h2>You\'re connected</h2><p>Return to Gutterpress — you can close this tab.</p></body></html>';
+// Dimm City colors (yellow, magenta, cyan on near-black); inline only, since
+// the page must load nothing from the network.
+const SUCCESS_HTML = `<!doctype html><html lang="en"><head><title>Gutterpress: connected</title><style>
+body{margin:0;min-height:100vh;display:grid;place-items:center;background:#0b0b12;color:#e6e6f0;font:16px system-ui,sans-serif}
+main{padding:2.5rem 3rem;border:1px solid #d946ef;border-radius:4px;box-shadow:0 0 24px #d946ef55;text-align:center}
+h1{margin:0 0 .75rem;color:#ffd700;font-size:1.5rem;letter-spacing:.12em;text-transform:uppercase}
+p{margin:0}
+small{display:block;margin-top:1.5rem;color:#00ffff;font-size:.7rem;letter-spacing:.3em}
+</style></head><body><main><h1>You're connected</h1><p>Return to Gutterpress — you can close this tab.</p><small>DIMM CITY</small></main></body></html>`;
 const FAILURE_HTML =
   '<html><body style="font:16px system-ui;padding:3rem"><h2>Sign-in didn\'t complete</h2><p>Return to Gutterpress and try again.</p></body></html>';
 
@@ -341,7 +348,7 @@ function waitForCallback(
         fail("Google sign-in failed a security check (state mismatch). Connect Google Drive again.");
         return;
       }
-      res.writeHead(200, { "Content-Type": "text/html", Connection: "close" }).end(SUCCESS_HTML);
+      res.writeHead(200, { "Content-Type": "text/html; charset=utf-8", Connection: "close" }).end(SUCCESS_HTML);
       finishResolve({ code: code as string });
     };
     const onAbort = () => finishReject(new Error("Google sign-in was canceled."));

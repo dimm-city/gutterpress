@@ -9,10 +9,12 @@
  * manifest's defaults, announcing that a book with `preset: dtrpg` had no
  * preset.
  *
- * The PDF/X file's Info /Creator must be gutterpress (#497). Ghostscript's
+ * The PDF/X file's Info /Creator must be Gutterpress (#497). Ghostscript's
  * pdfwrite keeps the input's Info entries over its DOCINFO pdfmark, so the
  * file used to carry Chromium's user-agent string; the engine stamps the raw
  * PDF it makes, so the converter keeps it.
+ *
+ * The file also states its PDF/X version as XMP (`pdfx-xmp.ts`).
  */
 import { afterEach, expect, spyOn, test } from "bun:test";
 import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
@@ -24,6 +26,7 @@ import { resolveGhostscript } from "./ghostscript";
 import { isToolAvailable } from "./tool-probe";
 import { resetWarnOnce } from "./presets";
 import { runBuild } from "./build-runner";
+import { PACKAGE_VERSION } from "./version";
 
 const tools =
   (await resolveChromiumExecutable()) && (await resolveGhostscript()) && (await isToolAvailable("qpdf"));
@@ -35,7 +38,7 @@ afterEach(async () => {
 });
 
 testIf(
-  "a pdfx build validates the manifest it loaded and names gutterpress as Creator",
+  "a pdfx build validates the manifest it loaded, names Gutterpress as Creator and states its version as XMP",
   async () => {
     const dir = await mkdtemp(join(tmpdir(), "gutterpress-pdfx-finish-"));
     dirs.push(dir);
@@ -64,9 +67,11 @@ testIf(
     expect(warnings.filter((w) => w.includes("No `preset` in manifest.yaml"))).toEqual([]);
 
     // Read as stored: pdf-lib would otherwise name itself as Producer on load.
-    const pdf = await PDFDocument.load(await readFile(pdfPath), { updateMetadata: false });
-    expect(pdf.getCreator()).toBe("gutterpress");
+    const bytes = await readFile(pdfPath);
+    const pdf = await PDFDocument.load(bytes, { updateMetadata: false });
+    expect(pdf.getCreator()).toBe(`Gutterpress ${PACKAGE_VERSION}`);
     expect(pdf.getProducer()).toMatch(/Ghostscript/);
+    expect(bytes.toString("latin1")).toContain("<pdfx:GTS_PDFXConformance>PDF/X-1a:2001</pdfx:GTS_PDFXConformance>");
   },
   120_000
 );

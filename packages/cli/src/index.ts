@@ -30,6 +30,10 @@ export { loadManifest } from "./lib/manifest.ts";
 // ── Platform abstraction contract (#41) — consumed by the desktop ────────────
 export type { PlatformAdapter, FileStat, FileWriteResult } from "./platform.ts";
 
+// ── Linux folder watching — one watch per folder, shared with the desktop's
+// folder watcher (electron/folder-watch/watcher.ts) ──────────────────────────
+export { DirectoryWatcher } from "./lib/watch-dirs.ts";
+
 // ── Image inspection (#47) — backs the desktop's Media panel detail view ─────
 // Dependency-free header parser (PNG/JPEG/TIFF): width/height, DPI, alpha,
 // coarse color space. No ImageMagick/`identify` needed — safe in the packaged

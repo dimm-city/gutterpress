@@ -2,7 +2,6 @@
  * Preview server context and state management
  */
 
-import type { FSWatcher } from 'chokidar';
 import type { PreviewServerOptions } from '../types';
 import type { ResolvedConfig } from '../schema/manifest.types';
 import type { PreviewServer } from './http-server';
@@ -14,7 +13,7 @@ export interface ServerState {
   /** Current input directory being previewed */
   currentInputPath: string;
   /** File watcher instance */
-  currentWatcher: FSWatcher | null;
+  currentWatcher: { close(): Promise<void> } | null;
   /** Pending debounced rebuild timer scheduled by the file watcher */
   rebuildTimer: NodeJS.Timeout | null;
   /** Is currently rebuilding? (prevents overlapping builds) */

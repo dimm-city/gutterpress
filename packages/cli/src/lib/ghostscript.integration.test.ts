@@ -215,3 +215,39 @@ testWithGhostscript(
   },
   60_000
 );
+
+// pdf.print.pdfx-metadata judges a file by the version it declares (#566), so
+// the build itself must declare the version the book's `pdfx.flavor` asks for.
+for (const [flavor, version, conformance] of [
+  ["x1a", "PDF/X-1:2001", "PDF/X-1a:2001"],
+  ["x3", "PDF/X-3:2002", undefined],
+] as const) {
+  testWithGhostscript(`a ${flavor} build declares ${version}`, async () => {
+    const stage = await mkdtemp(join(tmpdir(), "gutterpress-gs-pdfx-version-"));
+    try {
+      const inputPdf = join(stage, "in.pdf");
+      const outputPdf = join(stage, "out.pdf");
+      const source = await PDFDocument.create();
+      source.addPage([144, 144]);
+      await writeFile(inputPdf, await source.save());
+
+      await convertToPdfxCmyk(inputPdf, outputPdf, {
+        iccPath: await getAssetPath("profiles/CGATS21_CRPC1.icc"),
+        pdfx: flavor,
+        title: "PDF/X version marker",
+        stagingDir: stage,
+      });
+
+      const converted = await PDFDocument.load(await readFile(outputPdf), { updateMetadata: false });
+      const info = converted.context.lookup(converted.context.trailerInfo.Info, PDFDict);
+      const text = (key: string) => {
+        const v = info.lookup(PDFName.of(key));
+        return v instanceof PDFString || v instanceof PDFHexString ? v.decodeText() : undefined;
+      };
+      expect(text("GTS_PDFXVersion")).toBe(version);
+      expect(text("GTS_PDFXConformance")).toBe(conformance);
+    } finally {
+      await rm(stage, { recursive: true, force: true });
+    }
+  });
+}

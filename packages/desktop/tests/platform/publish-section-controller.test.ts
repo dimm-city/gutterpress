@@ -66,6 +66,9 @@ interface Harness {
   status: PublishDestinationStatus;
   statusCalls: number;
   folders: PublishDestination[];
+  /** The manifest's `pdfx.images: jpeg`, and an error its next write fails with. */
+  jpeg?: boolean;
+  writeError?: Error;
 }
 
 function make(over: Partial<{ noProject: boolean; cards: PublishProviderCard[] }> = {}): Harness {
@@ -96,6 +99,12 @@ function make(over: Partial<{ noProject: boolean; cards: PublishProviderCard[] }
     setConfig: (dir, providerId, values) => {
       h.setConfigCalls.push({ dir, providerId, values: values as Record<string, string> });
       return Promise.resolve({});
+    },
+    readManifest: () => Promise.resolve({ jpegPrintImages: h.jpeg }),
+    writeManifest: async (_dir, updates) => {
+      if (h.writeError) throw h.writeError;
+      h.jpeg = updates.jpegPrintImages;
+      return updates;
     },
     listDestinations: () => Promise.resolve(h.folders),
     createDestination: (_dir, _providerId, name) => Promise.resolve({ id: `new-${name}`, title: name }),
@@ -148,6 +157,34 @@ test("finishing a print check after switching books does not populate the other 
   expect(h.results).toEqual([]);
   expect(h.ctrl.result).toBeNull();
   expect(h.ctrl.running).toBe(false);
+});
+
+test("the smaller PDF/X is offered when a PDF/X is sent, and saved with the book", async () => {
+  const h = make();
+  await h.ctrl.loadPublish();
+  expect(h.ctrl.sendsPdfx).toBe(false);
+
+  h.cards = [{ ...CARD, format: "pdfx" }];
+  await h.ctrl.loadPublish();
+  expect(h.ctrl.sendsPdfx).toBe(true);
+  expect(h.ctrl.jpegPrintImages).toBe(false);
+
+  await h.ctrl.setJpegPrintImages(true);
+  expect(h.jpeg).toBe(true);
+  expect(h.ctrl.jpegPrintImages).toBe(true);
+
+  // A failed write puts the tick back and says why.
+  h.writeError = new Error("read-only");
+  await h.ctrl.setJpegPrintImages(false);
+  expect(h.ctrl.jpegPrintImages).toBe(true);
+  expect(h.ctrl.publishError).toContain("read-only");
+  expect(h.ctrl.publishBusyId).toBeNull();
+
+  // Another book's own choice replaces it.
+  h.projectDir = "/other";
+  h.jpeg = undefined;
+  await h.ctrl.loadPublish();
+  expect(h.ctrl.jpegPrintImages).toBe(false);
 });
 
 test("initial public rune state matches the panel defaults", () => {

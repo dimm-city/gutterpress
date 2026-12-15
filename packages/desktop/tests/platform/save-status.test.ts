@@ -51,19 +51,18 @@ describe("statusLine: saving", () => {
   });
   test("typing is 'Saving…', in flight, and a click does nothing", () => {
     for (const savePhase of ["dirty", "saving"] as const) {
-      expect(statusLine(input({ savePhase }))).toMatchObject({ text: "Saving…", icon: "refresh-cw", tone: "pending", click: "none" });
+      expect(statusLine(input({ savePhase }))).toMatchObject({ text: "Saving…", icon: "refresh-cw", tone: "pending" });
     }
     expect(text({ forceSaving: true })).toBe("Saving…");
   });
 
-  test("with autosave off, unsaved work is 'Unsaved changes', and the click saves", () => {
+  test("with autosave off, unsaved work is 'Unsaved changes', and the popover saves", () => {
     expect(statusLine(input({ savePhase: "dirty", autoSave: false }))).toMatchObject({
       text: "Unsaved changes",
       headline: "Unsaved changes",
       icon: "pen-line",
       tone: "warn",
-      click: "action",
-      clickAction: "save",
+      primary: { id: "save", label: "Save now" },
     });
     expect(text({ savePhase: "dirty", autoSave: false, forceSaving: true })).toBe("Saving…");
     expect(text({ savePhase: "dirty", autoSave: false, saveKey: "Cmd+S" })).toBe("Unsaved changes");
@@ -71,7 +70,7 @@ describe("statusLine: saving", () => {
 
   test("a failed save outranks everything, shows the reason and offers Try again", () => {
     const l = statusLine(input({ savePhase: "error", saveError: "The disk is full.", sync: "synced", decide: 2 }));
-    expect(l).toMatchObject({ key: "save-failed", text: "Couldn't save", icon: "circle-x", tone: "error", click: "popover" });
+    expect(l).toMatchObject({ key: "save-failed", text: "Couldn't save", icon: "circle-x", tone: "error" });
     expect(l.detail).toBe("The disk is full.");
     expect(l.primary).toEqual({ id: "save", label: "Try again" });
   });
@@ -118,7 +117,7 @@ describe("statusLine: where it stands with the online copy", () => {
 
   test("Sending, from the host or the author, is only the status", () => {
     for (const state of [{ sync: "syncing" as const }, { backingUp: true, sync: "synced" as const }]) {
-      expect(statusLine(input({ ...online, ...state }))).toMatchObject({ text: "Sending…", click: "popover" });
+      expect(statusLine(input({ ...online, ...state }))).toMatchObject({ text: "Sending…" });
     }
   });
 
@@ -128,7 +127,7 @@ describe("statusLine: where it stands with the online copy", () => {
 
   test("ahead: a count when the host gave one; a click sends", () => {
     const l = statusLine(input({ ...online, sync: "unsent", extra: { ahead: 3 } }));
-    expect(l).toMatchObject({ key: "ahead", text: "3 versions not online yet", icon: "cloud-upload", tone: "warn", click: "action", clickAction: "back-up" });
+    expect(l).toMatchObject({ key: "ahead", text: "3 versions not online yet", icon: "cloud-upload", tone: "warn", primary: { id: "back-up", label: "Send now" } });
     expect(text({ ...online, sync: "synced", extra: { ahead: 1 } })).toBe("1 version not online yet");
     expect(text({ ...online, sync: "unsent" })).toBe("Not online yet");
   });
@@ -136,13 +135,13 @@ describe("statusLine: where it stands with the online copy", () => {
   test("behind: from the check or the host; a click gets the changes", () => {
     for (const over of [{ updatesAvailable: true, sync: "synced" as const }, { sync: "synced" as const, extra: { behind: true } }]) {
       const l = statusLine(input({ ...online, ...over }));
-      expect(l).toMatchObject({ key: "behind", text: "New changes online", icon: "cloud-download", tone: "plain", click: "action", clickAction: "get-changes" });
+      expect(l).toMatchObject({ key: "behind", text: "New changes online", icon: "cloud-download", tone: "plain", primary: { id: "get-changes", label: "Get the changes" } });
     }
   });
 
   test("behind and ahead is one Update", () => {
     const l = statusLine(input({ ...online, updatesAvailable: true, sync: "unsent", extra: { ahead: 2 } }));
-    expect(l).toMatchObject({ key: "behind-ahead", text: "Changes here and online", click: "action", clickAction: "update" });
+    expect(l).toMatchObject({ key: "behind-ahead", text: "Changes here and online", primary: { id: "update", label: "Get theirs, then send" } });
   });
 
   test("offline", () => {
@@ -153,15 +152,14 @@ describe("statusLine: where it stands with the online copy", () => {
     });
   });
 
-  test("a missing or rejected sign-in asks for one, and the click goes straight to it", () => {
+  test("a missing or rejected sign-in asks for one, and the popover goes to it", () => {
     for (const sync of ["auth", "connect"] as const) {
       expect(statusLine(input({ ...online, sync }))).toMatchObject({
         key: "sign-in",
         text: "Sign in to send",
         icon: "key-round",
         tone: "warn",
-        click: "action",
-        clickAction: "open-backup",
+        primary: { id: "open-backup", label: "Sign in" },
       });
     }
     // No status yet, but the diagnosis already knows a sign-in is missing.
@@ -212,7 +210,7 @@ describe("statusLine: no online copy", () => {
 describe("statusLine: two takes", () => {
   test("outranks a quiet or noisy online copy, counts passages, and a click opens the list", () => {
     const l = statusLine(input({ hasRemote: true, sync: "synced", decide: 2 }));
-    expect(l).toMatchObject({ key: "decide", text: "2 passages to decide", icon: "triangle-alert", tone: "warn", click: "action", clickAction: "open-problems" });
+    expect(l).toMatchObject({ key: "decide", text: "2 passages to decide", icon: "triangle-alert", tone: "warn", primary: { id: "open-problems", label: "Choose which to keep" } });
     expect(text({ hasRemote: true, sync: "offline", decide: 1 })).toBe("1 passage to decide");
     // Before the Problems list has loaded the host's count fills in; after, the list is the truth.
     expect(text({ sync: "synced", extra: { decide: 3 }, hasRemote: true })).toBe("3 passages to decide");
@@ -271,17 +269,28 @@ describe("statusLine: precedence", () => {
 });
 
 describe("statusLine: buttons, tooltips and tone shapes", () => {
-  test("a click does the fix only when there is something to get or send; otherwise it explains", () => {
+  test("a click never acts by itself: every state only describes itself and offers buttons", () => {
     const base = { hasRemote: true } as const;
-    expect(statusLine(input({ ...base, sync: "synced", extra: { lastSyncAt: ago(MIN) } })).click).toBe("popover");
-    expect(statusLine(input({ ...base, checked: true })).click).toBe("popover");
-    expect(statusLine(input({ ...base, sync: "unsent" })).clickAction).toBe("back-up");
+    const states = [
+      statusLine(input({ ...base, sync: "synced", extra: { lastSyncAt: ago(MIN) } })),
+      statusLine(input({ ...base, checked: true })),
+      statusLine(input({ ...base, sync: "unsent" })),
+      statusLine(input({ ...base, sync: "behind" })),
+      statusLine(input({ savePhase: "dirty", autoSave: false })),
+      statusLine(input({ savePhase: "saving" })),
+      statusLine(input({})),
+    ];
+    for (const l of states) {
+      expect(l, l.key).not.toHaveProperty("click");
+      expect(l, l.key).not.toHaveProperty("clickAction");
+      expect(l.title, l.key).not.toMatch(/Click to (send|get|update|save)/);
+    }
+    expect(statusLine(input({ ...base, sync: "unsent" })).primary?.id).toBe("back-up");
   });
 
-  test("Send now in the backed-up popover is the quiet button", () => {
+  test("the Sent popover offers no Send now: everything is online, there is nothing to send", () => {
     const l = statusLine(input({ hasRemote: true, sync: "synced" }));
-    expect(l.primary).toEqual({ id: "back-up", label: "Send now" });
-    expect(l.primaryQuiet).toBe(true);
+    expect(l.primary).toBeUndefined();
   });
 
   test("a pause that waiting won't fix sends the author to Online; a transient one offers Try again", () => {
@@ -345,9 +354,8 @@ describe("statusLine: buttons, tooltips and tone shapes", () => {
     }
   });
 
-  test("every clickable-by-popover state offers a primary action or at least details", () => {
+  test("every state's popover has details to show", () => {
     for (const l of [statusLine(input({ hasRemote: true })), statusLine(input({ hasRemote: true, sync: "synced" }))]) {
-      expect(l.click).toBe("popover");
       expect(l.detail.length).toBeGreaterThan(10);
     }
   });
@@ -408,8 +416,7 @@ describe("an unfinished revision switch (#516)", () => {
     expect(l.key).toBe("switch-paused");
     expect(l.text).toBe("Saving is paused — see Drafts");
     expect(l.tone).toBe("warn");
-    expect(l.click).toBe("action");
-    expect(l.clickAction).toBe("open-backup");
+    expect(l.primary).toEqual({ id: "open-backup", label: "Open Drafts" });
     expect(bannedTermsIn(l.text + l.title + l.detail)).toEqual([]);
   });
 

@@ -15,7 +15,7 @@ let appDir: string;
 let savedConfigDir: string | undefined;
 const logged: string[] = [];
 
-const decrypt = (cipher: string) => Buffer.from(cipher, "base64").toString().replace(/^enc:/, "");
+const decrypt = async (cipher: string) => Buffer.from(cipher, "base64").toString().replace(/^enc:/, "");
 const stores = () =>
   createUserStores({
     loadLib: () => import("gutterpress"),

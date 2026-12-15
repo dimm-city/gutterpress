@@ -12,6 +12,7 @@ import {
 import {
   parseFormat,
   parsePdfxFlavor,
+  parsePdfxImages,
   rejectExtraPositionals,
   rejectUnknownFlags,
   resolvePort,
@@ -69,6 +70,7 @@ export default defineCommand({
       }
 
       const pdfxFlavor = parsePdfxFlavor(args["pdfx-flavor"], format);
+      const pdfxImages = parsePdfxImages(args["pdfx-images"], format);
       const { outDir, pdfFileOverride } = splitOutPath(
         typeof args.out === "string" ? args.out : undefined,
         format
@@ -82,6 +84,7 @@ export default defineCommand({
         outDir,
         pdfFileOverride,
         pdfxFlavor,
+        pdfxImages,
         iccPath: typeof args.icc === "string" ? args.icc : undefined,
         manifestPath,
         stripAnnotations: typeof args["strip-annotations"] === "boolean" ? args["strip-annotations"] : undefined,

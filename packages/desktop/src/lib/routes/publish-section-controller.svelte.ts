@@ -24,6 +24,7 @@ import type {
   PublishBookResult,
   PublishProgress,
 } from "#lib/platform/contract.ts";
+import type { ProjectConfigFields } from "#lib/api.ts";
 import { friendlyHostError, unwrapRouteError } from "#lib/errors.ts";
 import {
   bookValues,
@@ -49,6 +50,8 @@ export interface PublishSectionDeps {
     providerId: string,
     values: Record<string, string | boolean>,
   ) => Promise<unknown>;
+  readManifest: (projectDir: string) => Promise<ProjectConfigFields>;
+  writeManifest: (projectDir: string, updates: ProjectConfigFields) => Promise<ProjectConfigFields>;
   /** #221 — provider-neutral destination (folder) picker. */
   listDestinations: (projectDir: string, providerId: string) => Promise<PublishDestination[]>;
   createDestination: (
@@ -109,6 +112,8 @@ export class PublishSectionController {
   // ── The run ───────────────────────────────────────────────────────────────
   /** Checks are on unless the person turns them off (ADR 0012 §5). */
   skipChecks = $state(false);
+  /** The book's `pdfx.images: jpeg`: pictures in its PDF/X are compressed. */
+  jpegPrintImages = $state(false);
   running = $state(false);
   /** What the run said so far, in order. */
   progress = $state<PublishProgress[]>([]);
@@ -161,6 +166,7 @@ export class PublishSectionController {
     this.publishError = null;
     try {
       this.publishCards = await this.deps.listProviders(projectDir);
+      this.jpegPrintImages = (await this.deps.readManifest(projectDir)).jpegPrintImages ?? false;
     } catch (e) {
       this.publishError = messageOf(e);
     }
@@ -244,6 +250,28 @@ export class PublishSectionController {
     } catch (e) {
       this.publishError = messageOf(e);
       return false;
+    } finally {
+      this.publishBusyId = null;
+    }
+  };
+
+  /** True when a target this person sends receives the PDF/X. */
+  get sendsPdfx(): boolean {
+    return this.sendingTargets.some((c) => this.effectiveFormat(c) === "pdfx");
+  }
+
+  /** Choose the smaller PDF/X or the lossless one, saved with the book like its targets. */
+  setJpegPrintImages = async (jpegPrintImages: boolean): Promise<void> => {
+    const projectDir = this.deps.projectDir();
+    if (!projectDir || this.publishBusyId) return;
+    this.publishBusyId = "pdfx";
+    this.publishError = null;
+    this.jpegPrintImages = jpegPrintImages;
+    try {
+      await this.deps.writeManifest(projectDir, { jpegPrintImages });
+    } catch (e) {
+      this.jpegPrintImages = !jpegPrintImages;
+      this.publishError = messageOf(e);
     } finally {
       this.publishBusyId = null;
     }
