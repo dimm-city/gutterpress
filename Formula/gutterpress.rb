@@ -1,26 +1,26 @@
 class Gutterpress < Formula
   desc "Convert Markdown and CSS into print-ready PDFs"
   homepage "https://github.com/dimm-city/gutterpress"
-  version "0.11.30"
+  version "0.11.31"
   license "MPL-2.0"
 
   on_macos do
     if Hardware::CPU.arm?
-      url "https://github.com/dimm-city/gutterpress/releases/download/v0.11.30/gutterpress-cli-macos-arm64"
-      sha256 "a0387c588b8a94f30edeb764b7835b0f2ca7acc4ce6e8b24878ac2e774a3501d"
+      url "https://github.com/dimm-city/gutterpress/releases/download/v0.11.31/gutterpress-cli-macos-arm64"
+      sha256 "7fd8a7ce04d301d83c12ca08bddb47e84ee21bce979ae39a6077dd268ccb5cab"
     else
-      url "https://github.com/dimm-city/gutterpress/releases/download/v0.11.30/gutterpress-cli-macos-x64"
-      sha256 "40c3b1c1bba75f64730b81e03f2ba259ce2a2c8217f86d353e57b2f157f223e8"
+      url "https://github.com/dimm-city/gutterpress/releases/download/v0.11.31/gutterpress-cli-macos-x64"
+      sha256 "089390c0ac3fbade28d46d8acfe682860c80cba9f7517119b77cd6f3013d19b5"
     end
   end
 
   on_linux do
     if Hardware::CPU.arm?
-      url "https://github.com/dimm-city/gutterpress/releases/download/v0.11.30/gutterpress-cli-linux-arm64"
-      sha256 "8ee7e3746d7b877579751d813511953ccab10382d19fecfd5e8ba76d67840417"
+      url "https://github.com/dimm-city/gutterpress/releases/download/v0.11.31/gutterpress-cli-linux-arm64"
+      sha256 "787a83f7528f8cbc3b45392ed38b35a8524f6ca790f58ca440c998492170b0db"
     else
-      url "https://github.com/dimm-city/gutterpress/releases/download/v0.11.30/gutterpress-cli-linux-x64"
-      sha256 "4804011657ab5992bc10a592b204d1077e3e524d9d6acbee5ff73f26fda99190"
+      url "https://github.com/dimm-city/gutterpress/releases/download/v0.11.31/gutterpress-cli-linux-x64"
+      sha256 "8cf279148509cc4410c2afc67b8a565dcd7efb9cfd5da122a9e4b7a46f29f1dc"
     end
   end
 
