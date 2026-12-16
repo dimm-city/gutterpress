@@ -102,6 +102,11 @@ linux:
       # explicitly so the value is greppable next to the integration that must
       # match it.
       StartupWMClass: city.dimm.gutterpress
+      # What AppImage managers (AppManager, …) read from the AppImage's own
+      # entry to show the project page and to find new releases, beside the
+      # X-AppImage-Version electron-builder writes from the build version.
+      X-AppImage-Homepage: https://dimm.city/tools/gutterpress
+      X-AppImage-UpdateURL: https://github.com/dimm-city/gutterpress
 
 win:
   executableName: gutterpress
