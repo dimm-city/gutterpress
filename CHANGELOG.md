@@ -5,6 +5,14 @@ This project follows [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Added
+
+- **The marker parser is an entry of its own, `gutterpress/markers`.** Another program can parse
+  `@marker` … `@end-marker` blocks with its own markdown-it and options (`html: false` included)
+  by importing the markdown-it plugin, `buildDeclaredMarkerRegistry` and `MARKER_CSS` from it,
+  without loading the renderer, MathJax or any Node built-in. Nothing in Gutterpress's own
+  output changes. (#576)
+
 ## [0.11.31] - 2026-12-15
 
 ### Added

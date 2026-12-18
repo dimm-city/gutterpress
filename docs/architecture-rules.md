@@ -13,7 +13,9 @@ This repo is a Bun workspace with three packages:
   (`bin` → `dist/cli.js`). Built the standard way: `bun build` (the Node
   entrypoints, `--target=node --packages=external --splitting`; `src/render.ts`
   is compiled as a SEPARATE non-split invocation so the node-free
-  `/render` subpath never shares a chunk with Node code — enforced by
+  `/render` subpath never shares a chunk with Node code; the same invocation
+  builds `src/markers.ts`, the `/markers` subpath, the marker parser alone —
+  both enforced by
   `packages/cli/scripts/check-render-pure.mjs`) + `tsc` for
   `.d.ts` — see the package.json `build` script; deps are normal `dependencies`,
   not bundled. Also ships as a standalone single-file binary via `bun build
