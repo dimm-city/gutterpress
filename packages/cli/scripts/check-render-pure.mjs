@@ -3,18 +3,18 @@
 // Purity gate for `gutterpress/render` (dist/render.js) and `gutterpress/markers`
 // (dist/markers.js).
 //
-// This subpath is kept browser-safe for a future browser build (root
-// CLAUDE.md §8, src/render.ts) — it must therefore contain zero Node-only
-// code. The 2026-07 regression this guards against: building render.ts in the same
+// Both subpaths are kept browser-safe (render for a future browser build, root
+// CLAUDE.md §8, src/render.ts; markers for any program that parses a book's
+// markers itself) — they must therefore contain zero Node-only code. The 2026-07 regression this guards against: building render.ts in the same
 // `bun build --splitting` invocation as the Node entrypoints let a shared
 // helper chunk (topped with `createRequire(import.meta.url)`) leak into the
 // render graph. Production survived only via rollup tree-shaking; `vite dev`
 // served the chunk as-is and threw "node:module has been externalized" in
 // client code.
 //
-// render.ts is built as its own NON-SPLIT single-entry graph, so dist/render.js
-// is one self-contained file by construction. The gate therefore bans, in that
-// one file:
+// render.ts and markers.ts are built in their own NON-SPLIT invocation, so
+// dist/render.js and dist/markers.js are each one self-contained file by
+// construction. The gate therefore bans, in each of those files:
 //   - ANY relative import — a `./chunk` import appearing here IS the shared-
 //     chunk regression returning, condemned without inspecting the chunk;
 //   - any Node builtin specifier, via node:module's isBuiltin() (covers the
