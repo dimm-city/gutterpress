@@ -13,6 +13,12 @@ This project follows [Semantic Versioning](https://semver.org/).
   without loading the renderer, MathJax or any Node built-in. Nothing in Gutterpress's own
   output changes. (#576)
 
+- **Linux: AppImage managers can find Gutterpress updates.** The AppImage's desktop entry now
+  names the project page and the GitHub repository its releases are published in
+  (`X-AppImage-Homepage`, `X-AppImage-UpdateURL`), beside the version it already carried.
+  A manager such as AppManager reads them to show the page and to check for a new release.
+  The app's own update check is unchanged.
+
 ## [0.11.31] - 2026-12-15
 
 ### Added
