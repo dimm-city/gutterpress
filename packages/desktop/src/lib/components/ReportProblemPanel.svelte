@@ -77,9 +77,8 @@
 
 <div class="report">
   <p class="intro">
-    Found a bug? Answer a few questions, and the app fills in the rest of the GitHub issue for you: your app and
-    system versions, how this book is set up (not its text), and the app's recent log. Nothing is sent until you
-    submit the issue on GitHub.
+    Your app and system versions, how this book is set up (not its text) and the app's recent log are added for you.
+    Nothing is sent until you submit the issue on GitHub.
   </p>
 
   <div class="fields">

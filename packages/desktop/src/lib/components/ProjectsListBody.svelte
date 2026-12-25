@@ -32,7 +32,6 @@
     onOpenUrl,
     onOpenBook,
     onNewProject,
-    onBrowse,
     currentProjectPath = null,
     currentProjectDisplayName = null,
     filterInput = "",
@@ -48,8 +47,6 @@
     onOpenBook?: () => void;
     /** Hand off to the new-project wizard. */
     onNewProject?: () => void;
-    /** Trigger a native folder picker and call onChosen with the result. */
-    onBrowse?: () => void;
     /** Currently open project, when this list is hosted inside the workspace panel. */
     currentProjectPath?: string | null;
     currentProjectDisplayName?: string | null;
@@ -292,16 +289,6 @@
     }
   }
 
-  async function handleBrowse() {
-    if (onBrowse) {
-      onBrowse();
-      return;
-    }
-    const pathStr = await api.dialog.openDirectory();
-    if (!pathStr) return;
-    onChosen?.(pathStr);
-  }
-
   function onListKeydown(e: KeyboardEvent, rowIndex: number, path: string) {
     if ((e.target as HTMLElement)?.closest(".row-actions")) return;
     if (e.key === "ArrowDown") {
@@ -330,7 +317,7 @@
 <div class="projects-body" class:compact bind:this={containerEl}>
   <!-- Address/filter input -->
   <div class="input-section">
-    <div class="input-with-browse">
+    <div class="input-row">
       <input
         bind:this={locationInput}
         bind:value={location}
@@ -350,9 +337,6 @@
           }
         }}
       />
-      <button class="browse-btn" onclick={handleBrowse} title="Browse for a folder" aria-label="Browse for folder">
-        <Icon name="folder-open" size={14} />
-      </button>
       {#if canSubmitLocation}
         <button class="open-btn primary" onclick={submitLocation} aria-label="Open typed path">Open</button>
       {/if}
@@ -418,8 +402,8 @@
 
     {#if !effectiveFilter || filteredRecents.length > 0}
       <section class="list-section">
-        <h3 class="list-heading">Recently opened</h3>
         {#if filteredRecents.length > 0}
+          <h3 class="list-heading">Recently opened</h3>
           <ul class="list" aria-label="Recently opened folders">
             {#each filteredRecents as recent, i}
               {@const rowIndex = filteredFavorites.length + i}
@@ -464,7 +448,7 @@
             <span>{lastLoadError}</span>
             <button type="button" class="retry-btn" onclick={() => loadLists()}>Retry</button>
           </div>
-        {:else if !loading}
+        {:else if !loading && allRows.length === 0}
           <p class="empty-section-hint">No books yet. Create a new book or open a folder to get started.</p>
         {/if}
       </section>
@@ -491,7 +475,7 @@
                   onkeydown={(e) => onListKeydown(e, rowIndex, proj.path)}
                   title={proj.path}
                 >
-                  <span class="row-icon" aria-hidden="true"><Icon name="search" size={13} /></span>
+                  <span class="row-icon" aria-hidden="true"><Icon name="folder" size={13} /></span>
                   <span class="row-info">
                     <span class="row-title">{proj.title || basenameOf(proj.path)}</span>
                     <span class="row-path">{proj.path}</span>
@@ -557,7 +541,7 @@
   .projects-body.compact .input-section {
     padding: 6px 8px 5px;
   }
-  .input-with-browse {
+  .input-row {
     display: flex;
     gap: 4px;
     align-items: stretch;
@@ -566,31 +550,7 @@
     flex: 1;
     min-width: 0;
     padding: 6px 8px;
-    font-size: 12px;
-    font-family: inherit;
-  }
-  .browse-btn {
-    flex-shrink: 0;
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    padding: 5px 8px;
-    border-radius: 5px;
-    font-size: 12px;
-    background: var(--app-control-bg);
-    border: 1px solid var(--app-control-border);
-    color: var(--app-control-text);
-    cursor: pointer;
-    min-width: 28px;
-    min-height: 28px;
-  }
-  .browse-btn:hover {
-    background: var(--app-control-hover-bg);
-    border-color: var(--app-control-hover-border);
-  }
-  .browse-btn:focus-visible {
-    outline: 2px solid var(--app-focus-ring);
-    outline-offset: 2px;
+    font-size: 13px;
   }
   .open-btn {
     flex-shrink: 0;
@@ -627,10 +587,8 @@
   }
   .list-section { display: flex; flex-direction: column; gap: 3px; }
   .list-heading {
-    font-size: 10px;
-    font-weight: 700;
-    text-transform: uppercase;
-    letter-spacing: 0.08em;
+    font-size: 12px;
+    font-weight: 600;
     color: var(--app-text-muted);
     margin: 0;
     padding: 0 2px;
@@ -638,7 +596,7 @@
     align-items: center;
     gap: 4px;
   }
-  .list-heading-count { font-weight: 500; letter-spacing: 0; text-transform: none; font-size: 10px; color: var(--app-text-muted); }
+  .list-heading-count { font-weight: 400; }
   .empty-section-hint { font-size: 12px; color: var(--app-text-secondary); margin: 2px 0 0 2px; }
   .load-error {
     display: flex;
@@ -697,30 +655,21 @@
   }
   .list-row:not(.dimmed):focus-visible { border-color: var(--app-focus-ring); }
   /* Dimmed = folder not found. Use explicit full-opacity muted colors for legibility;
-     opacity dimming makes text fail WCAG AA on hover surfaces. Only the icon is dimmed.
-     The border-left color-coding reuses the same found/missing differentiator pattern
-     as HelpContent's tool-status list (`.tools li.missing`), so unavailable rows read as
-     unavailable from the non-text cue alone, independent of the "Not found" badge text. */
+     opacity dimming makes text fail WCAG AA on hover surfaces. Only the icon is dimmed. */
   .list-row.dimmed {
     cursor: default;
-    border-left-width: 3px;
-    border-left-color: var(--app-warning-text);
-    padding-left: 6px;
   }
   .list-row.dimmed .row-title { color: var(--app-text-muted); }
   .list-row.dimmed .row-icon { opacity: 0.45; }
   .row-icon { font-size: 13px; flex-shrink: 0; width: 16px; text-align: center; display: inline-flex; align-items: center; color: var(--app-text-muted); }
   .row-info { flex: 1; display: flex; flex-direction: column; gap: 1px; min-width: 0; }
-  .row-title { font-size: 12px; font-weight: 500; color: var(--app-text-secondary); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  .row-path { font-size: 10px; color: var(--app-text-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-family: var(--app-font-mono); }
+  .row-title { font-size: 13px; font-weight: 500; color: var(--app-text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .row-path { font-size: 11px; color: var(--app-text-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-family: var(--app-font-mono); }
   /* Fixed-width status label, laid out OUTSIDE the ellipsis-truncated .row-path span so
      it survives regardless of path length. */
   .not-found-badge {
     flex-shrink: 0;
-    font-size: 9px;
-    font-weight: 700;
-    text-transform: uppercase;
-    letter-spacing: 0.3px;
+    font-size: 11px;
     color: var(--app-warning-text);
     background: var(--app-warning-bg);
     border: 1px solid var(--app-warning-border);
@@ -730,7 +679,7 @@
   }
   .current-project-badge {
     flex-shrink: 0;
-    font-size: 10px;
+    font-size: 11px;
     font-weight: 600;
     color: var(--app-accent-text);
     background: var(--app-accent);

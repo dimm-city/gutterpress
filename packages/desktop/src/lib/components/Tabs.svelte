@@ -79,7 +79,10 @@
   .tab.active {
     color: var(--app-text);
     border-bottom-color: var(--app-accent);
-    font-weight: 600;
   }
   .tab:focus-visible { outline: 2px solid var(--app-focus-ring); outline-offset: -2px; }
+  /* Room for Book setup's five tabs on a phone-width window. */
+  @media (max-width: 820px) {
+    .tab { padding-inline: 8px; }
+  }
 </style>

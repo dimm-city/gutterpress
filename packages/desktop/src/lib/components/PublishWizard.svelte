@@ -26,6 +26,7 @@
    * by event handlers.
    */
   import Icon from "#lib/components/Icon.svelte";
+  import Steps from "#lib/components/Steps.svelte";
   import AppView from "#lib/components/AppView.svelte";
   import PublishKeyForm from "#lib/components/PublishKeyForm.svelte";
   import { replaceHint } from "#lib/accounts.ts";
@@ -205,19 +206,7 @@
 </script>
 
 <AppView class="wizard" title="Publish your book" icon="cloud-upload" onClose={close} {triggerEl}>
-  <ol class="steps" aria-label="Publishing steps">
-    {#each STEPS as label, i (label)}
-      {@const attention = label === "Set up" && stepIndex > i && needsSetup.length > 0}
-      <li class:done={stepIndex > i && !attention} class:attention class:current={stepIndex === i} aria-current={stepIndex === i ? "step" : undefined}>
-        <span class="step-dot">
-          {#if attention}<Icon name="triangle-alert" size={12} /><span class="sr-only">Needs setup:</span>
-          {:else if stepIndex > i}<Icon name="check" size={12} /><span class="sr-only">Completed:</span>
-          {:else}{i + 1}{/if}
-        </span>
-        <span class="step-label">{label}</span>
-      </li>
-    {/each}
-  </ol>
+  <Steps steps={STEPS} current={stepIndex} label="Publishing steps" attention={needsSetup.length > 0 ? STEPS.indexOf("Set up") : -1} />
 
   <div class="dialog-body">
     {#if controller.publishError}
@@ -226,8 +215,7 @@
 
     {#if STEPS[stepIndex] === "Targets"}
       <p class="lead">
-        Where this book goes. The book's targets are saved with it, so everyone who has the book sees them; which ones
-        you send is up to you.
+        Tick the targets to send. The list is saved with the book, for everyone who works on it.
       </p>
       {#if cards.length === 0}
         <p class="muted">Loading targets…</p>
@@ -237,7 +225,7 @@
         {:else}
           <ul class="dest-list">
             {#each bookCards as card (card.id)}
-              <li class="dest" class:selected={card.sending}>
+              <li class="dest">
                 <input
                   id={`pw-send-${card.id}`}
                   type="checkbox"
@@ -307,17 +295,16 @@
           <input type="checkbox" checked={!controller.skipChecks} onchange={(e) => (controller.skipChecks = !e.currentTarget.checked)} />
           <span class="dest-main">
             <span class="setting-title">Check the files before sending (recommended)</span>
-            <span class="dest-desc">Checks your book, then each file against the rules of each target it goes to. A target whose file breaks its rules is held back until you send it anyway.</span>
+            <span class="dest-desc">A file that breaks a target's rules is held back until you send it anyway.</span>
           </span>
         </label>
       {/if}
     {:else if STEPS[stepIndex] === "Set up"}
       {#if setupCards.length === 0}
-        <p class="lead">{sending.length === 0 ? "No targets are ticked to send." : "Nothing to set up: the targets you send need no account or settings."}</p>
+        <p class="lead">{sending.length === 0 ? "No targets are ticked to send." : "Nothing to set up for the targets you chose."}</p>
       {:else}
         <p class="lead">
-          Accounts are saved on this computer and used by every book, so you connect each one once. Settings are saved with
-          the book when you go on, so your team shares them.
+          Settings are saved with the book, for everyone who works on it. Accounts stay on this computer.
         </p>
       {/if}
       {#each setupCards as card (card.id)}
@@ -364,10 +351,7 @@
                   <option value={ADD}>Add another account…</option>
                 </select>
               </label>
-              <span class="field-hint">
-                The account this book uses is saved on this computer only, so it never changes anyone else's copy of the book.
-                {#if onManageAccounts}<button class="link" onclick={onManageAccounts}>Manage accounts</button>{/if}
-              </span>
+              {#if onManageAccounts}<button class="link self-start" onclick={onManageAccounts}>Manage accounts</button>{/if}
             {/if}
 
             {#key card.id}
@@ -480,11 +464,6 @@
       <!-- Publish: the one run, and a result per target -->
       {#if sending.length === 0}
         <p class="lead">No targets are ticked to send. <button class="link" onclick={() => enterStep(0)}>Choose targets</button></p>
-      {:else if !result && !running}
-        <p class="lead">
-          Your book is laid out once, each file is made from that layout{controller.skipChecks ? "" : " and checked against the rules of each target it goes to"},
-          then sent to {sending.map((c) => c.label).join(", ")}.
-        </p>
       {/if}
 
       {#if running}
@@ -598,7 +577,7 @@
         <button class={`app-btn ${done ? "app-btn-ghost" : "app-btn-primary"}`} onclick={() => controller.publish()} disabled={busy || sending.length === 0}>
           {controller.published ? "Publish again" : "Publish"}
         </button>
-        <button class={`app-btn ${done ? "app-btn-primary" : "app-btn-ghost"}`} onclick={close}>Done</button>
+        {#if result}<button class={`app-btn ${done ? "app-btn-primary" : "app-btn-ghost"}`} onclick={close}>Done</button>{/if}
       {/if}
     </footer>
   </div>
@@ -618,18 +597,6 @@
 {/snippet}
 
 <style>
-  .sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0; }
-
-  .steps { list-style: none; display: flex; gap: 4px; margin: 0; padding: 0 0 10px; border-bottom: 1px solid var(--app-border-subtle); overflow-x: auto; }
-  .steps li { display: flex; align-items: center; gap: 6px; font-size: 11px; color: var(--app-text-muted); white-space: nowrap; flex-shrink: 0; }
-  .steps li.current { color: var(--app-text); font-weight: 600; }
-  .steps li.done { color: var(--app-text-muted); }
-  .step-dot { display: inline-flex; align-items: center; justify-content: center; width: 20px; height: 20px; border-radius: 50%; border: 1px solid var(--app-border-strong); font-size: 11px; }
-  .steps li.current .step-dot { background: var(--app-accent); color: var(--app-accent-text); border-color: var(--app-accent-border); }
-  .steps li.done .step-dot { background: var(--app-surface-hover); }
-  .steps li.attention { color: var(--app-warning-text); }
-  .steps li.attention .step-dot { border-color: currentColor; }
-
   .dialog-body { display: flex; flex-direction: column; gap: 14px; color: var(--app-text-secondary); }
   .lead { margin: 0; font-size: 13px; color: var(--app-text-muted); }
   .muted { color: var(--app-text-muted); font-size: 12px; margin: 0; }
@@ -642,7 +609,7 @@
   .field > span { font-size: 13px; color: var(--app-text); font-weight: 600; }
   /* The hint sits OUTSIDE any .field wrapper (it precedes the label), so no
      higher-specificity label rule competes — no !important needed. */
-  .field-hint { font-weight: 400; color: var(--app-text-muted); font-size: 11px; }
+  .field-hint { font-weight: 400; color: var(--app-text-muted); font-size: 12px; }
   .field input,
   .field select {
     padding: 7px 9px;
@@ -657,20 +624,22 @@
   /* The one checkbox setting (the checks) under the Targets step. */
   .setting { display: flex; align-items: flex-start; gap: 10px; padding: 2px 1px; cursor: pointer; }
   .setting input { margin-top: 2px; flex-shrink: 0; }
-  .setting-title { font-size: 12.5px; font-weight: 500; color: var(--app-text-secondary); }
+  .setting-title { font-size: 13px; font-weight: 500; color: var(--app-text-secondary); }
   .dialog-body code { font-size: 11px; word-break: break-all; }
   /* Paths break at their separators where they can, not mid-word. */
   .dialog-body code.path { word-break: normal; overflow-wrap: anywhere; }
-  .dest-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
-  .dest { display: flex; align-items: flex-start; gap: 10px; padding: 10px; border: 1px solid var(--app-border); border-radius: 6px; background: var(--app-surface-sunken); }
-  .dest:hover { background: var(--app-surface-hover); }
-  .dest.selected { border-color: var(--app-focus-ring); background: var(--app-surface-hover); }
+  .dest-list { list-style: none; margin: 0; padding: 0; border: 1px solid var(--app-border); border-radius: 6px; background: var(--app-surface-sunken); }
+  .dest { position: relative; display: flex; align-items: flex-start; gap: 10px; padding: 10px 12px; }
+  .dest + .dest { border-top: 1px solid var(--app-border-subtle); }
   .dest input { margin-top: 2px; flex-shrink: 0; }
   .dest-main { display: flex; flex-direction: column; gap: 2px; flex: 1; min-width: 0; }
   .dest-name { font-size: 13px; font-weight: 600; color: var(--app-text); }
+  /* The whole row ticks the target; its own menu and button stay on top. */
   label.dest-name { cursor: pointer; }
-  .dest-desc { font-size: 11px; color: var(--app-text-muted); line-height: 1.35; }
-  .dest-meta { display: flex; flex-direction: column; align-items: flex-end; gap: 3px; font-size: 10px; flex-shrink: 0; }
+  label.dest-name::after { content: ""; position: absolute; inset: 0; }
+  .dest select, .dest button { position: relative; z-index: 1; }
+  .dest-desc { font-size: 12px; color: var(--app-text-muted); line-height: 1.35; }
+  .dest-meta { display: flex; flex-direction: column; align-items: flex-end; gap: 3px; font-size: 12px; flex-shrink: 0; }
   .badge { padding: 1px 6px; border-radius: 10px; background: var(--app-surface); border: 1px solid var(--app-border); color: var(--app-text-muted); }
   .status { display: inline-flex; align-items: center; gap: 3px; }
   .status.ok { color: var(--app-success-text); }
@@ -692,18 +661,18 @@
   .status-raw summary { cursor: pointer; color: var(--app-text-muted); font-size: 12px; }
   .status-raw pre { margin: 6px 0 0; padding: 8px; background: var(--app-surface-sunken); border: 1px solid var(--app-border); border-radius: 6px; font-size: 11px; white-space: pre-wrap; overflow: auto; }
 
-  .app-btn.small { font-size: 11px; padding: 4px 8px; }
-  button.link { background: none; border: none; padding: 0; font-size: 11px; color: var(--app-focus-ring); cursor: pointer; display: inline-flex; align-items: center; gap: 3px; }
+  .app-btn.small { font-size: 12px; padding: 4px 10px; }
+  button.link { background: none; border: none; padding: 0; font-size: 12px; color: var(--app-link); cursor: pointer; display: inline-flex; align-items: center; gap: 3px; }
 
   /* Pinned to the bottom of the view, so Next/Publish stays in reach on a long step. */
   .view-actions { position: sticky; bottom: 0; display: flex; align-items: center; gap: 8px; padding: 14px 0; margin-top: 4px; border-top: 1px solid var(--app-border-subtle); background: var(--app-bg); }
   .view-actions .spacer { flex: 1; }
 
   /* ── Targets and results ───────────────────────────────────────────── */
-  .dest.other { align-items: center; cursor: default; }
+  .dest.other { align-items: center; }
   .file-pick { display: inline-flex; align-items: center; gap: 6px; font-size: 11px; color: var(--app-text-muted); margin-top: 4px; }
   .file-pick select { font-size: 12px; padding: 3px 6px; }
-  .section-title { margin: 0 0 6px; font-size: 11px; text-transform: uppercase; letter-spacing: 0.04em; color: var(--app-text-muted); font-weight: 600; }
+  .section-title { margin: 0 0 6px; font-size: 13px; font-weight: 600; color: var(--app-text); }
   .pub-row h3.dest-name { margin: 0; }
   .progress-line { display: inline-flex; align-items: center; gap: 6px; margin: 0; font-size: 13px; color: var(--app-text); }
   .issues li { display: flex; align-items: flex-start; gap: 6px; }

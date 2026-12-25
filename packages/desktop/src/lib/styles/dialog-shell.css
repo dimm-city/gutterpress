@@ -33,7 +33,7 @@
  *
  * Primary-button COLOR is not defined here: every
  * `.dlg-primary` button also carries the global `.app-btn-primary` class
- * (theme.css), which owns the one shared gradient fill, hover brighten, and
+ * (theme.css), which owns the one shared fill, hover, and
  * focus ring app-wide. `.dlg-primary` remains as the footer-geometry hook
  * only — do not re-add background/color/border-color rules for it here.
  *
@@ -86,7 +86,6 @@
   display: flex;
   flex-direction: column;
   overflow: hidden;
-  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif;
 }
 
 .dlg-header {
@@ -131,13 +130,11 @@
 :global(.dlg-close:focus-visible) { outline: 2px solid var(--app-focus-ring); outline-offset: 2px; }
 :global(.dlg-close:disabled) { opacity: 0.4; cursor: default; }
 
-/* Small uppercase context badge used in dialog list rows (e.g. "GitHub",
+/* Small context badge used in dialog list rows (e.g. "GitHub",
    "Private") — was byte-identical in two dialogs before promotion here. */
 :global(.dlg-badge) {
-  font-size: 10px;
-  font-weight: 600;
-  text-transform: uppercase;
-  letter-spacing: 0.05em;
+  font-size: 11px;
+  font-weight: 500;
   color: var(--app-text-muted);
   border: 1px solid var(--app-border);
   border-radius: 4px;
@@ -169,7 +166,7 @@
 :global(.dlg-actions button) {
   padding: 6px 14px;
   font-size: 13px;
-  border-radius: 4px;
+  border-radius: 6px;
   cursor: pointer;
   /* Width/style only — NOT the color-bearing `border` shorthand. Each variant
      below (.dlg-primary/.dlg-ghost/.dlg-danger-armed) supplies its own

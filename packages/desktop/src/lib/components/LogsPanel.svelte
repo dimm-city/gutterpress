@@ -98,10 +98,7 @@
 
 <div class="logs-panel">
   <p class="logs-lede">
-    These are Gutterpress's diagnostic logs — what the app did while checking
-    for updates, sending changes, saving versions, and repairing. When something needs
-    investigating, copy a log and paste it into your message. Logs never
-    contain your sign-in details.
+    When you ask for help, copy a log into your message. Logs never contain your sign-in details.
   </p>
 
   <div class="logs-toolbar">
@@ -137,7 +134,7 @@
       <Icon name="trash" size={14} /> {clearConfirm["clear"] ? "Really clear all logs?" : "Clear logs"}
     </button>
     <button
-      class="toolbar-btn primary"
+      class="toolbar-btn"
       onclick={() => void copyAll()}
       disabled={!content || reading}
       title="Copy the whole log to the clipboard"
@@ -180,9 +177,8 @@
 
   .logs-lede {
     margin: 0;
-    font-size: 13px;
-    line-height: 1.55;
-    color: var(--app-text-secondary);
+    font-size: 12px;
+    color: var(--app-text-muted);
   }
 
   .logs-toolbar {
@@ -226,10 +222,6 @@
     outline: 2px solid var(--app-focus-ring);
     outline-offset: 2px;
   }
-  .toolbar-btn.primary {
-    border-color: var(--app-accent-border);
-  }
-
   .logs-error {
     margin: 0;
     padding: 8px 12px;

@@ -31,7 +31,7 @@ const info: PublishProviderInfo = {
   ...targetInfo("itch"),
   kind: "api",
   description:
-    "Upload the PDF to your itch.io project page (games, zines, and other printable projects).",
+    "Upload the PDF to your itch.io project page.",
   configFields: [
     { key: "target", label: "Project (user/game)", placeholder: "you/your-book" },
     { key: "channel", label: "Channel", placeholder: "pdf" },

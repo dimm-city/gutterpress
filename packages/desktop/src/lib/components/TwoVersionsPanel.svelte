@@ -290,10 +290,8 @@
     gap: 4px;
   }
   .tv-col-label {
-    font-size: 11px;
+    font-size: 12px;
     font-weight: 600;
-    text-transform: uppercase;
-    letter-spacing: 0.04em;
     color: var(--app-text-muted);
   }
   .tv-text,

@@ -100,7 +100,7 @@
       {/if}
     </span>
   </div>
-  <p class="hint">Extensions add things you can type, like callouts or math, and extra looks. They load in this order: one lower in the list wins where two disagree. Your stylesheet always comes last.</p>
+  <p class="hint">Things you can type, like callouts or math, and extra looks.{#if controller.entries.length > 1}{" "}Where two disagree, the one lower in the list wins.{/if}</p>
   {#if hasNpm}
     <div class="prerelease-row">
       <div class="prerelease-text">
@@ -227,7 +227,7 @@
   {#if controller.unlistedLooks.length > 0}
     <!-- The one-click way to stack a second look (the Look tab chooses one). -->
     <h4 class="subhead">Built-in looks</h4>
-    <p class="hint">Add one to use it together with your book's look. It goes last in the list, so it wins where the two disagree.</p>
+    <p class="hint">Add one to use it together with your book's look.</p>
     <ul class="add-list extras looks">
       {#each controller.unlistedLooks as x (x.use)}
         <li>
@@ -366,7 +366,7 @@
   .result-added { flex-shrink: 0; min-width: 46px; padding: 5px 0; font-size: 12px; text-align: center; color: var(--app-text-muted); }
 
   .add-row { align-items: center; }
-  .add-label { flex-shrink: 0; width: 96px; font-size: 12.5px; color: var(--app-text-secondary); }
+  .add-label { flex-shrink: 0; width: 96px; font-size: 13px; color: var(--app-text-secondary); }
   .add-row .link { white-space: nowrap; }
   /* Narrow beside the name; beats the shared `.add-row .input { flex: 1 }`, which can load after this. */
   .add-row .input.export-input { flex: 0 0 130px; }

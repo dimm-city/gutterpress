@@ -9,14 +9,14 @@
    * carries guidance only; a stuck backing up is fixed in Book setup →
    * Online copy, an expired sign-in in Accounts.
    *
-   * Reuses SettingsView's sub-tab pattern (TABS, tablist keys, tabpanel with
-   * `idPrefix`). Owns its api.doctor load for Diagnostics.
+   * Owns its api.doctor load for Diagnostics.
    */
   import { api } from "#lib/api.ts";
   import { unwrapRouteError } from "#lib/errors.ts";
   import type { DoctorDiagnostics } from "#lib/api.ts";
   import LogsPanel from "#lib/components/LogsPanel.svelte";
   import ReportProblemPanel from "#lib/components/ReportProblemPanel.svelte";
+  import Tabs from "#lib/components/Tabs.svelte";
   import AppImageIntegrationSection from "#lib/components/AppImageIntegrationSection.svelte";
   import type { UpdaterAvailableAction } from "#lib/platform/index.ts";
   import { useSettings } from "#lib/settings.svelte.ts";
@@ -57,25 +57,6 @@
   // Mounted fresh per visit; the initial value is the requested landing tab.
   // svelte-ignore state_referenced_locally
   let activeTab = $state<TroubleshootingTab>(sanitizeTroubleshootingTab(initialTab));
-  let tabEls = $state<Record<TroubleshootingTab, HTMLButtonElement | undefined>>({
-    diagnostics: undefined,
-    logs: undefined,
-    report: undefined,
-  });
-
-  function onTablistKeydown(e: KeyboardEvent) {
-    const ids = TABS.map((tab) => tab.id);
-    const current = ids.indexOf(activeTab);
-    let next: number | undefined;
-    if (e.key === "ArrowRight") next = (current + 1) % ids.length;
-    else if (e.key === "ArrowLeft") next = (current - 1 + ids.length) % ids.length;
-    else if (e.key === "Home") next = 0;
-    else if (e.key === "End") next = ids.length - 1;
-    if (next === undefined) return;
-    e.preventDefault();
-    activeTab = ids[next]!;
-    tabEls[activeTab]?.focus();
-  }
 
   let data = $state<DoctorDiagnostics | null>(null);
   let loading = $state(false);
@@ -180,22 +161,7 @@
 </script>
 
 <div class="troubleshooting" use:loadOnMount>
-  <div class="tab-bar app-tab-bar" role="tablist" aria-label="Troubleshooting sections" onkeydown={onTablistKeydown} tabindex="-1">
-    {#each TABS as tab (tab.id)}
-      <button
-        id="{idPrefix}-tab-{tab.id}"
-        type="button"
-        role="tab"
-        class="app-tab"
-        class:active={activeTab === tab.id}
-        aria-selected={activeTab === tab.id}
-        aria-controls="{idPrefix}-panel"
-        tabindex={activeTab === tab.id ? 0 : -1}
-        bind:this={tabEls[tab.id]}
-        onclick={() => (activeTab = tab.id)}
-      >{tab.label}</button>
-    {/each}
-  </div>
+  <Tabs tabs={TABS} active={activeTab} label="Troubleshooting sections" {idPrefix} onselect={(id) => (activeTab = id)} />
 
   <div
     id="{idPrefix}-panel"
@@ -215,14 +181,12 @@
       <p class="status error">{error}</p>
       <button class="retry app-btn-primary" onclick={load}>Retry</button>
     {:else if data}
-      <p class="intro">Which version you're running, whether an update is available, and whether your computer has what Gutterpress needs. Copy the details to share when you ask for help.</p>
-
       <section class="versions">
         <div class="desktop-line">
-          <span><strong>Desktop:</strong> {data.desktopVersion}</span>
+          <span><strong>Gutterpress</strong> {data.desktopVersion}</span>
           {#if onCheckForUpdates}
             <button class="app-btn app-btn-ghost" onclick={onCheckForUpdates} disabled={checkingUpdates}>
-              {checkingUpdates ? "Checking…" : "Check now"}
+              {checkingUpdates ? "Checking…" : "Check for updates"}
             </button>
           {/if}
           <select
@@ -245,54 +209,38 @@
           {/if}
         </p>
         <div>
-          <strong>Runtime:</strong>
-          Electron {data.electronVersion} · Chromium {data.chromeVersion} · Node {data.platform.node}
+          <strong>Built on</strong>
+          Electron {data.electronVersion}, Chromium {data.chromeVersion}, Node {data.platform.node}
         </div>
         <div>
-          <strong>Platform:</strong>
+          <strong>System</strong>
           {osLabel(data.platform.os)} {data.platform.arch} ({data.platform.release})
         </div>
-        <div><strong>CLI config directory:</strong> <code>{data.configDir}</code></div>
+        <div><strong>Config folder</strong> <code>{data.configDir}</code></div>
       </section>
 
       <AppImageIntegrationSection />
 
       <section class="tools">
-        <h3>Optional system tools</h3>
-        <p class="hint">
-          Gutterpress renders your preview using the built-in browser engine. The standard <strong>Publish</strong> PDF needs no extra tools. The optional <strong>pre-press PDF</strong> (for professional print shops) additionally needs Ghostscript and qpdf.
-        </p>
+        <h3>Print-shop PDF tools</h3>
+        <p class="hint">Needed for PDF/X files for a print shop, and for the ink coverage check.</p>
         <ul>
-          {#each data.tools as t (t.bin)}
-            <li class:found={t.found} class:missing={!t.found}>
+          <!-- The built-in browser is always there; "Built on" gives its version. -->
+          {#each data.tools.filter((t) => t.id !== "electron-chromium") as t (t.bin)}
+            <li>
               <div class="tool-row">
-                <span class="status-icon"><span class="status-word">{t.found ? "Found" : "Missing"}</span></span>
                 <span class="tool-name">{t.name}</span>
-                <span class="tool-version">
-                  {#if t.found}
-                    {t.version ?? "(installed)"}
-                  {:else}
-                    not found
-                  {/if}
-                </span>
+                <span class="tool-status">{t.found ? `Installed${t.version ? `, ${t.version}` : ""}` : "Not installed"}</span>
               </div>
-              {#if t.path}
-                <div class="tool-path"><code>{t.path}</code></div>
-              {/if}
-              <div class="used-by">
-                {#each t.usedBy as u}
-                  <span class="badge {u.severity}">{u.severity === 'required' ? 'needed for:' : 'used by:'}</span>
-                  <span>{u.feature}</span><br />
-                {/each}
-              </div>
+              {#if t.path}<code class="tool-path">{t.path}</code>{/if}
               {#if !t.found}
                 {@const install = t.install}
                 {#if install?.kind === "run"}
-                  <button class="install-btn app-btn-primary" onclick={() => void installTool(t.id)} disabled={installing !== null} title={install.label}>
+                  <button class="app-btn app-btn-ghost install-btn" onclick={() => void installTool(t.id)} disabled={installing !== null} title={install.label}>
                     {installing === t.id ? "Installing…" : `Install ${t.name}`}
                   </button>
                 {:else if install?.kind === "download"}
-                  <button class="install-btn app-btn-primary" onclick={() => void api.shell.openExternal(install.url)}>
+                  <button class="app-btn app-btn-ghost install-btn" onclick={() => void api.shell.openExternal(install.url)}>
                     Download {t.name}
                   </button>
                 {/if}
@@ -334,7 +282,6 @@
 <style>
   .troubleshooting { font-size: 13px; color: var(--app-text-secondary); }
   .panel { padding-top: 16px; }
-  .intro { margin: 0 0 14px; font-size: 12px; color: var(--app-text-muted); }
   .status { margin: 8px 0; }
   .status.error { color: var(--app-error-text); font-family: var(--app-font-mono); font-size: 12px; }
   .retry {
@@ -343,88 +290,23 @@
   }
 
   .versions { font-size: 13px; line-height: 1.7; margin-bottom: 18px; }
-  .versions strong { color: var(--app-text-muted); font-weight: 500; min-width: 80px; display: inline-block; }
+  .versions > div:not(.desktop-line) { display: flex; gap: 4px; }
+  .versions strong { flex: 0 0 96px; min-width: 96px; display: inline-block; font-weight: 400; color: var(--app-text-muted); }
+  .versions code { overflow-wrap: anywhere; }
   .desktop-line { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; }
   .desktop-line :is(button, select) { height: 26px; padding: 0 10px; font-size: 12px; }
   .update-note { margin: 0 0 4px; font-size: 12px; line-height: 1.4; color: var(--app-text-muted); }
-  .tools h3 { margin: 0 0 6px; font-size: 13px; text-transform: uppercase; color: var(--app-text-muted); letter-spacing: 0.5px; }
-  .tools .hint { font-size: 12px; color: var(--app-text-muted); margin: 0 0 12px; }
+  .tools h3 { margin: 0 0 2px; font-size: 14px; font-weight: 600; color: var(--app-text); }
+  .tools .hint { font-size: 12px; color: var(--app-text-muted); margin: 0 0 8px; }
   .tools ul { list-style: none; margin: 0; padding: 0; }
-  .tools li {
-    padding: 10px 12px;
-    border-radius: 6px;
-    background: var(--app-surface-raised);
-    margin-bottom: 8px;
-    font-size: 13px;
-  }
-  .tools li.found { border-left: 3px solid var(--app-success-text); }
-  .tools li.missing { border-left: 3px solid var(--app-warning-text); }
-  .tool-row {
-    display: grid;
-    grid-template-columns: auto minmax(0, 1fr) auto;
-    gap: 6px 10px;
-    align-items: start;
-  }
-  .status-icon {
-    min-width: 44px;
-    text-align: left;
-  }
-  .status-word {
-    display: inline-block;
-    font-size: 10px;
-    font-weight: 700;
-    text-transform: uppercase;
-    letter-spacing: 0.3px;
-    line-height: 1.2;
-  }
-  .tools li.found .status-word { color: var(--app-success-text); }
-  .tools li.missing .status-word { color: var(--app-warning-text); }
-  .tool-name {
-    align-self: start;
-    min-width: 0;
-    font-weight: 600;
-  }
-  .tool-version {
-    align-self: start;
-    color: var(--app-text-muted);
-    font-family: var(--app-font-mono);
-    font-size: 12px;
-    overflow-wrap: anywhere;
-    text-align: right;
-  }
-
-  /* 640px: the tool rows collapse well before the app-wide 820px
-     breakpoint — component-local layout, not an app tier. */
-  @media (max-width: 640px) {
-    .tool-row {
-      grid-template-columns: auto minmax(0, 1fr);
-    }
-    .tool-version {
-      grid-column: 2;
-      text-align: left;
-    }
-  }
-  .tool-path { font-family: var(--app-font-mono); font-size: 11px; color: var(--app-text-muted); margin: 2px 0 4px 24px; word-break: break-all; }
-  .used-by { font-size: 11px; color: var(--app-text-muted); margin: 4px 0 0 24px; line-height: 1.55; }
-  .badge {
-    display: inline-block;
-    padding: 0 6px;
-    border-radius: 3px;
-    font-size: 10px;
-    font-weight: 600;
-    margin-right: 4px;
-    text-transform: uppercase;
-    letter-spacing: 0.3px;
-  }
-  .badge.required { background: var(--app-error-bg); color: var(--app-error-text); }
-  .badge.optional { background: var(--app-info-bg); color: var(--app-info-text); }
-  .install-btn {
-    margin: 8px 0 0 24px; padding: 5px 12px; font-size: 12px; border-radius: 4px;
-    border-width: 1px; border-style: solid; cursor: pointer;
-  }
-  .install-btn:disabled { opacity: 0.6; cursor: not-allowed; }
-  .install-error { margin: 6px 0 0 24px; font-size: 11px; color: var(--app-error-text); white-space: pre-wrap; font-family: var(--app-font-mono); }
-  .install-hint { margin: 6px 0 0 24px; font-size: 11px; }
+  .tools li { padding: 10px 0; border-top: 1px solid var(--app-border-subtle); }
+  .tool-row { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 2px 10px; }
+  .tool-name { color: var(--app-text); font-weight: 500; }
+  .tool-status { color: var(--app-text-muted); overflow-wrap: anywhere; }
+  .tool-path { font-size: 11px; color: var(--app-text-muted); word-break: break-all; }
+  .install-btn { margin-top: 8px; padding: 5px 12px; font-size: 12px; }
+  .install-error { margin: 6px 0 0; font-size: 11px; color: var(--app-error-text); white-space: pre-wrap; font-family: var(--app-font-mono); }
+  .install-hint { margin: 6px 0 0; font-size: 12px; }
   .install-hint summary { cursor: pointer; color: var(--app-info-text); }
   .install-hint pre {
     background: var(--app-surface-sunken);
@@ -436,7 +318,7 @@
     font-size: 11px;
     white-space: pre-wrap;
   }
-  .install-note { font-size: 11px; color: var(--app-text-muted); margin: 0 0 6px; }
+  .install-note { font-size: 12px; color: var(--app-text-muted); margin: 0 0 6px; }
 
   .actions {
     display: flex;

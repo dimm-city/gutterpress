@@ -232,6 +232,7 @@
      the editor above it shorter instead of drawing over anything (#307). The
      section holds only the body, so collapsed it takes no space at all. */
   .problems-panel {
+    container-type: inline-size;
     flex-shrink: 0;
     color: var(--app-text);
   }
@@ -270,10 +271,8 @@
   }
   .panel-body-bar-title {
     font-size: 13px;
-    font-weight: 700;
-    text-transform: uppercase;
-    letter-spacing: 0.4px;
-    color: var(--app-text-secondary);
+    font-weight: 600;
+    color: var(--app-text);
   }
   .panel-close-btn {
     display: inline-flex;
@@ -423,6 +422,12 @@
     font-family: var(--app-font-mono);
     color: var(--app-text-muted);
     align-self: center;
+  }
+  /* A narrow pane: the message keeps the row, its kind and line go under it. */
+  @container (max-width: 400px) {
+    .entry { flex-wrap: wrap; row-gap: 2px; }
+    .entry-message { flex-basis: calc(100% - 22px); }
+    .entry-message + * { margin-left: 22px; }
   }
 
   .sr-only {

@@ -89,7 +89,7 @@ in one line where the book is kept, and offers the one next step:
   changes from the online copy without sending yours.
 - Under the card, two lists show what isn't in step yet, file by file. **On this computer · will
   be sent** lists each file you changed since it was last online, with what changed (**4
-  paragraphs changed**, **replaced**, **NEW**). **Online · will come in** lists each file changed
+  paragraphs changed**, **replaced**, **New**). **Online · will come in** lists each file changed
   online, with who changed it, when, and the name they gave that version. A file changed in both
   places says so: where you both changed the same passage, you'll choose which to keep. Click a
   file to see it line by line, **Online now** beside **On this computer** (the file changed in both

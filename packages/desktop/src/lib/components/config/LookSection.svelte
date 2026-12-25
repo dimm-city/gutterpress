@@ -199,8 +199,6 @@
         <p>This book combines {looks.length} looks: {looks.map((e) => e.label).join(", ")}. Change them in Extensions.</p>
         <button class="ghost small" onclick={() => onOpenTab("extensions")}>Open Extensions</button>
       </div>
-    {:else if looks.length === 0 && !pending}
-      <p class="hint">Choose a look for your book.</p>
     {/if}
     <div class="gallery">
       {#each cards as card (card.use)}
@@ -224,7 +222,6 @@
           <span class="card-foot">
             <input type="radio" name="book-look" value={card.use} checked={isSelected} disabled={looks.length > 1} onchange={() => pick(card.use)} />
             <span class="card-name">{card.label}</span>
-            {#if isSelected}<span class="card-check"><Icon name="check" size={15} /></span>{/if}
           </span>
           {#if card.from}<span class="card-note">{card.from}</span>{/if}
           {#if card.author}<span class="card-note author">By {card.author}</span>{/if}
@@ -305,7 +302,7 @@
   .group { margin: 0; padding: 0; border: 0; min-width: 0; display: flex; flex-direction: column; gap: 8px; }
   .group legend { padding: 0; margin-bottom: 8px; }
   .notice-box { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 12px; padding: 8px 10px; border: 1px solid var(--app-border); border-radius: 6px; background: var(--app-surface-sunken); }
-  .notice-box p { margin: 0; font-size: 12.5px; color: var(--app-text-secondary); }
+  .notice-box p { margin: 0; font-size: 13px; color: var(--app-text-secondary); }
 
   /* ── Choose a look: cards of 176 × 132 thumbnails ── */
   .gallery { display: flex; flex-wrap: wrap; gap: 12px; }
@@ -322,18 +319,17 @@
   /* The sample renders at full size and is scaled down; it never takes a click
      (the card's radio does) or the focus. */
   .thumb iframe { border: 0; width: 320px; height: 240px; transform: scale(0.55); transform-origin: top left; pointer-events: none; background: #fff; }
-  .thumb-placeholder { width: 100%; height: 100%; display: grid; place-content: center; gap: 5px; background: linear-gradient(135deg, var(--app-surface), var(--app-control-bg)); }
-  .fallback-title { font-size: 22px; font-weight: 700; color: var(--app-text); line-height: 1; }
+  .thumb-placeholder { width: 100%; height: 100%; display: grid; place-content: center; gap: 5px; background: var(--app-control-bg); }
+  .fallback-title { font-size: 20px; font-weight: 600; color: var(--app-text); line-height: 1; }
   .fallback-line { display: block; width: 68px; height: 4px; border-radius: 999px; background: var(--app-border-strong); }
   .fallback-line.short { width: 46px; }
   .card-foot { display: flex; align-items: center; gap: 6px; padding: 4px 8px 0; }
   .card-foot input { margin: 0; flex-shrink: 0; }
   .card-name { flex: 1; min-width: 0; font-size: 13px; font-weight: 600; color: var(--app-text); }
-  .card-check { display: inline-flex; color: var(--app-accent); }
-  .card-note { padding: 0 8px 0 28px; font-size: 11.5px; color: var(--app-text-muted); }
+  .card-note { padding: 0 8px 0 28px; font-size: 12px; color: var(--app-text-muted); }
   .card-note.warn { color: var(--app-warning-text); }
   .card-note.author { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .look-desc { margin: 0; font-size: 12.5px; color: var(--app-text-secondary); }
+  .look-desc { margin: 0; font-size: 13px; color: var(--app-text-secondary); }
   .copy-row { flex-wrap: wrap; }
   .copy-row code { font-family: var(--app-font-mono); font-size: 11px; }
 
@@ -358,20 +354,20 @@
   .brand { display: flex; flex-direction: column; gap: 8px; }
   /* The label lines up with its field, whatever hint or message is under the field. */
   .brand-row { display: grid; grid-template-columns: 120px minmax(0, 1fr); align-items: start; gap: 4px 10px; }
-  .brand-row label { min-height: 34px; display: flex; align-items: center; font-size: 12.5px; color: var(--app-text-secondary); }
+  .brand-row label { min-height: 34px; display: flex; align-items: center; font-size: 13px; color: var(--app-text-secondary); }
   .brand-control { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
   .hex { width: 172px; }
   .size { display: flex; align-items: center; gap: 6px; }
   .size .input { width: 84px; }
   .unit { font-size: 12px; color: var(--app-text-muted); }
   .brand-actions { margin-top: 4px; flex-wrap: wrap; outline: none; }
-  .confirm { font-size: 12.5px; color: var(--app-text-secondary); }
+  .confirm { font-size: 13px; color: var(--app-text-secondary); }
   /* Settings' Remove confirm: the replacing button in the error color. */
   .brand-actions .danger { color: var(--app-error-text); border-color: var(--app-error-text); }
   .sample { margin: 0; display: flex; flex-direction: column; gap: 4px; }
   .sample-frame { height: 300px; overflow: hidden; border: 1px solid var(--app-border); border-radius: 6px; background: #fff; }
   .sample-frame iframe { border: 0; width: 400px; height: 375px; transform: scale(0.8); transform-origin: top left; }
-  .sample figcaption { font-size: 11.5px; color: var(--app-text-muted); }
+  .sample figcaption { font-size: 12px; color: var(--app-text-muted); }
 
   @media (max-width: 760px) {
     .adjust { grid-template-columns: minmax(0, 1fr); }

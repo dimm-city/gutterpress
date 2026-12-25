@@ -174,7 +174,7 @@
   .token-label { flex: 1 0 auto; max-width: 65%; min-width: 0; display: flex; flex-direction: column; font-size: 12px; color: var(--app-text-secondary); }
   .token-row.stacked .token-label { flex-basis: 100%; max-width: 100%; }
   .token-name, .token-var { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .token-var { font-family: var(--app-font-mono); font-size: 10.5px; color: var(--app-text-muted); }
+  .token-var { font-family: var(--app-font-mono); font-size: 11px; color: var(--app-text-muted); }
   .token-edit { display: flex; align-items: center; gap: 8px; min-width: 0; }
   .token-row.stacked .token-edit { flex: 1 1 100%; }
   .control { display: flex; align-items: center; gap: 6px; min-width: 0; }

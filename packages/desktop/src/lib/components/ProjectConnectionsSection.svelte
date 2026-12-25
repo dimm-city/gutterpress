@@ -45,6 +45,7 @@
   import BackupWizard from "#lib/components/BackupWizard.svelte";
   import GitHubConnect from "#lib/components/GitHubConnect.svelte";
   import GitServerForm from "#lib/components/GitServerForm.svelte";
+  import Spinner from "#lib/components/Spinner.svelte";
   import Icon from "#lib/components/Icon.svelte";
   import RevisionsList from "#lib/components/RevisionsList.svelte";
   import WaitingChanges from "#lib/components/WaitingChanges.svelte";
@@ -540,6 +541,13 @@
   /** Drafts, opened or closed by the author; until then open when asked for (Manage drafts…) or when a switch or a repair needs putting right. */
   let draftsShown = $state<boolean | null>(null);
   const draftsOpen = $derived(draftsShown ?? (showDrafts || !!revisions?.unfinishedSwitch || !!revisions?.repairCopies?.length));
+  /** What a card opens appears under the cards, often below the fold: bring it into view. Drafts shows once its list is read. */
+  async function reveal(panel: string) {
+    await tick();
+    if (projectDir) await onlineCopy.get(projectDir).catch(() => {});
+    await tick();
+    sectionEl?.querySelector(panel)?.scrollIntoView({ block: "nearest" });
+  }
   /** The tools, opened or closed by the author; until then open only after sends keep failing. */
   const toolsOpen = $derived(troubleOpen ?? failingAgain);
   const needsSignIn = $derived(
@@ -561,7 +569,7 @@
           <h3 id="online-status-title">{card.title}</h3>
           {#if card.detail}<p>{card.detail}</p>{/if}
           {#if situation === "ready" && card.showChecked && where}
-            <p class="status-meta">{keptAt}{#if checking}{" · "}<span class="spin" aria-hidden="true"></span> checking now…{:else if checkedAt !== null}{" · "}checked {checkedAgo(checkedAt, now)}{/if}</p>
+            <p class="status-meta">{keptAt}{#if checking}{" · "}<Spinner size={11} /> checking now…{:else if checkedAt !== null}{" · "}checked {checkedAgo(checkedAt, now)}{/if}</p>
           {/if}
         </div>
         <!-- Right: the action, when there is one, and under it the switch for sending automatically. -->
@@ -639,7 +647,7 @@
       {/if}
       <!-- 3. Everything else, out of the way. -->
       <div class="more">
-        <button class="section-card more-card" aria-expanded={draftsOpen} onclick={() => (draftsShown = !draftsOpen)}>
+        <button class="section-card more-card" aria-expanded={draftsOpen} onclick={() => { draftsShown = !draftsOpen; void reveal(".revisions"); }}>
           <Icon name="files" size={16} /><span><b>Drafts</b>{#if currentDraft}{" · "}{draftName(currentDraft.name)}{/if}</span>
           <span class="chev"><Icon name={draftsOpen ? "chevron-down" : "chevron-right"} size={14} /></span>
         </button>
@@ -654,7 +662,7 @@
           <span class="chev"><Icon name="chevron-right" size={14} /></span>
         </button>
         {#if situation === "ready"}
-          <button class="section-card more-card" aria-expanded={toolsOpen} onclick={() => (troubleOpen = !toolsOpen)}>
+          <button class="section-card more-card" aria-expanded={toolsOpen} onclick={() => { troubleOpen = !toolsOpen; void reveal(".trouble"); }}>
             <Icon name="wrench" size={16} /><span><b>Something wrong with the online copy?</b></span>
             <span class="chev"><Icon name={toolsOpen ? "chevron-down" : "chevron-right"} size={14} /></span>
           </button>
@@ -739,10 +747,6 @@
   /* Focus lands on these after an action; they are not controls. */
   .online-copy, .done, .error { outline: none; }
 
-  .section-card.status { border-left: 4px solid var(--app-border); }
-  .section-card.status.ok { border-left-color: var(--app-success-strong); }
-  .section-card.status.warn { border-left-color: var(--app-warning-border); }
-  .section-card.status.pending { border-left-color: var(--app-info-text); }
   .status-row { display: flex; align-items: center; gap: 16px; padding: 18px 20px; }
   .status-icon {
     display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0;
@@ -775,7 +779,7 @@
     background: var(--app-info-bg); color: var(--app-info-text);
   }
   .from-main-text { flex: 1; min-width: 0; }
-  .from-main-text h3 { margin: 0; font-size: 14.5px; font-weight: 600; color: var(--app-text); overflow-wrap: anywhere; }
+  .from-main-text h3 { margin: 0; font-size: 14px; font-weight: 600; color: var(--app-text); overflow-wrap: anywhere; }
   .from-main-text .section-sub { margin: 2px 0 0; }
   .done { color: var(--app-success-text); }
   @media (max-width: 720px) {
@@ -800,19 +804,12 @@
   .auto input[role="switch"]:focus-visible { outline: 2px solid var(--app-focus-ring); outline-offset: 2px; }
   @media (prefers-reduced-motion: reduce) { .auto input[role="switch"]::before { transition: none; } }
 
-  .spin {
-    display: inline-block; vertical-align: -1px; width: 11px; height: 11px; border-radius: 50%;
-    border: 2px solid var(--app-border); border-top-color: var(--app-accent);
-    animation: spin 0.9s linear infinite;
-  }
-  @keyframes spin { to { transform: rotate(360deg); } }
-  @media (prefers-reduced-motion: reduce) { .spin { animation-duration: 3s; } }
 
   .problem { margin: 0; padding: 10px 16px; font-size: 13px; }
   .warn { color: var(--app-warning-text); }
 
   /* Drafts, Saved versions and the tools: three cards in a row, out of the way. */
-  .more { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; }
+  .more { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 14px; }
   /* A row, though the shared card is a column. */
   .more .more-card {
     flex-direction: row; align-items: center; gap: 10px; margin: 0; padding: 12px 16px;
@@ -823,7 +820,6 @@
   .more-card > span:not(.chev) { flex: 1; min-width: 0; overflow-wrap: anywhere; }
   .more-card :global(svg) { flex-shrink: 0; color: var(--app-text-muted); }
   .chev { display: inline-flex; }
-  @media (max-width: 720px) { .more { grid-template-columns: 1fr; } }
 
   .tools { display: flex; flex-direction: column; }
   .trouble { overflow: hidden; }

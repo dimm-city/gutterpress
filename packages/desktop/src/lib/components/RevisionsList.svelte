@@ -486,7 +486,6 @@
   .rev-where.ok :global(svg) { color: var(--app-success-strong); }
   .rev-where.pending { color: var(--app-warning-text); }
   .rev-actions { display: flex; align-items: center; gap: 4px; flex-shrink: 0; min-height: 28px; }
-  .section-card.drafts-banner { border-left: 4px solid var(--app-warning-border); }
   .banner-part { display: flex; flex-direction: column; gap: 6px; padding: 14px 16px; font-size: 13px; color: var(--app-text); }
   .banner-part + .banner-part { border-top: 1px solid var(--app-border-subtle); }
   .banner-part h3 { display: flex; align-items: center; gap: 6px; margin: 0; font-size: 14px; font-weight: 600; }
@@ -496,7 +495,7 @@
   .banner-actions { display: flex; flex-wrap: wrap; gap: 8px; }
   /* While the online check runs the where-labels are the last known answer: dimmed. */
   .checking .rev-where, .checking .rev-where.pending, .checking .rev-where.ok :global(svg) { color: var(--app-text-muted); }
-  .none { padding: 14px 16px; font-size: 12.5px; color: var(--app-text-muted); }
+  .none { padding: 14px 16px; font-size: 13px; color: var(--app-text-muted); }
 
   .menu-wrap { position: relative; }
   .more {
@@ -522,7 +521,7 @@
   .dlg-body { padding-bottom: 12px; }
   .hint.quiet { font-size: 12px; color: var(--app-text-muted); }
   .dlg-body .field { gap: 5px; }
-  .dlg-body .lbl { font-size: 12.5px; }
+  .dlg-body .lbl { font-size: 13px; }
   .dlg-body .input { padding: 8px 10px; font-size: 13px; }
   .dlg-error { margin: 8px 18px 0; }
   .warn { color: var(--app-warning-text); }

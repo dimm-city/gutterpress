@@ -28,13 +28,13 @@ type DriveThruRpgEdition = "print" | "digital";
 const WORDS: Record<DriveThruRpgEdition, { description: string; file: string; upload: string }> = {
   print: {
     description:
-      "Prepare the print-ready PDF/X as an upload package and open the DriveThruRPG publisher hub (DTRPG has no upload API).",
+      "Make the print-ready PDF/X, then open DriveThruRPG so you can upload it.",
     file: "print-ready PDF/X",
     upload: "Under Book Printing, upload the interior PDF from the package folder for your print title.",
   },
   digital: {
     description:
-      "Prepare the PDF as an upload package and open the DriveThruRPG publisher hub (DTRPG has no upload API).",
+      "Make the PDF, then open DriveThruRPG so you can upload it.",
     file: "PDF",
     upload: "Upload the PDF from the package folder as the title's digital file.",
   },

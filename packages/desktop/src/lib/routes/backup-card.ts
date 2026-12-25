@@ -116,7 +116,7 @@ function situationCard(i: CardInput): CardView {
         icon: "laptop",
         tone: "plain",
         title: "Not online yet",
-        detail: "Your book is saved on this computer only. If this computer is lost or broken, so is your book. An online copy on GitHub keeps it safe, free.",
+        detail: "If this computer is lost or broken, so is your book. A free online copy on GitHub keeps it safe.",
         action: "set-up-backup",
       };
     case "connect-github":

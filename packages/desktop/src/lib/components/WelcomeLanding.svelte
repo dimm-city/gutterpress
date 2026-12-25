@@ -309,15 +309,10 @@
           {#if errorBody}<p class="error-body">{errorBody}</p>{/if}
           <p class="error-hint">Pick a book below, or open it from its new location.</p>
         </section>
-      {:else if !continueTitle}
-        <!-- No greeting over the continue card: the card already names the book
-             it is offering to reopen, and the tabs below say what the screen
-             is for. The first-run hero stays — with nothing to continue, the
-             screen does need to introduce itself. -->
-        <section class="hero">
-          <h1 class="landing-h1 hero-title">Welcome to Gutterpress</h1>
-          <p class="hero-tagline">Turn your markdown writing into a print-ready book.</p>
-        </section>
+      {:else if !continueTitle && !dismissible}
+        <!-- Only with no book to go back to: otherwise the book is what the
+             screen is about, and the tabs say the rest. -->
+        <h1 class="landing-h1">Welcome to Gutterpress</h1>
       {/if}
 
       <Tabs tabs={LANDING_TABS} active={activeTab} label="Start screen sections" idPrefix="landing" onselect={(id) => showTab(id)} />
@@ -400,17 +395,29 @@
       </section>
 
       <section class="your-books" aria-label="Your books">
-        <h2 class="landing-h2">Your books</h2>
         <div class="books-panel">
           <ProjectsListBody
             compact
             placeholder="Search your books, or paste a folder path…"
             onChosen={onOpenPath}
             onOpenUrl={onOpenUrl}
-            onBrowse={onBrowse}
           />
         </div>
       </section>
+
+      <footer class="landing-foot">
+        <button type="button" class="landing-link" onclick={onOpenGuide}>
+          Getting-started guide <Icon name="arrow-right" size={12} />
+        </button>
+        <label class="startup-toggle">
+          <input
+            type="checkbox"
+            checked={showAtStartup}
+            onchange={(e) => onToggleShowAtStartup?.(e.currentTarget.checked)}
+          />
+          Show this screen when Gutterpress starts
+        </label>
+      </footer>
       {:else if activeTab === "help"}
       <section class="help-sec" aria-label="Help">
         <HelpContent {onOpenGuide} />
@@ -430,20 +437,6 @@
       </section>
       {/if}
       </div>
-
-      <footer class="landing-foot">
-        <button type="button" class="landing-link" onclick={onOpenGuide}>
-          New to Gutterpress? Read the getting-started guide <Icon name="arrow-right" size={12} />
-        </button>
-        <label class="startup-toggle">
-          <input
-            type="checkbox"
-            checked={showAtStartup}
-            onchange={(e) => onToggleShowAtStartup?.(e.currentTarget.checked)}
-          />
-          Show this screen when Gutterpress starts
-        </label>
-      </footer>
     </div>
   </section>
 {/if}
@@ -465,9 +458,6 @@
        the scroller its overflow-y already promised. */
     align-items: flex-start;
     outline: none;
-    /* Self-contained font stack: the layer sits outside the workspace shell,
-       so it must not inherit the browser's default serif. */
-    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Arial, sans-serif;
     color: var(--app-text);
   }
 
@@ -480,8 +470,7 @@
     display: flex;
     flex-direction: column;
     gap: 22px;
-    /* Top-biased, not dead-centered — the standard start-page rhythm. */
-    padding: clamp(28px, 10vh, 110px) 0 32px;
+    padding: 32px 0;
   }
 
   /* ── Brand row ─────────────────────────────────────────────────────── */
@@ -551,8 +540,7 @@
   .settings-btn:hover { color: var(--app-text); background: var(--app-control-hover-bg); }
   .settings-btn:focus-visible { outline: 2px solid var(--app-focus-ring); outline-offset: 1px; }
 
-  .landing-h1 { margin: 0; font-size: 20px; font-weight: 700; color: var(--app-text); letter-spacing: -0.3px; }
-  .landing-h2 { margin: 0 0 8px; font-size: 12px; font-weight: 600; color: var(--app-text-secondary); text-transform: uppercase; letter-spacing: 0.6px; }
+  .landing-h1 { margin: 0; font-size: 20px; font-weight: 600; color: var(--app-text); letter-spacing: -0.3px; }
 
   .tab-panel {
     display: flex;
@@ -570,15 +558,14 @@
     gap: 14px;
     background: var(--app-surface-raised);
     border: 1px solid var(--app-border);
-    border-radius: 12px;
+    border-radius: 8px;
     padding: 16px 18px;
-    box-shadow: var(--app-shadow-md);
   }
   .cc-icon { display: inline-flex; align-items: center; flex-shrink: 0; color: var(--app-text-secondary); }
   .cc-info { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; gap: 3px; }
   .cc-title {
     font-size: 16px;
-    font-weight: 700;
+    font-weight: 600;
     color: var(--app-text);
     white-space: nowrap;
     overflow: hidden;
@@ -604,14 +591,14 @@
   .cc-ready-icon { display: inline-flex; color: var(--app-success-strong); }
   .cc-stalled { color: var(--app-warning-text); }
 
-  /* Color (gradient fill/hover/border-color/font-weight) lives in
+  /* Color (fill/hover/border-color/font-weight) lives in
      theme.css's `.app-btn-primary` — co-applied in the template (the ONE
      primary variant, not a local copy). This class keeps
      only the start screen's own geometry. */
   .btn-primary {
     border-width: 1px;
     border-style: solid;
-    border-radius: 8px;
+    border-radius: 6px;
     padding: 10px 20px;
     font-size: 14px;
     cursor: pointer;
@@ -642,15 +629,12 @@
   .book-chip:disabled { opacity: 0.55; cursor: default; }
 
   /* ── First-run hero ────────────────────────────────────────────────── */
-  .hero { text-align: center; padding: 18px 0 4px; }
-  .hero-title { font-size: 28px; }
-  .hero-tagline { margin: 8px 0 0; font-size: 14px; color: var(--app-text-muted); }
 
   /* ── Error card ────────────────────────────────────────────────────── */
   .error-card {
     background: var(--app-error-bg);
     border: 1px solid var(--app-error-border);
-    border-radius: 12px;
+    border-radius: 8px;
     padding: 16px 18px;
     display: flex;
     flex-direction: column;
@@ -674,7 +658,7 @@
     gap: 4px;
     background: var(--app-surface);
     border: 1px solid var(--app-border);
-    border-radius: 10px;
+    border-radius: 8px;
     padding: 14px 16px;
     cursor: pointer;
     text-align: left;
@@ -692,7 +676,7 @@
   .books-panel {
     background: var(--app-surface);
     border: 1px solid var(--app-border);
-    border-radius: 10px;
+    border-radius: 8px;
     overflow: hidden;
     display: flex;
     /* The list scrolls inside the panel; the landing column scrolls as a whole

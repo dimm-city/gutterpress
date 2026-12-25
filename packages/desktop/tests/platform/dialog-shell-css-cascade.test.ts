@@ -66,7 +66,7 @@ describe("dialog-shell.css — border-color cascade (FIX ROUND 1 regression guar
     // The L5 primary-button convergence removed dialog-shell's flat
     // `.dlg-primary` fill: every primary button now also carries the global
     // `.app-btn-primary` class, whose recipe (theme.css) supplies the
-    // gradient fill AND its own border-color. Re-adding a `.dlg-primary`
+    // fill AND its own border-color. Re-adding a `.dlg-primary`
     // color rule here would re-fork the two treatments.
     const css = readCss().replace(/\/\*[\s\S]*?\*\//g, "");
     expect(css).not.toContain(":global(.dlg-primary)");
@@ -76,7 +76,7 @@ describe("dialog-shell.css — border-color cascade (FIX ROUND 1 regression guar
     );
     const recipe = ruleBody(themeCss, ".app-btn-primary {");
     expect(recipe).toMatch(/border-color\s*:\s*var\(--app-accent-border\)/);
-    expect(recipe).toMatch(/linear-gradient/);
+    expect(recipe).toMatch(/background\s*:\s*var\(--app-accent\)/);
   });
 
   test("`.dlg-ghost` supplies its own visible border-color", () => {

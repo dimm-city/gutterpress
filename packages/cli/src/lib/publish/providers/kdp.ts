@@ -20,7 +20,7 @@ const info: PublishProviderInfo = {
   ...targetInfo("kdp"),
   kind: "guided",
   description:
-    "Prepare a KDP-ready package and open kdp.amazon.com (Amazon has no KDP API; automation violates its ToS).",
+    "Make the files Amazon asks for, then open kdp.amazon.com so you can upload them.",
   configFields: [],
   credential: { required: false, host: "kdp.amazon.com" },
 };

@@ -198,7 +198,7 @@
       <button class="choice" onclick={chooseGitHub}>
         <Icon name="github" size={22} />
         <span><strong>GitHub <span class="free">(free account)</span></strong>
-          <small>GitHub is a website that keeps your book and every earlier version safe. You'll need a free account.</small></span>
+          <small>A website that keeps your book and every earlier version safe.</small></span>
         <Icon name="chevron-right" size={16} />
       </button>
       <button class="choice" onclick={() => (step = "other")}>
@@ -261,7 +261,7 @@
       <p class="hint">You can keep working. This window can stay open.</p>
       {#if slow}<p class="hint" role="status">Taking longer than usual. Your work is safe.</p>{/if}
     {:else}
-      <p class="done" role="status"><Icon name="circle-check" size={18} /> Done. Your book is online. Gutterpress will keep it up to date.</p>
+      <p class="done" role="status"><Icon name="circle-check" size={18} /> Gutterpress will keep it up to date.</p>
       {#if sentTo}<p class="hint">Kept at {sentTo.fullName} on GitHub{sentTo.private ? " (private)" : ""}.</p>{/if}
     {/if}
   </div>
@@ -295,7 +295,7 @@
   .wizard { width: min(520px, 92vw); }
   .dlg-body { display: flex; flex-direction: column; gap: 12px; padding: 14px 20px 6px; font-size: 13px; color: var(--app-text-secondary); }
   .dlg-body p { margin: 0; line-height: 1.5; }
-  .steps { font-size: 11.5px; text-transform: uppercase; letter-spacing: 0.06em; color: var(--app-text-muted); }
+  .steps { margin: 0; font-size: 12px; color: var(--app-text-muted); }
   .choice {
     display: flex; align-items: center; gap: 14px; width: 100%; padding: 14px 16px; text-align: left;
     border: 1px solid var(--app-border); border-radius: 8px; background: var(--app-surface-raised); color: var(--app-text);
@@ -304,18 +304,18 @@
   .choice > span { flex: 1; display: flex; flex-direction: column; gap: 3px; }
   .choice strong { font-size: 14px; }
   .choice .free { font-weight: 400; color: var(--app-text-muted); }
-  .choice small { font-size: 12.5px; line-height: 1.45; color: var(--app-text-secondary); }
-  .hint { font-size: 12.5px; color: var(--app-text-muted); }
+  .choice small { font-size: 13px; line-height: 1.45; color: var(--app-text-secondary); }
+  .hint { font-size: 13px; color: var(--app-text-muted); }
   .hint.ok { display: flex; align-items: center; gap: 6px; color: var(--app-success-text); }
   .field { display: flex; flex-direction: column; gap: 5px; }
-  .lbl { font-size: 12.5px; font-weight: 600; color: var(--app-text); }
+  .lbl { font-size: 13px; font-weight: 600; color: var(--app-text); }
   .input { box-sizing: border-box; width: 100%; padding: 8px 10px; font: inherit; font-size: 13px; }
   .check { display: flex; gap: 6px; align-items: center; }
-  .error { color: var(--app-error-text); font-size: 12.5px; }
+  .error { color: var(--app-error-text); font-size: 13px; }
   .done { display: flex; align-items: center; gap: 8px; font-size: 15px; font-weight: 600; color: var(--app-success-text); }
   .link {
     display: inline-flex; align-items: center; gap: 3px; align-self: flex-start; padding: 0; border: 0; background: none;
-    color: var(--app-link); font-size: 12.5px; text-decoration: underline; text-underline-offset: 2px;
+    color: var(--app-link); font-size: 13px; text-decoration: underline; text-underline-offset: 2px;
   }
   .link:hover { color: var(--app-link-hover); }
   .progress-track { height: 6px; border-radius: 3px; background: var(--app-surface-sunken); overflow: hidden; }

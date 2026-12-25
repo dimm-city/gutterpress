@@ -378,11 +378,6 @@
                 <section aria-labelledby={`snippet-h-${section.key}`}>
                   <h3 class="snippet-group-header" id={`snippet-h-${section.key}`}>
                     {section.kind === "extension" ? section.extensionName : LEVEL_LABEL[section.kind]}
-                    <span class="snippet-group-hint">
-                      {#if section.kind === "project"}your book · editable
-                      {:else if section.kind === "extension"}extension · read-only
-                      {:else}Gutterpress · read-only{/if}
-                    </span>
                   </h3>
                   <ul class="snippet-grid">
                     {#each section.entries as entry (rowKey(entry))}
@@ -394,15 +389,16 @@
                       <li class="snippet-card" class:has-del={entry.source.kind === "project"}>
                         <button class="snippet-main" onclick={() => choose(entry)} title={`Insert “${entry.name}” at the cursor`}>
                           <span class="snippet-name">{entry.name}</span>
-                          <span class="snippet-meta">
-                            <span class="snippet-level">{LEVEL_LABEL[entry.source.kind]}</span>
-                            {#if entry.component}
-                              <span class="dlg-badge snippet-component" title="The example for the @{entry.component} component">@{entry.component}</span>
-                            {/if}
-                            {#if entry.variables.length > 0}
-                              <span class="snippet-fields">{entry.variables.length} field{entry.variables.length === 1 ? "" : "s"}</span>
-                            {/if}
-                          </span>
+                          {#if entry.component || entry.variables.length > 0}
+                            <span class="snippet-meta">
+                              {#if entry.component}
+                                <span class="dlg-badge" title="The example for the @{entry.component} component">@{entry.component}</span>
+                              {/if}
+                              {#if entry.variables.length > 0}
+                                {entry.variables.length} field{entry.variables.length === 1 ? "" : "s"}
+                              {/if}
+                            </span>
+                          {/if}
                           <span class="snippet-preview">{snippetPreview(entry.body)}</span>
                         </button>
                         <!-- An extension- or core-provided snippet is READ-ONLY
@@ -447,10 +443,9 @@
         {/if}
         <footer class="dlg-actions">
           <button class="dlg-ghost" onclick={close}>Close</button>
-          <button class="dlg-primary app-btn-primary" onclick={startSave}>Save selection as snippet</button>
+          <button class="dlg-ghost" onclick={startSave}>Save selection as snippet</button>
         </footer>
       {:else if mode === "vars"}
-        <p class="muted">Enter values for this snippet, then insert it.</p>
         {#each activeVars as v (v)}
           <label class="field">
             <span>{v}</span>
@@ -510,7 +505,7 @@
   .snippet-search-wrap:focus-within { border-color: var(--app-focus-ring); }
   .snippet-search {
     flex: 1; min-width: 0; padding: 8px 0; border: none; outline: none; background: transparent;
-    color: var(--app-text); font-size: 14px; font-family: inherit;
+    color: var(--app-text); font-size: 14px;
   }
   .snippet-search::placeholder { color: var(--app-text-muted); }
   .snippet-count { font-size: 11px; font-variant-numeric: tabular-nums; white-space: nowrap; }
@@ -538,11 +533,8 @@
   .snippet-sections { display: flex; flex-direction: column; gap: 18px; }
   /* A level heading ("Book" / "<Extension>" / "Core") over its grid. */
   .snippet-group-header {
-    margin: 0 0 8px; padding: 0 2px; display: flex; align-items: baseline; gap: 8px;
-    font-size: 12px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.04em;
-    color: var(--app-text);
+    margin: 0 0 8px; padding: 0 2px; font-size: 13px; font-weight: 600; color: var(--app-text);
   }
-  .snippet-group-hint { font-size: 11px; font-weight: 400; text-transform: none; letter-spacing: 0; color: var(--app-text-muted); }
   /* 3 columns at the full modal width, 2 below ~690px, 1 below ~450px. */
   .snippet-grid {
     list-style: none; margin: 0; padding: 0; display: grid; gap: 10px;
@@ -553,7 +545,7 @@
      styling so authors see it affords "insert at cursor" (the core action). */
   .snippet-main {
     flex: 1; min-width: 0; display: flex; flex-direction: column; align-items: flex-start; gap: 6px;
-    text-align: left; padding: 10px 12px; border-radius: 8px; font-family: inherit;
+    text-align: left; padding: 10px 12px; border-radius: 8px;
     background: var(--app-surface); border: 1px solid var(--app-border);
     color: var(--app-text); cursor: pointer;
   }
@@ -564,10 +556,7 @@
     overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
   }
   .has-del .snippet-name { padding-right: 26px; }
-  .snippet-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 6px; min-height: 18px; }
-  .snippet-level { font-size: 11px; color: var(--app-text-muted); }
-  .snippet-component { color: var(--app-text); background: var(--app-surface-hover); border-color: var(--app-accent); text-transform: none; letter-spacing: 0; }
-  .snippet-fields { font-size: 11px; color: var(--app-text-muted); }
+  .snippet-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 6px; font-size: 11px; color: var(--app-text-muted); }
   /* Up to three lines; grid rows stretch, so cards in a row share a height. */
   .snippet-preview {
     font-size: 12px; line-height: 1.45; color: var(--app-text-muted);
@@ -607,9 +596,9 @@
   .snippet-del-cancel:focus-visible { outline: 2px solid var(--app-focus-ring); outline-offset: 1px; }
   .field { display: flex; flex-direction: column; gap: 6px; }
   .field > span { font-size: 12px; color: var(--app-text-muted); font-weight: 500; }
-  .optional { font-style: italic; color: var(--app-text-muted); font-weight: 400; }
+  .optional { font-style: normal; color: var(--app-text-muted); font-weight: 400; }
   .field input[type="text"], .save-body { padding: 8px 10px;
-    font-size: 14px; font-family: inherit;
+    font-size: 14px;
   }
   .save-body { font-family: var(--app-font-mono); resize: vertical; }
   /* In-flow footer (last item inside the scrolling body, not a pinned

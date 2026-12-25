@@ -222,17 +222,14 @@
   initialFocus={focus === "name" ? "#accounts-name" : undefined}
 >
 <div class="accounts" bind:this={rootEl} tabindex="-1">
-  <p class="hint">Who you are and the accounts Gutterpress uses, saved on this computer. Every book uses them.</p>
+  <p class="hint">Saved on this computer and used by every book.</p>
 
   <section class="group" aria-labelledby="accounts-identity">
     <div class="group-head">
       <h2 id="accounts-identity">Your name and email</h2>
       <button type="button" class="app-btn app-btn-ghost reset" onclick={() => settings.resetSection("gitIdentity")} aria-label="Reset Your name and email" title="Reset Your name and email to the defaults">Reset</button>
     </div>
-    <p class="hint">
-      Saved with each version, so the version history shows who changed what. Left empty, a version uses the name and
-      email already set for Git on this computer, or else "gutterpress".
-    </p>
+    <p class="hint">Shown beside each version you save.</p>
     <div class="field">
       <label for="accounts-name">Name</label>
       <input id="accounts-name" type="text" autocomplete="name" value={s.gitIdentity.authorName} onchange={(e) => settings.set({ gitIdentity: { authorName: e.currentTarget.value } })} />
@@ -265,15 +262,13 @@
           {#if testResult}<p class="result" class:error={!testOk} role="status">{testResult}</p>{/if}
         </div>
       {:else}
-        <GitHubConnect onConnected={() => void load().then(keepFocus)}>
-          <span class="acct-detail">Not connected</span>
-        </GitHubConnect>
+        <GitHubConnect onConnected={() => void load().then(keepFocus)} />
       {/if}
     </section>
 
     <section class="group" aria-labelledby="accounts-servers">
       <h2 id="accounts-servers">Other services</h2>
-      <p class="hint">GitLab, Gitea, Forgejo, Bitbucket, Azure Repos, or any server with an https:// address. Books on it send changes with the token saved here.</p>
+      <p class="hint">GitLab, Gitea, Forgejo, Bitbucket, Azure Repos, or any server with an https:// address.</p>
       {#each groups.servers as server (server.host)}
         {@render line(`server:${server.host}`, server.host, server.username, "Edit", "Remove this server? Books that send changes there stop until you sign in to it again.", () => api.remote.disconnectHost(server.host))}
         {#if open === `server:${server.host}`}
@@ -289,8 +284,6 @@
             />
           </div>
         {/if}
-      {:else}
-        <p class="hint">No other services saved.</p>
       {/each}
       {#if notice?.group === "servers"}<p class="done" role="status">{notice.text}</p>{/if}
       {#if open === "add-server"}
@@ -320,8 +313,6 @@
             />
           </div>
         {/if}
-      {:else}
-        <p class="hint">No publishing accounts saved.</p>
       {/each}
       {#if notice?.group === "publishing"}<p class="done" role="status">{notice.text}</p>{/if}
       {#if open === "add-publishing" && addProvider}

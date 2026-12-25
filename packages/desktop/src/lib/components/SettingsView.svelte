@@ -127,7 +127,7 @@
     <div class="row">
       <div class="row-text">
         <label for="settings-preview-bg">Preview background</label>
-        <span class="hint" id="settings-preview-bg-hint">The colour around the pages.</span>
+        <span class="hint" id="settings-preview-bg-hint">The color around the pages.</span>
       </div>
       <input id="settings-preview-bg" type="color" aria-describedby="settings-preview-bg-hint" value={s.appearance.previewBg} oninput={(e) => settings.set({ appearance: { previewBg: e.currentTarget.value } })} />
     </div>
@@ -153,7 +153,7 @@
     <div class="row wrap">
       <div class="row-text">
         <span id="settings-overlay-strength">Print overlay strength</span>
-        <span class="hint" id="settings-overlay-strength-hint">How strongly the print overlays (the preview's toolbar button) are drawn. The bleed and safe areas come from the book's print settings; the page margins are its stylesheet's own.</span>
+        <span class="hint" id="settings-overlay-strength-hint">How boldly the print overlays are drawn on the preview.</span>
       </div>
       <div class="radios" role="radiogroup" aria-labelledby="settings-overlay-strength" aria-describedby="settings-overlay-strength-hint">
         {#each MARGIN_OVERLAY_STRENGTHS as o (o.value)}
@@ -164,17 +164,20 @@
         {/each}
       </div>
     </div>
-    {#each OVERLAY_LAYERS as layer (layer.id)}
-      <div class="row">
-        <label for="settings-overlay-color-{layer.id}">{layer.label} overlay colour</label>
-        <input
-          id="settings-overlay-color-{layer.id}"
-          type="color"
-          value={overlayStyle.colors[layer.id]}
-          oninput={(e) => settings.set({ preview: { overlayColors: { ...overlayStyle.colors, [layer.id]: e.currentTarget.value } } })}
-        />
+    <div class="row wrap" role="group" aria-labelledby="settings-overlay-colors">
+      <span class="row-text" id="settings-overlay-colors">Print overlay colors</span>
+      <div class="overlay-colors">
+        {#each OVERLAY_LAYERS as layer (layer.id)}
+          <label for="settings-overlay-color-{layer.id}">{layer.label}</label>
+          <input
+            id="settings-overlay-color-{layer.id}"
+            type="color"
+            value={overlayStyle.colors[layer.id]}
+            oninput={(e) => settings.set({ preview: { overlayColors: { ...overlayStyle.colors, [layer.id]: e.currentTarget.value } } })}
+          />
+        {/each}
       </div>
-    {/each}
+    </div>
   </section>
 
   <section class="group" aria-labelledby="settings-editor">
@@ -199,8 +202,8 @@
   <section class="group" aria-labelledby="settings-accounts">
     <h2 id="settings-accounts">Accounts</h2>
     <div class="row">
-      <span class="hint">Your name and email, GitHub, Git servers and publishing accounts, used by every book.</span>
-      <button class="app-btn" onclick={onOpenAccounts}>Accounts…</button>
+      <span class="hint">Your name and email, GitHub and publishing accounts.</span>
+      <button class="app-btn app-btn-ghost" onclick={onOpenAccounts}>Accounts…</button>
     </div>
   </section>
 </AppView>
@@ -232,6 +235,8 @@
   /* A row whose control is wide (three choices) puts it under its words when the page is narrow. */
   .row.wrap { flex-wrap: wrap; }
   .row.wrap .row-text { flex: 1 1 260px; }
+  /* One label and swatch per overlay, in two columns that line up. */
+  .overlay-colors { display: grid; grid-template-columns: repeat(2, auto 40px); align-items: center; gap: 8px 12px; }
   .radios label { display: inline-flex; align-items: center; gap: 6px; cursor: pointer; }
   .radios input { margin: 0; accent-color: var(--app-accent); }
   /* Reader / Author: stacked, each with its description under the name. */

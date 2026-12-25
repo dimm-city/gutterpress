@@ -61,7 +61,7 @@
   <li>
     <button class="wc-row" class:open={selected === f.path} aria-pressed={selected === f.path} title={f.path} onclick={() => (picked = f.path)}>
       <span class="wc-kind"><Icon name={iconFor(f.path)} size={14} /></span>
-      <span class="wc-name">{f.path}{#if f.kind === "added"}<span class="wc-tag new">NEW</span>{:else if f.kind === "removed"}<span class="wc-tag gone">DELETED</span>{/if}</span>
+      <span class="wc-name">{f.path}{#if f.kind === "added"}<span class="wc-tag new">New</span>{:else if f.kind === "removed"}<span class="wc-tag gone">Deleted</span>{/if}</span>
       <span class="wc-what">{f.kind === "changed" ? f.hint : ""}</span>
       <span class="wc-chev"><Icon name="chevron-right" size={14} /></span>
       {#if side === "online" && f.at}
@@ -110,7 +110,7 @@
   .wc-grid { display: grid; grid-template-columns: 1fr 1fr; }
   .wc-side { min-width: 0; padding-bottom: 6px; }
   .wc-side + .wc-side { border-left: 1px solid var(--app-border-subtle); }
-  .wc-head { display: flex; align-items: center; gap: 8px; margin: 0; padding: 14px 18px 10px; font-size: 13.5px; font-weight: 600; color: var(--app-text); }
+  .wc-head { display: flex; align-items: center; gap: 8px; margin: 0; padding: 14px 18px 10px; font-size: 14px; font-weight: 600; color: var(--app-text); }
   .wc-arrow { display: inline-flex; }
   .wc-arrow.up { color: var(--app-warning-text); }
   .wc-arrow.down { color: var(--app-info-text); }
@@ -122,20 +122,21 @@
     width: 100%; padding: 8px 18px; border: 0; border-radius: 0; background: none; text-align: left; color: var(--app-text);
   }
   .wc-row:hover { background: var(--app-surface-hover); }
-  .wc-row.open { background: var(--app-accent-subtle); box-shadow: inset 3px 0 0 var(--app-accent); }
+  .wc-row.open { background: var(--app-accent-subtle); }
   .wc-kind, .wc-chev { display: inline-flex; color: var(--app-text-muted); }
   .wc-name { min-width: 0; font-size: 13px; font-weight: 500; overflow-wrap: anywhere; }
   .wc-what { font-size: 12px; color: var(--app-text-secondary); white-space: nowrap; }
   .wc-who, .wc-both { grid-column: 2 / 4; font-size: 12px; }
   .wc-who { color: var(--app-text-muted); }
   .wc-both { display: inline-flex; align-items: center; gap: 5px; color: var(--app-warning-text); font-weight: 500; }
+  .wc-both :global(svg) { flex-shrink: 0; }
   .wc-tag { display: inline-block; margin-left: 6px; padding: 0 6px; border-radius: 4px; font-size: 11px; font-weight: 600; vertical-align: 1px; }
   .wc-tag.new { background: var(--app-success-bg); color: var(--app-success-strong); }
   .wc-tag.gone { background: var(--app-error-bg); color: var(--app-error-text); }
-  .wc-note { margin: 0; padding: 4px 18px 10px; font-size: 12.5px; color: var(--app-text-muted); }
+  .wc-note { margin: 0; padding: 4px 18px 10px; font-size: 13px; color: var(--app-text-muted); }
   .wc-compare { display: flex; flex-direction: column; height: 420px; overflow: hidden; }
   .wc-compare-head { display: flex; align-items: baseline; gap: 12px; padding: 10px 20px; border-bottom: 1px solid var(--app-border); }
-  .wc-compare-head b { font-size: 13.5px; color: var(--app-text); overflow-wrap: anywhere; }
+  .wc-compare-head b { font-size: 14px; color: var(--app-text); overflow-wrap: anywhere; }
   .wc-compare-head span { font-size: 12px; color: var(--app-text-muted); }
   @media (max-width: 720px) {
     .wc-grid { grid-template-columns: 1fr; }

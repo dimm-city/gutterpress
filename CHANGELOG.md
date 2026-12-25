@@ -5,6 +5,34 @@ This project follows [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Changed
+
+- **The desktop app is quieter, and says each thing once.** Every screen was gone through for
+  text, boxes and emphasis nobody needs. Repeated headings, hints that said what the label
+  already says, coloured edges, gradients and capital-letter headings are gone. Each view has one
+  filled button, its next step. Lists (targets, extensions, stylesheets, chapters) are one box
+  with lines between the rows. Nothing you can do was removed.
+
+- **Publish fits on a laptop screen.** The target list is shorter, and clicking anywhere on a
+  target ticks it. **Done** appears once there is a result. Each target says what it does in
+  plain words.
+
+- **Diagnostics reads as a list.** The two print-shop tools say whether they are installed, with
+  **Install** beside the one that is missing. **Check now** is now **Check for updates**. The
+  built-in browser is no longer listed as a tool; its version is under **Built on**.
+
+### Fixed
+
+- **Buttons, tabs and fields use the app's font.** Many were drawn in Arial.
+- **The selected row in the table of contents can be read in the light theme.**
+- **Choosing a tab no longer moves the others.** The selected one turned bold and pushed them along.
+- **Narrow windows.** The save status panel no longer runs off the screen, Book setup's five tabs
+  fit without a scrollbar, Version history's compare switch is no longer cut off, and a message
+  in Problems keeps the full width.
+- **Opening Drafts or "Something wrong with the online copy?" shows what opened.** It appeared
+  below the edge of the window.
+- **The Focus message goes away when you leave Focus.**
+
 ## [0.11.31] - 2026-12-15
 
 ### Added

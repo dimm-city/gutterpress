@@ -83,7 +83,6 @@
   </header>
 
   <div class="dlg-body">
-    <p class="lead">Save this book as a reusable starter for new books.</p>
     <label class="setting setting-col">
       <span class="setting-title">Template name</span>
       <input class="tpl-name" type="text" bind:value={templateName} placeholder="My starter book" disabled={templateBusy} />
@@ -91,8 +90,8 @@
     <label class="setting">
       <input type="checkbox" bind:checked={includeShared} disabled={templateBusy} />
       <span class="setting-info">
-        <span class="setting-title">Include shared styles &amp; plugins</span>
-        <span class="setting-desc">Copies any shared design this book references into the template, so it looks the same wherever it's reused. Uncheck for a book-only template.</span>
+        <span class="setting-title">Include shared styles and extensions</span>
+        <span class="setting-desc">Copies any shared design this book uses into the template, so new books look the same.</span>
       </span>
     </label>
     {#if templateError}
@@ -111,12 +110,11 @@
 
   .template-dialog { width: min(460px, 94vw); }
   .dlg-body { display: flex; flex-direction: column; gap: 12px; padding: 14px 16px; }
-  .lead { margin: 0; font-size: 13px; color: var(--app-text-muted); }
 
   .setting { display: flex; align-items: flex-start; gap: 10px; padding: 2px 1px; cursor: pointer; }
   .setting input[type="checkbox"] { margin-top: 2px; flex-shrink: 0; }
   .setting-info { display: flex; flex-direction: column; gap: 2px; }
-  .setting-title { font-size: 12.5px; font-weight: 500; color: var(--app-text-secondary); }
+  .setting-title { font-size: 13px; font-weight: 500; color: var(--app-text-secondary); }
   .setting-desc { font-size: 11px; line-height: 1.4; color: var(--app-text-muted); }
   .setting-col { flex-direction: column; gap: 6px; cursor: default; }
   .tpl-name {

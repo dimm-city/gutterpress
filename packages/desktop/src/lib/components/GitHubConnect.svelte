@@ -11,6 +11,7 @@
    *
    * PWA-clean (§8): api.* routes + getPlatform() only.
    */
+  import Spinner from "#lib/components/Spinner.svelte";
   import { onMount, tick, type Snippet } from "svelte";
   import { api } from "#lib/api.ts";
   import { getPlatform } from "#lib/platform/index.ts";
@@ -122,7 +123,7 @@
     </div>
   {/if}
   {#if autoStart && busy}
-    <p class="gh-wait" role="status"><span class="spin" aria-hidden="true"></span> {code ? "Waiting for you…" : "Contacting GitHub…"}</p>
+    <p class="gh-wait" role="status"><Spinner size={12} /> {code ? "Waiting for you…" : "Contacting GitHub…"}</p>
   {/if}
   {#if error}<p class="gh-error" role="alert">{error}</p>{/if}
 </div>
@@ -133,14 +134,9 @@
   .gh-code { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; font-size: 13px; color: var(--app-text-secondary); }
   .gh-lead { margin: 0; }
   .gh-wait { display: flex; align-items: center; gap: 8px; margin: 0; font-size: 13px; color: var(--app-text-muted); }
-  .spin {
-    width: 12px; height: 12px; border-radius: 50%; border: 2px solid var(--app-border); border-top-color: var(--app-accent);
-    animation: spin 0.9s linear infinite;
-  }
-  @keyframes spin { to { transform: rotate(360deg); } }
   .gh-buttons { display: flex; flex-wrap: wrap; gap: 8px; }
   .user-code {
-    font-family: var(--app-font-mono); font-size: 26px; font-weight: 700; letter-spacing: 0.14em; color: var(--app-text);
+    font-family: var(--app-font-mono); font-size: 26px; font-weight: 600; letter-spacing: 0.14em; color: var(--app-text);
     padding: 8px 16px; border: 1px dashed var(--app-border); border-radius: 8px; background: var(--app-surface-sunken); user-select: all;
   }
   .gh-error { margin: 0; font-size: 12px; color: var(--app-error-text); }

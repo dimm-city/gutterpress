@@ -343,11 +343,9 @@
 
       {#if activeTab === "advanced"}
         <section class="block">
-          <h3>Advanced</h3>
-          <p class="hint">For your stylesheets, every design setting, and the manifest behind your book. Most books never need this tab.</p>
           <div class="row">
             <button class="ghost small" onclick={() => projectDir && openFile(joinPath(projectDir, "manifest.yaml"))}>Open manifest.yaml</button>
-            <span class="hint">Opens the file in the editor.</span>
+            <span class="hint">The file behind these tabs. Most books never need anything on Advanced.</span>
           </div>
         </section>
         <StylesSection controller={styles} onOpen={openFile} />
@@ -377,7 +375,7 @@
   }
   /* Advanced stands apart at the right; it stays last in the arrow-key order. */
   .book-tabs :global([role="tab"]:last-child) { margin-left: auto; }
-  .save-status { font-size: 12.5px; color: var(--app-text-muted); }
+  .save-status { font-size: 13px; color: var(--app-text-muted); }
   .save-status.saved { color: var(--app-success-text); }
 
   .empty, .loading { margin: 0; font-size: 13px; color: var(--app-text-muted); }

@@ -381,6 +381,8 @@
   /* Narrow (the app's single-pane layout): the line gives way to the buttons beside it. */
   @media screen and (max-width: 820px) {
     .status-control { max-width: 200px; }
+    /* Its popover then hangs from the bar's own left edge, so it stays on the screen. */
+    .status-wrap { position: static; }
   }
   .sr-only {
     position: absolute;

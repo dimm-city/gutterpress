@@ -2828,8 +2828,9 @@
     if (on) void loadFocusFiles();
     if (on && !focusHintShown) {
       focusHintShown = true;
-      toast?.info?.("Focus: press Esc to exit", 6000);
+      toast?.show?.("Focus: press Esc to exit", "info", 6000, undefined, "focus");
     }
+    if (!on) toast?.dismissKey?.("focus");
     if (!on && returnFocus) {
       void tick().then(() => document.getElementById("focus-toggle-btn")?.focus());
     }
@@ -3432,7 +3433,6 @@
         {:else if previewErrorDisplay}
           <div class="preview-error-view" role="alert">
             <div class="preview-error-card">
-              <p class="preview-error-eyebrow">Preview needs attention</p>
               <h2>{previewErrorDisplay.title}</h2>
               <p>{previewErrorDisplay.message}</p>
               <div class="preview-error-actions">
@@ -3872,35 +3872,25 @@
     display: grid;
     place-items: center;
     padding: clamp(20px, 5vw, 64px);
-    background:
-      radial-gradient(circle at 50% 20%, color-mix(in srgb, var(--app-error-strong) 10%, transparent), transparent 45%),
-      var(--app-bg);
+    background: var(--app-bg);
   }
   .preview-error-card {
     width: min(680px, 100%);
     padding: clamp(22px, 4vw, 38px);
-    border: 1px solid color-mix(in srgb, var(--app-error-strong) 45%, var(--app-border));
-    border-radius: 12px;
+    border: 1px solid var(--app-error-border);
+    border-radius: 8px;
     background: var(--app-surface-raised);
-    box-shadow: 0 18px 50px var(--app-shadow-md);
   }
   .preview-error-card h2 {
-    margin: 4px 0 10px;
+    margin: 0 0 10px;
     color: var(--app-text);
-    font-size: clamp(20px, 3vw, 28px);
+    font-size: 20px;
+    font-weight: 600;
   }
-  .preview-error-card > p:not(.preview-error-eyebrow) {
+  .preview-error-card > p {
     margin: 0;
     color: var(--app-text-muted);
     line-height: 1.55;
-  }
-  .preview-error-eyebrow {
-    margin: 0;
-    color: var(--app-error-text);
-    font-size: 11px;
-    font-weight: 700;
-    letter-spacing: 0.1em;
-    text-transform: uppercase;
   }
   .preview-error-actions {
     display: flex;
@@ -3973,7 +3963,7 @@
     background: var(--app-control-hover-bg);
     border-color: var(--app-control-hover-border);
   }
-  /* The primary-button color recipe (gradient/hover/border-color/font-weight)
+  /* The primary-button color recipe (fill/hover/border-color/font-weight)
      lives in theme.css's `.app-btn-primary` (the ONE primary variant); every
      `class="primary"` button in this file's template also carries
      `app-btn-primary`, which supplies the color. `.primary` itself is kept as

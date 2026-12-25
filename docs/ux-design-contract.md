@@ -291,7 +291,7 @@ gutterpress/
 │                                                        and email (moved from Settings; same
 │                                                        keys, saved on change; with a Reset);
 │                                                        GitHub (Connect, or Test sign-in / Sign
-│                                                        in again… / Disconnect); Other Git servers (Add,
+│                                                        in again… / Disconnect); Other services (Add,
 │                                                        Edit, Remove — host, optional username,
 │                                                        token, checked with the server first; a
 │                                                        known server's address links to its own
@@ -321,7 +321,7 @@ offers it in place, saving to the same store: a book's GitHub or Git server in i
 copy tab, a publishing key in Publish. Where those forms match the Accounts ones they are one
 component (GitHubConnect, GitServerForm). Sending that keeps failing is fixed in the
 book's Online copy tab; Troubleshooting holds Logs, Diagnostics and Report a problem only.
-Diagnostics puts the update check and the update channel menu on the Desktop version line
+Diagnostics puts the update check and the update channel menu on the Gutterpress version line
 (no separate Updates section). One name
 per surface: the toolbar button, the page title and the docs all say "Book
 setup"; the status-bar gear, the shortcut and the page all say "Settings".
@@ -657,7 +657,8 @@ buttons.
 - `WelcomeLanding`: three tabs — **Books** (continue card with live
   pre-render status + recents / favorites / discovered projects), **Help**
   and **Troubleshooting** — and **Accounts** and **Settings** buttons in the
-  header, each opening its own page. It always opens on **Books** — picking or
+  header, each opening its own page. "Welcome to Gutterpress" heads it only
+  while there is no book to go back to. It always opens on **Books** — picking or
   continuing a book is the screen's job. A missing name/email is raised by
   the workspace's standing identity banner, whose button opens Accounts with
   the cursor in Name. The **Create a new book** card is shown in both roles;
@@ -1474,6 +1475,18 @@ they are validated by usability testing, not by a wall-clock CI gate.
   would be captured by snapshot commits).
 - Non-text sizes (icons, borders, focus rings) may remain px.
 - Line height ≥1.5 for body text.
+
+### Visual rules (SHIPPED)
+
+- One filled button per view: its next step. Every other button is an outline
+  or a link.
+- What is selected gets `--app-accent-subtle` behind it and `--app-link` text,
+  never a heavier weight, which would move its neighbours.
+- Weights are 400, 500 and 600. Headings are in sentence case.
+- No gradients and no coloured edge on a card or row. A badge is for something
+  that needs attention or is new.
+- A list is one bordered box with lines between its rows, not a card per row.
+- Say a thing once per page. A hint says what the label cannot.
 
 ---
 

@@ -377,7 +377,7 @@
       {#if step === "connect"}
         <p class="hint">
           Sign in to GitHub to open the books kept there. You need a free GitHub account.
-          A browser window will show a short code to type in, and that's it.
+          A browser window opens for you to type in a short code.
         </p>
         {#if onOpenAccounts}
           <p class="hint subtle">
@@ -590,9 +590,9 @@
   }
   .user-code {
     font-family: var(--app-font-mono);
-    font-size: 28px;
-    font-weight: 700;
-    letter-spacing: 0.15em;
+    font-size: 26px;
+    font-weight: 600;
+    letter-spacing: 0.14em;
     text-align: center;
     padding: 14px;
     border: 1px dashed var(--app-border);
@@ -644,7 +644,6 @@
     cursor: pointer;
     border: 1px solid transparent;
     font-size: 13px;
-    font-family: inherit;
     text-align: left;
     background: transparent;
     color: inherit;

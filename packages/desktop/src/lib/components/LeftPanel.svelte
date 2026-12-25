@@ -350,7 +350,8 @@
       aria-labelledby={stripShown ? "panel-tab-toc" : "panel-heading-toc"}
       aria-hidden={shownTab !== "toc"}
     >
-      <h2 class="panel-heading" id="panel-heading-toc">Table of contents</h2>
+      <!-- The tab names the panel; without a tab strip this heading does. -->
+      {#if !stripShown}<h2 class="panel-heading" id="panel-heading-toc">Table of contents</h2>{/if}
       {#if outline.length === 0}
         <div class="empty-tab">
           <Icon name="list" size={24} />
@@ -424,7 +425,6 @@
       aria-labelledby="panel-tab-files"
       aria-hidden={shownTab !== "files"}
     >
-      <h2 class="panel-heading">Files</h2>
       {#if !projectDir || sourceMode !== "folder"}
         <div class="empty-tab">
           <Icon name="files" size={24} />
@@ -581,7 +581,7 @@
     border: 1px solid transparent;
     border-bottom: 2px solid transparent;
     border-radius: 4px 4px 0 0;
-    font-size: 10px;
+    font-size: 11px;
     font-weight: 500;
     color: var(--app-text-muted);
     cursor: pointer;
@@ -649,10 +649,8 @@
     border-bottom: 1px solid var(--app-border-subtle);
     background: var(--app-surface-raised);
     color: var(--app-text);
-    font-size: 12px;
-    font-weight: 700;
-    text-transform: uppercase;
-    letter-spacing: 0.04em;
+    font-size: 13px;
+    font-weight: 600;
     flex-shrink: 0;
   }
   .tab-panel {
@@ -727,10 +725,10 @@
   }
   .toc-item:hover { background: var(--app-control-hover-bg); }
   .toc-item:focus-visible { outline: 2px solid var(--app-focus-ring); outline-offset: -2px; }
-  .toc-item.active { color: var(--app-accent-text); background: var(--app-accent); border-color: var(--app-accent-border); }
-  .toc-item.toc-top { font-weight: 600; color: var(--app-text); }
+  .toc-item.toc-top { font-weight: 500; color: var(--app-text); }
   .toc-item.toc-sub { color: var(--app-text-muted); }
+  .toc-item.active { color: var(--app-link); background: var(--app-accent-subtle); }
   .toc-text { overflow: hidden; text-overflow: ellipsis; flex: 1; min-width: 0; }
-  .toc-page { flex-shrink: 0; font-size: 10px; color: var(--app-text-muted); font-variant-numeric: tabular-nums; }
+  .toc-page { flex-shrink: 0; font-size: 11px; color: var(--app-text-muted); font-variant-numeric: tabular-nums; }
 
 </style>

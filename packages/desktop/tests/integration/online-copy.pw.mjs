@@ -828,7 +828,7 @@ const waiting = await lists();
 log(`lists: ${JSON.stringify(waiting)}`);
 check(waiting?.heads.join("|") === "On this computer · will be sent2 files|Online · will come in2 files", `two lists, by file, each with its count (${waiting?.heads.join("|")})`);
 check(waiting.here[0] === "01-alpha.md 1 paragraph changed" && /^03-gamma\.md 1 paragraph changed Also changed online by Grace: if you both changed the same passage, you'll choose which to keep$/.test(waiting.here[1]), `this computer: each file with what changed; one Grace changed too is flagged (${waiting.here.join(" | ")})`);
-check(/^03-gamma\.md 2 paragraphs changed Grace · .+ · “Wrote the gamma ending”$/.test(waiting.online[0]) && /^art\/plate-1\.pngNEW Grace · [^·]+$/.test(waiting.online[1]), `online: who changed each file, when, and a version's own note (${waiting.online.join(" | ")})`);
+check(/^03-gamma\.md 2 paragraphs changed Grace · .+ · “Wrote the gamma ending”$/.test(waiting.online[0]) && /^art\/plate-1\.pngNew Grace · [^·]+$/.test(waiting.online[1]), `online: who changed each file, when, and a version's own note (${waiting.online.join(" | ")})`);
 check(waiting.selected === "03-gamma.md|Online now beside this computer", `the file changed in both places is shown first (${waiting.selected})`);
 check(await waitFor(`/Online now/.test(document.querySelector('#project-settings-panel .wc-compare .labels')?.textContent ?? '') && /On this computer/.test(document.querySelector('#project-settings-panel .wc-compare .labels')?.textContent ?? '')`), "line by line: Online now beside On this computer");
 await click('#project-settings-panel .wc-list[aria-label="On this computer, will be sent"] .wc-row');
@@ -1109,7 +1109,7 @@ check(previewControls.zoom === "fit-width" && previewControls.zoomOptions.join()
 check(previewControls.contextMenu === true, "Right-click menu in the preview: on");
 check(previewControls.strength.join() === "subtle,normal*,strong", "Print overlay strength: Subtle, Normal (chosen), Strong");
 check(
-  previewControls.colours.join("|") === "Bleed overlay colour #e5484d|Safe area: text overlay colour #2f80ed|Safe area: art overlay colour #a855f7|Page margins overlay colour #1a9c6b",
+  previewControls.colours.join("|") === "Bleed #e5484d|Safe area: text #2f80ed|Safe area: art #a855f7|Page margins #1a9c6b",
   "one overlay colour per layer, each with its default",
 );
 check(await evalJs(`document.querySelector('#settings-preview-bg')?.value === '#5a5a5a'`), "Appearance has the Preview background, #5a5a5a");

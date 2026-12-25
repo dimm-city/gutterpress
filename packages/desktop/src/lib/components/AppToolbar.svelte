@@ -239,8 +239,6 @@
         </button>
       </div>
     {/if}
-    <span class="toolbar-sep" aria-hidden="true"></span>
-
     <!-- Workspace mode (Edit/Read): one segment per `WorkspaceMode` value on
          wide toolbars; collapses into a single menu button when space is
          tight. Reading is two pages side by side; editing is one page beside
@@ -371,11 +369,7 @@
     height: 56px;
     flex-shrink: 0;
     container-type: inline-size;
-    background: linear-gradient(
-      to bottom,
-      light-dark(#fafafa, #252525),
-      light-dark(#f0f0f1, #1e1e1e)
-    );
+    background: var(--app-surface-raised);
     border-bottom: 1px solid var(--app-border);
     /* Stacking context ABOVE the workspace panes so dropdown menus that hang
        below the toolbar paint over the preview, not behind it. overflow must
@@ -427,10 +421,11 @@
     background: var(--app-control-hover-bg);
     border-color: var(--app-control-hover-border);
   }
+  /* A selected toggle is tinted, not filled: Publish is the one filled button. */
   .toolbar button.active {
-    background: linear-gradient(to bottom, var(--app-accent-hover), var(--app-accent));
+    background: var(--app-accent-subtle);
     border-color: var(--app-accent-border);
-    color: var(--app-accent-text);
+    color: var(--app-link);
   }
   .toolbar button:disabled {
     opacity: 0.4;
@@ -470,9 +465,6 @@
   }
   .icon-text :global(svg) { flex: 0 0 auto; }
 
-  .view-label { font-size: 11px; }
-  .btn-label { font-size: 13px; }
-
   /* Editor/Preview segmented toggle (narrow single-pane mode) */
   .pane-toggle {
     display: inline-flex;
@@ -486,11 +478,6 @@
     border-radius: 5px;
     border: 1px solid transparent;
     background: transparent;
-  }
-  .pane-toggle .seg.active {
-    background: linear-gradient(to bottom, var(--app-accent-hover), var(--app-accent));
-    border-color: var(--app-accent-border);
-    color: var(--app-accent-text);
   }
 
   /* ---- Collapsible dropdown menu (view-mode) ---- */
@@ -558,7 +545,6 @@
   .toolbar .menu-panel button.menu-item.active {
     background: var(--app-accent-subtle);
     color: var(--app-link);
-    font-weight: 600;
   }
   .toolbar .menu-panel button.menu-item.active::after {
     content: "\2713" / "";
@@ -582,28 +568,11 @@
     border-radius: 5px;
     padding: 4px 9px;
   }
-  /* :not(.active) — the just-clicked segment sits under the pointer, and this
-     rule (0,3,1) outranked `.mode-group button.active` (0,2,1): the selected
-     segment lost its accent fill but kept its white text, so it read as
-     disabled exactly when the author had just chosen it. */
+  /* :not(.active) — the just-clicked segment sits under the pointer and must
+     keep its selected look. */
   .mode-group button:not(.active):hover:not(:disabled) {
     background: var(--app-control-hover-bg);
     border-color: transparent;
-  }
-  .mode-group button.active {
-    background: linear-gradient(to bottom, var(--app-accent-hover), var(--app-accent));
-    border-color: var(--app-accent-border);
-    color: var(--app-accent-text);
-  }
-
-  /* Panel toggle button — accent fill matching other active toggles. */
-  .panel-toggle-btn.active {
-    background: linear-gradient(to bottom, var(--app-accent-hover), var(--app-accent));
-    border-color: var(--app-accent-border);
-    color: var(--app-accent-text);
-  }
-  .panel-toggle-btn.active:hover:not(:disabled) {
-    background: linear-gradient(to bottom, var(--app-accent-bright), var(--app-accent-hover));
   }
 
   .doc-title {
@@ -617,7 +586,7 @@
     flex-shrink: 1;
   }
   .no-project {
-    font-weight: 700;
+    font-weight: 600;
     color: var(--app-text-secondary);
   }
   .path {
@@ -658,8 +627,8 @@
 
   /* Narrow: the pane tabs decide what shows and the layout is always a
      single column, so the Edit/Read control would change nothing — hide it,
-     so the toolbar is Panel · Tabs · Focus · Actions. The separators go too:
-     with the mode control gone they would render as an adjacent double rule. */
+     so the toolbar is Panel · Tabs · Focus · Actions. The separator goes too:
+     with the mode control gone it divides nothing. */
   .toolbar.narrow .mode-group,
   .toolbar.narrow .mode-menu,
   .toolbar.narrow .toolbar-sep {

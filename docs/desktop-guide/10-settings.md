@@ -57,8 +57,8 @@ asks once more before it deletes an account.
 - **GitHub** — **Connect GitHub…** signs you in. Once you are connected, **Test sign-in** checks
   that GitHub still accepts your sign-in, **Sign in again…** signs you in again (do this when
   backing up stops with a sign-in error) and **Disconnect** removes it.
-- **Other Git servers** — GitLab, Gitea, Forgejo, Bitbucket, Azure Repos or any server with an
-  https:// address. **Add a Git server…** asks for the **Server address**, your **Username** if
+- **Other services** — GitLab, Gitea, Forgejo, Bitbucket, Azure Repos or any server with an
+  https:// address. **Add another service…** asks for the **Server address**, your **Username** if
   the server needs one and an **Access token**; the token is checked with the server before it is
   saved. Once you type the address of a server Gutterpress recognises (Gitea, Forgejo, GitLab,
   Bitbucket or Azure Repos), **Create an access token on …** opens that server's own page for
@@ -87,9 +87,9 @@ terminal command uses the same accounts, so one you add here works there too, an
 Gutterpress checks for updates itself and shows **Update available** with a **Download** button,
 then **Update ready — Restart & update** once it has downloaded. On a Mac, the update downloads
 from GitHub for you to install. To check yourself, open the start screen's **Troubleshooting** tab,
-then **Diagnostics**, and click **Check now** beside the version you're running.
+then **Diagnostics**, and click **Check for updates** beside the version you're running.
 
-The channel menu beside **Check now** is **Stable — recommended** unless you choose **Beta** or
+The channel menu beside **Check for updates** is **Stable — recommended** unless you choose **Beta** or
 **Alpha** for early builds. On Linux, Diagnostics also has **Add to application menu**, which adds
 the AppImage to your desktop's menu.
 

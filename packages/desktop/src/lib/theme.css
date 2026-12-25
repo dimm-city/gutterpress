@@ -83,7 +83,7 @@
 
   /* Accent (primary actions, focus) */
   --app-accent: #0066cc;
-  /* #0072d6 (not #0077dd): the primary-button gradient's light top stop must
+  /* #0072d6 (not #0077dd): the primary button's hover fill must
      clear WCAG AA (4.5:1) against white --app-accent-text. #0077dd was 4.48:1;
      #0072d6 is 4.80:1 and stays brighter than --app-accent so hovers still
      brighten. */
@@ -204,7 +204,7 @@
 
   /* Accent */
   --app-accent: #0066cc;
-  /* #0072d6 (not #0077dd): the primary-button gradient's light top stop must
+  /* #0072d6 (not #0077dd): the primary button's hover fill must
      clear WCAG AA (4.5:1) against white --app-accent-text. #0077dd was 4.48:1;
      #0072d6 is 4.80:1 and stays brighter than --app-accent so hovers still
      brighten. */
@@ -263,28 +263,33 @@
 }
 
 /**
+ * Form controls use the app's font, not the browser's own (which rendered every
+ * button, tab and field in Arial). Zero specificity: a component that needs the
+ * mono font still says so.
+ */
+:where(button, input, select, textarea) { font-family: inherit; }
+
+/**
  * Primary-button color recipe — the ONE "primary action"
- * gradient fill shared app-wide. Every primary action applies this class
+ * fill shared app-wide. Every primary action applies this class
  * alongside its own local, purely-layout class (padding/border-radius/
  * font-size, which legitimately vary by context): `button.primary` in
  * +page.svelte, `.btn-primary` in WelcomeLanding, and every dialog's
  * `.dlg-primary` footer button (dialog-shell.css deliberately carries NO
- * color for `.dlg-primary` — colors come only from here, so primary
- * buttons can't split into flat vs. gradient variants).
+ * color for `.dlg-primary` — colors come only from here, so there is one
+ * primary look).
  *
- * Only the color-bearing declarations live here — background gradient, hover
- * brighten, text/border color, focus ring. Geometry and disabled dimming stay
+ * Only the color-bearing declarations live here — background, hover,
+ * text/border color, focus ring. Geometry and disabled dimming stay
  * local to each consumer.
  */
 .app-btn-primary {
-  background: linear-gradient(to bottom, var(--app-accent-hover), var(--app-accent));
+  background: var(--app-accent);
   color: var(--app-accent-text);
   border-color: var(--app-accent-border);
   font-weight: 600;
 }
-.app-btn-primary:hover:not(:disabled) {
-  background: linear-gradient(to bottom, var(--app-accent-bright), var(--app-accent-hover));
-}
+.app-btn-primary:hover:not(:disabled) { background: var(--app-accent-hover); }
 .app-btn-primary:focus-visible {
   outline: 2px solid var(--app-focus-ring);
   outline-offset: 2px;
@@ -298,7 +303,7 @@
 .app-btn {
   padding: 6px 14px;
   font-size: 13px;
-  border-radius: 4px;
+  border-radius: 6px;
   border-width: 1px;
   border-style: solid;
   cursor: pointer;
@@ -331,35 +336,6 @@
   outline: 2px solid var(--app-focus-ring);
   outline-offset: 1px;
 }
-
-/**
- * Sub-tab strip (Troubleshooting): the underline tab-bar recipe. Horizontal
- * padding stays with the consumer.
- */
-.app-tab-bar {
-  display: flex;
-  gap: 2px;
-  border-bottom: 1px solid var(--app-border-subtle);
-  flex-shrink: 0;
-  overflow-x: auto;
-}
-.app-tab {
-  background: transparent;
-  border: none;
-  border-bottom: 2px solid transparent;
-  color: var(--app-text-muted);
-  font-size: 12.5px;
-  padding: 8px 10px;
-  cursor: pointer;
-  white-space: nowrap;
-}
-.app-tab:hover { color: var(--app-text); }
-.app-tab.active {
-  color: var(--app-text);
-  border-bottom-color: var(--app-accent);
-  font-weight: 600;
-}
-.app-tab:focus-visible { outline: 2px solid var(--app-focus-ring); outline-offset: -2px; }
 
 /**
  * Reduced motion — ONE global guard (UX contract "Reduced motion": pane

@@ -274,13 +274,13 @@
   .menu-summary:hover {
     background: var(--app-control-hover-bg);
   }
-  /* The selected layout keeps its accent fill under the pointer: this sits
-     after the hover rule above at equal specificity, so it wins. */
+  /* Tinted like the app toolbar's selected toggles; sits after the hover rule
+     above at equal specificity, so it holds under the pointer. */
   .preview-toolbar .layout-group button.active,
   .preview-toolbar .overlay-btn.active {
-    background: linear-gradient(to bottom, var(--app-accent-hover), var(--app-accent));
+    background: var(--app-accent-subtle);
     border-color: var(--app-accent-border);
-    color: var(--app-accent-text);
+    color: var(--app-link);
   }
   .overlay-btn { gap: 4px; }
   .overlay-count {
@@ -290,8 +290,8 @@
     background: var(--app-warning-bg);
     border: 1px solid var(--app-warning-border);
     color: var(--app-warning-text);
-    font-size: 10px;
-    font-weight: 700;
+    font-size: 11px;
+    font-weight: 600;
     line-height: 14px;
     text-align: center;
   }
@@ -309,19 +309,15 @@
   /* Page select — with a custom chevron (the native
      GTK/OS select chrome ignores `background` on some platforms). */
   .page-select {
-    /* Component-private palette (single consumer — stays out of theme.css per
-       its admission rule); flips with the app theme via color-scheme. */
-    --pill-from: light-dark(#e8edf5, #313740);
-    --pill-to: light-dark(#dde4ef, #262c34);
     appearance: none;
     -webkit-appearance: none;
-    background: linear-gradient(to bottom, var(--pill-from), var(--pill-to));
+    background-color: var(--app-control-bg);
     background-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%238a8a8a' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'><path d='m6 9 6 6 6-6'/></svg>");
     background-repeat: no-repeat;
     background-position: right 6px center;
-    border: 1px solid light-dark(#b3c0d4, #576170);
-    border-radius: 5px;
-    color: light-dark(#1a3055, #eef4ff);
+    border: 1px solid var(--app-control-border);
+    border-radius: 6px;
+    color: var(--app-control-text);
     font-size: 12px;
     font-weight: 500;
     padding: 3px 22px 3px 8px;
@@ -338,8 +334,8 @@
     cursor: not-allowed;
   }
   /* The dropdown list is OS/browser-rendered and does NOT inherit the pill
-     styling above — without explicit option colors the popup can pair the
-     pill's light text with a light popup background (or vice versa). */
+     styling above — without explicit option colors the popup can pair light
+     text with a light background (or vice versa). */
   .page-select option {
     background: var(--app-surface);
     color: var(--app-text);
@@ -392,7 +388,6 @@
   .preview-toolbar .menu-panel button.menu-item.active {
     background: var(--app-accent-subtle);
     color: var(--app-link);
-    font-weight: 600;
   }
   .preview-toolbar .menu-panel button.menu-item.active::after {
     content: "\2713" / "";
