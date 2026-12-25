@@ -483,7 +483,7 @@
     color: var(--app-text-on-accent); background: var(--app-accent);
   }
   .rev-where { display: inline-flex; align-items: center; gap: 4px; vertical-align: bottom; }
-  .rev-where.ok :global(svg) { color: var(--app-success-strong); }
+  .rev-where.ok :global(svg) { color: var(--app-success-text); }
   .rev-where.pending { color: var(--app-warning-text); }
   .rev-actions { display: flex; align-items: center; gap: 4px; flex-shrink: 0; min-height: 28px; }
   .banner-part { display: flex; flex-direction: column; gap: 6px; padding: 14px 16px; font-size: 13px; color: var(--app-text); }

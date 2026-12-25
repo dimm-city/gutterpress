@@ -588,7 +588,7 @@
     margin-top: 2px;
   }
   .cc-status[data-kind="ready"] { color: var(--app-success-text); }
-  .cc-ready-icon { display: inline-flex; color: var(--app-success-strong); }
+  .cc-ready-icon { display: inline-flex; color: var(--app-success-text); }
   .cc-stalled { color: var(--app-warning-text); }
 
   /* Color (fill/hover/border-color/font-weight) lives in

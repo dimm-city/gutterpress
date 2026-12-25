@@ -93,9 +93,10 @@
   --app-accent-text: #ffffff;
   /* For outline rings ONLY (focus-visible outlines). Do not use as text/link color — use --app-link for that. */
   --app-focus-ring: #3a6fb5;
-  /* Faint accent tint for "endorsed"/recommended affordances (derives from the
-     ring colour, so it needs no dark override). */
-  --app-accent-subtle: color-mix(in srgb, var(--app-focus-ring) 14%, transparent);
+  /* Faint accent tint for what is selected or recommended (derives from the
+     ring colour, so it needs no dark override). Opaque, so --app-link text on
+     it stays readable over any control. */
+  --app-accent-subtle: color-mix(in srgb, var(--app-focus-ring) 14%, var(--app-surface));
 
   /* Spinner / progress */
   --app-spinner-track: #d4d4d8;

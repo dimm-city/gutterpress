@@ -753,7 +753,7 @@
     width: 44px; height: 44px; border-radius: 50%;
     background: var(--app-surface-sunken); color: var(--app-text-muted);
   }
-  .status.ok .status-icon { background: var(--app-success-bg); color: var(--app-success-strong); }
+  .status.ok .status-icon { background: var(--app-success-bg); color: var(--app-success-text); }
   .status.warn .status-icon { background: var(--app-warning-bg); color: var(--app-warning-text); }
   .status.pending .status-icon { background: var(--app-info-bg); color: var(--app-info-text); }
   .status-text { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 4px; }
@@ -835,7 +835,7 @@
   .tool .danger { color: var(--app-error-text); border-color: var(--app-error-text); }
   .result { display: flex; align-items: center; gap: 6px; margin: 0; padding: 4px 0 0; font-size: 12px; color: var(--app-text-secondary); overflow-wrap: anywhere; }
   .result.failed { color: var(--app-error-text); }
-  .result :global(svg) { color: var(--app-success-strong); flex-shrink: 0; }
+  .result :global(svg) { color: var(--app-success-text); flex-shrink: 0; }
   .result.failed :global(svg) { color: var(--app-error-text); }
 
   .repair-dialog { width: min(480px, 92vw); }

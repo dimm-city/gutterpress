@@ -792,7 +792,7 @@
     font-size: 13px; color: var(--app-success-text); background: var(--app-success-bg);
   }
   .restored span { flex: 1; }
-  .restored :global(svg) { flex-shrink: 0; color: var(--app-success-strong); }
+  .restored :global(svg) { flex-shrink: 0; color: var(--app-success-text); }
   .restored .link { color: inherit; }
 
   .files { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; min-height: 30px; padding: 0 20px 12px; background: var(--app-surface); border-bottom: 1px solid var(--app-border); }

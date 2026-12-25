@@ -131,7 +131,7 @@
   .wc-both { display: inline-flex; align-items: center; gap: 5px; color: var(--app-warning-text); font-weight: 500; }
   .wc-both :global(svg) { flex-shrink: 0; }
   .wc-tag { display: inline-block; margin-left: 6px; padding: 0 6px; border-radius: 4px; font-size: 11px; font-weight: 600; vertical-align: 1px; }
-  .wc-tag.new { background: var(--app-success-bg); color: var(--app-success-strong); }
+  .wc-tag.new { background: var(--app-success-bg); color: var(--app-success-text); }
   .wc-tag.gone { background: var(--app-error-bg); color: var(--app-error-text); }
   .wc-note { margin: 0; padding: 4px 18px 10px; font-size: 13px; color: var(--app-text-muted); }
   .wc-compare { display: flex; flex-direction: column; height: 420px; overflow: hidden; }

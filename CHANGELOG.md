@@ -25,6 +25,7 @@ This project follows [Semantic Versioning](https://semver.org/).
 
 - **Buttons, tabs and fields use the app's font.** Many were drawn in Arial.
 - **The selected row in the table of contents can be read in the light theme.**
+- **Green text and icons can be read in the dark theme**, such as the **New** tag on Online.
 - **Choosing a tab no longer moves the others.** The selected one turned bold and pushed them along.
 - **Narrow windows.** The save status panel no longer runs off the screen, Book setup's five tabs
   fit without a scrollbar, Version history's compare switch is no longer cut off, and a message
