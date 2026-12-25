@@ -121,10 +121,10 @@ const click = (sel) => page.click(sel);
 const press = (key) => page.keyboard.press(key);
 const wait = (ms) => page.waitForTimeout(ms);
 
-const CENTRE = [360, 60, 720, 560];        // a start-screen column
-const DIALOG = [450, 170, 540, 560];        // the new-book wizard
+const CENTRE = [360, 0, 720, 560];        // a start-screen column
+const DIALOG = [450, 215, 540, 470];        // the new-book wizard
 const SETTINGS = [240, 0, 960, 900];        // a full-window settings page
-const TALL = [360, 40, 720, 720];           // Publish
+const TALL = [360, 0, 720, 840];           // Publish
 
 console.log("desktop-screenshots: start screen and new book");
 await screen("start-screen", async () => {}, { crop: CENTRE, width: 760 });
@@ -133,7 +133,7 @@ await screen("start-screen", async () => {}, { crop: CENTRE, width: 760 });
 await screen("settings", async () => {
   await click(".landing button:has-text('Settings')");
   await click("input[name='settings-role'][value='author']");
-}, { crop: [370, 50, 700, 590], width: 700 });
+}, { crop: [370, 0, 700, 590], width: 700 });
 await press("Escape");
 await wait(800);
 await screen("new-book-name", async () => {
@@ -226,21 +226,22 @@ await click("[aria-label='Close this screen']");
 await wait(800);
 
 console.log("desktop-screenshots: publishing and versions");
-await screen("publish-format", async () => {
+await screen("publish-targets", async () => {
   await click("button:has-text('Publish')");
   await wait(1500);
-}, { crop: [360, 40, 720, 640], width: 760 });
-await screen("publish-choose", () => click("button:text-is('Next')"), { crop: TALL, width: 760 });
+  await click(".dest.other:has-text('DriveThruRPG (print)') button:text-is('Add')");
+}, { crop: TALL, width: 760 });
 await press("Escape");
 await wait(800);
-// The status control opens Book setup → Online copy, with the revisions.
 await screen("online-copy", async () => {
-  await click(".status-control");
+  await click("[aria-label='Book setup']");
+  await click("[role=tab]:has-text('Online')");
   await wait(2000);
-}, { crop: SETTINGS, width: 960 });
+  await click("button:has-text('Drafts')");
+}, { crop: [150, 0, 1140, 640], width: 960 });
 // Version history: its own screen, over Book setup.
 await screen("version-history", async () => {
-  await click("button:has-text('Browse versions')");
+  await click("button:has-text('Saved versions')");
   await wait(1500); // the selected version's changed files
 }, { width: 1200 });
 
