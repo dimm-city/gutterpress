@@ -629,7 +629,7 @@
   /* Paths break at their separators where they can, not mid-word. */
   .dialog-body code.path { word-break: normal; overflow-wrap: anywhere; }
   .dest-list { list-style: none; margin: 0; padding: 0; border: 1px solid var(--app-border); border-radius: 6px; background: var(--app-surface-sunken); }
-  .dest { position: relative; display: flex; align-items: flex-start; gap: 10px; padding: 10px 12px; }
+  .dest { position: relative; isolation: isolate; display: flex; align-items: flex-start; gap: 10px; padding: 10px 12px; }
   .dest + .dest { border-top: 1px solid var(--app-border-subtle); }
   .dest input { margin-top: 2px; flex-shrink: 0; }
   .dest-main { display: flex; flex-direction: column; gap: 2px; flex: 1; min-width: 0; }
