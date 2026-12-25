@@ -230,7 +230,8 @@
             <li>
               <div class="tool-row">
                 <span class="tool-name">{t.name}</span>
-                <span class="tool-status">{t.found ? `Installed${t.version ? `, ${t.version}` : ""}` : "Not installed"}</span>
+                <!-- qpdf answers "qpdf version 11.9.0": the number is enough beside its name. -->
+                <span class="tool-status">{t.found ? `Installed${t.version ? `, ${t.version.split(" ").at(-1)}` : ""}` : "Not installed"}</span>
               </div>
               {#if t.path}<code class="tool-path">{t.path}</code>{/if}
               {#if !t.found}
