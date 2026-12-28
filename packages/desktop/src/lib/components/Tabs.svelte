@@ -81,8 +81,11 @@
     border-bottom-color: var(--app-accent);
   }
   .tab:focus-visible { outline: 2px solid var(--app-focus-ring); outline-offset: -2px; }
-  /* Room for Book setup's five tabs on a phone-width window. */
+  /* Room for Book setup's six tabs on a phone-width window. */
   @media (max-width: 820px) {
     .tab { padding-inline: 8px; }
+  }
+  @media (max-width: 480px) {
+    .tab { padding-inline: 5px; }
   }
 </style>

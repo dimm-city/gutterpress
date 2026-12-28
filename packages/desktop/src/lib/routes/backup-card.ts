@@ -1,6 +1,6 @@
 /**
- * The top card of Book setup → Online: one title, one line and one
- * primary action for each situation the book can be in (UX review §5's table).
+ * The top of Book setup → Online: one title, one primary action and, when the
+ * title can't say it all, one line for each situation the book can be in.
  * Pure, so the whole table is unit-tested. ProjectConnectionsSection draws it.
  *
  * Inputs the host may not send yet (`ahead`, `behind`, `decide`, a "not-found"
@@ -15,7 +15,6 @@ export { agoFull };
 const relativeTime = agoFull;
 
 export type CardTone = "ok" | "warn" | "pending" | "plain";
-export type CardIcon = "circle-check" | "triangle-alert" | "refresh-cw" | "cloud-upload" | "cloud-download" | "cloud-off" | "cloud" | "laptop" | "history" | "info" | "key-round";
 /** What the one primary button does; the section maps each to its own handler. */
 export type CardAction =
   | "turn-on-versions"
@@ -35,32 +34,26 @@ export interface CardInput {
   backup: { state: string; lastSyncAt: string | null; message?: string; ahead?: number; behind?: boolean; decide?: number } | null;
   /** The online copy is being checked right now (the shared snapshot). */
   checking: boolean;
-  /** "GitHub · ada/harbor-lights", or the server's name. */
-  where: string;
   /** The "Sign in" step needs the GitHub flow (true) or a server's form (false). */
   github: boolean;
-  autoBackup: boolean;
   now: number;
-  /** The book's title, for sentences about its online copy. */
-  bookName?: string;
   /**
-   * What is waiting, once compared (the tab's file lists show the same): files changed here that will be
-   * sent, and files changed online that will come in (`from`: who changed them, when it is one person);
-   * `draftOnlyHere`: the open draft has never been sent, so all of it goes.
+   * What is waiting, once compared (the tab lists the files): how many changed here, how many
+   * changed online and how many of them in both places; `draftOnlyHere`: the open draft has never been
+   * sent, so all of it goes.
    */
-  waiting?: { up: number; down: number; from?: string; draftOnlyHere?: boolean };
+  waiting?: { up: number; down: number; both?: number; draftOnlyHere?: boolean };
 }
 
 export interface CardView {
-  icon: CardIcon;
   tone: CardTone;
   title: string;
   detail: string;
   action: CardAction;
   /** A second button beside the primary one ("Sign in again" beside "Check the address"). */
   secondary?: CardAction;
-  /** The book is set up and its online copy answers: the card shows where it is kept, when it was last checked, and the automatic switch. */
-  showChecked?: boolean;
+  /** The online copy answers, so what is waiting (`waiting`) decides the title. */
+  answers?: boolean;
 }
 
 /** A host message as one plain sentence, or null when it looks technical (a path, a URL, a code, very long). */
@@ -72,58 +65,46 @@ function plainSentence(m: string | undefined): string | null {
 
 const plural = (n: number, one: string, many: string): string => `${n} ${n === 1 ? one : many}`;
 
-/** "just now" under a minute, then "3 minutes ago" (the one time helper for the tab): no ticking seconds. */
-export function checkedAgo(at: number, now: number): string {
-  return now - at < 60_000 ? "just now" : agoFull(at, now);
+/**
+ * What a book whose online copy answers says once the files are compared. The tab lists
+ * them, so the title only names what is waiting. With nothing waiting the state's own title stays.
+ */
+function withWaiting(view: CardView, w: CardInput["waiting"]): CardView {
+  if (!w) return view;
+  if (w.draftOnlyHere) return { ...view, tone: "plain", title: "This draft isn't online yet", detail: "", action: "back-up" };
+  if (w.up > 0 && w.down > 0) return { ...view, ...BOTH, detail: w.both ? CHOOSE : "" };
+  if (w.down > 0) return { ...view, ...NEW_ONLINE };
+  if (w.up > 0) return { ...view, ...NOT_SENT };
+  return view;
 }
 
-/**
- * The answer for a book whose online copy answers, in files, as the tab lists them:
- * "2 files changed on this computer aren't online yet", "1 file changed online by
- * Grace isn't here yet", both ("…are out of step"), or, with nothing waiting, the
- * state's own title ("Your book is safe online"). Without counts yet the state's own title stays.
- */
-function withCounts(view: CardView, w: CardInput["waiting"], autoBackup: boolean): CardView {
-  if (!w) return view;
-  // Something waiting to go means Send now is offered, even on a card that otherwise had nothing to do.
-  const action = view.action ?? ("back-up" as const);
-  if (w.draftOnlyHere) {
-    return { ...view, icon: "cloud-upload", tone: "warn", title: "This draft isn't online yet", detail: "Your work is saved on this computer. Send it to keep it safe online.", action };
-  }
-  const are = (n: number) => (n === 1 ? "isn't" : "aren't");
-  const up = w.up > 0 ? `${plural(w.up, "file", "files")} changed on this computer ${are(w.up)} online yet` : "";
-  const down = w.down > 0 ? `${plural(w.down, "file", "files")} changed online${w.from ? ` by ${w.from}` : ""} ${are(w.down)} here yet` : "";
-  if (up && down) return { ...view, title: "Your changes and the online copy are out of step", detail: `${up}. ${down}.`, tone: "warn", icon: "refresh-cw", action };
-  if (down) return { ...view, title: down, detail: "Get latest to bring them onto this computer.", tone: "pending", icon: "cloud-download" };
-  if (!up) return view;
-  // Waiting to go online is how automatic sending works, not a problem: said calmly, with when.
-  return autoBackup
-    ? { ...view, title: up, tone: "plain", icon: "cloud-upload", detail: "Gutterpress sends them on its own while you work.", action }
-    : { ...view, title: up, tone: "warn", icon: "cloud-upload", detail: "Sending automatically is off: send them when you're ready.", action };
-}
+const BOTH = { tone: "plain", title: "There are new changes here and online", action: "update" } as const;
+const NEW_ONLINE = { tone: "plain", title: "There are new changes online", detail: "", action: "get-changes" } as const;
+/** Waiting to go online is how sending works, not a problem: said calmly. */
+const NOT_SENT = { tone: "plain", title: "Your latest changes aren't online yet", detail: "", action: "back-up" } as const;
+const CHOOSE = "If the same passage changed in both places, you'll choose which to keep.";
 
 export function backupCard(i: CardInput): CardView {
   const view = situationCard(i);
-  return view.showChecked ? withCounts(view, i.waiting, i.autoBackup) : view;
+  return view.answers ? withWaiting(view, i.waiting) : view;
 }
 
 function situationCard(i: CardInput): CardView {
   switch (i.situation) {
     case "no-versions":
-      return { icon: "history", tone: "plain", title: "Version history is off", detail: "Turn it on to keep earlier versions on this computer, so you can go back. Nothing is uploaded.", action: "turn-on-versions" };
+      return { tone: "plain", title: "Version history is off", detail: "Turn it on so you can go back to earlier versions. They stay on this computer.", action: "turn-on-versions" };
     case "local-only":
       return {
-        icon: "laptop",
         tone: "plain",
-        title: "Not online yet",
+        title: "Your book isn't online yet",
         detail: "If this computer is lost or broken, so is your book. A free online copy on GitHub keeps it safe.",
         action: "set-up-backup",
       };
     case "connect-github":
     case "connect-server":
-      return { icon: "key-round", tone: "warn", title: "Sign in to send", detail: `This book's online copy is at ${i.where}. Sign in so Gutterpress can keep it up to date. Your work is safe on this computer.`, action: "sign-in" };
+      return { tone: "warn", title: "Sign in to send", detail: "Your work is safe on this computer.", action: "sign-in" };
     case "own-tools":
-      return { icon: "info", tone: "plain", title: "Kept online with your own tool", detail: "This book's online copy uses an address Gutterpress can't send to. Keep using your usual tool for it.", action: null };
+      return { tone: "plain", title: "Kept online with your own tool", detail: "", action: null };
     case "ready":
       break;
   }
@@ -136,54 +117,48 @@ function situationCard(i: CardInput): CardView {
   const onGitHub = i.github || (b as { host?: string } | null)?.host === "github";
   if ((b?.decide ?? 0) > 0) {
     const n = b!.decide!;
-    return { icon: "triangle-alert", tone: "warn", title: `${plural(n, "passage needs", "passages need")} your decision`, detail: "The same passage was changed here and online. Nothing is lost. Your work is safe on this computer.", action: "review-decisions" };
+    return { tone: "warn", title: `${plural(n, "passage needs", "passages need")} your decision`, detail: "The same passage was changed here and online. Nothing is lost. Your work is safe on this computer.", action: "review-decisions" };
   }
   if (state === "auth") {
-    return {
-      icon: "key-round",
-      tone: "warn",
-      title: "Your saved sign-in no longer works",
-      detail: `${i.bookName ? `The online copy of "${i.bookName}"` : `The online copy at ${i.where}`} no longer accepts it. Sign in again to keep sending changes. Your work is safe on this computer.`,
-      action: "sign-in",
-    };
+    return { tone: "warn", title: "Your saved sign-in no longer works", detail: "Sign in again to keep sending changes. Your work is safe on this computer.", action: "sign-in" };
   }
   if (lost) {
-    return { icon: "triangle-alert", tone: "warn", title: "Can't find the online copy", detail: `It may have been renamed or deleted, or your account may not have access.${onGitHub ? " On GitHub that often means Gutterpress needs you to sign in again." : ""} Your work is safe on this computer.`, action: "check-address", ...(onGitHub ? { secondary: "sign-in" as const } : {}) };
+    return { tone: "warn", title: "Can't find the online copy", detail: `It may have been renamed or deleted, or your account may not have access.${onGitHub ? " On GitHub that often means Gutterpress needs you to sign in again." : ""} Your work is safe on this computer.`, action: "check-address", ...(onGitHub ? { secondary: "sign-in" as const } : {}) };
   }
   if (state === "offline") {
-    return { icon: "cloud-off", tone: "plain", title: "You're offline", detail: "Your work is saved here and will send when you're back online.", action: "try-again" };
+    return { tone: "plain", title: "You're offline", detail: "Your work is saved here and will send when you're back online.", action: "try-again" };
   }
   if (state === "error") {
-    return { icon: "triangle-alert", tone: "warn", title: "Sending paused", detail: `${plainSentence(b?.message) ?? "Gutterpress couldn't send just now."} Your work is safe on this computer.`, action: "try-again" };
+    return { tone: "warn", title: "Sending paused", detail: `${plainSentence(b?.message) ?? "Gutterpress couldn't send just now."} Your work is safe on this computer.`, action: "try-again" };
   }
   const ahead = b?.ahead ?? 0;
   const behind = b?.behind === true;
   if (behind && ahead > 0) {
-    return { icon: "cloud", tone: "pending", title: "Changes here and online", detail: "Gutterpress will combine them. If the same passage changed in both places, you will choose which to keep.", action: "update", showChecked: true };
+    return { ...BOTH, detail: CHOOSE, answers: true };
   }
   if (behind) {
-    return { icon: "cloud-download", tone: "pending", title: "New changes are online", detail: "Someone (or another computer) changed this book. Your own changes stay as they are.", action: "get-changes", showChecked: true };
+    return { ...NEW_ONLINE, answers: true };
   }
   if (ahead > 0) {
-    return { icon: "cloud-upload", tone: "warn", title: `${plural(ahead, "version isn't", "versions aren't")} online yet`, detail: "They're saved on this computer.", action: "back-up", showChecked: true };
+    return { ...NOT_SENT, answers: true };
   }
   if (state === "syncing") {
-    return { icon: "refresh-cw", tone: "pending", title: "Sending…", detail: i.autoBackup ? "Gutterpress sends your changes as you work." : "Sending your latest work to the online copy.", action: null };
+    return { tone: "pending", title: "Sending…", detail: "", action: null };
   }
   const at = Date.parse(b?.lastSyncAt ?? "");
   const known = !Number.isNaN(at);
   if (i.checking && state !== "synced" && state !== "up-to-date") {
-    return { icon: "refresh-cw", tone: "pending", title: "Checking your online copy…", detail: known ? `Last known: sent ${relativeTime(at, i.now)}.` : "Your work is saved on this computer.", action: null };
+    return { tone: "pending", title: "Checking your online copy…", detail: known ? `Last sent ${relativeTime(at, i.now)}.` : "", action: null };
   }
   if (!b || (state !== "synced" && state !== "up-to-date" && state !== "unsent")) {
     // Nothing heard yet (the host reports once its first pass has run), or only that nothing has run: say what is known, offer the one action.
-    return { icon: "cloud", tone: "plain", title: "Your online copy is set up", detail: "", action: "back-up", showChecked: true };
+    return { tone: "plain", title: "Your online copy is set up", detail: "", action: "back-up", answers: true };
   }
   if (state === "unsent") {
-    return { icon: "cloud-upload", tone: "warn", title: "Not online yet", detail: i.autoBackup ? "Your latest work is saved here and Gutterpress will send it soon." : "Your latest work is saved here. Send it when you're ready.", action: "back-up", showChecked: true };
+    return { ...NOT_SENT, answers: true };
   }
-  // Safe online: nothing to send, so nothing is offered (withCounts adds Send now if files are waiting).
-  return { icon: "circle-check", tone: "ok", title: "Your book is safe online", detail: known ? `Last sent ${relativeTime(at, i.now)}.` : "", action: null, showChecked: true };
+  // Safe online: nothing to send, so nothing is offered (withWaiting adds Send now if files are waiting).
+  return { tone: "ok", title: "Your book is safe online", detail: known ? `Last sent ${relativeTime(at, i.now)}.` : "", action: null, answers: true };
 }
 
 /**

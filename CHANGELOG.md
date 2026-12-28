@@ -13,9 +13,18 @@ This project follows [Semantic Versioning](https://semver.org/).
   filled button, its next step. Lists (targets, extensions, stylesheets, chapters) are one box
   with lines between the rows. Nothing you can do was removed.
 
-- **Publish fits on a laptop screen.** The target list is shorter, and clicking anywhere on a
-  target ticks it. **Done** appears once there is a result. Each target says what it does in
-  plain words.
+- **Publish is one page.** The three steps are gone: tick the targets to send and click
+  **Publish**. A target that needs a key, a sign-in or a folder says so on its row, and its
+  settings open under it. After a run, each target's result is under its own row.
+
+- **Online answers one question: is my book safe online?** It says so in one sentence with one
+  button, then lists the chapters that changed and who changed them; click one to read both texts.
+  The tools for a failing online copy are under **Fix a problem**.
+
+- **Drafts has its own tab in Book setup.** Version history opens from the draft you are in.
+
+- **Getting changes has one name.** The status panel and the message about new changes now say
+  **Get latest**, as the Online tab does, and **Get latest and send** when you have changes too.
 
 - **Diagnostics reads as a list.** The two print-shop tools say whether they are installed, with
   **Install** beside the one that is missing. **Check now** is now **Check for updates**. The
@@ -27,11 +36,10 @@ This project follows [Semantic Versioning](https://semver.org/).
 - **The selected row in the table of contents can be read in the light theme.**
 - **Green text and icons can be read in the dark theme**, such as the **New** tag on Online.
 - **Choosing a tab no longer moves the others.** The selected one turned bold and pushed them along.
-- **Narrow windows.** The save status panel no longer runs off the screen, Book setup's five tabs
+- **Narrow windows.** The save status panel no longer runs off the screen, Book setup's tabs
   fit without a scrollbar, Version history's compare switch is no longer cut off, and a message
   in Problems keeps the full width.
-- **Opening Drafts or "Something wrong with the online copy?" shows what opened.** It appeared
-  below the edge of the window.
+- **Shopify's store domain is asked for once.** Connecting an account from Publish asked again.
 - **The Focus message goes away when you leave Focus.**
 
 ## [0.11.31] - 2026-12-15

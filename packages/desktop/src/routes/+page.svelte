@@ -46,6 +46,7 @@
   import { PreviewClient, type OutlineEntry, type PreviewEvent, type PreviewTarget } from "#lib/preview-client.ts";
   import { activeOutlineIndexForLine } from "#lib/routes/outline.ts";
   import * as onlineCopyCache from "#lib/routes/online-copy-cache.ts";
+  import * as onlineView from "#lib/routes/online-view-cache.ts";
   import { PageNavController } from "#lib/routes/page-nav-controller.svelte.ts";
   import { ZoomViewController } from "#lib/routes/zoom-view-controller.svelte.ts";
   import { PreviewEventController } from "#lib/routes/preview-event-controller.ts";
@@ -219,7 +220,6 @@
     cancelPublish: () => getPlatform().cancelPublish(),
     onProgress: (cb) => getPlatform().onPublishProgress(cb),
     openExternal: (url) => api.shell.openExternal(url),
-    onSaved: () => toast?.success?.("Publish settings saved."),
     // The run's findings that need a built file (the build's diagnostics and
     // each target's PDF checks) join the Problems list, held apart from the
     // source lint like an export's (see `buildProblems`). Its source findings
@@ -428,13 +428,15 @@
       (!settings.current.gitIdentity.authorName.trim() ||
         !settings.current.gitIdentity.authorEmail.trim()),
   );
-  /** After a successful version restore, or a revision switch, new revision or rename in Book setup →
-   * Online copy (#273 — passed as `onProjectFilesChanged` to ProjectSettingsView):
+  /** After a successful version restore, or a draft switch, new draft or rename in Book setup →
+   * Drafts (#273 — passed as `onProjectFilesChanged` to ProjectSettingsView):
    * reconcile the open editor buffer against disk — same reconciliation the
    * folder watcher runs for any external change (see
    * `startFolderWatch`/`onSyncFilesChanged`) — and re-check for print
    * problems, since either operation can rewrite many files at once. */
   function onSnapshotRestored(): void {
+    // What Online last compared was the book as it was before.
+    if (lifecycle.currentDir) onlineView.clear(lifecycle.currentDir);
     void buffer?.reconcileExternalChange();
     refreshProblems();
   }
@@ -1096,14 +1098,11 @@
   }
 
   // Book setup opens on Book; the status control sends writers to its Online
-  // copy tab, the one place for saving versions, revisions and backing up.
-  let projectSettingsTab = $state<"book" | "extensions" | "online-copy">("book");
-  /** Online opens with its Drafts list open (Manage drafts… in the status bar's picker). */
-  let projectSettingsDrafts = $state(false);
-  function openOnlineCopy(focus?: "drafts"): void {
+  // tab, and the draft picker (Manage drafts…) to its Drafts tab.
+  let projectSettingsTab = $state<"book" | "extensions" | "drafts" | "online-copy">("book");
+  function openOnlineCopy(tab: "drafts" | "online-copy" = "online-copy"): void {
     openProjectConfig();
-    projectSettingsTab = "online-copy";
-    projectSettingsDrafts = focus === "drafts";
+    projectSettingsTab = tab;
   }
   // A failed extension download's toast sends writers to Extensions, where the
   // row's Install button retries it.
@@ -3575,12 +3574,11 @@
     projectDir={lifecycle.currentDir}
     repoRoot={projectSession.repoRoot}
     initialTab={projectSettingsTab}
-    showDrafts={projectSettingsDrafts}
     {toast}
     triggerEl={projectSettingsBtnEl}
     onClose={closeProjectSettings}
     onOpenFile={(path) => { closeProjectSettings(); openFileInEditor(path); }}
-    onVersionHistoryEnabled={(dir) => void projectSession.classify(dir)}
+    onTurnOnHistory={turnOnVersionHistory}
     onBackupSetUp={(dir) => { void projectSession.classify(dir); void syncController.refreshSyncDiag(dir); }}
     onProjectFilesChanged={onSnapshotRestored}
     backup={syncController.backup}
@@ -3589,7 +3587,7 @@
     onGetLatest={() => syncController.handleGetLatest()}
     onBringInMainDraft={() => syncController.handleGetLatest(true)}
     onRepair={() => syncController.handleRepair()}
-    onBrowseVersions={(id) => (versionsFor = { id: id ?? null })}
+    onBrowseVersions={() => (versionsFor = { id: null })}
     onCloseBook={() => lifecycle.stopPreview()}
     decide={decideCount}
     onReviewDecisions={() => { closeProjectSettings(); openProblemsList(); }}

@@ -1,29 +1,33 @@
 <script lang="ts">
   /**
-   * RevisionsList — Book setup → Online's Drafts card (#448): separate
-   * lines of work in the same book ("Second edition", "Editor's pass") that
-   * the author can start, switch, rename and delete, each saying where it is
-   * kept. (The git word is "revision"; the author's word is "draft", and the
-   * first one is the "Main draft".)
+   * RevisionsList — Book setup → Drafts (#448): separate lines of work in the
+   * same book ("Second edition", "Editor's pass") that the author can start,
+   * switch, rename and delete. (The git word is "revision"; the author's word
+   * is "draft", and the first one is the "Main draft".)
    *
-   *   Backed up                    — on this computer and in the online copy
-   *   Not backed up yet            — this computer has versions the online copy hasn't
-   *   Only on this computer        — never backed up
-   *   Only online                  — in the online copy, not on this computer yet
+   * One row per draft: its name, where it is kept (only for a book with an
+   * online copy), when it was saved, and Switch; the open draft's row has
+   * Version history instead. The "more" menu has Rename… (every draft) and
+   * Delete… (every one but the open one). The list's last row is New draft.
+   *
+   *   Online                  — on this computer and in the online copy
+   *   Changes not online yet  — this computer has versions the online copy hasn't
+   *   Only on this computer   — never sent
+   *   Online only             — in the online copy, not on this computer yet
+   *
+   * New draft, Rename and Delete each open a small dialog that says what will
+   * happen before it happens: an online draft is renamed or deleted in the
+   * online copy too, now, and deleting one that holds versions found nowhere
+   * else asks a second time, naming how many. The open draft comes first; past
+   * five a field finds one by name, and the list shows five until "Show all".
+   * A switch that didn't finish, and files a repair kept, come before the list.
    *
    * Reads come from the shared online-copy snapshot (`online-copy-cache`): the
-   * list shows at once, says "Checking the online copy…" while the online
-   * check runs (the status card above says "Checked 20 s ago"), and never goes online again
-   * because of something done on this computer (switch, rename, make, delete).
-   *
-   * One row per revision: its name, where it is kept, Switch, and a "more"
-   * menu with Rename… (every revision) and Delete… (every one but the open
-   * one). New revision, Rename and Delete each open a small dialog that says
-   * what will happen before it happens: an online revision is renamed or
-   * deleted in the online copy too, now, and deleting one that holds versions
-   * found nowhere else asks a second time, naming how many. The open revision
-   * comes first; past five a field finds one by name, and the card shows five
-   * until "Show all". Vocabulary: docs/ux-design-contract.md.
+   * list shows at once, dims where each draft is kept while the online check
+   * runs, and never goes online again because of something done on this
+   * computer (switch, rename, make, delete). The first page of Version history
+   * is read here too, so that screen opens at once.
+   * Vocabulary: docs/ux-design-contract.md.
    *
    * PWA-clean (§8): api.* routes only.
    */
@@ -39,20 +43,26 @@
 
   let {
     projectDir,
-    hasOnlineCopy,
     disabled = false,
     onChanged,
+    onTurnOnHistory,
+    onBrowseVersions,
   }: {
     projectDir: string;
-    /** The book has an online copy, so the list is refreshed from it. */
-    hasOnlineCopy: boolean;
-    /** Something else on the tab is running. */
+    /** The book is being sent. */
     disabled?: boolean;
     /** Another revision was opened, made or renamed: the files under `projectDir` may have changed under the open editor. */
     onChanged?: () => void;
+    /** Turn on version history: the page's own (its toast says how it went). */
+    onTurnOnHistory?: () => Promise<void>;
+    /** Open the Version history screen over this one. */
+    onBrowseVersions?: () => void;
   } = $props();
 
   let list = $state<RevisionList | null>(null);
+  /** The first read is done: no list now means a plain folder. */
+  let loaded = $state(false);
+  let hasOnlineCopy = $state(false);
   /** The refresh from the online copy is still running. */
   let checking = $state(false);
   let working = $state(false);
@@ -95,6 +105,8 @@
 
   function apply(snap: onlineCopy.OnlineCopySnapshot): void {
     list = snap.revisions ?? list;
+    loaded = true;
+    hasOnlineCopy = !!snap.diag?.remoteUrl;
     checking = snap.checking;
     checkedOnline = snap.checkedOnline;
     repairNotice = list?.repairNotice ?? repairNotice;
@@ -110,23 +122,21 @@
     }
   }
 
-  /** Reload after a backup, repair or sign-in changed where drafts are kept: a full online check. */
-  export function refresh(): void {
-    void onlineCopy.refresh(projectDir);
-  }
+  /** The first page of Version history, so that screen opens at once. */
+  const readVersions = () => void onlineCopy.versionsPage(projectDir).catch(() => {});
 
   onMount(() => {
     const stop = onlineCopy.subscribe(projectDir, apply);
     void load();
-    return stop;
+    readVersions();
+    return () => {
+      stop();
+      onlineCopy.dropVersionsPage(projectDir);
+    };
   });
 
   const whereLabel = (r: Revision): string =>
-    r.where === "online" ? (r.notBackedUp ? "Online, newer work on this computer" : "Online") : r.where === "online-only" ? "Online only, not on this computer yet" : "Only on this computer";
-  const whereIcon = (r: Revision): "cloud" | "cloud-upload" | "laptop" =>
-    r.where === "this-computer" ? "laptop" : r.where === "online" && r.notBackedUp ? "cloud-upload" : "cloud";
-  const whereTone = (r: Revision): string =>
-    r.where === "online" ? (r.notBackedUp ? "pending" : "ok") : "plain";
+    r.where === "online" ? (r.notBackedUp ? "Changes not online yet" : "Online") : r.where === "online-only" ? "Online only" : "Only on this computer";
 
   /** Run one revision action (resolving `false` keeps its dialog open): `error` on failure; on success the list reloads and `onChanged` tells the page. */
   async function run(action: () => Promise<unknown>): Promise<void> {
@@ -139,6 +149,9 @@
       // Every action here updated this computer's own records (and the online copy's, when it
       // touched it), so reading them again needs no new trip online.
       apply(await onlineCopy.refresh(projectDir, { network: false }));
+      // Another draft is open: its files and its versions.
+      onlineCopy.dropVersionsPage(projectDir);
+      readVersions();
       onChanged?.();
     } catch (e) {
       error = friendlyHostError(unwrapRouteError(e instanceof Error ? e.message : String(e)));
@@ -156,6 +169,16 @@
 
   function cancel(): void {
     if (!working) pending = null;
+  }
+
+  /** A plain folder: nothing here until version history is on. */
+  async function turnOn(): Promise<void> {
+    if (working) return;
+    working = true;
+    await onTurnOnHistory?.();
+    onlineCopy.invalidate(projectDir);
+    await onlineCopy.refresh(projectDir, { fresh: true }).catch(() => {});
+    working = false;
   }
 
   const switchTo = (name: string) => run(() => api.vcs.switchBranch(projectDir, name));
@@ -221,12 +244,12 @@
 
 {#if list && (list.unfinishedSwitch || list.repairCopies?.length || repairNotice)}
   <!-- Something to put right after a switch or a repair: a banner the tab places at its top. -->
-  <section class="section-card drafts-banner" aria-label="Drafts to put right">
+  <section class="drafts-banner" aria-label="Drafts to put right">
     {#if list.unfinishedSwitch}
       <div class="banner-part" role="alert">
         <h3><Icon name="triangle-alert" size={15} /> Switching drafts didn't finish</h3>
         <p>{list.unfinishedSwitch.message}</p>
-        <p class="section-sub">
+        <p class="hint">
           "Put the book back" returns it to how it was before the switch. "Keep the files as they are" leaves what is on screen now{list.unfinishedSwitch.copy ? " (a copy is kept below)" : ""}; check them before you build or save.
         </p>
         <div class="banner-actions">
@@ -239,17 +262,15 @@
     {#if list.repairCopies?.length}
       <div class="banner-part" id="repair-copies">
         <h3><Icon name="info" size={15} /> Saved copies after a repair</h3>
-        <p class="section-sub">
+        <p class="hint">
           Gutterpress couldn't finish a repair or a switch, so it kept a copy of your files here first. Nothing is lost. You can bring a copy back, or discard it when you don't need it. Copies you no longer need clear themselves once their files are in a saved version.
         </p>
         <ul class="rev-list" aria-label="Saved copies after a repair">
           {#each list.repairCopies as c (c.id)}
             <li class="rev">
               <div class="rev-main">
-                <span class="rev-name">Copy from {whenShort(c.savedAt, Date.now())}</span>
-                <span class="rev-meta">
-                  {agoFull(c.savedAt, Date.now())}{#if c.revision}{" · "}from "{label(c.revision)}"{/if}{" · "}<span class={c.saved ? "ok" : "pending"}>{c.saved ? "Your changes are saved in a version" : "Not saved anywhere else"}</span>
-                </span>
+                <span class="rev-name">Copy from {whenShort(c.savedAt, Date.now())}{#if c.revision}, from "{label(c.revision)}"{/if}</span>
+                <span class="rev-meta" class:pending={!c.saved}>{c.saved ? "Your changes are saved in a version" : "Not saved anywhere else"}</span>
               </div>
               <div class="rev-actions">
                 <button class="ghost small" onclick={() => open({ kind: "restore-copy", copy: c })} disabled={working || disabled}>Restore files from this copy</button>
@@ -260,87 +281,84 @@
         </ul>
       </div>
     {/if}
-    {#if repairNotice}<p class="section-note" role="status">{repairNotice}</p>{/if}
-    {#if error && !pending}<p class="section-note error" role="alert">{error}</p>{/if}
+    {#if repairNotice}<p class="hint" role="status">{repairNotice}</p>{/if}
+    {#if error && !pending}<p class="error" role="alert">{error}</p>{/if}
   </section>
 {/if}
 
 {#if list}
-  <section class="section-card revisions" class:checking aria-labelledby="revisions-title">
-    <header class="section-head">
-      <div>
-        <h3 id="revisions-title">Drafts</h3>
-        <p class="section-sub">Separate lines of work in this book, like a second edition.</p>
-      </div>
-      <button class="ghost" onclick={() => open({ kind: "new" })} disabled={working || disabled}>
-        <Icon name="plus" size={14} /> New draft
-      </button>
-    </header>
-
+  <section class="revisions" class:checking class:local={!hasOnlineCopy} aria-label="Drafts">
+    {#if list.revisions.length === 1 && !banner}<p>A draft is a separate line of work in this book, like a second edition.</p>{/if}
     {#if filtering}
-      <div class="section-tools">
-        <input
-          class="input find"
-          type="search"
-          bind:value={find}
-          placeholder="Find a draft"
-          aria-label="Find a draft"
-          spellcheck="false"
-          autocomplete="off"
-        />
-      </div>
+      <input
+        class="input find"
+        type="search"
+        bind:value={find}
+        placeholder="Find a draft"
+        aria-label="Find a draft"
+        spellcheck="false"
+        autocomplete="off"
+      />
     {/if}
 
-    <ul class="rev-list" aria-label="Drafts">
-      {#each shown as r (r.name)}
-        <li class="rev" class:current={r.current}>
-          <div class="rev-main">
-            <span class="rev-line"><span class="rev-name">{label(r.name)}</span>{#if r.current}<span class="badge">You are here</span>{/if}</span>
-            <span class="rev-meta">
-              {#if r.savedAt}Last saved {agoFull(r.savedAt, now)}{" · "}{/if}<span class="rev-where {whereTone(r)}"><Icon name={whereIcon(r)} size={13} /> {whereLabel(r)}</span>
-            </span>
-          </div>
-          <div class="rev-actions">
-            {#if !r.current}
-              <button class="ghost small" aria-label="Switch to {label(r.name)}" onclick={() => void switchTo(r.name)} disabled={working || disabled}>Switch</button>
-            {/if}
-            <div class="menu-wrap">
-              <button
-                class="more"
-                aria-label="More for {label(r.name)}"
-                aria-haspopup="menu"
-                aria-expanded={menuFor === r.name}
-                onclick={(e) => void toggleMenu(r.name, e.currentTarget)}
-                disabled={working || disabled}
-              ><Icon name="more-horizontal" size={16} /></button>
-              {#if menuFor === r.name}
-                <div class="menu" role="menu" aria-label={label(r.name)} tabindex="-1" onkeydown={menuKeydown}>
-                  <button role="menuitem" onclick={() => open({ kind: "rename", revision: r }, draftName(r.name))}>Rename…</button>
-                  {#if !r.current}
-                    <button role="menuitem" class="danger" onclick={() => open({ kind: "delete", revision: r, everywhere: r.where === "online-only", lost: null })}>Delete…</button>
-                  {/if}
-                </div>
+    <div class="list-box">
+      <ul class="rev-list" aria-label="Drafts">
+        {#each shown as r (r.name)}
+          <li class="rev">
+            <div><span class="rev-name">{label(r.name)}</span> {#if r.current}<span class="here">You are here</span>{/if}</div>
+            {#if hasOnlineCopy}<span class="rev-where">{whereLabel(r)}</span>{/if}
+            <span class="rev-saved">{#if r.savedAt}Saved {agoFull(r.savedAt, now)}{/if}</span>
+            <div class="rev-actions">
+              {#if r.current}
+                {#if onBrowseVersions}<button class="ghost small" onclick={onBrowseVersions}>Version history</button>{/if}
+              {:else}
+                <button class="ghost small" aria-label="Switch to {label(r.name)}" onclick={() => void switchTo(r.name)} disabled={working || disabled}>Switch</button>
               {/if}
+              <div class="menu-wrap">
+                <button
+                  class="more"
+                  aria-label="More for {label(r.name)}"
+                  aria-haspopup="menu"
+                  aria-expanded={menuFor === r.name}
+                  onclick={(e) => void toggleMenu(r.name, e.currentTarget)}
+                  disabled={working || disabled}
+                ><Icon name="more-horizontal" size={16} /></button>
+                {#if menuFor === r.name}
+                  <div class="menu" role="menu" aria-label={label(r.name)} tabindex="-1" onkeydown={menuKeydown}>
+                    <button role="menuitem" onclick={() => open({ kind: "rename", revision: r }, draftName(r.name))}>Rename…</button>
+                    {#if !r.current}
+                      <button role="menuitem" class="danger" onclick={() => open({ kind: "delete", revision: r, everywhere: r.where === "online-only", lost: null })}>Delete…</button>
+                    {/if}
+                  </div>
+                {/if}
+              </div>
             </div>
-          </div>
-        </li>
-      {:else}
-        <li class="none">No drafts match.</li>
-      {/each}
-    </ul>
-
-    {#if !find.trim() && matching.length > FEW}
-      <div class="section-foot">
-        <button class="link" onclick={() => (showAll = !showAll)}>
-          {showAll ? "Show fewer" : `Show all ${matching.length} drafts`}
-        </button>
-      </div>
-    {/if}
+          </li>
+        {:else}
+          <li class="none">No drafts match.</li>
+        {/each}
+      </ul>
+      {#if !find.trim() && matching.length > FEW}
+        <div class="list-foot">
+          <button class="link" onclick={() => (showAll = !showAll)}>
+            {showAll ? "Show fewer" : `Show all ${matching.length} drafts`}
+          </button>
+        </div>
+      {/if}
+      <button class="new" onclick={() => open({ kind: "new" })} disabled={working || disabled}><Icon name="plus" size={14} /> New draft</button>
+    </div>
     {#if hasOnlineCopy && !checking && !checkedOnline}
-      <p class="section-note">Couldn't check the online copy just now, so drafts made elsewhere may be missing.</p>
+      <p class="hint">Couldn't check the online copy just now, so drafts made elsewhere may be missing.</p>
     {/if}
-    {#if error && !pending && !banner}<p class="section-note error" role="alert">{error}</p>{/if}
+    {#if error && !pending && !banner}<p class="error" role="alert">{error}</p>{/if}
   </section>
+{:else if loaded}
+  <section class="revisions">
+    <p>Turn on version history to go back to earlier versions and to keep drafts, like a second edition.</p>
+    <button class="app-btn-primary turn-on" onclick={() => void turnOn()} disabled={working || !onTurnOnHistory}>{working ? "Turning on…" : "Turn on version history"}</button>
+  </section>
+{:else}
+  <p class="hint">Loading your drafts…</p>
 {/if}
 
 {#if pending}
@@ -464,38 +482,52 @@
   @import "../styles/config-section-shared.css";
   @import "../styles/dialog-shell.css";
 
+  .revisions { display: flex; flex-direction: column; gap: 12px; }
+  .revisions > p { margin: 0; font-size: 13px; }
   .find { max-width: 280px; }
+  .turn-on { align-self: flex-start; }
   .rev-list { list-style: none; margin: 0; padding: 0; }
   .rev {
-    display: flex; align-items: center; justify-content: space-between; gap: 12px;
-    padding: 7px 12px 7px 16px; border-bottom: 1px solid var(--app-border-subtle);
+    display: grid; grid-template-columns: minmax(0, 32fr) minmax(0, 24fr) minmax(0, 20fr) auto; align-items: center; gap: 2px 12px;
+    min-height: 44px; padding: 4px 8px 4px 14px; font-size: 13px; color: var(--app-text-secondary);
   }
-  .rev:last-child { border-bottom: 0; }
-  .rev.current { background: var(--app-accent-subtle); }
-  .rev-main { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
-  .rev-line { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 8px; }
-  .rev-name { font-size: 13px; font-weight: 600; color: var(--app-text); overflow-wrap: anywhere; }
-  .rev-meta { font-size: 12px; color: var(--app-text-muted); overflow-wrap: anywhere; }
-  .rev-meta .ok { color: var(--app-success-text); }
-  .rev-meta .pending { color: var(--app-warning-text); }
-  .badge {
-    padding: 1px 7px; border-radius: 999px; font-size: 11px; font-weight: 600;
-    color: var(--app-text-on-accent); background: var(--app-accent);
+  .local .rev { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto; }
+  .rev + .rev { border-top: 1px solid var(--app-border-subtle); }
+  .rev-name { font-weight: 500; color: var(--app-text); overflow-wrap: anywhere; }
+  .here { margin-left: 4px; color: var(--app-text-muted); white-space: nowrap; }
+  .rev-saved, .rev-meta { color: var(--app-text-muted); }
+  .rev-actions { display: flex; align-items: center; justify-content: flex-end; gap: 4px; min-width: 140px; }
+  /* While the online check runs, where each draft is kept is the last known answer: dimmed. */
+  .checking .rev-where { color: var(--app-text-muted); }
+  .none { padding: 12px 14px; font-size: 13px; color: var(--app-text-muted); }
+  .new {
+    width: 100%; min-height: 44px; padding: 8px 14px; border: 0; border-top: 1px solid var(--app-border-subtle); border-radius: 0 0 5px 5px;
+    background: none; color: var(--app-link);
   }
-  .rev-where { display: inline-flex; align-items: center; gap: 4px; vertical-align: bottom; }
-  .rev-where.ok :global(svg) { color: var(--app-success-text); }
-  .rev-where.pending { color: var(--app-warning-text); }
-  .rev-actions { display: flex; align-items: center; gap: 4px; flex-shrink: 0; min-height: 28px; }
-  .banner-part { display: flex; flex-direction: column; gap: 6px; padding: 14px 16px; font-size: 13px; color: var(--app-text); }
+  .new:hover:not(:disabled) { background: var(--app-surface-hover); }
+  .new:focus-visible { outline-offset: -2px; }
+
+  /* Something to put right: the one box on the page that asks for attention. */
+  .drafts-banner { border: 1px solid var(--app-border); border-radius: 6px; background: var(--app-surface); }
+  .banner-part { display: flex; flex-direction: column; gap: 6px; padding: 14px; font-size: 13px; color: var(--app-text); }
   .banner-part + .banner-part { border-top: 1px solid var(--app-border-subtle); }
-  .banner-part h3 { display: flex; align-items: center; gap: 6px; margin: 0; font-size: 14px; font-weight: 600; }
+  .banner-part h3 { display: flex; align-items: center; gap: 6px; margin: 0; font-size: 15px; font-weight: 600; }
   .banner-part h3 :global(svg) { color: var(--app-warning-text); }
   .banner-part p { margin: 0; }
-  .banner-part .rev-list { margin: 4px -16px -14px; border-top: 1px solid var(--app-border-subtle); }
+  .banner-part .rev-list { margin: 4px -14px -14px; border-top: 1px solid var(--app-border-subtle); }
+  .banner-part .rev { grid-template-columns: minmax(0, 1fr) auto; padding: 8px 14px; }
+  .banner-part .pending { color: var(--app-warning-text); }
+  .rev-main { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
   .banner-actions { display: flex; flex-wrap: wrap; gap: 8px; }
-  /* While the online check runs the where-labels are the last known answer: dimmed. */
-  .checking .rev-where, .checking .rev-where.pending, .checking .rev-where.ok :global(svg) { color: var(--app-text-muted); }
-  .none { padding: 14px 16px; font-size: 13px; color: var(--app-text-muted); }
+  .drafts-banner > p { padding: 0 14px 12px; }
+
+  @media (max-width: 720px) {
+    .rev, .local .rev { grid-template-columns: minmax(0, 1fr) auto; padding: 8px 8px 8px 14px; }
+    .rev-where, .rev-saved { grid-column: 1; }
+    .rev-actions { grid-column: 2; grid-row: 1 / span 3; }
+    .banner-part .rev { grid-template-columns: minmax(0, 1fr); }
+    .banner-part .rev-actions { grid-column: 1; grid-row: auto; justify-content: flex-start; }
+  }
 
   .menu-wrap { position: relative; }
   .more {

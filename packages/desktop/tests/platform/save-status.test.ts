@@ -135,13 +135,13 @@ describe("statusLine: where it stands with the online copy", () => {
   test("behind: from the check or the host; a click gets the changes", () => {
     for (const over of [{ updatesAvailable: true, sync: "synced" as const }, { sync: "synced" as const, extra: { behind: true } }]) {
       const l = statusLine(input({ ...online, ...over }));
-      expect(l).toMatchObject({ key: "behind", text: "New changes online", icon: "cloud-download", tone: "plain", primary: { id: "get-changes", label: "Get the changes" } });
+      expect(l).toMatchObject({ key: "behind", text: "New changes online", icon: "cloud-download", tone: "plain", primary: { id: "get-changes", label: "Get latest" } });
     }
   });
 
   test("behind and ahead is one Update", () => {
     const l = statusLine(input({ ...online, updatesAvailable: true, sync: "unsent", extra: { ahead: 2 } }));
-    expect(l).toMatchObject({ key: "behind-ahead", text: "Changes here and online", primary: { id: "update", label: "Get theirs, then send" } });
+    expect(l).toMatchObject({ key: "behind-ahead", text: "Changes here and online", primary: { id: "update", label: "Get latest and send" } });
   });
 
   test("offline", () => {
@@ -416,7 +416,7 @@ describe("an unfinished revision switch (#516)", () => {
     expect(l.key).toBe("switch-paused");
     expect(l.text).toBe("Saving is paused — see Drafts");
     expect(l.tone).toBe("warn");
-    expect(l.primary).toEqual({ id: "open-backup", label: "Open Drafts" });
+    expect(l.primary).toEqual({ id: "open-drafts", label: "Open Drafts" });
     expect(bannedTermsIn(l.text + l.title + l.detail)).toEqual([]);
   });
 

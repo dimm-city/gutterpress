@@ -256,36 +256,4 @@
     cursor: pointer;
   }
   input[type="color"]:focus-visible { outline: 2px solid var(--app-focus-ring); outline-offset: 2px; }
-
-  /* The switch: a native checkbox, so it keeps the keyboard and the
-     accessibility of one; the thumb's side says on or off, not colour alone.
-     Off is an outline and a muted thumb (as in Fluent), so the control keeps
-     3:1 against the page in both themes (WCAG 1.4.11); on is a filled track. */
-  input[role="switch"] {
-    appearance: none;
-    flex-shrink: 0;
-    position: relative;
-    width: 36px;
-    height: 20px;
-    margin: 0;
-    border: 1px solid var(--app-text-muted);
-    border-radius: 10px;
-    background: transparent;
-    cursor: pointer;
-  }
-  input[role="switch"]::before {
-    content: "";
-    position: absolute;
-    top: 3px;
-    left: 3px;
-    width: 12px;
-    height: 12px;
-    border-radius: 50%;
-    background: var(--app-text-muted);
-    transition: transform 0.15s;
-  }
-  input[role="switch"]:checked { background: var(--app-focus-ring); border-color: var(--app-focus-ring); }
-  input[role="switch"]:checked::before { top: 1px; left: 1px; width: 16px; height: 16px; background: var(--app-text-on-accent); transform: translateX(16px); }
-  input[role="switch"]:focus-visible { outline: 2px solid var(--app-focus-ring); outline-offset: 2px; }
-  input[role="switch"]:disabled { opacity: 0.45; cursor: default; }
 </style>

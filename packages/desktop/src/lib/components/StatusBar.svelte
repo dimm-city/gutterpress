@@ -9,8 +9,8 @@
    *
    * One status message shows the most useful next thing. The current draft
    * opens a quick picker; local-save detail stays in the status tooltip/panel.
-   * A click on the status always opens the popover; its buttons (Get changes,
-   * Send now, Update…) change with the status, the click never does. A reader
+   * A click on the status always opens the popover; its buttons (Get latest,
+   * Send now…) change with the status, the click never does. A reader
    * sees none of this: they get the latest on their own.
    * The words come from the pure `statusLine` (#lib/save-status); the live
    * state comes from the sync controller. The Problems badge stays on the
@@ -210,6 +210,9 @@
         break;
       case "open-backup":
         onOpenBackup?.();
+        break;
+      case "open-drafts":
+        onOpenBackup?.("drafts");
         break;
       case "turn-on-history":
         void onTurnOnHistory?.();

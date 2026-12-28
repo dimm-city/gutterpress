@@ -12,8 +12,7 @@ The status bar shows one message about your book, such as **Saving…**, **Unsav
 problems take priority. A check, cloud or warning icon carries the same meaning without colour.
 Hover for an explanation, or click for the relevant action or a small panel with more detail.
 
-**Online…** in that panel opens **Setup → Online**, where you can keep versions and manage
-the online copy. A plain folder offers **Turn on version history**. **Save** stays on Ctrl+S
+**Online…** in that panel opens **Setup → Online**, which says whether your book is safe online. A plain folder offers **Turn on version history**. **Save** stays on Ctrl+S
 (Cmd+S on a Mac) and the editor's Save button.
 
 ### Switch or start a draft
@@ -27,14 +26,14 @@ then **Create draft**. It starts from your book as it is now and switches to the
 Your current edits are kept first; with automatic saving off, Save / Don't Save / Cancel works
 the same way as leaving a file. A cancelled or failed save stops the change.
 
-Escape closes the picker and returns to the draft name. **Manage drafts…** opens the full
-Drafts card in Book setup, including rename and delete. A Reader or a plain folder has no
+Escape closes the picker and returns to the draft name. **Manage drafts…** opens
+**Setup → Drafts**, where you can also rename and delete drafts. A Reader or a plain folder has no
 Drafts picker.
 
 ## See what each version changed
 
-Click the status control, then **Saved versions** at the bottom of **Setup → Online**. **Version
-history** opens as a screen of its own:
+Open **Setup → Drafts** and click **Version history** beside the draft you are in. It opens as a
+screen of its own:
 
 - The versions are listed on the left, newest first, grouped by day. Each one lists the files it
   changed, such as `chapter-02.md · 3 paragraphs changed` (**and 3 more** when it changed more than
@@ -51,7 +50,7 @@ history** opens as a screen of its own:
   not on this computer yet are listed at the top, under **Online, not yet on this computer**: when
   each was saved, by whom, and the files it changed. They come in with **Get latest**, or the next
   time the book sends.
-- Close Version history with **×** (or Esc) to go back to **Setup → Online copy**.
+- Close Version history with **×** (or Esc) to go back to **Setup → Drafts**.
 
 ## Go back to an earlier version
 
@@ -64,89 +63,84 @@ history** opens as a screen of its own:
 ## Your online copy
 
 An online copy keeps your book and all its versions on GitHub (or another Git server). It backs up
-on its own, and changes your collaborators make arrive on their own. **Setup → Online copy** says
-in one line where the book is kept, and offers the one next step:
+on its own, and changes your collaborators make arrive on their own. **Setup → Online** says
+whether your work is safe, and offers the one next step:
 
-- **Version history is off for this book.** The book is a plain folder. Click **Turn on version
+- **Version history is off.** The book is a plain folder. Click **Turn on version
   history** to keep earlier versions on this computer. Nothing is uploaded.
-- **Saved on this computer only.** The book has versions but no online copy yet: see
+- **Your book isn't online yet.** The book has versions but no online copy: see
   [Set up an online copy for a book you started here](#set-up-an-online-copy-for-a-book-you-started-here).
-- **This book's online copy is on GitHub: …. Sign in to back it up.** Click **Sign in…** and
-  enter the code it shows on the GitHub page that opens (**Copy code** copies it; **Open GitHub
-  again** reopens the page). The book backs up as soon as you are signed in. A book you opened with
+- **Sign in to send.** The book has an online copy, and Gutterpress needs you to sign in. For GitHub,
+  click **Sign in to GitHub** and enter the code it shows on the GitHub page that opens (**Copy code**
+  copies it; **Open GitHub again** reopens the page). For another server, see
+  [Back up to another Git server](#back-up-to-another-git-server). A book you opened with
   [Open from GitHub](02-books.md#open-a-book-from-github) is already signed in.
-- **This book's online copy is on git.example.com. Sign in to back it up.** See
-  [Back up to another Git server](#back-up-to-another-git-server).
-- **Your book is safe online**, **2 files changed on this computer aren't online yet**, **1 file
-  changed online by Grace isn't here yet**, or, with both, **Your changes and the online copy are
-  out of step**. The book can send. The line under it says where the book is kept and when it was
-  last checked (**Kept on GitHub as harbor-lights · checked just now**). When your work is waiting
-  to go online with sending automatically on, the card says Gutterpress sends it on its own while
-  you work; with it off, it says to send when you're ready. **You're offline** and **Sending
-  paused** offer **Try again** (when the server no longer accepts the saved sign-in, the sign-in
-  step comes back instead). Otherwise it offers **Send now**, which gets the latest changes from
-  the online copy and then sends yours straight away. **Get latest**, beside it, brings in the
-  changes from the online copy without sending yours.
-- Under the card, two lists show what isn't in step yet, file by file. **On this computer · will
-  be sent** lists each file you changed since it was last online, with what changed (**4
-  paragraphs changed**, **replaced**, **New**). **Online · will come in** lists each file changed
-  online, with who changed it, when, and the name they gave that version. A file changed in both
-  places says so: where you both changed the same passage, you'll choose which to keep. Click a
-  file to see it line by line, **Online now** beside **On this computer** (the file changed in both
-  places shows first). The lists go when nothing is waiting.
-- At the bottom, **Drafts** opens the list of drafts, **Saved versions** opens Version history,
-  and **Something wrong with the online copy?** opens the tools for when sending keeps failing.
-- **This book's online copy uses an SSH address (git@…).** Gutterpress can't back up over SSH.
+- **Your latest changes aren't online yet.** **Send now** sends them straight away.
+- **There are new changes online.** **Get latest** brings them in, without sending yours.
+- **There are new changes here and online.** **Get latest and send** does both; **Get latest** only
+  brings in the changes from the online copy.
+- **Your book is safe online.** Nothing is waiting.
+- **You're offline** and **Sending paused** offer **Try again**.
+
+While something is waiting, a list shows each file that differs and who changed it, such as
+**You changed 4 paragraphs** or **Grace changed 2 paragraphs 20 hours ago**. A file changed in both
+places comes first: if you both changed the same passage, you'll choose which to keep. Click a file to
+see its text as it is **Online now** beside **On this computer**.
+
+Below the list are where the online copy is, the **Send changes automatically** switch, and **Fix a
+problem** for [when sending keeps failing](#if-sending-keeps-failing).
+
+- **Kept online with your own tool.** The online copy uses an address Gutterpress can't send to, such as
+  SSH (git@…).
   Keep backing up with your usual Git tool, or give the book its https:// address with that tool
   (`git remote set-url origin https://…`) and come back to sign in.
 
 GitHub and other Git servers can also be signed in to, edited and removed on the
 [Accounts](10-settings.md#accounts) page, which lists every account saved on this computer.
 
-### Revisions
+### Drafts
 
-A revision is a separate line of work in the same book: a "Second edition", an "Editor's pass".
-**Drafts**, at the bottom of **Setup → Online**, lists the book's revisions. Each row has the
-revision's name, says **You're working on this** for the open one (always first; the rest follow
-by name), and says where it is kept:
+A draft is a separate line of work in the same book: a "Second edition", an "Editor's pass".
+**Setup → Drafts** lists them. Each row has the draft's name, where it is kept (once the book has an
+online copy) and when it was last saved. The open one comes first and says **You are here**; the rest follow by name:
 
-- **Online** — on this computer and in the online copy.
-- **Online · not backed up yet** — this computer has versions the online copy hasn't.
-- **Only on this computer** — never backed up.
-- **Only online** — in the online copy, not on this computer yet.
+- **Online**: on this computer and in the online copy.
+- **Changes not online yet**: this computer has work the online copy hasn't.
+- **Online only**: in the online copy, not on this computer yet.
+- **Only on this computer**: never sent.
 
-The card shows five revisions, the open one first; **Show all** lists the rest. With more than five,
-a **Find a revision** field above the list narrows it as you type.
+With more than five drafts, the list shows five until **Show all**, and **Find a draft** narrows it as
+you type.
 
-Each row has **Switch** (except the open one) and a **⋯** menu with **Rename…** (every revision)
-and **Delete…** (every revision but the open one). Rename, Delete and New revision each open a
+Each row has **Switch** (except the open one) and a **⋯** menu with **Rename…** (every draft)
+and **Delete…** (every draft but the open one). Rename, Delete and New draft each open a
 small dialog that says what will happen before it happens:
 
-- **Switch** opens another revision. Gutterpress first saves any work not in a version yet, and
-  the editor, the file tree and the preview show the revision you switched to. A revision that is
-  only online is made on this computer first.
-- **Rename…** renames it. For an online revision it also renames it in the online copy, right away
-  (anyone else working on it keeps the old name until they switch to the new one); a revision that
-  is **Only online** is renamed in the online copy. If the online copy has versions this computer
-  doesn't, it asks you to get the latest changes first.
-- **Delete…** deletes a revision you are not working on. For an online revision you choose
-  **Delete on this computer only** or **Delete everywhere**. A revision that is **Only online** is
+- **Switch** opens another draft. Gutterpress first saves any work not in a version yet, and
+  the editor, the file tree and the preview show the draft you switched to. A draft that is
+  online only is made on this computer first.
+- **Rename…** renames it. For an online draft it also renames it in the online copy, right away
+  (anyone else working on it keeps the old name until they switch to the new one). If the online
+  copy has versions this computer doesn't, it asks you to get the latest changes first.
+- **Delete…** deletes a draft you are not working on. For an online draft you choose
+  **Delete on this computer only** or **Delete everywhere**. A draft that is online only is
   deleted from the online copy, after you confirm; if it changed online since the list was
-  checked, nothing is deleted and Gutterpress asks you to try again. If the revision holds
-  versions that are in no other revision, Gutterpress says how many would be lost and asks once
+  checked, nothing is deleted and Gutterpress asks you to try again. If the draft holds
+  versions that are in no other draft, Gutterpress says how many would be lost and asks once
   more.
 
-**New revision**, in the card's header, asks for a name (spaces become hyphens), starts the revision
-from your book as it is now (saving any work not in a version yet first), and opens it. It goes
-online the next time you back up. If the online copy can't be checked, the list says so and shows
-the revisions on this computer.
+**New draft** asks for a name, starts the draft from your book as it is now (saving any work not in a
+version yet first), and opens it. It goes online the next time your book is sent. If the online copy
+can't be checked, the list says so and shows the drafts on this computer.
 
-![Setup → Online copy: where the book is kept, its last version, and its revisions](images/online-copy.jpg)
+![Setup → Drafts: the draft you are in, with Version history, and the others](images/drafts.jpg)
 
 ### Set up an online copy for a book you started here
 
-1. Click the status control, then **Keep this book safe online…**. This opens **Setup → Online
-   copy**.
+![Setup → Online for a book that isn't online yet](images/online-copy.jpg)
+
+1. Click the status control, then **Keep this book safe online…**. This opens **Setup →
+   Online**.
 2. If the book is a plain folder, click **Turn on version history** first. The online copy holds
    the versions Gutterpress keeps, so it needs them.
 3. Click **Connect GitHub…** if GitHub isn't signed in yet, and enter the code shown on the GitHub
@@ -184,7 +178,7 @@ over their https:// address. It doesn't create online copies there, so the book 
 that already exists on the server:
 
 1. Put the book on your server with your usual Git tool, or download one that is already there.
-2. Open the book's folder in Gutterpress, then **Setup → Online copy**. It names the server the
+2. Open the book's folder in Gutterpress, then **Setup → Online**. It names the server the
    book's online copy is on.
 3. Create an access token on that server, paste it under **Access token** (with your **Username**
    if the server needs one) and click **Sign in**. The token is checked with the server before it
@@ -203,33 +197,32 @@ Where each server makes its tokens:
 
 ### If sending keeps failing
 
-Once a book's online copy can send, **Setup → Online** ends with a collapsed **Something wrong
-with the online copy?**, with these tools:
+Once a book's online copy can send, click **Fix a problem** at the bottom of **Setup →
+Online**:
 
-- **Test connection** checks that Gutterpress can reach this book's online copy. Nothing is changed
-  or uploaded.
+- **Check the connection** checks that Gutterpress can reach this book's online copy. Nothing is
+  changed or uploaded.
 - **Sign in again** opens the [Accounts](10-settings.md#accounts) page, for a book on GitHub.
-- **Repair the online copy** replaces this book's versions with a fresh download from the online
+- **Repair…** replaces this book's versions with a fresh download from the online
   copy. Your files stay as they are and win; files only the online copy has come back. The old
   versions are kept aside in the app's data folder, then a version is saved and backed up.
-- **Start over from the online copy** is the last resort. It keeps a safety folder with everything
+- **Start over…** is the last resort. It keeps a safety folder with everything
   as it is now, downloads a fresh start from the online copy and puts your files back on top. The
   book closes at the end: open it again and back up.
 
 Repair and Start over each ask once more before they run. If GitHub stopped accepting your
 sign-in, use **Sign in again…** beside GitHub on the Accounts page; its **Test sign-in** checks
-the sign-in itself, while **Test connection** here checks this book's online copy.
+the sign-in itself, while **Check the connection** here checks this book's online copy.
 
 ### Get and send changes yourself
 
 To get changes from the online copy and send yours only when you choose, turn off **Send
 changes online automatically** in Settings → Saving. The status says what is waiting, and
-clicking it does it: on **New changes online** it brings in the online copy's changes without
+the button in its panel does it: on **New changes online** it brings in the online copy's changes without
 sending yours, on **Not online yet** it sends yours, and on **Changes here and online** it does
 both.
 
-**Send now** in **Setup → Online** runs the full pass; **Get latest** there brings in online
-changes without sending yours. Gutterpress checks for new online changes every few minutes
+Gutterpress checks for new online changes every few minutes
 and when you return to the window. The status says **New changes online** when some are
 waiting. A Reader gets the latest changes automatically and sees none of these controls.
 

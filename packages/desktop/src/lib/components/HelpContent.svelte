@@ -30,10 +30,10 @@
   <section>
     <h3>Versions and your online copy</h3>
     <ul class="steps">
-      <li><strong>Open the page</strong> — click the save status at the bottom left of the window, then <em>Online…</em>. It lists the files that will be sent and those that will come in, your saved versions and your drafts.</li>
+      <li><strong>Open the page</strong> — click the save status at the bottom left of the window, then <em>Online…</em>. It says whether your book is safe online, and who changed what since.</li>
       <li><strong>Open from GitHub</strong> — on the start screen, click <em>Open from GitHub</em> to sign in and download a book from its online copy.</li>
       <li><strong>Send</strong> — your book is sent online while you work, and the save status says <em>Sent</em> when it has. <em>Send now</em> sends straight away, and <em>Get latest</em> brings in new changes without sending yours. Offline, your work stays saved on this computer and is sent when you are back.</li>
-      <li><strong>Save status</strong> — click it for the button that fits: <em>New changes online</em> offers <em>Get the changes</em>, <em>Not online yet</em> offers <em>Send now</em>, and <em>Changes here and online</em> offers <em>Get theirs, then send</em>. Clicking the save status never sends or gets anything by itself.</li>
+      <li><strong>Save status</strong> — click it for the button that fits: <em>New changes online</em> offers <em>Get latest</em>, <em>Not online yet</em> offers <em>Send now</em>, and <em>Changes here and online</em> offers <em>Get latest and send</em>. Clicking the save status never sends or gets anything by itself.</li>
       <li><strong>When you both changed the same passage</strong> — Gutterpress combines both sides and marks the overlapping passage as two takes in the file. In the editor, keep yours, keep online, or keep both.</li>
       <li><strong>Drafts</strong> — click the draft's name in the status bar, such as <em>Main draft</em>, to switch to another draft or start a <em>New draft</em>. Your current edits are kept first.</li>
       <li><strong>Other services</strong> — for a book kept on GitLab, Gitea or Forgejo, sign in from <em>Setup</em> &gt; <em>Online</em>.</li>

@@ -328,20 +328,6 @@
   .update-badge { padding: 1px 7px; border-radius: 9px; font-size: 12px; color: var(--app-link); background: var(--app-accent-subtle); }
   .pick-status { color: var(--app-text-muted); }
 
-  /* The switch is Settings' (SettingsView.svelte): a native checkbox, so it
-     keeps the keyboard and the accessibility of one; the thumb's side says on
-     or off, not colour alone, and off keeps 3:1 against the page in both themes. */
-  input[role="switch"] {
-    appearance: none; flex-shrink: 0; position: relative; width: 36px; height: 20px; margin: 0;
-    border: 1px solid var(--app-text-muted); border-radius: 10px; background: transparent; cursor: pointer;
-  }
-  input[role="switch"]::before {
-    content: ""; position: absolute; top: 3px; left: 3px; width: 12px; height: 12px;
-    border-radius: 50%; background: var(--app-text-muted); transition: transform 0.15s;
-  }
-  input[role="switch"]:checked { background: var(--app-focus-ring); border-color: var(--app-focus-ring); }
-  input[role="switch"]:checked::before { top: 1px; left: 1px; width: 16px; height: 16px; background: var(--app-text-on-accent); transform: translateX(16px); }
-  input[role="switch"]:focus-visible { outline: 2px solid var(--app-focus-ring); outline-offset: 2px; }
   /* "Show details" on a failing row. */
   .status-raw > summary { font-size: 12px; color: var(--app-text-muted); cursor: pointer; user-select: none; }
   .status-raw > pre { margin: 4px 0 0; padding: 6px; font-size: 11px; color: var(--app-text-muted); background: var(--app-control-bg); border: 1px solid var(--app-border); border-radius: 4px; white-space: pre-wrap; word-break: break-word; }
