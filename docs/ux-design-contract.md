@@ -224,8 +224,8 @@ gutterpress/
 │   │                                                    optional named export), folder, .zip/.css
 │   │                                                    and web-address adds)
 │   ├── Drafts (id `drafts`)                   SHIPPED  (RevisionsList: the book's drafts, one list:
-│   │                                                    switch, new, rename, delete; Version
-│   │                                                    history on the open draft's row; the banner
+│   │                                                    switch, new, rename, delete, and each
+│   │                                                    one's Version history; the banner
 │   │                                                    for a switch that didn't finish or a
 │   │                                                    repair's saved copies is first)
 │   ├── Online (id `online-copy`)              SHIPPED  (ProjectConnectionsSection: one statement of
@@ -580,8 +580,11 @@ buttons.
   nothing, when it changed online since the list was checked); and a revision
   holding versions found nowhere else asks a second time.
 - **Version history is SHIPPED as a screen of its own** (#448): the
-  **Version history** button on the open draft's row, in Book setup → Drafts,
-  opens the screen over Book setup. (**Save a version** is on the status bar.) × or Esc returns to Book
+  **Version history** button on each draft's row, in Book setup → Drafts,
+  opens the screen over Book setup. Another draft's opens without switching to
+  it: the title names the draft, versions that are only online are in the list,
+  and there is no Restore, only "To restore this version, switch to this draft
+  first." (**Save a version** is on the status bar.) × or Esc returns to Book
   setup. It never takes over the editor pane.
   It opens on a version — the one clicked, else the newest — with its first
   changed text file already compared; there is no empty "choose a version"
@@ -600,7 +603,8 @@ buttons.
   skeleton rows. A search box ("Find a version or a file") matches a
   version's title or note and the files it changed (a version's files match
   once they have loaded; a search asks for every listed version's), and
-  **All · Named · Not online yet (N)** narrow the list. ↑/↓ and Home/End move
+  **All · Named · Not online yet (N)** narrow the list (the last only when
+  there are some). ↑/↓ and Home/End move
   the selection (a closed session opens on the version the move reaches),
   ←/→ switch files; a key hint sits at the list's foot. With an online copy,
   the versions in it that are not on this computer yet are one banner row

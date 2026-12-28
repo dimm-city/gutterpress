@@ -21,7 +21,8 @@ This project follows [Semantic Versioning](https://semver.org/).
   button, then lists the chapters that changed and who changed them; click one to read both texts.
   The tools for a failing online copy are under **Fix a problem**.
 
-- **Drafts has its own tab in Book setup.** Version history opens from the draft you are in.
+- **Drafts has its own tab in Book setup.** Each draft has its own **Version history**, which you
+  can look through without switching to that draft.
 
 - **Getting changes has one name.** The status panel and the message about new changes now say
   **Get latest**, as the Online tab does, and **Get latest and send** when you have changes too.
@@ -41,6 +42,8 @@ This project follows [Semantic Versioning](https://semver.org/).
   in Problems keeps the full width.
 - **Shopify's store domain is asked for once.** Connecting an account from Publish asked again.
 - **The Focus message goes away when you leave Focus.**
+- **Version history no longer says Online for a version that isn't.** After **Get latest**, a version
+  you hadn't sent yet could be marked **Online** when a newer one had come in from someone else.
 
 ## [0.11.31] - 2026-12-15
 

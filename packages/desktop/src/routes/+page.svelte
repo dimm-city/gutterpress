@@ -353,8 +353,8 @@
   // Ref to the mounted Book setup so a backup completion can ask its Online
   // copy tab to reload the Version history list. Undefined while Book setup is closed.
   let settingsViewRef = $state<{ refreshHistory: () => void } | undefined>(undefined);
-  /** The Version history screen, over Book setup: open on this version (the newest when null). */
-  let versionsFor = $state<{ id: string | null } | null>(null);
+  /** The Version history screen, over Book setup: the open draft's, or another draft's (`revision`). */
+  let versionsFor = $state<{ revision?: string } | null>(null);
   /**
    * Settings: its own sheet (AppView), the same over a book and over the start
    * screen; closing it returns the author exactly where they were.
@@ -3587,7 +3587,7 @@
     onGetLatest={() => syncController.handleGetLatest()}
     onBringInMainDraft={() => syncController.handleGetLatest(true)}
     onRepair={() => syncController.handleRepair()}
-    onBrowseVersions={() => (versionsFor = { id: null })}
+    onBrowseVersions={(revision) => (versionsFor = { revision })}
     onCloseBook={() => lifecycle.stopPreview()}
     decide={decideCount}
     onReviewDecisions={() => { closeProjectSettings(); openProblemsList(); }}
@@ -3600,7 +3600,7 @@
     projectDir={lifecycle.currentDir}
     hasRemote={projectSession.projectHasRemote}
     logFilePath={syncController.logFile}
-    initialId={versionsFor.id}
+    revision={versionsFor.revision}
     onClose={() => (versionsFor = null)}
     onRestored={() => { onSnapshotRestored(); settingsViewRef?.refreshHistory(); }}
     onGetLatest={() => syncController.handleGetLatest()}

@@ -2,9 +2,10 @@
   /**
    * VersionHistoryView — the book's Version history as a screen of its own
    * (#448): the versions down the left, the selected one on the right, the
-   * way word processors show it. It opens on the newest version (or the one
-   * clicked in Online copy) with its first changed text file already
-   * compared, so there is always something to read.
+   * way word processors show it. It opens on the newest version with its
+   * first changed text file already compared, so there is always something to
+   * read. It shows the open draft's versions, or another draft's
+   * (`revision`): everything but restoring works there without switching.
    *
    * The list: grouped by day, and within a day a run of automatic versions
    * folds into an editing session ("Editing · 14 automatic saves") that names
@@ -45,6 +46,7 @@
   import { dialogBehavior } from "#lib/dialog.ts";
   import { friendlyHostError } from "#lib/errors.ts";
   import type { PreviewClient } from "#lib/preview-client.ts";
+  import { draftName } from "#lib/revision-name.ts";
   import { VersionChangesController } from "#lib/routes/version-changes-controller.svelte.ts";
   import {
     changedSummary,
@@ -68,20 +70,20 @@
 
   let {
     projectDir,
+    revision,
     hasRemote = false,
     logFilePath = null,
-    initialId = null,
     onClose,
     onRestored,
     onGetLatest,
   }: {
     projectDir: string;
+    /** Another draft than the open one, by its stored name: its versions, here or online, are listed and none can be restored. */
+    revision?: string;
     /** The book has an online copy, so the screen says what is there and not here yet. */
     hasRemote?: boolean;
     /** The newest operation log, for Technical details. */
     logFilePath?: string | null;
-    /** The version to select on open (a recent one clicked in Online copy); the newest otherwise. */
-    initialId?: string | null;
     onClose: () => void;
     /** A version was restored: the parent reloads the open editor and preview from disk. */
     onRestored?: () => void;
@@ -169,13 +171,13 @@
     loading = true;
     error = null;
     try {
-      // Online started reading this page when it opened, so it is usually already here.
-      const page = await changesOf.listFirst(onlineCopy.takeVersionsPage(projectDir) ?? api.vcs.listSnapshotsPage(projectDir));
+      // Drafts started reading the open draft's page when it opened, so it is usually already here.
+      const page = await changesOf.listFirst((!revision && onlineCopy.takeVersionsPage(projectDir)) || api.vcs.listSnapshotsPage(projectDir, { revision }));
       entries = page.entries;
       hasMore = page.hasMore;
       const keep = selected && [...entries, ...online].find((e) => e.id === selected!.id);
-      // The screen opens on something: the version kept from before, the one asked for, or the newest.
-      void select(keep ?? entries.find((e) => e.id === initialId) ?? entries[0] ?? null);
+      // The screen opens on something: the version kept from before, or the newest.
+      void select(keep ?? entries[0] ?? null);
     } catch (e) {
       error = friendlyHostError(e instanceof Error ? e.message : String(e));
     } finally {
@@ -189,7 +191,7 @@
     loadingOlder = true;
     olderError = null;
     try {
-      const page = await changesOf.listFirst(api.vcs.listSnapshotsPage(projectDir, { before: last.id }));
+      const page = await changesOf.listFirst(api.vcs.listSnapshotsPage(projectDir, { before: last.id, revision }));
       entries = [...entries, ...page.entries];
       hasMore = page.hasMore;
       if (query.trim()) checkAll();
@@ -223,13 +225,6 @@
   async function loadOnline(): Promise<void> {
     // The Online tab checked a moment ago, as a rule: its check is reused rather than asked again.
     online = (await api.vcs.onlineVersions(projectDir, { maxAgeMs: onlineCopy.FRESH_MS }).catch(() => null))?.entries ?? [];
-    // Opened on a version that is online only (a Coming down row in the Online tab): it is
-    // listed only now, so select it, unless the author has chosen another meanwhile.
-    const asked = online.find((e) => e.id === initialId);
-    if (asked && (!selected || selected.id === entries[0]?.id)) {
-      onlineOpen = true;
-      void select(asked);
-    }
   }
 
   /** Get them: the page's get-latest pass, then the list again with what came in. */
@@ -383,7 +378,8 @@
 
   onMount(() => {
     // The online copy is checked once the list is shown, so it never holds the list up.
-    void loadHistory().then(() => (hasRemote ? loadOnline() : undefined));
+    // Another draft's list has its online versions already.
+    void loadHistory().then(() => (hasRemote && !revision ? loadOnline() : undefined));
   });
   onDestroy(() => {
     observer?.disconnect();
@@ -482,7 +478,7 @@
     <button class="vh-icon drawer-toggle" aria-expanded={drawerOpen} aria-controls="vh-list" onclick={() => (drawerOpen = !drawerOpen)} title="Show the versions">
       <Icon name="panel-left" size={16} /> <span>Versions</span>
     </button>
-    <h1 id="vh-title"><Icon name="history" size={18} /> Version history</h1>
+    <h1 id="vh-title"><Icon name="history" size={18} /> Version history{revision ? `: ${draftName(revision)}` : ""}</h1>
     <button class="vh-icon" onclick={onClose} aria-label="Close version history" title="Back to Book setup (Esc)"><Icon name="x" size={16} /></button>
   </header>
 
@@ -505,7 +501,7 @@
         <div class="chips" role="group" aria-label="Show">
           <button class:on={filter === "all"} aria-pressed={filter === "all"} onclick={() => (filter = "all")}>All</button>
           <button class:on={filter === "named"} aria-pressed={filter === "named"} onclick={() => (filter = "named")}>Named</button>
-          {#if hasRemote}
+          {#if localCount > 0 || filter === "local"}
             <button class:on={filter === "local"} aria-pressed={filter === "local"} onclick={() => (filter = "local")}>Not online yet · {localCount}</button>
           {/if}
         </div>
@@ -594,26 +590,30 @@
               {/if}
             </p>
           </div>
-          <div class="restore">
-            <button
-              class="app-btn app-btn-ghost"
-              aria-expanded={confirming}
-              disabled={selectedOnline}
-              title={selectedOnline ? "Get this version onto this computer first" : undefined}
-              onclick={() => (confirming = !confirming)}
-            >Restore the whole book to this version…</button>
-            {#if confirming}
-              <div class="confirm" role="group" aria-label="Restore the whole book to this version?">
-                <p><strong>Restore the whole book to this version?</strong></p>
-                <p>Every file goes back to how it was on {when(selected.timestamp)}. Your current work is saved as a version first.</p>
-                {#if restoreError}<p class="error-text" role="alert">{restoreError}</p>{/if}
-                <div class="confirm-actions">
-                  <button class="app-btn app-btn-ghost" onclick={() => (confirming = false)} disabled={restoring}>Cancel</button>
-                  <button class="app-btn app-btn-primary" onclick={() => void restore()} disabled={restoring}>{restoring ? "Restoring…" : "Restore the whole book"}</button>
+          {#if revision}
+            <p class="meta">To restore this version, switch to this draft first.</p>
+          {:else}
+            <div class="restore">
+              <button
+                class="app-btn app-btn-ghost"
+                aria-expanded={confirming}
+                disabled={selectedOnline}
+                title={selectedOnline ? "Get this version onto this computer first" : undefined}
+                onclick={() => (confirming = !confirming)}
+              >Restore the whole book to this version…</button>
+              {#if confirming}
+                <div class="confirm" role="group" aria-label="Restore the whole book to this version?">
+                  <p><strong>Restore the whole book to this version?</strong></p>
+                  <p>Every file goes back to how it was on {when(selected.timestamp)}. Your current work is saved as a version first.</p>
+                  {#if restoreError}<p class="error-text" role="alert">{restoreError}</p>{/if}
+                  <div class="confirm-actions">
+                    <button class="app-btn app-btn-ghost" onclick={() => (confirming = false)} disabled={restoring}>Cancel</button>
+                    <button class="app-btn app-btn-primary" onclick={() => void restore()} disabled={restoring}>{restoring ? "Restoring…" : "Restore the whole book"}</button>
+                  </div>
                 </div>
-              </div>
-            {/if}
-          </div>
+              {/if}
+            </div>
+          {/if}
         </div>
         {#if restored}
           <p class="restored" role="status">

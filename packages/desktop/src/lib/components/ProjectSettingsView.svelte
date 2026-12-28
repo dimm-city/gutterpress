@@ -123,7 +123,7 @@
     /** The Online tab's Repair the online copy: the page's repair. */
     onRepair?: () => Promise<string | null | void>;
     /** Drafts › Version history: the parent opens that screen over this one. */
-    onBrowseVersions?: () => void;
+    onBrowseVersions?: (revision?: string) => void;
     /** Close the book: the Online copy tab's Start over from the online copy ends with it. */
     onCloseBook?: () => Promise<boolean>;
     /** Open the Accounts page, over this one. */

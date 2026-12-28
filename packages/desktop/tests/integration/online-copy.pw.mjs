@@ -17,7 +17,7 @@
  *      allows (never Delete on the open one; Switch and Delete… on an
  *      online-only one). Past five revisions the list scrolls in its own box
  *      and offers "Find a revision" (case-insensitive; "No revisions match.").
- *   3. Version history, on the open draft's row, opens a screen of its own over Book
+ *   3. Version history, on every draft's row, opens a screen of its own over Book
  *      setup (the editor pane untouched), on the newest version with its
  *      changed file already compared and nothing rendered. Versions are rows
  *      that name what they changed, loaded as they come into view; a search
@@ -353,7 +353,31 @@ if (draftsOnly) {
   await click(draftToggle);
   await click('.draft-panel .manage');
   check(await waitFor(`!!document.querySelector('#project-settings-panel .revisions') && document.querySelector('#project-settings-tab-drafts')?.getAttribute('aria-selected') === 'true'`), "Manage drafts opens Drafts in Book setup");
-  log("PASS: current draft, filtering, keyboard switch, real files, create, duplicate-name failure, Escape and narrow picker verified");
+
+  // Another draft's Version history, without switching to it: real host routes, the Main draft stays open.
+  const headBefore = readFileSync(join(bookDir, '.git', 'HEAD'), 'utf8');
+  const betaBefore = readFileSync(join(bookDir, '02-beta.md'), 'utf8');
+  const versionTitles = `[...document.querySelectorAll('.vh .row:not(.skeleton) .t')].map((e) => e.textContent.trim())`;
+  await click('#project-settings-panel button[aria-label="Version history of alternate draft"]');
+  check(await waitFor(`!!document.querySelector('.vh .row:not(.skeleton)')`), "another draft's Version history opens");
+  const other = await evalJs(`({ title: document.querySelector('#vh-title').textContent.trim(), versions: ${versionTitles}, restore: !!document.querySelector('.vh .restore'), text: document.querySelector('.vh .dhead').textContent.replace(/\\s+/g, ' ') })`);
+  log(`another draft's history: ${JSON.stringify(other)}`);
+  check(other.title === "Version history: alternate draft", "the screen says whose history it is");
+  check(other.versions.includes("First version") && !other.versions.includes("Tightened the opening"), "it lists that draft's versions, not the open draft's");
+  check(!other.restore && other.text.includes("To restore this version, switch to this draft first."), "it offers no Restore into the open draft, and says how to get one");
+  check(await waitFor(`!!document.querySelector('.vh .compare-view .cm-editor')`, 15000), "its changed file is compared");
+  await screenshot(join(tmpdir(), "draft-history-other.png"));
+  await click('.vh [role="tab"]', "Pages");
+  check(await waitFor(`!!document.querySelector('.vh .pages iframe')`, 30000), "its pages are shown");
+  await sleep(2500);
+  await screenshot(join(tmpdir(), "draft-history-other-pages.png"));
+  await press("Escape", "Escape", 27);
+  check(await waitFor(`!document.querySelector('.vh') && !!document.querySelector('#project-settings-panel .revisions')`), "Escape returns to Drafts");
+  check(readFileSync(join(bookDir, '.git', 'HEAD'), 'utf8') === headBefore && readFileSync(join(bookDir, '02-beta.md'), 'utf8') === betaBefore, "the open draft and its files never changed");
+  await click('#project-settings-panel button[aria-label="Version history of Main draft"]');
+  check(await waitFor(`${versionTitles}.includes("Tightened the opening") && !!document.querySelector('.vh .restore > button')`), "the open draft's own history still offers Restore");
+  check(await evalJs(`document.querySelector('#vh-title').textContent.trim() === "Version history"`), "and needs no name");
+  log("PASS: current draft, filtering, keyboard switch, real files, create, duplicate-name failure, Escape and narrow picker, and another draft's Version history without switching verified");
   cleanup();
   process.exit(0);
 }
@@ -511,7 +535,7 @@ check(drafts.find, "more than five drafts offer Find a draft");
 check(drafts.rows.map((r) => r.name).join(",") === "Main draft,appendix,editors pass,late draft,release 1", `five rows show, the open one first (${drafts.rows.map((r) => r.name)})`);
 check(drafts.showAll === "Show all 7 drafts" && !drafts.innerScroll, "the rest are one click away (Show all), with no box scrolling inside the page");
 check(row("Main draft").here === "You are here" && row("Main draft").where === "Changes not online yet" && row("Main draft").buttons.join("|") === "Version history" && row("Main draft").more, "the open draft: You are here, where it is kept, Version history and its menu (no Switch)");
-check(row("editors pass").here === null && row("editors pass").where === "Online only" && row("editors pass").buttons.join("|") === "Switch" && row("editors pass").more, "an online-only draft: Switch and its menu");
+check(row("editors pass").here === null && row("editors pass").where === "Online only" && row("editors pass").buttons.join("|") === "Switch|Version history" && row("editors pass").more, "an online-only draft: Switch, Version history and its menu");
 check(row("appendix").where === "Only on this computer", "a draft only on this computer says so");
 check(/drafts made elsewhere may be missing/.test(drafts.note ?? ""), "an online copy that could not be checked says so, once");
 

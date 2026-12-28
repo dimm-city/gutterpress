@@ -32,8 +32,8 @@ Drafts picker.
 
 ## See what each version changed
 
-Open **Setup → Drafts** and click **Version history** beside the draft you are in. It opens as a
-screen of its own:
+Open **Setup → Drafts** and click **Version history** beside a draft. You don't have to switch to the
+draft to look through its versions. It opens as a screen of its own:
 
 - The versions are listed on the left, newest first, grouped by day. Each one lists the files it
   changed, such as `chapter-02.md · 3 paragraphs changed` (**and 3 more** when it changed more than
@@ -54,7 +54,8 @@ screen of its own:
 
 ## Go back to an earlier version
 
-1. Open **Version history** as above and select the version you want.
+1. Open **Version history** as above, for the draft you are in, and select the version you want. To
+   restore another draft's version, switch to that draft first.
 2. Click **Restore this version** at the top.
 3. Click **Restore**. Gutterpress saves your current work as a version first, so nothing is lost.
 
@@ -112,7 +113,7 @@ online copy) and when it was last saved. The open one comes first and says **You
 With more than five drafts, the list shows five until **Show all**, and **Find a draft** narrows it as
 you type.
 
-Each row has **Switch** (except the open one) and a **⋯** menu with **Rename…** (every draft)
+Each row has **Switch** (except the open one), **Version history** and a **⋯** menu with **Rename…** (every draft)
 and **Delete…** (every draft but the open one). Rename, Delete and New draft each open a
 small dialog that says what will happen before it happens:
 
@@ -133,7 +134,7 @@ small dialog that says what will happen before it happens:
 version yet first), and opens it. It goes online the next time your book is sent. If the online copy
 can't be checked, the list says so and shows the drafts on this computer.
 
-![Setup → Drafts: the draft you are in, with Version history, and the others](images/drafts.jpg)
+![Setup → Drafts: the draft you are in, and another one](images/drafts.jpg)
 
 ### Set up an online copy for a book you started here
 

@@ -6,8 +6,8 @@
    * is "draft", and the first one is the "Main draft".)
    *
    * One row per draft: its name, where it is kept (only for a book with an
-   * online copy), when it was saved, and Switch; the open draft's row has
-   * Version history instead. The "more" menu has Rename… (every draft) and
+   * online copy), when it was saved, Switch (not on the open one) and Version
+   * history, which shows any draft's without switching. The "more" menu has Rename… (every draft) and
    * Delete… (every one but the open one). The list's last row is New draft.
    *
    *   Online                  — on this computer and in the online copy
@@ -55,8 +55,8 @@
     onChanged?: () => void;
     /** Turn on version history: the page's own (its toast says how it went). */
     onTurnOnHistory?: () => Promise<void>;
-    /** Open the Version history screen over this one. */
-    onBrowseVersions?: () => void;
+    /** Open the Version history screen over this one: the open draft's, or `revision`'s. */
+    onBrowseVersions?: (revision?: string) => void;
   } = $props();
 
   let list = $state<RevisionList | null>(null);
@@ -309,10 +309,11 @@
             {#if hasOnlineCopy}<span class="rev-where">{whereLabel(r)}</span>{/if}
             <span class="rev-saved">{#if r.savedAt}Saved {agoFull(r.savedAt, now)}{/if}</span>
             <div class="rev-actions">
-              {#if r.current}
-                {#if onBrowseVersions}<button class="ghost small" onclick={onBrowseVersions}>Version history</button>{/if}
-              {:else}
+              {#if !r.current}
                 <button class="ghost small" aria-label="Switch to {label(r.name)}" onclick={() => void switchTo(r.name)} disabled={working || disabled}>Switch</button>
+              {/if}
+              {#if onBrowseVersions}
+                <button class="ghost small" aria-label="Version history of {label(r.name)}" onclick={() => onBrowseVersions(r.current ? undefined : r.name)}>Version history</button>
               {/if}
               <div class="menu-wrap">
                 <button
@@ -496,7 +497,7 @@
   .rev-name { font-weight: 500; color: var(--app-text); overflow-wrap: anywhere; }
   .here { margin-left: 4px; color: var(--app-text-muted); white-space: nowrap; }
   .rev-saved, .rev-meta { color: var(--app-text-muted); }
-  .rev-actions { display: flex; align-items: center; justify-content: flex-end; gap: 4px; min-width: 140px; }
+  .rev-actions { display: flex; align-items: center; justify-content: flex-end; gap: 4px; min-width: 206px; }
   /* While the online check runs, where each draft is kept is the last known answer: dimmed. */
   .checking .rev-where { color: var(--app-text-muted); }
   .none { padding: 12px 14px; font-size: 13px; color: var(--app-text-muted); }
@@ -524,9 +525,14 @@
   @media (max-width: 720px) {
     .rev, .local .rev { grid-template-columns: minmax(0, 1fr) auto; padding: 8px 8px 8px 14px; }
     .rev-where, .rev-saved { grid-column: 1; }
-    .rev-actions { grid-column: 2; grid-row: 1 / span 3; }
+    .rev-actions { grid-column: 2; grid-row: 1 / span 3; min-width: 0; }
     .banner-part .rev { grid-template-columns: minmax(0, 1fr); }
     .banner-part .rev-actions { grid-column: 1; grid-row: auto; justify-content: flex-start; }
+  }
+  /* A phone's width has no room for the buttons beside the name. */
+  @media (max-width: 480px) {
+    .rev, .local .rev { grid-template-columns: minmax(0, 1fr); }
+    .rev-actions { grid-column: 1; grid-row: auto; justify-content: flex-start; margin-top: 4px; }
   }
 
   .menu-wrap { position: relative; }

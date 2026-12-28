@@ -131,9 +131,9 @@ describe("Book setup → Online", () => {
     expect([...order].sort((a, b) => a - b)).toEqual(order);
   });
 
-  test("Version history is a screen of its own, opened from the open draft's row, never in the editor pane", () => {
+  test("Version history is a screen of its own, opened from a draft's row, never in the editor pane", () => {
     const rev = markup("lib/components/RevisionsList.svelte");
-    expect(rev).toContain("onclick={onBrowseVersions}>Version history</button>");
+    expect(rev).toContain("onclick={() => onBrowseVersions(r.current ? undefined : r.name)}>Version history</button>");
     expect(rev).not.toContain("<ProjectActivityView");
     const page = read("routes/+page.svelte");
     expect(page).toContain("<VersionHistoryView");
@@ -194,7 +194,7 @@ describe("Version history", () => {
   const view = markup("lib/components/VersionHistoryView.svelte");
 
   test("the screen: versions on the left, the selected one's Changes or Pages, a restore that says it is the whole book", () => {
-    expect(view).toContain("Version history</h1>");
+    expect(view).toContain("/> Version history{revision");
     expect(view).toContain("Restore the whole book to this version…");
     expect(read("lib/components/VersionHistoryView.svelte")).toContain("Restored the whole book to");
     expect(view).toContain(">Changes</button>");

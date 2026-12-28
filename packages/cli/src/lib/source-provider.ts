@@ -122,6 +122,8 @@ export interface ListHistoryOptions {
    * The returned page starts strictly after it (newest-first order).
    */
   before?: string;
+  /** Another revision's history, by name: every version of it, on this computer or only in the online copy. The open one's when omitted. */
+  revision?: string;
 }
 
 /** One page of version history (see {@link SourceProvider.listHistoryPage}). */
@@ -709,15 +711,23 @@ class LocalGitSourceProvider implements SourceProvider {
     const before = options.before;
     const cache = await gitReadCache(dir);
     try {
-      // Whole-repo history (a project is its git repo), walked from HEAD.
-      const head = await git.resolveRef({ fs, dir, ref: "HEAD" });
+      // Whole-repo history (a project is its git repo), walked from HEAD, or from
+      // where another revision is on this computer and online.
+      let heads: string[];
+      if (options.revision === undefined) {
+        heads = [await git.resolveRef({ fs, dir, ref: "HEAD" })];
+      } else {
+        const { local, online } = await readRevisionRefs(dir);
+        heads = [...new Set([local.get(options.revision), online.get(options.revision)])].filter((tip) => tip !== undefined);
+      }
+      const head = heads.join();
       let walk: HistoryWalk;
       const saved = lastHistoryWalk;
       if (before && saved?.dir === dir && saved.head === head && saved.last === before) {
         walk = saved.walk;
         lastHistoryWalk = null;
       } else {
-        walk = await startHistoryWalk(dir, cache, [head]);
+        walk = await startHistoryWalk(dir, cache, heads);
         if (before) {
           // No saved walk to carry on (asked out of turn, or HEAD moved): walk
           // to the cursor. A garbage/expired one must not crash the view.
