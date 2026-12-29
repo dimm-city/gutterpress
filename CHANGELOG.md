@@ -7,6 +7,12 @@ This project follows [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- **The marker parser is an entry of its own, `gutterpress/markers`.** Another program can parse
+  `@marker` … `@end-marker` blocks with its own markdown-it and options (`html: false` included)
+  by importing the markdown-it plugin, `buildDeclaredMarkerRegistry` and `MARKER_CSS` from it,
+  without loading the renderer, MathJax or any Node built-in. Nothing in Gutterpress's own
+  output changes. (#576)
+
 - **Linux: AppImage managers can find Gutterpress updates.** The AppImage's desktop entry now
   names the project page and the GitHub repository its releases are published in
   (`X-AppImage-Homepage`, `X-AppImage-UpdateURL`), beside the version it already carried.
@@ -41,6 +47,9 @@ This project follows [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 
+- **A quoted marker argument can't add an HTML attribute of its own.** `@callout "x title=a"` wrote
+  a separate `title` on the block, and any other attribute the same way. It is now kept as a class
+  name and reported, like other arguments a marker can't read.
 - **Buttons, tabs and fields use the app's font.** Many were drawn in Arial.
 - **The selected row in the table of contents can be read in the light theme.**
 - **Green text and icons can be read in the dark theme**, such as the **New** tag on Online.

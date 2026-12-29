@@ -54,6 +54,25 @@ is a Bun monorepo, its generated `dist/` is not committed, and the repository
 root is not the published CLI package. Use one of the installs above, or clone
 the repository and run `bun install` when contributing to Gutterpress itself.
 
+### The marker parser in another program
+
+A program that renders a book's Markdown itself, such as a web site that shows text copied from a
+book, can use Gutterpress's marker parser (`@page`, `@section`, `@callout` … `@end-callout` and the
+markers a plugin declares) without the renderer:
+
+```js
+import MarkdownIt from "markdown-it";
+import gutterpressMarkers, { buildDeclaredMarkerRegistry, MARKER_CSS } from "gutterpress/markers";
+
+const declaredMarkers = buildDeclaredMarkerRegistry([{ pluginName: "my-plugin", markers }]);
+const md = new MarkdownIt({ html: false }).use(gutterpressMarkers, { declaredMarkers });
+```
+
+`gutterpress/markers` imports nothing: it loads no MathJax, no print pipeline and no Node
+built-in, and it leaves every markdown-it option to the caller. `markdown-it` itself is the
+caller's own dependency. Installing the `gutterpress` package still installs all of its
+dependencies.
+
 ## System requirements
 
 The CLI needs a Chromium-based browser for PDF generation, and a few external tools for PDF post-processing and validation depending on which features you use. See [User Guide: Chapter 7 — System Setup](https://github.com/dimm-city/gutterpress/blob/main/examples/gutterpress-user-guide/07-system-setup.md) for the full per-feature requirements matrix.

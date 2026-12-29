@@ -39,6 +39,10 @@
     "./render": {
       "types": "./dist/render.d.ts",
       "default": "./dist/render.js"
+    },
+    "./markers": {
+      "types": "./dist/markers.d.ts",
+      "default": "./dist/markers.js"
     }
   },
   "files": [
@@ -49,7 +53,7 @@
   "scripts": {
     "build:engine": "bun scripts/build-engine-bundles.mjs",
     "prepare": "bun run build:engine",
-    "build:library": "bun run build:engine && rimraf dist && bun build src/index.ts src/api/index.ts --target=node --packages=external --splitting --outdir=dist && bun build src/render.ts --target=node --packages=external --outdir=dist && node scripts/check-render-pure.mjs && tsc -p tsconfig.build.json",
+    "build:library": "bun run build:engine && rimraf dist && bun build src/index.ts src/api/index.ts --target=node --packages=external --splitting --outdir=dist && bun build src/render.ts src/markers.ts --target=node --packages=external --outdir=dist && node scripts/check-render-pure.mjs && tsc -p tsconfig.build.json",
     "build": "bun run build:library && bun build src/cli.ts --target=node --packages=external --splitting --outdir=dist",
     "prepublishOnly": "bun run build",
     "test": "bun test",
