@@ -24,8 +24,8 @@ jobs:
         # No install is needed. Remove each exception once the package can move
         # to a patched release (`bun audit` with no --ignore lists what is left).
         # Each is in a dependency whose latest release still asks for the old
-        # major; bun has no per-parent overrides, and a global override to the
-        # patched major would break that dependency:
+        # major, and a global override to the patched major would break that
+        # dependency:
         # - tar 7 (fixed only in 8, ESM-only with a new API): through the desktop
         #   build tools electron-builder (app-builder-lib) and @electron/rebuild
         #   (node-gyp), which `require("tar")` 7 and extract only Electron's and
