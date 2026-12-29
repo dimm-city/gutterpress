@@ -100,7 +100,7 @@
       {/if}
     </span>
   </div>
-  <p class="hint">Extensions add things you can type, like callouts or math, and extra looks. They load in this order: one lower in the list wins where two disagree. Your stylesheet always comes last.</p>
+  <p class="hint">Things you can type, like callouts or math, and extra looks.{#if controller.entries.length > 1}{" "}Where two disagree, the one lower in the list wins.{/if}</p>
   {#if hasNpm}
     <div class="prerelease-row">
       <div class="prerelease-text">
@@ -227,7 +227,7 @@
   {#if controller.unlistedLooks.length > 0}
     <!-- The one-click way to stack a second look (the Look tab chooses one). -->
     <h4 class="subhead">Built-in looks</h4>
-    <p class="hint">Add one to use it together with your book's look. It goes last in the list, so it wins where the two disagree.</p>
+    <p class="hint">Add one to use it together with your book's look.</p>
     <ul class="add-list extras looks">
       {#each controller.unlistedLooks as x (x.use)}
         <li>
@@ -328,20 +328,6 @@
   .update-badge { padding: 1px 7px; border-radius: 9px; font-size: 12px; color: var(--app-link); background: var(--app-accent-subtle); }
   .pick-status { color: var(--app-text-muted); }
 
-  /* The switch is Settings' (SettingsView.svelte): a native checkbox, so it
-     keeps the keyboard and the accessibility of one; the thumb's side says on
-     or off, not colour alone, and off keeps 3:1 against the page in both themes. */
-  input[role="switch"] {
-    appearance: none; flex-shrink: 0; position: relative; width: 36px; height: 20px; margin: 0;
-    border: 1px solid var(--app-text-muted); border-radius: 10px; background: transparent; cursor: pointer;
-  }
-  input[role="switch"]::before {
-    content: ""; position: absolute; top: 3px; left: 3px; width: 12px; height: 12px;
-    border-radius: 50%; background: var(--app-text-muted); transition: transform 0.15s;
-  }
-  input[role="switch"]:checked { background: var(--app-focus-ring); border-color: var(--app-focus-ring); }
-  input[role="switch"]:checked::before { top: 1px; left: 1px; width: 16px; height: 16px; background: var(--app-text-on-accent); transform: translateX(16px); }
-  input[role="switch"]:focus-visible { outline: 2px solid var(--app-focus-ring); outline-offset: 2px; }
   /* "Show details" on a failing row. */
   .status-raw > summary { font-size: 12px; color: var(--app-text-muted); cursor: pointer; user-select: none; }
   .status-raw > pre { margin: 4px 0 0; padding: 6px; font-size: 11px; color: var(--app-text-muted); background: var(--app-control-bg); border: 1px solid var(--app-border); border-radius: 4px; white-space: pre-wrap; word-break: break-word; }
@@ -366,7 +352,7 @@
   .result-added { flex-shrink: 0; min-width: 46px; padding: 5px 0; font-size: 12px; text-align: center; color: var(--app-text-muted); }
 
   .add-row { align-items: center; }
-  .add-label { flex-shrink: 0; width: 96px; font-size: 12.5px; color: var(--app-text-secondary); }
+  .add-label { flex-shrink: 0; width: 96px; font-size: 13px; color: var(--app-text-secondary); }
   .add-row .link { white-space: nowrap; }
   /* Narrow beside the name; beats the shared `.add-row .input { flex: 1 }`, which can load after this. */
   .add-row .input.export-input { flex: 0 0 130px; }

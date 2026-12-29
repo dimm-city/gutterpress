@@ -321,7 +321,7 @@ export class SyncController {
     if (discovered) {
       const t = this.deps.toast();
       const message = "New changes are online for this book.";
-      if (t?.show) t.show(message, "info", 0, { label: "Get changes", onClick: () => void this.handleGetLatest() }, NEW_ONLINE_KEY);
+      if (t?.show) t.show(message, "info", 0, { label: "Get latest", onClick: () => void this.handleGetLatest() }, NEW_ONLINE_KEY);
       else t?.info?.(`${message} Click the status at the bottom left to get them.`);
     }
     // On another draft, the same check looks at the Main draft (#524): when it has
@@ -440,7 +440,7 @@ export class SyncController {
    */
   applyConvergeReport(combinedFiles?: string[], keptBothFiles?: KeptBothFile[], ambient = false): boolean {
     const t = this.deps.toast();
-    // The host's own passes get their own keys, so a manual Back up or Get changes error is never replaced by them.
+    // The host's own passes get their own keys, so a manual Send now or Get latest error is never replaced by them.
     const outcomeKey = ambient ? CONVERGE_AMBIENT_KEY : OUTCOME_KEY;
     let shown = false;
     if (combinedFiles && combinedFiles.length > 0) {

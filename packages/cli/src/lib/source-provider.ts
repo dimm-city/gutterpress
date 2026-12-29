@@ -122,6 +122,8 @@ export interface ListHistoryOptions {
    * The returned page starts strictly after it (newest-first order).
    */
   before?: string;
+  /** Another revision's history, by name: every version of it, on this computer or only in the online copy. The open one's when omitted. */
+  revision?: string;
 }
 
 /** One page of version history (see {@link SourceProvider.listHistoryPage}). */
@@ -709,15 +711,23 @@ class LocalGitSourceProvider implements SourceProvider {
     const before = options.before;
     const cache = await gitReadCache(dir);
     try {
-      // Whole-repo history (a project is its git repo), walked from HEAD.
-      const head = await git.resolveRef({ fs, dir, ref: "HEAD" });
+      // Whole-repo history (a project is its git repo), walked from HEAD, or from
+      // where another revision is on this computer and online.
+      let heads: string[];
+      if (options.revision === undefined) {
+        heads = [await git.resolveRef({ fs, dir, ref: "HEAD" })];
+      } else {
+        const { local, online } = await readRevisionRefs(dir);
+        heads = [...new Set([local.get(options.revision), online.get(options.revision)])].filter((tip) => tip !== undefined);
+      }
+      const head = heads.join();
       let walk: HistoryWalk;
       const saved = lastHistoryWalk;
       if (before && saved?.dir === dir && saved.head === head && saved.last === before) {
         walk = saved.walk;
         lastHistoryWalk = null;
       } else {
-        walk = await startHistoryWalk(dir, cache, [head]);
+        walk = await startHistoryWalk(dir, cache, heads);
         if (before) {
           // No saved walk to carry on (asked out of turn, or HEAD moved): walk
           // to the cursor. A garbage/expired one must not crash the view.
@@ -1202,7 +1212,7 @@ export async function repairInterruptedSwitchUnlocked(dir: string): Promise<stri
     if (unreadable) message += " The record of the interrupted change could not be read, so any leftover files from it were kept.";
     if (kept) {
       message +=
-        " A copy of the files as they were before this repair was kept. Book setup → Online → Drafts lists it, " +
+        " A copy of the files as they were before this repair was kept. Book setup → Drafts lists it, " +
         "where you can put back the files you changed or discard it.";
     }
     if (left.length) {
@@ -1272,7 +1282,7 @@ export async function unfinishedSwitchState(projectDir: string): Promise<Unfinis
   return {
     message:
       "This book is part-way through switching revisions, so its files may be a mix of two revisions and " +
-      "it can't be built or saved yet. In Gutterpress, Book setup → Online → Drafts says how to put it right.",
+      "it can't be built or saved yet. In Gutterpress, Book setup → Drafts says how to put it right.",
     ...(copy ? { copy } : {}),
   };
 }
@@ -1480,7 +1490,7 @@ export async function restoreRepairCopy(
     await repairInterruptedSwitchUnlocked(dir).catch(() => undefined);
     if (fs.existsSync(switchJournalPath(dir))) {
       throw new Error(
-        "This book is still part-way through switching revisions. Put that right first (Book setup → Online → Drafts), then restore from the copy.",
+        "This book is still part-way through switching revisions. Put that right first (Book setup → Drafts), then restore from the copy.",
       );
     }
     const files = await changedInCopy(dir, copy);
@@ -1621,7 +1631,7 @@ export async function restoreVersionWithBackup(
 // ── Revisions (#273, #448) ───────────────────────────────────────────────────
 //
 // A book can hold several revisions of itself (git branches): separate lines of
-// work such as "Second edition". Book setup → Online lists them, says where
+// work such as "Second edition". Book setup → Drafts lists them, says where
 // each is kept, and starts, switches, renames and deletes them. A revision counts
 // whether or not it exists on this computer yet: one that so far lives only in
 // the online copy is switched to by creating the local branch from it, which is

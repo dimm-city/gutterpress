@@ -112,6 +112,7 @@ export type StatusActionId =
   | "update"
   | "try-again"
   | "open-backup"
+  | "open-drafts"
   | "turn-on-history"
   | "save-version"
   | "open-problems";
@@ -239,10 +240,10 @@ export function statusLine(i: StatusLineInput): StatusLine {
       key: "switch-paused",
       right: "Saving is paused — see Drafts",
       title: "Switching drafts didn't finish, so saving is paused. Click for what you can do.",
-      detail: "Switching drafts didn't finish, so saving and building are paused. Book setup → Online → Drafts lets you put the book back, or keep the files as they are.",
+      detail: "Switching drafts didn't finish, so saving and building are paused. Book setup → Drafts lets you put the book back, or keep the files as they are.",
       icon: "triangle-alert",
       tone: "warn",
-      primary: { id: "open-backup", label: "Open Drafts" },
+      primary: { id: "open-drafts", label: "Open Drafts" },
     });
   }
   // 2. Autosave off: the author's own Save is the fix.
@@ -364,7 +365,7 @@ export function statusLine(i: StatusLineInput): StatusLine {
         detail: "Both this computer and the online copy have changes the other lacks. Updating gets theirs, then sends yours.",
         icon: "cloud",
         tone: "plain",
-        primary: { id: "update", label: "Get theirs, then send" },
+        primary: { id: "update", label: "Get latest and send" },
       });
     }
     if (behind) {
@@ -375,7 +376,7 @@ export function statusLine(i: StatusLineInput): StatusLine {
         detail: "Someone, or another computer, changed this book online. Getting the changes leaves your own as they are.",
         icon: "cloud-download",
         tone: "plain",
-        primary: { id: "get-changes", label: "Get the changes" },
+        primary: { id: "get-changes", label: "Get latest" },
       });
     }
     if (ahead) {

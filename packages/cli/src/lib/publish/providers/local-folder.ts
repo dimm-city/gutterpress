@@ -68,6 +68,6 @@ export const localFolderProvider: PublishProvider = {
     if (path.resolve(dest) !== path.resolve(req.artifact.path)) {
       await cp(req.artifact.path, dest, { recursive: true });
     }
-    return { kind: "published" as const, detail: `Saved to ${dest}` };
+    return { kind: "published" as const, path: dest, detail: `Saved to ${dest}` };
   },
 };

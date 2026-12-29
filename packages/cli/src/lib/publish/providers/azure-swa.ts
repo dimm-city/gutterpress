@@ -30,7 +30,7 @@ const info: PublishProviderInfo = {
   ...targetInfo("azure-swa"),
   kind: "api",
   description:
-    "Deploy the HTML export as a website on Azure Static Web Apps (requires the SWA CLI).",
+    "Put the book online as a website. Needs Azure's SWA CLI on this computer.",
   configFields: [{ key: "env", label: "Environment", placeholder: "production" }],
   credential: {
     required: true,

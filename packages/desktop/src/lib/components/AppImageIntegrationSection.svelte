@@ -135,13 +135,9 @@
   .group { margin-bottom: 20px; }
   h3 {
     margin: 0 0 8px;
-    padding-bottom: 6px;
-    border-bottom: 1px solid var(--app-border-subtle);
-    font-size: 10.5px;
+    font-size: 14px;
     font-weight: 600;
-    text-transform: uppercase;
-    color: var(--app-text-muted);
-    letter-spacing: 0.09em;
+    color: var(--app-text);
   }
   .row {
     display: grid;

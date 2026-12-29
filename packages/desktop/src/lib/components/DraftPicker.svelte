@@ -1,5 +1,5 @@
 <script lang="ts">
-  /** Quick access to the same drafts and safe actions as Book setup → Online. */
+  /** Quick access to the same drafts and safe actions as Book setup → Drafts. */
   import { onMount, tick } from "svelte";
   import Icon from "#lib/components/Icon.svelte";
   import { api, type RevisionList } from "#lib/api.ts";

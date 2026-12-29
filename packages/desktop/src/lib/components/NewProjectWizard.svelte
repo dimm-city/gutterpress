@@ -1,6 +1,7 @@
 <script lang="ts">
   import { tick } from "svelte";
   import Icon from "#lib/components/Icon.svelte";
+  import Steps from "#lib/components/Steps.svelte";
   import { api } from "#lib/api.ts";
   import type { TemplateInfo } from "#lib/api.ts";
   import { dialogBehavior, guardedClose, FOCUSABLE } from "#lib/dialog.ts";
@@ -386,19 +387,10 @@
       <button class="dlg-close" onclick={close} disabled={creating} title="Close (Esc)" aria-label="Close"><Icon name="x" size={16} /></button>
     </header>
 
-    <ol class="steps" aria-label="New book steps">
-      {#each STEPS as label, i (label)}
-        <li class:done={step > i} class:current={step === i} aria-current={step === i ? "step" : undefined}>
-          <span class="step-dot">{#if step > i}<Icon name="check" size={12} /><span class="dlg-sr-only">Completed:</span>{:else}{i + 1}{/if}</span>
-          <span class="step-label">{label}</span>
-        </li>
-      {/each}
-    </ol>
+    <div class="step-bar"><Steps steps={STEPS} current={step} label="New book steps" /></div>
 
     <div class="dialog-body" bind:this={bodyEl}>
       {#if step === 0}
-        <p class="lead">Let's set up your book. You can change any of this later.</p>
-
         <label class="field" for="np-name">
           <span>What's your book called?</span>
           <input
@@ -444,7 +436,7 @@
                   />
                   <span class="template-label">
                     {tpl.label}
-                    {#if tpl.kind === "custom"}<em class="template-tag">custom</em>{/if}
+                    {#if tpl.kind === "custom"}<span class="template-tag">Yours</span>{/if}
                   </span>
                   <span class="template-desc">{tpl.description}</span>
                   {#if picked}<span class="template-check"><Icon name="check" size={12} /></span>{/if}
@@ -486,9 +478,6 @@
           </div>
           {#if selectedPreset === "custom"}
             <PageSizeFields idPrefix="np" bind:sizeChoice bind:widthIn bind:heightIn />
-            <p class="page-hint">
-              This is the size your book prints at and is checked against.
-            </p>
           {/if}
         </div>
 
@@ -504,7 +493,7 @@
             {#if parentDir}
               <span class="location-path" title={parentDir}>{parentDir}{folderPreview ? `/${folderPreview}` : ""}</span>
             {:else}
-              <span class="location-empty">No folder chosen yet — Create book will ask for one.</span>
+              <span class="location-empty">Or choose it when you create the book.</span>
             {/if}
           </div>
         </div>
@@ -513,7 +502,7 @@
           <input type="checkbox" bind:checked={useVersionHistory} disabled={creating} />
           <span>
             Keep version history
-            <em class="optional">(lets you go back to any earlier version — recommended)</em>
+            <em class="optional">(so you can go back to an earlier version)</em>
           </span>
         </label>
       {/if}
@@ -549,20 +538,10 @@
     /* The min height (about the tallest default step) keeps the footer, and so
        the Next button, from jumping as the writer steps through; the taller
        custom-size layout still grows the dialog up to max-height. */
-    min-height: min(540px, 80vh);
+    min-height: min(450px, 80vh);
     max-height: 80vh;
   }
-  /* Step indicator — same look as PublishWizard's. */
-  .steps {
-    list-style: none; margin: 0; padding: 10px 18px;
-    display: flex; gap: 16px;
-    border-bottom: 1px solid var(--app-border-subtle);
-  }
-  .steps li { display: flex; align-items: center; gap: 6px; font-size: 11px; color: var(--app-text-muted); white-space: nowrap; }
-  .steps li.current { color: var(--app-text); font-weight: 600; }
-  .step-dot { display: inline-flex; align-items: center; justify-content: center; width: 20px; height: 20px; border-radius: 50%; border: 1px solid var(--app-border-strong); font-size: 11px; }
-  .steps li.current .step-dot { background: var(--app-accent); color: var(--app-accent-text); border-color: var(--app-accent-border); }
-  .steps li.done .step-dot { background: var(--app-surface-hover); }
+  .step-bar { padding: 10px 18px; border-bottom: 1px solid var(--app-border-subtle); }
   .dialog-body {
     padding: 18px;
     display: flex;
@@ -571,10 +550,9 @@
     overflow-y: auto;
     flex: 1;
   }
-  .lead { margin: 0; font-size: 13px; color: var(--app-text-muted); }
   .field { display: flex; flex-direction: column; gap: 6px; }
   .field > span { font-size: 12px; color: var(--app-text-muted); font-weight: 500; }
-  .optional { font-style: italic; color: var(--app-text-muted); font-weight: 400; }
+  .optional { font-style: normal; color: var(--app-text-muted); font-weight: 400; }
   .field input[type="text"] {
     padding: 8px 10px;
     font-size: 14px;
@@ -600,21 +578,15 @@
     background: var(--app-accent); color: var(--app-accent-text);
   }
   .preset-list { grid-template-columns: 1fr 1fr 1fr; }
-  .page-hint {
-    margin: 4px 0 0;
-    font-size: 11px;
-    line-height: 1.4;
-    color: var(--app-text-muted);
-  }
   .template-label { font-size: 13px; font-weight: 600; color: var(--app-text); display: flex; align-items: center; gap: 6px; }
-  .template-tag { font-size: 10px; font-style: normal; text-transform: uppercase; letter-spacing: 0.04em; color: var(--app-text-muted); border: 1px solid var(--app-border); border-radius: 3px; padding: 0 4px; }
-  .template-desc { font-size: 11px; color: var(--app-text-muted); line-height: 1.35; }
+  .template-tag { font-size: 12px; font-weight: 400; color: var(--app-text-muted); }
+  .template-desc { font-size: 12px; color: var(--app-text-muted); line-height: 1.35; }
   /* In-body ghost buttons (Import…, Change…) sit outside .dlg-actions, so they
      restate its border geometry; colours, hover and focus ring come from
      .dlg-ghost. */
   .body-btn {
     padding: 5px 10px; font-size: 12px; border-width: 1px; border-style: solid;
-    border-radius: 5px; cursor: pointer;
+    border-radius: 6px; cursor: pointer;
   }
   .body-btn:disabled { opacity: 0.5; cursor: default; }
   .field > .body-btn { align-self: flex-start; margin-top: 2px; }
@@ -635,7 +607,7 @@
     margin-left: auto;
     padding: 4px 10px;
     font-size: 12px;
-    border-radius: 5px;
+    border-radius: 6px;
     background: var(--app-surface);
     border: 1px solid var(--app-border);
     color: var(--app-text);
@@ -664,7 +636,7 @@
     white-space: nowrap;
     min-width: 0;
   }
-  .location-empty { font-size: 12px; color: var(--app-text-muted); font-style: italic; }
+  .location-empty { font-size: 12px; color: var(--app-text-muted); }
 
   .checkbox {
     display: flex;

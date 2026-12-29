@@ -1275,7 +1275,7 @@ test("local: copies the built PDF into publish.local.dir (relative to the book),
     expect(result.ok).toBe(true);
     const dest = path.join(dir, "out", "final", path.basename(pdf));
     expect(await readFile(dest, "utf8")).toBe("%PDF-1.4 fake");
-    expect(result.outcome).toEqual({ kind: "published", detail: `Saved to ${dest}` });
+    expect(result.outcome).toEqual({ kind: "published", path: dest, detail: `Saved to ${dest}` });
   } finally {
     await rm(dir, { recursive: true, force: true });
   }

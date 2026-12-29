@@ -19,6 +19,7 @@ import {
   usualAuthor,
   onlineSummary,
   mainDraftLine,
+  whoChanged,
 } from "../../src/lib/routes/version-timeline";
 import type { SnapshotEntry, VersionEntry, VersionFileChange } from "../../src/lib/api";
 
@@ -312,21 +313,37 @@ describe("groupVersionsByDay — chronological day buckets", () => {
   });
 });
 
-describe("mainDraftLine — the Main draft's work, on another draft (#524)", () => {
+describe("whoChanged — a file's row on Online, in one sentence", () => {
   const now = new Date(2026, 10, 12, 18, 0).getTime();
-  const yesterday = new Date(2026, 10, 11, 16, 46).getTime();
-  test("counts the changes and says who made them and when", () => {
-    const line = mainDraftLine({ count: 4, authors: ["Hern"], latestAt: yesterday }, now);
-    expect(line.title).toBe("The Main draft has 4 changes this draft doesn't have yet.");
-    expect(line.by).toMatch(/^by Hern · Yesterday, /);
+  const at = now - 20 * 3_600_000;
+  const online = (over = {}) => ({ ...change("02-beta.md", "2 paragraphs changed"), author: "Grace", at, message: "Automatic version", ...over });
+  test("the author's own change, each kind", () => {
+    expect(whoChanged(change("01-alpha.md", "4 paragraphs changed"), undefined, now)).toBe("You changed 4 paragraphs");
+    expect(whoChanged(change("01-alpha.md", "changed"), undefined, now)).toBe("You changed this");
+    expect(whoChanged(change("harbor.png", "replaced", false), undefined, now)).toBe("You replaced this");
+    expect(whoChanged({ ...change("new.md", "added"), kind: "added" }, undefined, now)).toBe("You added this");
+    expect(whoChanged({ ...change("old.md", "removed"), kind: "removed" }, undefined, now)).toBe("You deleted this");
+  });
+  test("a change online: who, when, and the note saved with it, never an automatic one", () => {
+    expect(whoChanged(undefined, online(), now)).toBe("Grace changed 2 paragraphs 20 hours ago");
+    expect(whoChanged(undefined, online({ message: "Cut the storm scene" }), now)).toBe("Grace changed 2 paragraphs 20 hours ago: “Cut the storm scene”");
+    expect(whoChanged(undefined, change("02-beta.md", "2 paragraphs changed"), now)).toBe("Someone changed 2 paragraphs");
+  });
+  test("changed in both places: both, the author first", () => {
+    expect(whoChanged(change("02-beta.md"), online(), now)).toBe("You changed 1 paragraph, Grace changed 2 paragraphs 20 hours ago");
+  });
+});
+
+describe("mainDraftLine — the Main draft's work, on another draft (#524)", () => {
+  const latestAt = new Date(2026, 10, 11, 16, 46).getTime();
+  test("counts the changes and says who made them", () => {
+    expect(mainDraftLine({ count: 4, authors: ["Hern"], latestAt })).toBe("The Main draft has 4 changes by Hern this draft doesn't have yet.");
   });
   test("one change, several authors, and no author", () => {
-    expect(mainDraftLine({ count: 1, authors: [], latestAt: yesterday }, now).title).toBe("The Main draft has 1 change this draft doesn't have yet.");
-    expect(mainDraftLine({ count: 3, authors: ["Hern", "Grace", "Ada"], latestAt: yesterday }, now).by).toMatch(/^by Hern, Grace and Ada · /);
-    expect(mainDraftLine({ count: 1, authors: [], latestAt: yesterday }, now).by).toMatch(/^Yesterday, /);
+    expect(mainDraftLine({ count: 1, authors: [], latestAt })).toBe("The Main draft has 1 change this draft doesn't have yet.");
+    expect(mainDraftLine({ count: 3, authors: ["Hern", "Grace", "Ada"], latestAt })).toContain("3 changes by Hern, Grace and Ada this draft");
   });
   test("uses none of the words authors are not shown", () => {
-    const line = mainDraftLine({ count: 2, authors: ["Hern"], latestAt: yesterday }, now);
-    expect(bannedTermsIn(`${line.title} ${line.by}`)).toEqual([]);
+    expect(bannedTermsIn(mainDraftLine({ count: 2, authors: ["Hern"], latestAt }))).toEqual([]);
   });
 });

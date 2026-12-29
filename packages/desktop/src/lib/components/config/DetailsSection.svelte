@@ -303,7 +303,7 @@
 
   .size-fields { display: flex; flex-direction: column; gap: 4px; padding-left: 24px; }
   .margin-fields { display: flex; flex-wrap: wrap; gap: 8px 18px; }
-  .margin-field { display: flex; align-items: center; gap: 6px; font-size: 12.5px; color: var(--app-text-secondary); }
+  .margin-field { display: flex; align-items: center; gap: 6px; font-size: 13px; color: var(--app-text-secondary); }
   .margin-field .input { width: 76px; padding: 5px 7px; }
 
   /* 24 px icon buttons without borders (WCAG 2.5.8). */
@@ -311,20 +311,17 @@
   .icon-btn:hover:not(:disabled) { color: var(--app-text); background: var(--app-surface-hover); }
 
   /* ── Chapters ── */
-  .chapters { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 2px; }
-  .chapter {
-    display: flex; align-items: center; gap: 8px; padding: 3px 6px;
-    border: 1px solid var(--app-border); border-radius: 6px; background: var(--app-surface-sunken);
-    cursor: grab;
-  }
-  .chapter.out { cursor: default; padding-left: 27px; }
+  .chapters { list-style: none; margin: 0; padding: 0; border: 1px solid var(--app-border); border-radius: 6px; background: var(--app-surface-sunken); }
+  .chapter { display: flex; align-items: center; gap: 8px; padding: 4px 8px; cursor: grab; }
+  .chapter + .chapter { border-top: 1px solid var(--app-border-subtle); }
+  .chapter.out { cursor: default; padding-left: 29px; }
   .chapter.dragging { opacity: 0.5; }
-  .chapter.drop-target { border-color: var(--app-accent-border); background: var(--app-accent-subtle); }
+  .chapter.drop-target { background: var(--app-accent-subtle); }
   .grip { display: inline-flex; color: var(--app-text-muted); flex-shrink: 0; }
   .chapter input { margin: 0; flex-shrink: 0; }
   .chapter-title { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13px; color: var(--app-text); }
   .chapter-file { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-family: var(--app-font-mono); font-size: 11px; color: var(--app-text-muted); }
-  .missing { flex-shrink: 0; font-size: 11.5px; color: var(--app-warning-text); }
+  .missing { flex-shrink: 0; font-size: 12px; color: var(--app-warning-text); }
   .row-move { display: inline-flex; gap: 2px; flex-shrink: 0; }
   .template { flex-wrap: wrap; }
 </style>

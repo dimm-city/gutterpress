@@ -1,4 +1,5 @@
-import type { SnapshotEntry, VersionChanges, VersionEntry, VersionFileChange } from "#lib/api.ts";
+import type { ComparedFile, SnapshotEntry, VersionChanges, VersionEntry, VersionFileChange } from "#lib/api.ts";
+import { agoFull } from "#lib/format.ts";
 
 /**
  * Writer-facing view helpers for the "Version history" timeline
@@ -330,13 +331,31 @@ export function whenShort(ms: number, now: number): string {
 
 // ── Book setup → Online ──────────────────────────────────────────────────────
 
+/** One file's change as the Online tab's row says it: "changed 2 paragraphs", "added this". */
+function did(f: { kind: string; hint: string }): string {
+  if (f.kind === "added") return "added this";
+  if (f.kind === "removed") return "deleted this";
+  if (f.hint === "replaced") return "replaced this";
+  return /^\d.* changed$/.test(f.hint) ? `changed ${f.hint.replace(/ changed$/, "")}` : "changed this";
+}
+
 /**
- * The Online tab's line for work the Main draft has and the open draft has not
- * (#524): "The Main draft has 4 changes this draft doesn't have yet." and
- * "by Hern · Yesterday, 4:46 PM".
+ * Who changed a file, and how, in one sentence: "You changed 1 paragraph, Grace changed 2 paragraphs
+ * 20 hours ago: “Wrote the ending”". The words in quotes are the note saved with the online change, if any.
  */
-export function mainDraftLine(m: { count: number; authors: string[]; latestAt: number }, now: number): { title: string; by: string } {
-  const title = `The Main draft has ${m.count} ${m.count === 1 ? "change" : "changes"} this draft doesn't have yet.`;
+export function whoChanged(here: ComparedFile | undefined, online: ComparedFile | undefined, now: number): string {
+  const note = online?.message ? versionDescription(online.message) : null;
+  return [
+    here ? `You ${did(here)}` : "",
+    online ? `${online.author || "Someone"} ${did(online)}${online.at ? ` ${agoFull(online.at, now)}` : ""}${note ? `: “${note}”` : ""}` : "",
+  ].filter(Boolean).join(", ");
+}
+
+/**
+ * The Online tab's line for work the Main draft has and the open draft has not (#524):
+ * "The Main draft has 4 changes by Grace this draft doesn't have yet."
+ */
+export function mainDraftLine(m: { count: number; authors: string[]; latestAt: number }): string {
   const who = m.authors.length > 1 ? `${m.authors.slice(0, -1).join(", ")} and ${m.authors[m.authors.length - 1]}` : m.authors[0];
-  return { title, by: `${who ? `by ${who} · ` : ""}${whenShort(m.latestAt, now)}` };
+  return `The Main draft has ${m.count} ${m.count === 1 ? "change" : "changes"}${who ? ` by ${who}` : ""} this draft doesn't have yet.`;
 }

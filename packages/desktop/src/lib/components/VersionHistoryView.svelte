@@ -2,9 +2,10 @@
   /**
    * VersionHistoryView — the book's Version history as a screen of its own
    * (#448): the versions down the left, the selected one on the right, the
-   * way word processors show it. It opens on the newest version (or the one
-   * clicked in Online copy) with its first changed text file already
-   * compared, so there is always something to read.
+   * way word processors show it. It opens on the newest version with its
+   * first changed text file already compared, so there is always something to
+   * read. It shows the open draft's versions, or another draft's
+   * (`revision`): everything but restoring works there without switching.
    *
    * The list: grouped by day, and within a day a run of automatic versions
    * folds into an editing session ("Editing · 14 automatic saves") that names
@@ -45,6 +46,7 @@
   import { dialogBehavior } from "#lib/dialog.ts";
   import { friendlyHostError } from "#lib/errors.ts";
   import type { PreviewClient } from "#lib/preview-client.ts";
+  import { draftName } from "#lib/revision-name.ts";
   import { VersionChangesController } from "#lib/routes/version-changes-controller.svelte.ts";
   import {
     changedSummary,
@@ -68,20 +70,20 @@
 
   let {
     projectDir,
+    revision,
     hasRemote = false,
     logFilePath = null,
-    initialId = null,
     onClose,
     onRestored,
     onGetLatest,
   }: {
     projectDir: string;
+    /** Another draft than the open one, by its stored name: its versions, here or online, are listed and none can be restored. */
+    revision?: string;
     /** The book has an online copy, so the screen says what is there and not here yet. */
     hasRemote?: boolean;
     /** The newest operation log, for Technical details. */
     logFilePath?: string | null;
-    /** The version to select on open (a recent one clicked in Online copy); the newest otherwise. */
-    initialId?: string | null;
     onClose: () => void;
     /** A version was restored: the parent reloads the open editor and preview from disk. */
     onRestored?: () => void;
@@ -169,13 +171,13 @@
     loading = true;
     error = null;
     try {
-      // Online started reading this page when it opened, so it is usually already here.
-      const page = await changesOf.listFirst(onlineCopy.takeVersionsPage(projectDir) ?? api.vcs.listSnapshotsPage(projectDir));
+      // Drafts started reading the open draft's page when it opened, so it is usually already here.
+      const page = await changesOf.listFirst((!revision && onlineCopy.takeVersionsPage(projectDir)) || api.vcs.listSnapshotsPage(projectDir, { revision }));
       entries = page.entries;
       hasMore = page.hasMore;
       const keep = selected && [...entries, ...online].find((e) => e.id === selected!.id);
-      // The screen opens on something: the version kept from before, the one asked for, or the newest.
-      void select(keep ?? entries.find((e) => e.id === initialId) ?? entries[0] ?? null);
+      // The screen opens on something: the version kept from before, or the newest.
+      void select(keep ?? entries[0] ?? null);
     } catch (e) {
       error = friendlyHostError(e instanceof Error ? e.message : String(e));
     } finally {
@@ -189,7 +191,7 @@
     loadingOlder = true;
     olderError = null;
     try {
-      const page = await changesOf.listFirst(api.vcs.listSnapshotsPage(projectDir, { before: last.id }));
+      const page = await changesOf.listFirst(api.vcs.listSnapshotsPage(projectDir, { before: last.id, revision }));
       entries = [...entries, ...page.entries];
       hasMore = page.hasMore;
       if (query.trim()) checkAll();
@@ -223,13 +225,6 @@
   async function loadOnline(): Promise<void> {
     // The Online tab checked a moment ago, as a rule: its check is reused rather than asked again.
     online = (await api.vcs.onlineVersions(projectDir, { maxAgeMs: onlineCopy.FRESH_MS }).catch(() => null))?.entries ?? [];
-    // Opened on a version that is online only (a Coming down row in the Online tab): it is
-    // listed only now, so select it, unless the author has chosen another meanwhile.
-    const asked = online.find((e) => e.id === initialId);
-    if (asked && (!selected || selected.id === entries[0]?.id)) {
-      onlineOpen = true;
-      void select(asked);
-    }
   }
 
   /** Get them: the page's get-latest pass, then the list again with what came in. */
@@ -383,7 +378,8 @@
 
   onMount(() => {
     // The online copy is checked once the list is shown, so it never holds the list up.
-    void loadHistory().then(() => (hasRemote ? loadOnline() : undefined));
+    // Another draft's list has its online versions already.
+    void loadHistory().then(() => (hasRemote && !revision ? loadOnline() : undefined));
   });
   onDestroy(() => {
     observer?.disconnect();
@@ -482,7 +478,7 @@
     <button class="vh-icon drawer-toggle" aria-expanded={drawerOpen} aria-controls="vh-list" onclick={() => (drawerOpen = !drawerOpen)} title="Show the versions">
       <Icon name="panel-left" size={16} /> <span>Versions</span>
     </button>
-    <h1 id="vh-title"><Icon name="history" size={18} /> Version history</h1>
+    <h1 id="vh-title"><Icon name="history" size={18} /> Version history{revision ? `: ${draftName(revision)}` : ""}</h1>
     <button class="vh-icon" onclick={onClose} aria-label="Close version history" title="Back to Book setup (Esc)"><Icon name="x" size={16} /></button>
   </header>
 
@@ -505,7 +501,7 @@
         <div class="chips" role="group" aria-label="Show">
           <button class:on={filter === "all"} aria-pressed={filter === "all"} onclick={() => (filter = "all")}>All</button>
           <button class:on={filter === "named"} aria-pressed={filter === "named"} onclick={() => (filter = "named")}>Named</button>
-          {#if hasRemote}
+          {#if localCount > 0 || filter === "local"}
             <button class:on={filter === "local"} aria-pressed={filter === "local"} onclick={() => (filter = "local")}>Not online yet · {localCount}</button>
           {/if}
         </div>
@@ -594,26 +590,30 @@
               {/if}
             </p>
           </div>
-          <div class="restore">
-            <button
-              class="app-btn app-btn-ghost"
-              aria-expanded={confirming}
-              disabled={selectedOnline}
-              title={selectedOnline ? "Get this version onto this computer first" : undefined}
-              onclick={() => (confirming = !confirming)}
-            >Restore the whole book to this version…</button>
-            {#if confirming}
-              <div class="confirm" role="group" aria-label="Restore the whole book to this version?">
-                <p><strong>Restore the whole book to this version?</strong></p>
-                <p>Every file goes back to how it was on {when(selected.timestamp)}. Your current work is saved as a version first.</p>
-                {#if restoreError}<p class="error-text" role="alert">{restoreError}</p>{/if}
-                <div class="confirm-actions">
-                  <button class="app-btn app-btn-ghost" onclick={() => (confirming = false)} disabled={restoring}>Cancel</button>
-                  <button class="app-btn app-btn-primary" onclick={() => void restore()} disabled={restoring}>{restoring ? "Restoring…" : "Restore the whole book"}</button>
+          {#if revision}
+            <p class="meta">To restore this version, switch to this draft first.</p>
+          {:else}
+            <div class="restore">
+              <button
+                class="app-btn app-btn-ghost"
+                aria-expanded={confirming}
+                disabled={selectedOnline}
+                title={selectedOnline ? "Get this version onto this computer first" : undefined}
+                onclick={() => (confirming = !confirming)}
+              >Restore the whole book to this version…</button>
+              {#if confirming}
+                <div class="confirm" role="group" aria-label="Restore the whole book to this version?">
+                  <p><strong>Restore the whole book to this version?</strong></p>
+                  <p>Every file goes back to how it was on {when(selected.timestamp)}. Your current work is saved as a version first.</p>
+                  {#if restoreError}<p class="error-text" role="alert">{restoreError}</p>{/if}
+                  <div class="confirm-actions">
+                    <button class="app-btn app-btn-ghost" onclick={() => (confirming = false)} disabled={restoring}>Cancel</button>
+                    <button class="app-btn app-btn-primary" onclick={() => void restore()} disabled={restoring}>{restoring ? "Restoring…" : "Restore the whole book"}</button>
+                  </div>
                 </div>
-              </div>
-            {/if}
-          </div>
+              {/if}
+            </div>
+          {/if}
         </div>
         {#if restored}
           <p class="restored" role="status">
@@ -685,13 +685,12 @@
     position: fixed; inset: 0; z-index: var(--app-z-sheet);
     display: flex; flex-direction: column;
     background: var(--app-bg); color: var(--app-text); outline: none;
-    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Arial, sans-serif;
   }
   .vh-head {
     display: flex; align-items: center; gap: 12px;
     padding: 12px 20px; background: var(--app-surface); border-bottom: 1px solid var(--app-border);
   }
-  .vh-head h1 { flex: 1; margin: 0; display: inline-flex; align-items: center; gap: 8px; font-size: 17px; font-weight: 700; }
+  .vh-head h1 { flex: 1; margin: 0; display: inline-flex; align-items: center; gap: 8px; font-size: 16px; font-weight: 600; }
   .vh-icon { display: inline-flex; align-items: center; gap: 6px; padding: 5px; border: 0; border-radius: 6px; background: none; font: inherit; font-size: 13px; color: var(--app-text-secondary); cursor: pointer; }
   .vh-icon:hover { background: var(--app-control-hover-bg); color: var(--app-text); }
   .vh-icon:focus-visible { outline: 2px solid var(--app-focus-ring); outline-offset: 1px; }
@@ -714,13 +713,13 @@
     background: none; color: var(--app-text-secondary); cursor: pointer;
   }
   .chips button:hover { background: var(--app-surface-hover); }
-  .chips button.on { background: var(--app-accent-subtle); border-color: var(--app-accent-border); color: var(--app-text); font-weight: 600; }
+  .chips button.on { background: var(--app-accent-subtle); border-color: var(--app-accent-border); color: var(--app-link); }
   .chips button:focus-visible { outline: 2px solid var(--app-focus-ring); outline-offset: 1px; }
   .vh-scroll { flex: 1; min-height: 0; overflow-y: auto; padding-bottom: 12px; }
 
   .banner {
     display: flex; align-items: center; gap: 4px; margin: 10px 12px 2px; padding: 4px 6px 4px 4px; border-radius: 8px;
-    background: var(--app-info-bg); border: 1px solid var(--app-info-border); color: var(--app-info-text); font-size: 12.5px;
+    background: var(--app-info-bg); border: 1px solid var(--app-info-border); color: var(--app-info-text); font-size: 13px;
   }
   .banner-toggle {
     flex: 1; min-width: 0; display: flex; align-items: center; gap: 6px; padding: 5px 6px; border: 0; border-radius: 6px;
@@ -733,17 +732,15 @@
   .get:disabled { opacity: 0.6; cursor: default; }
   .online { margin: 4px 0 6px; border-bottom: 1px solid var(--app-border-subtle); }
 
-  .day { margin: 0; padding: 14px 16px 4px; font-size: 11px; font-weight: 600; letter-spacing: 0.05em; text-transform: uppercase; color: var(--app-text-muted); }
+  .day { margin: 0; padding: 14px 16px 4px; font-size: 12px; font-weight: 600; color: var(--app-text-muted); }
   .row {
     display: grid; grid-template-columns: 16px minmax(0, 1fr) auto; column-gap: 6px; line-height: 1.4; row-gap: 1px; align-items: baseline;
-    width: 100%; padding: 6px 14px 6px 13px; border: 0; border-left: 3px solid transparent; background: none;
+    width: 100%; padding: 6px 14px 6px 16px; border: 0; background: none;
     font: inherit; font-size: 13px; text-align: left; color: var(--app-text); cursor: pointer;
   }
   .row:hover { background: var(--app-surface-hover); }
   .row:focus-visible { outline: 2px solid var(--app-focus-ring); outline-offset: -2px; }
   .row.selected, .row.session.holds { background: var(--app-accent-subtle); }
-  .row.selected { border-left-color: var(--app-accent); }
-  .row.session.holds { border-left-color: var(--app-accent); }
   .ic { display: inline-flex; align-self: start; align-items: center; justify-content: center; height: 1.4em; color: var(--app-text-muted); }
   .named .ic { color: var(--app-warning-text); }
   .t { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -755,80 +752,79 @@
   .local :global(svg) { vertical-align: -1px; }
   .row.sub { grid-template-columns: minmax(0, 1fr) auto; padding-left: 37px; }
   .row.sub .t { font-weight: 400; }
-  .row.sub.selected .t { font-weight: 600; }
   .skeleton { cursor: default; }
   .skeleton:hover { background: none; }
   .bone { display: inline-block; height: 0.8em; border-radius: 3px; background: var(--app-surface-sunken); vertical-align: middle; }
   .older { display: block; margin: 12px 16px 0; }
   .tech { display: block; margin: 14px 16px 0; }
-  .keys { margin: 0; padding: 8px 14px; border-top: 1px solid var(--app-border-subtle); font-size: 11.5px; color: var(--app-text-muted); }
-  kbd { display: inline-flex; align-items: center; min-height: 13px; margin-right: 1px; padding: 0 2px; font: 10.5px var(--app-font-mono); vertical-align: -2px; border: 1px solid var(--app-border); border-radius: 3px; background: var(--app-bg); }
+  .keys { margin: 0; padding: 8px 14px; border-top: 1px solid var(--app-border-subtle); font-size: 12px; color: var(--app-text-muted); }
+  kbd { display: inline-flex; align-items: center; min-height: 13px; margin-right: 1px; padding: 0 2px; font: 11px var(--app-font-mono); vertical-align: -2px; border: 1px solid var(--app-border); border-radius: 3px; background: var(--app-bg); }
   .scrim { display: none; }
 
   /* ── The selected version ── */
   .vh-detail { min-width: 0; min-height: 0; display: flex; flex-direction: column; }
   .dhead {
-    display: flex; align-items: flex-start; justify-content: space-between; gap: 16px;
+    display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: 10px 16px;
     padding: 14px 20px 10px; background: var(--app-surface);
   }
   .dhead h2 { margin: 0; font-size: 16px; font-weight: 600; overflow-wrap: anywhere; }
-  .meta { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 3px 0 0; font-size: 12.5px; color: var(--app-text-muted); }
+  .meta { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 3px 0 0; font-size: 13px; color: var(--app-text-muted); }
   .badge {
-    display: inline-flex; align-items: center; gap: 4px; padding: 1px 8px; border-radius: 999px; font-size: 11.5px; font-weight: 600;
+    display: inline-flex; align-items: center; gap: 4px; padding: 1px 8px; border-radius: 999px; font-size: 12px; font-weight: 600;
     background: var(--app-success-bg); border: 1px solid var(--app-success-border); color: var(--app-success-text);
   }
   .badge.local { background: var(--app-info-bg); border-color: var(--app-info-border); color: var(--app-info-text); }
   .restore { position: relative; flex-shrink: 0; }
-  .restore > .app-btn { font: inherit; font-size: 12.5px; border-radius: 6px; }
+  .restore > .app-btn { font: inherit; font-size: 13px; border-radius: 6px; }
   /* Over the content, not above it: asking never moves the page. */
   .confirm {
     position: absolute; top: calc(100% + 6px); right: 0; z-index: var(--app-z-popover); width: 340px; padding: 12px 14px;
-    border: 1px solid var(--app-border); border-radius: 8px; background: var(--app-surface-raised); box-shadow: var(--app-shadow-lg);
+    border: 1px solid var(--app-border); border-radius: 8px; background: var(--app-surface-raised); box-shadow: 0 8px 24px var(--app-shadow-lg);
     font-size: 13px; color: var(--app-text-secondary);
   }
   .confirm p { margin: 0 0 8px; line-height: 1.45; }
   .confirm strong { color: var(--app-text); }
   .confirm-actions { display: flex; justify-content: flex-end; gap: 8px; }
-  .confirm .app-btn { font: inherit; font-size: 12.5px; }
+  .confirm .app-btn { font: inherit; font-size: 13px; }
   .error-text { color: var(--app-error-text); }
   .restored {
     display: flex; align-items: center; gap: 8px; margin: 0; padding: 9px 20px;
     font-size: 13px; color: var(--app-success-text); background: var(--app-success-bg);
   }
   .restored span { flex: 1; }
-  .restored :global(svg) { flex-shrink: 0; color: var(--app-success-strong); }
+  .restored :global(svg) { flex-shrink: 0; color: var(--app-success-text); }
   .restored .link { color: inherit; }
 
   .files { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; min-height: 30px; padding: 0 20px 12px; background: var(--app-surface); border-bottom: 1px solid var(--app-border); }
   .file {
-    display: inline-flex; align-items: center; gap: 6px; max-width: 320px; padding: 4px 10px; font: inherit; font-size: 12.5px;
+    display: inline-flex; align-items: center; gap: 6px; max-width: 320px; padding: 4px 10px; font: inherit; font-size: 13px;
     border: 1px solid var(--app-border); border-radius: 6px; background: var(--app-bg); color: var(--app-text);
     overflow: hidden; text-overflow: ellipsis; white-space: nowrap; cursor: pointer;
   }
   .file:hover { background: var(--app-surface-hover); }
-  .file.on { border-color: var(--app-accent); background: var(--app-accent-subtle); font-weight: 600; }
+  .file.on { border-color: var(--app-accent-border); background: var(--app-accent-subtle); color: var(--app-link); }
   .file:focus-visible { outline: 2px solid var(--app-focus-ring); outline-offset: 1px; }
   .file :global(svg) { flex-shrink: 0; color: var(--app-text-muted); }
-  .file .n { font-weight: 400; color: var(--app-text-muted); }
+  .file .n { color: var(--app-text-muted); }
   .bone-chip { width: 120px; height: 28px; box-sizing: border-box; background: var(--app-surface-sunken); border-color: transparent; cursor: default; }
-  .more { font-size: 12.5px; color: var(--app-text-muted); }
+  .more { font-size: 13px; color: var(--app-text-muted); }
   .tabs { display: flex; gap: 2px; padding: 0 20px; background: var(--app-surface); border-bottom: 1px solid var(--app-border); }
   .tabs button {
     padding: 9px 12px; border: 0; border-bottom: 2px solid transparent; background: none;
     font: inherit; font-size: 13px; color: var(--app-text-muted); cursor: pointer;
   }
-  .tabs button.active { color: var(--app-text); font-weight: 600; border-bottom-color: var(--app-accent); }
+  .tabs button.active { color: var(--app-text); border-bottom-color: var(--app-accent); }
   .tabs button:disabled { opacity: 0.5; cursor: default; }
   .tabs button:focus-visible { outline: 2px solid var(--app-focus-ring); outline-offset: -2px; }
   .pages { flex: 1; min-height: 0; display: flex; background: var(--app-surface-sunken); }
   .pages :global(iframe) { flex: 1; width: 100%; height: 100%; border: 0; }
-  .log { flex: 1; margin: 16px 20px; padding: 12px; overflow: auto; white-space: pre-wrap; font-size: 11.5px; background: var(--app-surface); border: 1px solid var(--app-border); border-radius: 6px; }
+  .log { flex: 1; margin: 16px 20px; padding: 12px; overflow: auto; white-space: pre-wrap; font-size: 12px; background: var(--app-surface); border: 1px solid var(--app-border); border-radius: 6px; }
 
-  .muted { margin: 0; font-size: 12.5px; color: var(--app-text-muted); }
+  .muted { margin: 0; font-size: 13px; color: var(--app-text-muted); }
   .muted p { margin: 0 0 4px; }
   .pad { padding: 14px 20px; }
-  .error { margin: 0; font-size: 12.5px; color: var(--app-error-text); }
-  .link { padding: 0; border: 0; background: none; font: inherit; font-size: 12.5px; color: var(--app-link); cursor: pointer; text-decoration: underline; text-underline-offset: 2px; }
+  .error { margin: 0; font-size: 13px; color: var(--app-error-text); }
+  .link { padding: 0; border: 0; background: none; font: inherit; font-size: 13px; color: var(--app-link); cursor: pointer; text-decoration: underline; text-underline-offset: 2px; }
 
   /* ── Narrow: the list is a drawer over the version ── */
   @media (max-width: 999px) {
@@ -836,7 +832,7 @@
     .vh-body { grid-template-columns: minmax(0, 1fr); }
     .vh-list {
       position: absolute; inset: 0 auto 0 0; z-index: 2; width: min(340px, 88vw);
-      box-shadow: var(--app-shadow-lg); visibility: hidden; transform: translateX(-100%);
+      box-shadow: 4px 0 20px var(--app-shadow-md); visibility: hidden; transform: translateX(-100%);
     }
     .drawer-open .vh-list { visibility: visible; transform: none; }
     .drawer-open .scrim { display: block; position: absolute; inset: 0; z-index: 1; border: 0; background: var(--app-backdrop); }
