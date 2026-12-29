@@ -39,6 +39,7 @@
     "katex": "^0.18.2",
     "source-map-js": "^1.2.2",
     "electron-updater": { "semver": "^7.8.6" },
-    "app-builder-lib": { "semver": "^7.8.6" }
+    "app-builder-lib": { "semver": "^7.8.6", "tar": "^8.1.6" },
+    "@electron/rebuild": { "node-gyp": "^13.2.0" }
   }
 }

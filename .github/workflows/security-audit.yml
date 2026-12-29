@@ -26,47 +26,15 @@ jobs:
         # Each is in a dependency whose latest release still asks for the old
         # major, and a global override to the patched major would break that
         # dependency:
-        # - tar 7 (fixed only in 8, ESM-only with a new API): through the desktop
-        #   build tools electron-builder (app-builder-lib) and @electron/rebuild
-        #   (node-gyp), which `require("tar")` 7 and extract only Electron's and
-        #   Node's own downloads. The CLI, which extracts registry tarballs, is on
-        #   tar 8.
         # - minimatch 9 and 10 (GHSA-g3hv-75wg-m249, GHSA-c859-jr93-m5j4; fixed in
         #   11): through electron-builder and @electron/universal, and through
         #   htmlhint's glob 13. A global minimatch 11 would break eslint's
         #   `require("minimatch")` (3.x, callable export).
-        # - glob 13.0.7 (GHSA-qxr8-q827-836c, GHSA-c6wh-w8c3-cv3g; fixed in
-        #   14.0.6): only through htmlhint 1.9.2, its latest (`glob ^13`). The
-        #   CLI's own glob and rimraf are on 14.0.7.
-        # - glob 7.2.3 (GHSA-c6wh-w8c3-cv3g): through the desktop build tools
-        #   only, @electron/asar 3 (`glob ^7`) and electron-winstaller's temp
-        #   (rimraf 2). Nothing that ships uses it.
+        # - glob 13.0.7 (GHSA-qxr8-q827-836c; fixed in 14.0.6): only through
+        #   htmlhint 1.9.2, its latest (`glob ^13`). The CLI's own glob and rimraf
+        #   are on 14.0.7.
         run: >-
           bun audit
           --ignore=GHSA-g3hv-75wg-m249
           --ignore=GHSA-c859-jr93-m5j4
           --ignore=GHSA-qxr8-q827-836c
-          --ignore=GHSA-c6wh-w8c3-cv3g
-          --ignore=GHSA-25mm-r35j-6hgm
-          --ignore=GHSA-343g-5v7x-x325
-          --ignore=GHSA-3wwj-8j6r-q339
-          --ignore=GHSA-4pf9-5fpx-xmr6
-          --ignore=GHSA-5qxq-cgm8-6j7r
-          --ignore=GHSA-6wwr-g865-f46r
-          --ignore=GHSA-72fp-85cc-g945
-          --ignore=GHSA-7c32-79xj-j3jp
-          --ignore=GHSA-9239-v992-p74f
-          --ignore=GHSA-98v3-7xjr-fg83
-          --ignore=GHSA-9hmx-4f52-v64x
-          --ignore=GHSA-ffhw-4r4q-5cwv
-          --ignore=GHSA-gvrf-jx37-rjv5
-          --ignore=GHSA-hqgx-p3r3-2cfg
-          --ignore=GHSA-jmj2-9c5q-vw73
-          --ignore=GHSA-mhqm-9wj8-w7r4
-          --ignore=GHSA-mpg7-vg3p-wc3m
-          --ignore=GHSA-p96f-8xj2-g85p
-          --ignore=GHSA-ph3c-p786-j4rp
-          --ignore=GHSA-qv2w-fc3h-pm27
-          --ignore=GHSA-rgjp-p5j7-w36x
-          --ignore=GHSA-wpwg-r92p-fjjh
-          --ignore=GHSA-xm6h-2993-3ch9
