@@ -47,6 +47,9 @@ This project follows [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 
+- **A quoted marker argument can't add an HTML attribute of its own.** `@callout "x title=a"` wrote
+  a separate `title` on the block, and any other attribute the same way. It is now kept as a class
+  name and reported, like other arguments a marker can't read.
 - **Buttons, tabs and fields use the app's font.** Many were drawn in Arial.
 - **The selected row in the table of contents can be read in the light theme.**
 - **Green text and icons can be read in the dark theme**, such as the **New** tag on Online.

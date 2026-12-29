@@ -1693,6 +1693,12 @@ describe("marker mistakes are reported (not silently absorbed)", () => {
       expect(w.map((x) => x.message.match(/"([^"]+)"/)![1])).toEqual(["→", "<div>"]);
     });
 
+    test("a quoted key with a space stays one class name, not a second attribute", () => {
+      const { html, env } = renderPaged('@page "x title=a"\nHi\n');
+      expect(html).toContain('<div class="page x title=a">');
+      expect(env.layoutWarnings!.map((w) => w.type)).toEqual(["unrecognized_marker_token"]);
+    });
+
     test("an empty .class / #id token is reported rather than silently dropped", () => {
       expect(ofType("@page .\nHi\n", "unrecognized_marker_token")).toHaveLength(1);
       expect(ofType("@page #\nHi\n", "unrecognized_marker_token")).toHaveLength(1);

@@ -190,6 +190,12 @@ const KNOWN_KINDS = [
  */
 const BARE_TOKEN_RE = /^[A-Za-z0-9_][A-Za-z0-9_.:-]*$/;
 
+/**
+ * A `key=value` argument whose key can be an attribute name. Quotes let a
+ * token hold spaces, and a space in the name would start a second attribute.
+ */
+const ATTR_TOKEN_RE = /^\s*[^\s"'<>/=]+\s*=/;
+
 /** Levenshtein distance — used only for "did you mean @section?" suggestions. */
 function editDistance(a, b) {
   let prev = Array.from({ length: b.length + 1 }, (_, j) => j);
@@ -340,7 +346,7 @@ function parseMarkerLine(line, declaredWords) {
       if (!BARE_TOKEN_RE.test(t.slice(1).trim())) unknownTokens.push(t);
       continue;
     }
-    if (t.indexOf('=') > 0) continue;
+    if (ATTR_TOKEN_RE.test(t)) continue;
     if (!BARE_TOKEN_RE.test(t)) unknownTokens.push(t);
   }
 
@@ -364,12 +370,11 @@ function parseMarkerLine(line, declaredWords) {
       continue;
     }
 
-    const eq = t.indexOf('=');
-    if (eq > 0) {
+    if (ATTR_TOKEN_RE.test(t)) {
       sawExplicitAttr = true;
+      const eq = t.indexOf('=');
       const key = t.slice(0, eq).trim();
       const val = t.slice(eq + 1).trim();
-      if (!key) continue;
 
       if (key === 'class') {
         val

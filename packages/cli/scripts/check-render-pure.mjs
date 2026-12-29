@@ -20,7 +20,8 @@
 //   - any Node builtin specifier, via node:module's isBuiltin() (covers the
 //     full, version-accurate list including un-prefixed subpath forms like
 //     "fs/promises" and "tty" — never a hand-maintained set);
-//   - createRequire anywhere in the text.
+//   - createRequire anywhere in the text;
+//   - in markers.js, any import at all: it is the marker parser alone.
 // Bare external package specifiers are left external by `--packages=external`
 // and cannot be inspected here; a node-only dependency would surface the
 // moment a browser bundler resolves it, and keeping render.ts's
@@ -30,13 +31,13 @@
 // ──────────────────────────────────────────────────────────────────────────
 import { readFileSync } from "node:fs";
 import { isBuiltin } from "node:module";
-import { dirname, join, resolve } from "node:path";
+import { basename } from "node:path";
 import { fileURLToPath } from "node:url";
 
-const dist = resolve(dirname(fileURLToPath(import.meta.url)), "..", "dist");
-// gutterpress/markers (dist/markers.js) is built in the same non-split
-// invocation and held to the same rule: it is the marker parser alone.
-const entries = ["render.js", "markers.js"].map((name) => join(dist, name));
+// By package name, so a wrong or missing `exports` entry fails here too.
+const entries = ["gutterpress/render", "gutterpress/markers"].map((name) =>
+  fileURLToPath(import.meta.resolve(name)),
+);
 
 /** Collect every import/export/require specifier in the module's source. */
 function specifiersOf(source) {
@@ -61,7 +62,7 @@ for (const entry of entries) {
     console.error(`✖ ${entry} is unreadable — build incomplete?`);
     process.exit(1);
   }
-  const name = entry.slice(dist.length + 1);
+  const name = basename(entry);
   if (/createRequire/.test(source)) {
     violations.push(`${name} contains createRequire`);
   }
@@ -72,6 +73,8 @@ for (const entry of entries) {
       violations.push(
         `${name} imports relative chunk "${spec}" — it must stay a single non-split graph`,
       );
+    } else if (name === "markers.js") {
+      violations.push(`${name} imports "${spec}" — the marker parser must import nothing`);
     }
   }
 }
