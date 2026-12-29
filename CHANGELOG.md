@@ -5,6 +5,8 @@ This project follows [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.11.32] - 2026-12-29
+
 ### Added
 
 - **The marker parser is an entry of its own, `gutterpress/markers`.** Another program can parse
