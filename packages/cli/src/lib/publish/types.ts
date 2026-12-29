@@ -339,6 +339,8 @@ export type PublishOutcome =
       kind: "published";
       /** Where the published work lives (page URL / deploy URL). */
       url?: string;
+      /** The file or folder it was saved as, for a target on this computer. */
+      path?: string;
       /** Human summary ("Pushed build 42 to dimm-city/ops-manual:pdf"). */
       detail?: string;
       /** Remaining manual steps, when the API covers only part of the flow. */

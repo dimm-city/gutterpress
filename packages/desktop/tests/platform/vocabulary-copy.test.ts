@@ -62,7 +62,7 @@ describe("the screens that were reshaped use the product's words", () => {
   }
 });
 
-describe("Update, Get the changes and Send now", () => {
+describe("Get latest and Send now", () => {
   test("the status bar has no second button for getting or sending: the status does it", () => {
     const bar = read("lib/components/StatusBar.svelte");
     expect(bar).not.toContain("Updating…");
@@ -74,23 +74,26 @@ describe("Update, Get the changes and Send now", () => {
     expect(markup("lib/components/ProjectConnectionsSection.svelte")).not.toMatch(/Sync now/);
   });
 
-  test("the tab's Get latest is the one button when only the online copy has news, and quiet beside Back up now otherwise", () => {
+  test("getting has one name everywhere: the one button when only the online copy has news, quiet beside Get latest and send otherwise", () => {
     const tab = read("lib/components/ProjectConnectionsSection.svelte");
     expect(tab).toContain('"get-changes": "Get latest"');
     expect(tab).toContain('"Getting the latest…"');
-    expect(tab).toContain('<button class="quiet" onclick={() => void getLatest()}');
-    expect(read("lib/routes/sync-controller.svelte.ts")).toContain('{ label: "Get changes", onClick: () => void this.handleGetLatest() }');
+    expect(tab).toContain('<button class="ghost" onclick={() => void getLatest()}');
+    expect(read("lib/save-status.ts")).toContain('{ id: "get-changes", label: "Get latest" }');
+    expect(read("lib/routes/sync-controller.svelte.ts")).toContain('{ label: "Get latest", onClick: () => void this.handleGetLatest() }');
   });
 
   test("Send now is the Online tab's full pass, and Help describes it and the status panel that gets and sends", () => {
     const tab = read("lib/components/ProjectConnectionsSection.svelte");
     expect(tab).toContain('"back-up": "Send now"');
-    expect(tab).toContain('update: "Send now"');
+    // With something to get as well, the button says that it does both, here and in the status panel.
+    expect(tab).toContain('update: "Get latest and send"');
+    expect(read("lib/save-status.ts")).toContain('{ id: "update", label: "Get latest and send" }');
     expect(tab).not.toContain("Back up now");
     const help = markup("lib/components/HelpContent.svelte");
     expect(help).toContain("<em>Send now</em>");
     expect(help).toContain("<em>Get latest</em>");
-    expect(help).toContain("<em>New changes online</em> offers <em>Get the changes</em>, <em>Not online yet</em> offers <em>Send now</em>");
+    expect(help).toContain("<em>New changes online</em> offers <em>Get latest</em>, <em>Not online yet</em> offers <em>Send now</em>");
     expect(help).toContain("Clicking the save status never sends or gets anything by itself.");
   });
 });
@@ -104,56 +107,60 @@ describe("Book setup → Online", () => {
     expect(read("routes/+page.svelte")).not.toMatch(/"backup"/);
   });
 
-  test("the answer, the files, then Drafts, Saved versions and the tools as three cards at the bottom", () => {
+  test("one subject, in order: the statement, the files, the online copy and its fixes; Drafts and Version history are the Drafts tab", () => {
     const tab = markup("lib/components/ProjectConnectionsSection.svelte");
-    const order = [tab.indexOf('class="section-card status'), tab.indexOf("<WaitingChanges"), tab.indexOf("<b>Drafts</b>"), tab.indexOf("<b>Saved versions</b>"), tab.indexOf("Something wrong with the online copy?"), tab.indexOf("<RevisionsList"), tab.indexOf("Check the connection")];
+    const order = [tab.indexOf('id="online-status-title"'), tab.indexOf("<WaitingChanges"), tab.indexOf(">Online copy</span>"), tab.indexOf("Send changes automatically"), tab.indexOf("Check the connection")];
     expect(order.every((i) => i > -1)).toBe(true);
     expect([...order].sort((a, b) => a - b)).toEqual(order);
-    // Drafts opens by itself when a switch needs putting right; the tools after sends keep failing; the author's choice wins.
-    expect(read("lib/components/ProjectConnectionsSection.svelte")).toContain("const toolsOpen = $derived(troubleOpen ?? failingAgain);");
-    // The Drafts banner (an unfinished switch, saved copies after a repair) is put first on the tab.
-    expect(read("lib/components/ProjectConnectionsSection.svelte")).toContain(".online-copy > :global(.drafts-banner) { order: -1; }");
+    expect(tab).not.toMatch(/<RevisionsList|Version history<|Saved versions|Save a version…/);
+    const src = read("lib/components/ProjectConnectionsSection.svelte");
+    // The fixes open by themselves after sends keep failing; the author's choice wins.
+    expect(src).toContain("const toolsOpen = $derived(troubleOpen ?? failingAgain);");
+    // A switch that didn't finish, or files a repair kept, are pointed to from here.
+    expect(tab).toContain("{#if onOpenDrafts && (drafts?.unfinishedSwitch || drafts?.repairCopies?.length)}");
+    const view = read("lib/components/ProjectSettingsView.svelte");
+    expect(view).toContain('{ id: "drafts", label: "Drafts" }');
+    expect(view).toContain("<RevisionsList");
   });
 
-  test("the drawer: Check the connection, Sign in again, Repair, then (under More…) Start over", () => {
+  test("Fix a problem: Check the connection, Sign in again, Repair, then Start over", () => {
     const all = markup("lib/components/ProjectConnectionsSection.svelte");
-    const tab = all.slice(all.indexOf("Something wrong with the online copy?"));
-    const order = ["Check the connection", "Sign in again", "Repair…", "More…", "Start over…"].map((t) => tab.indexOf(t));
+    const tab = all.slice(all.indexOf("Fix a problem"));
+    const order = ["Check the connection", "Sign in again", "Repair…", "Start over…"].map((t) => tab.indexOf(t));
     expect(order.every((i) => i > -1)).toBe(true);
     expect([...order].sort((a, b) => a - b)).toEqual(order);
   });
 
-  test("Version history is a screen of its own, opened from the tab, never in the editor pane", () => {
-    const tab = markup("lib/components/ProjectConnectionsSection.svelte");
-    expect(tab).toContain("onclick={() => onBrowseVersions?.()}");
-    expect(tab).not.toContain("<ProjectActivityView");
+  test("Version history is a screen of its own, opened from a draft's row, never in the editor pane", () => {
+    const rev = markup("lib/components/RevisionsList.svelte");
+    expect(rev).toContain("onclick={() => onBrowseVersions(r.current ? undefined : r.name)}>Version history</button>");
+    expect(rev).not.toContain("<ProjectActivityView");
     const page = read("routes/+page.svelte");
     expect(page).toContain("<VersionHistoryView");
     expect(page).not.toMatch(/ProjectActivityView|showActivityView|editorView|paneViewRestore|versionPreview|lookAtVersion/);
   });
 
   test("each situation's action is worded as the design says", () => {
-    // The button labels live in the script (LABELS), the drawer's in the markup.
+    // The button labels live in the script (LABELS), the fixes' in the markup.
     const tab = read("lib/components/ProjectConnectionsSection.svelte");
-    for (const text of ["Turn on version history", "Put this book online…", "Send now", "Get latest", "Try again", "Send changes automatically", "Repair…", "Start over…", "Check the connection", "Sign in again"]) {
+    for (const text of ["Turn on version history", "Put this book online…", "Send now", "Get latest", "Get latest and send", "Try again", "Send changes automatically", "Repair…", "Start over…", "Check the connection", "Sign in again"]) {
       expect(tab).toContain(text);
     }
   });
 
-  test("Drafts: New draft sits in the card's header, above the list", () => {
+  test("Drafts: New draft is the list's last row", () => {
     const rev = markup("lib/components/RevisionsList.svelte");
     expect(rev.indexOf("New draft")).toBeGreaterThan(-1);
-    expect(rev.indexOf("New draft")).toBeLessThan(rev.indexOf('<ul class="rev-list" aria-label="Drafts"'));
+    expect(rev.indexOf("New draft")).toBeGreaterThan(rev.indexOf('<ul class="rev-list" aria-label="Drafts"'));
   });
 
   test("Drafts: the four places, the actions, and the notes the design asks for", () => {
     const rev = read("lib/components/RevisionsList.svelte");
     for (const text of [
       "You are here",
-      "Not backed up yet",
+      "Changes not online yet",
       "Only on this computer",
-      "Online only, not on this computer yet",
-      "Checking the online copy…",
+      "Online only",
       "Switch",
       "Rename…",
       "Delete…",
@@ -186,16 +193,8 @@ describe("Book setup → Online", () => {
 describe("Version history", () => {
   const view = markup("lib/components/VersionHistoryView.svelte");
 
-  test("on Online, one card: Saved versions and when the last was saved; authors think in files, not versions", () => {
-    const tab = markup("lib/components/ProjectConnectionsSection.svelte");
-    expect(tab).toContain("<b>Saved versions</b>");
-    expect(tab).toContain("last saved {agoFull(");
-    expect(tab).not.toContain("Save a version…");
-    expect(tab).not.toContain("automatic versions");
-  });
-
   test("the screen: versions on the left, the selected one's Changes or Pages, a restore that says it is the whole book", () => {
-    expect(view).toContain("Version history</h1>");
+    expect(view).toContain("/> Version history{revision");
     expect(view).toContain("Restore the whole book to this version…");
     expect(read("lib/components/VersionHistoryView.svelte")).toContain("Restored the whole book to");
     expect(view).toContain(">Changes</button>");

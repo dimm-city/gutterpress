@@ -37,7 +37,7 @@ of the status bar ("Books — open the start screen") to get back to it from a b
 ## Open a book on this computer
 
 On the Books tab, choose **Open a folder** and pick the book's folder. You can also paste a
-folder path into the search box above **Your books** and click **Open**.
+folder path into the search box above your books and click **Open**.
 
 If the folder isn't set up as a book yet, Gutterpress offers **Set up as a book**, which lets you
 edit its design and keep version history. **Not now** opens it as it is.
@@ -55,7 +55,7 @@ the book with your usual Git tool and open its folder.
 
 ## Find your books again
 
-The **Your books** list on the Books tab has **Currently open**, **Favorites**, **Recently
+The list on the Books tab has **Currently open**, **Favorites**, **Recently
 opened** and **Discovered** sections, and a search box. Click a book's star to add it to
 Favorites; the X on a recent book takes it off the list (the book itself is not touched). A book
 whose folder has moved shows **Not found**.

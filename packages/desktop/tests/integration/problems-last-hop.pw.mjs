@@ -265,8 +265,8 @@ try {
     `problem click opened ${activeFile?.trim()} and revealed line ${malformedLine}: ${JSON.stringify(revealEvidence)}`,
   );
 
-  // Publishing is the one run (ADR 0012): Targets → Set up → Publish. The
-  // book has no targets, so the drive adds "A folder on this computer"; its
+  // Publishing is the one run (ADR 0012), from one page. The
+  // drive adds the target "A folder on this computer"; its
   // default folder is `dist` inside the book, so the real run goes end to end
   // with no native dialog to stub. The checks are turned off: the source's
   // deliberate marker problem would otherwise stop the run before the render,
@@ -274,15 +274,10 @@ try {
   await page.locator("button.publish-btn").click();
   const wizard = page.locator(".app-view.wizard");
   await wizard.waitFor({ state: "visible", timeout: 5_000 });
-  const atStep = (label) => wizard.locator(".steps li.current").filter({ hasText: label }).waitFor({ timeout: 10_000 });
-  await atStep("Targets");
+  await wizard.locator(".add-head").click();
   await wizard.locator(".add-targets li").filter({ hasText: "A folder on this computer" }).locator("button").click();
   await wizard.locator(`input[id="pw-send-local"]:checked`).waitFor({ timeout: 10_000 });
   await wizard.locator(".setting", { hasText: "Check the files before sending" }).locator("input[type=checkbox]").uncheck();
-  await wizard.locator(".view-actions .app-btn-primary").click();
-  await atStep("Set up");
-  await wizard.locator(".view-actions .app-btn-primary").click();
-  await atStep("Publish");
   await wizard.locator(".view-actions button", { hasText: /^Publish$/ }).click();
   const pdfs = (dir) =>
     existsSync(dir)
@@ -293,7 +288,7 @@ try {
     120_000,
     "the publish run made no PDF",
   );
-  await wizard.locator(".success-line", { hasText: "Saved to" }).waitFor({ timeout: 30_000 });
+  await wizard.locator(".dest-state", { hasText: "Saved" }).waitFor({ timeout: 30_000 });
   outputPath = pdfs(outputPath).find((f) => statSync(f).size > 1_000);
   log(`published: ${pdfs(join(projectDir, "dist")).join(", ")}`);
 

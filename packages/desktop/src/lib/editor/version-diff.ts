@@ -59,8 +59,17 @@ const diffTheme = EditorView.theme({
   },
 });
 
+/** Scroll only the diff's own box: by default CodeMirror also scrolls the page the diff sits in. */
+const scrollWithin = EditorView.scrollHandler.of((view, range, { yMargin }) => {
+  const scroller = view.dom.closest(".cm-mergeView") ?? view.scrollDOM;
+  const lineTop = view.documentTop + view.lineBlockAt(range.head).top;
+  scroller.scrollTop += lineTop - scroller.getBoundingClientRect().top - yMargin;
+  return true;
+});
+
 function baseExtensions(path: string): Extension {
   return [
+    scrollWithin,
     lineNumbers(),
     EditorView.lineWrapping,
     EditorState.readOnly.of(true),

@@ -183,9 +183,8 @@ on this computer, skipping step 2's online changes, and never send anything.
 | Publish some targets | Tick them | `gutterpress publish itch gdrive` |
 | Connect an account | Accounts | `gutterpress publish --connect itch` |
 
-The app's Publish view has three steps: Targets (each card shows its file,
-or a format picker), Set up (accounts and settings), Publish (the run, with
-progress per file and a result per target). `gutterpress validate` and
+The app's Publish view is one page: the book's targets, each with its file (or
+a format picker), its settings and account, and its result after a run. `gutterpress validate` and
 `preflight` keep their flags; `--target` accepts the old ids.
 
 ## Consequences
@@ -196,7 +195,7 @@ progress per file and a result per target). `gutterpress validate` and
 - A new target is one definition. It then appears in the manifest, the app,
   the terminal and the checks with no other change. A test asserts the two
   views name no target. A new book's targets come from its template, else
-  its preset, and are changed in Publish → Targets, the one place to choose
+  its preset, and are changed in the Publish view, the one place to choose
   them.
 - Code goes away: the desktop's own export pipeline, account store, copied
   target and label tables, and its matching on error text; the CLI's

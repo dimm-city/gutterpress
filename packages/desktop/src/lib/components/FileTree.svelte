@@ -748,9 +748,8 @@
     color: var(--app-text);
   }
   .file-item.active {
-    background: linear-gradient(to bottom, var(--app-accent-hover), var(--app-accent));
-    border-color: var(--app-accent-border);
-    color: var(--app-accent-text);
+    background: var(--app-accent-subtle);
+    color: var(--app-link);
   }
   .file-item :global(svg) {
     flex: 0 0 auto;
@@ -825,7 +824,6 @@
     border-radius: 4px;
     color: var(--app-text);
     font-size: 12px;
-    font-family: inherit;
   }
   .inline-input:focus-visible {
     outline: 2px solid var(--app-focus-ring);

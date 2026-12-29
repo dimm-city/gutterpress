@@ -1,7 +1,7 @@
 /**
  * VersionHistoryView: the screen around the comparison.
- *  - It opens on a version (the newest, or the one asked for), with its
- *    first changed text file compared; never an empty pane.
+ *  - It opens on the newest version, with its first changed text file
+ *    compared; never an empty pane.
  *  - What each version changed loads as its row (or session) scrolls into
  *    view (VersionChangesController), never for a whole page (#461, #484).
  *  - Versions in the online copy and not on this computer yet are one banner
@@ -33,8 +33,8 @@ const snippet = (name: string): string => {
 };
 
 describe("it opens on something", () => {
-  test("the version kept from before, the one asked for, or the newest", () => {
-    expect(fn("loadHistory")).toContain("void select(keep ?? entries.find((e) => e.id === initialId) ?? entries[0] ?? null);");
+  test("the version kept from before, or the newest", () => {
+    expect(fn("loadHistory")).toContain("void select(keep ?? entries[0] ?? null);");
   });
 
   test("a version opens to the file the author had open, else its first text file, compared in place", () => {
@@ -96,7 +96,7 @@ describe("what each version changed", () => {
   });
 
   test("listing a page asks for no changes (#461)", () => {
-    expect(fn("loadHistory")).toContain("await changesOf.listFirst(onlineCopy.takeVersionsPage(projectDir) ?? api.vcs.listSnapshotsPage(projectDir))");
+    expect(fn("loadHistory")).toContain("await changesOf.listFirst((!revision && onlineCopy.takeVersionsPage(projectDir)) || api.vcs.listSnapshotsPage(projectDir, { revision }))");
     expect(fn("loadOlder")).toContain("await changesOf.listFirst(api.vcs.listSnapshotsPage(projectDir");
     expect(fn("loadHistory")).not.toMatch(/versionChanges|changesOf\.(load|show)/);
     expect(script.match(/api\.vcs\.versionChanges\(/g)).toHaveLength(1);
@@ -106,6 +106,22 @@ describe("what each version changed", () => {
     expect(fn("select")).toContain("await changesOf.load(entry.id)");
     expect(fn("select")).not.toContain("openVersionPreview");
     expect(script.match(/api\.vcs\.openVersionPreview\(/g)).toHaveLength(1);
+  });
+});
+
+describe("another draft's versions, without switching to it", () => {
+  test("the screen names the draft, lists its versions on every page, and offers no Restore", () => {
+    expect(markup).toContain('Version history{revision ? `: ${draftName(revision)}` : ""}</h1>');
+    expect(fn("loadOlder")).toContain("{ before: last.id, revision }");
+    const note = markup.indexOf("To restore this version, switch to this draft first.");
+    expect(markup.lastIndexOf("{#if revision}", note)).toBeGreaterThan(-1);
+    expect(markup.indexOf('<div class="restore">')).toBeGreaterThan(markup.indexOf("{:else}", note));
+  });
+
+  test("every draft's row opens it; only the others say which draft", () => {
+    const list = readFileSync(new URL("../../src/lib/components/RevisionsList.svelte", import.meta.url), "utf8");
+    expect(list).toContain("onclick={() => onBrowseVersions(r.current ? undefined : r.name)}>Version history</button>");
+    expect(page).toContain("onBrowseVersions={(revision) => (versionsFor = { revision })}");
   });
 });
 
@@ -124,7 +140,7 @@ describe("versions online and not on this computer yet", () => {
   });
 
   test("checked once the version list is shown, so it never holds the list up", () => {
-    expect(script).toContain("void loadHistory().then(() => (hasRemote ? loadOnline() : undefined));");
+    expect(script).toContain("void loadHistory().then(() => (hasRemote && !revision ? loadOnline() : undefined));");
     expect(fn("loadOnline")).toContain("api.vcs.onlineVersions(projectDir, { maxAgeMs: onlineCopy.FRESH_MS })");
   });
 });

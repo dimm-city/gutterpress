@@ -59,7 +59,7 @@ const info: PublishProviderInfo = {
   ...targetInfo("gdrive"),
   kind: "api",
   description:
-    "Upload the finished PDF (or the website export, zipped) to a folder in your Google Drive — publishing again updates the same file, so shared links stay current. Drive delivers files, not live websites; use Azure Static Web Apps to publish the HTML export as a site.",
+    "Upload the file to a folder in your Google Drive. Publishing again updates the same file, so shared links stay current.",
   configFields: [{ key: "folder", label: "Drive folder", placeholder: DEFAULT_FOLDER_NAME }],
   credential: {
     required: true,

@@ -464,7 +464,7 @@ test("checkForUpdates: automatic sending off -> one sticky prompt with a Get lat
   expect(message).toBe("New changes are online for this book.");
   expect(type).toBe("info");
   expect(duration).toBe(0);
-  expect(action!.label).toBe("Get changes");
+  expect(action!.label).toBe("Get latest");
   expect(m.toast.show.calls[0]![4]).toBe("new-online");
 });
 

@@ -309,21 +309,16 @@
     </div>
   {:else}
     <div class="media-header">
-      <span class="media-title">Media</span>
-      <div class="media-header-actions">
-        <button
-          class="icon-mini"
-          onclick={() => void refresh()}
-          title="Refresh"
-          aria-label="Refresh image list"
-        >
-          <Icon name="refresh-cw" size={13} />
-        </button>
-      </div>
-    </div>
-    <div class="media-toolbar">
-      <button class="primary add-btn app-btn-primary" onclick={() => void importImages()} disabled={importBusy}>
+      <button class="ghost-btn" onclick={() => void importImages()} disabled={importBusy}>
         {importBusy ? "Adding…" : "Add images…"}
+      </button>
+      <button
+        class="icon-mini"
+        onclick={() => void refresh()}
+        title="Refresh"
+        aria-label="Refresh image list"
+      >
+        <Icon name="refresh-cw" size={13} />
       </button>
     </div>
     {#if notice}
@@ -385,13 +380,6 @@
     flex-shrink: 0;
     min-height: 32px;
   }
-  .media-title {
-    font-size: 12px;
-    font-weight: 700;
-    letter-spacing: 0.04em;
-    text-transform: uppercase;
-    color: var(--app-text);
-  }
   .icon-mini {
     display: inline-flex;
     align-items: center;
@@ -414,15 +402,6 @@
     outline: 2px solid var(--app-focus-ring);
     outline-offset: 2px;
   }
-  .media-toolbar {
-    padding: 8px 12px 0;
-    flex-shrink: 0;
-  }
-  .add-btn {
-    width: 100%;
-    padding: 6px 8px;
-    font-size: 12px;
-  }
   /* Accent buttons — colors come from the shared .app-btn-primary recipe
      (theme.css); only geometry lives here. */
   .primary {
@@ -431,7 +410,8 @@
     border-radius: 6px;
     cursor: pointer;
   }
-  .primary:disabled {
+  .primary:disabled,
+  .ghost-btn:disabled {
     opacity: 0.5;
     cursor: not-allowed;
   }
@@ -497,7 +477,7 @@
     display: block;
   }
   .tile-name {
-    font-size: 10px;
+    font-size: 11px;
     line-height: 1.3;
     overflow: hidden;
     text-overflow: ellipsis;

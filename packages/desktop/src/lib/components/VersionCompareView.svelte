@@ -163,21 +163,21 @@
     display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px;
     padding: 8px 20px; background: var(--app-surface); border-bottom: 1px solid var(--app-border);
   }
-  button { font: inherit; font-size: 12.5px; cursor: pointer; }
+  button { font: inherit; font-size: 13px; cursor: pointer; }
   button:focus-visible { outline: 2px solid var(--app-focus-ring); outline-offset: 1px; }
   .retry { margin-left: 8px; padding: 3px 10px; border: 1px solid var(--app-border); border-radius: 5px; background: var(--app-surface); color: var(--app-text); }
   .retry:hover { background: var(--app-control-hover-bg); }
-  .seg { display: inline-flex; flex: 0 0 auto; padding: 2px; border: 1px solid var(--app-control-border); border-radius: 6px; background: var(--app-control-bg); }
+  .seg { display: inline-flex; min-width: 0; padding: 2px; border: 1px solid var(--app-control-border); border-radius: 6px; background: var(--app-control-bg); }
   .seg button { padding: 3px 9px; border: 0; border-radius: 4px; background: transparent; color: var(--app-text-muted); }
   .seg button:not(.active):hover { background: var(--app-control-hover-bg); color: var(--app-text); }
-  .seg button.active { background: var(--app-accent-subtle); color: var(--app-text); font-weight: 600; }
+  .seg button.active { background: var(--app-accent-subtle); color: var(--app-link); }
   .nav { display: inline-flex; align-items: center; gap: 2px; flex: 0 0 auto; margin-left: auto; }
-  .count { min-width: 92px; margin-right: 4px; font-size: 12.5px; text-align: right; color: var(--app-text-secondary); font-variant-numeric: tabular-nums; }
+  .count { min-width: 92px; margin-right: 4px; font-size: 13px; text-align: right; color: var(--app-text-secondary); font-variant-numeric: tabular-nums; }
   .icon { display: inline-flex; padding: 4px; border: 1px solid var(--app-border); border-radius: 5px; background: transparent; color: var(--app-text-secondary); }
   .icon:hover:not(:disabled) { background: var(--app-control-hover-bg); color: var(--app-text); }
   .icon:disabled { opacity: 0.45; cursor: default; }
   .labels {
-    display: flex; gap: 16px; padding: 4px 20px; font-size: 11.5px; font-weight: 600; color: var(--app-text-muted);
+    display: flex; gap: 16px; padding: 4px 20px; font-size: 12px; font-weight: 600; color: var(--app-text-muted);
     background: var(--app-surface); border-bottom: 1px solid var(--app-border-subtle);
   }
   /* Over each editor of the side-by-side layout. */
@@ -190,6 +190,6 @@
   .diff > :global(.cm-editor) { flex: 1; min-height: 0; }
   /* Side by side: the merge view is the one scroller for both editors. */
   .diff > :global(.cm-mergeView) { flex: 1; min-height: 0; overflow-y: auto; }
-  .note { margin: 0; padding: 14px 20px; font-size: 12.5px; color: var(--app-text-muted); }
+  .note { margin: 0; padding: 14px 20px; font-size: 13px; color: var(--app-text-muted); }
   .note.error { color: var(--app-error-text); }
 </style>

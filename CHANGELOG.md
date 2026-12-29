@@ -13,6 +13,46 @@ This project follows [Semantic Versioning](https://semver.org/).
   A manager such as AppManager reads them to show the page and to check for a new release.
   The app's own update check is unchanged.
 
+### Changed
+
+- **The desktop app is quieter, and says each thing once.** Every screen was gone through for
+  text, boxes and emphasis nobody needs. Repeated headings, hints that said what the label
+  already says, coloured edges, gradients and capital-letter headings are gone. Each view has one
+  filled button, its next step. Lists (targets, extensions, stylesheets, chapters) are one box
+  with lines between the rows. Nothing you can do was removed.
+
+- **Publish is one page.** The three steps are gone: tick the targets to send and click
+  **Publish**. A target that needs a key, a sign-in or a folder says so on its row, and its
+  settings open under it. After a run, each target's result is under its own row.
+
+- **Online answers one question: is my book safe online?** It says so in one sentence with one
+  button, then lists the chapters that changed and who changed them; click one to read both texts.
+  The tools for a failing online copy are under **Fix a problem**.
+
+- **Drafts has its own tab in Book setup.** Each draft has its own **Version history**, which you
+  can look through without switching to that draft.
+
+- **Getting changes has one name.** The status panel and the message about new changes now say
+  **Get latest**, as the Online tab does, and **Get latest and send** when you have changes too.
+
+- **Diagnostics reads as a list.** The two print-shop tools say whether they are installed, with
+  **Install** beside the one that is missing. **Check now** is now **Check for updates**. The
+  built-in browser is no longer listed as a tool; its version is under **Built on**.
+
+### Fixed
+
+- **Buttons, tabs and fields use the app's font.** Many were drawn in Arial.
+- **The selected row in the table of contents can be read in the light theme.**
+- **Green text and icons can be read in the dark theme**, such as the **New** tag on Online.
+- **Choosing a tab no longer moves the others.** The selected one turned bold and pushed them along.
+- **Narrow windows.** The save status panel no longer runs off the screen, Book setup's tabs
+  fit without a scrollbar, Version history's compare switch is no longer cut off, and a message
+  in Problems keeps the full width.
+- **Shopify's store domain is asked for once.** Connecting an account from Publish asked again.
+- **The Focus message goes away when you leave Focus.**
+- **Version history no longer says Online for a version that isn't.** After **Get latest**, a version
+  you hadn't sent yet could be marked **Online** when a newer one had come in from someone else.
+
 ## [0.11.31] - 2026-12-15
 
 ### Added

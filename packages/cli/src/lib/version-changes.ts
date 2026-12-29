@@ -217,13 +217,13 @@ async function resolveOrNull(dir: string, ref: string): Promise<string | null> {
   }
 }
 
-/** The last tip of the book's branch this copy fetched or pushed, if it has an online copy. */
-async function trackingTip(dir: string): Promise<string | null> {
+/** The last tip of the book's branch (or of `revision`) this copy fetched or pushed, if it has an online copy. */
+async function trackingTip(dir: string, revision?: string): Promise<string | null> {
   const remote = await syncRemoteFor(dir);
   if (!remote) return null;
   let branch: string;
   try {
-    branch = await currentBranchOrThrow(dir);
+    branch = revision ?? (await currentBranchOrThrow(dir));
   } catch {
     return null;
   }
@@ -231,18 +231,17 @@ async function trackingTip(dir: string): Promise<string | null> {
 }
 
 /**
- * A history page with whether each version is backed up: whether it is the
- * online tip or one of its earlier versions. Versions come newest-first, and
- * everything older than the first backed-up one is backed up too. The rest
- * share ONE breadth-first walk back from the tip, step for step the walk
+ * A history page (the open revision's, or `revision`'s) with whether each
+ * version is backed up: whether it is the online tip or one of its earlier
+ * versions. The versions share ONE breadth-first walk back from the tip, step for step the walk
  * `git.isDescendent` makes (a shallow commit's parents are not followed; a
  * missing object ends the walk, and a version not reached by then is not
  * backed up): asking `isDescendent` once per version walked the whole history
  * again for every version on this computer only.
  */
-export async function describeVersions(projectDir: string, entries: SnapshotEntry[]): Promise<VersionEntry[]> {
+export async function describeVersions(projectDir: string, entries: SnapshotEntry[], revision?: string): Promise<VersionEntry[]> {
   const dir = await repoDirFor(projectDir);
-  const tip = await trackingTip(dir);
+  const tip = await trackingTip(dir, revision);
   if (!tip) return entries.map((entry) => ({ ...entry, backedUp: null }));
   const cache = await gitReadCache(dir);
   const shallow = await readFile(path.join(dir, ".git", "shallow"), "utf8").catch(() => "");
@@ -251,10 +250,9 @@ export async function describeVersions(projectDir: string, entries: SnapshotEntr
   const queued = new Set<string>();
   const queue = [tip];
   const out: VersionEntry[] = [];
-  let olderAreBackedUp = false;
   for (const entry of entries) {
     try {
-      while (!olderAreBackedUp && !reached.has(entry.id) && queue.length > 0) {
+      while (!reached.has(entry.id) && queue.length > 0) {
         const oid = queue.shift()!;
         const { commit } = await git.readCommit({ fs, dir, cache, oid });
         for (const parent of commit.parent) reached.add(parent);
@@ -268,9 +266,7 @@ export async function describeVersions(projectDir: string, entries: SnapshotEntr
     } catch {
       queue.length = 0;
     }
-    const backedUp = olderAreBackedUp || reached.has(entry.id);
-    if (backedUp) olderAreBackedUp = true;
-    out.push({ ...entry, backedUp });
+    out.push({ ...entry, backedUp: reached.has(entry.id) });
   }
   return out;
 }

@@ -24,6 +24,8 @@ import {
   listVersionChanges,
   VERSION_CHANGES_SHOWN,
 } from "./version-changes";
+import { detectProjectSource } from "./project-source";
+import { providerFor } from "./source-provider";
 import { serverCommit, setupClone } from "./remote-auth/test-support/sync-harness";
 
 const author = { name: "Test Writer", email: "writer@example.test" };
@@ -178,6 +180,43 @@ describe("describeVersions", () => {
     } finally {
       await git.deleteRef({ fs, dir, ref: "refs/remotes/origin/main" });
       await git.deleteRemote({ fs, dir, remote: "origin" });
+    }
+  });
+});
+
+describe("another revision's history", () => {
+  test("every version of it, here or only online, each with where it is kept; the open revision is untouched", async () => {
+    const own = await mkdtemp(path.join(tmpdir(), "gutterpress-revision-history-"));
+    try {
+      await git.init({ fs, dir: own, defaultBranch: "main" });
+      await git.addRemote({ fs, dir: own, remote: "origin", url: "https://example.test/book.git" });
+      const { version } = versionWriter(own);
+      const first = await version("First version", [], 1000);
+      const here = await version("Saved here", [first], 2000);
+      const online = await version("Saved elsewhere", [first], 3000);
+      const main = await version("Main draft work", [first], 4000);
+      const refs = {
+        "refs/heads/main": main,
+        "refs/heads/second-edition": here,
+        "refs/remotes/origin/second-edition": online,
+        "refs/remotes/origin/online-only": online,
+      };
+      for (const [ref, value] of Object.entries(refs)) await git.writeRef({ fs, dir: own, ref, value });
+      const provider = providerFor(await detectProjectSource(own));
+      const history = async (revision?: string) => {
+        const { entries } = await provider.listHistoryPage(own, { revision });
+        return (await describeVersions(own, entries, revision)).map((e) => [e.id, e.backedUp]);
+      };
+      expect(await history("second-edition")).toEqual([[online, true], [here, false], [first, true]]);
+      expect(await history("online-only")).toEqual([[online, true], [first, true]]);
+      expect(await history()).toEqual([[main, null], [first, null]]);
+      expect(await history("deleted-meanwhile")).toEqual([]);
+
+      const page1 = await provider.listHistoryPage(own, { revision: "second-edition", limit: 2 });
+      const page2 = await provider.listHistoryPage(own, { revision: "second-edition", limit: 2, before: here });
+      expect([page1.hasMore, page2.entries.map((e) => e.id), page2.hasMore]).toEqual([true, [first], false]);
+    } finally {
+      await rm(own, { recursive: true, force: true });
     }
   });
 });

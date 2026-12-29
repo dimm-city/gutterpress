@@ -748,7 +748,8 @@ export const api = {
   vcs: {
     enableVersionHistory: (projectDir: string) =>
       post<ProjectClassification>('/api/vcs/enable-version-history', { projectDir }),
-    listSnapshotsPage: (projectDir: string, options?: { limit?: number; before?: string }) =>
+    /** A page of the open revision's versions, or of `revision`'s. */
+    listSnapshotsPage: (projectDir: string, options?: { limit?: number; before?: string; revision?: string }) =>
       post<{ entries: VersionEntry[]; hasMore: boolean }>('/api/vcs/list-snapshots-page', { projectDir, ...options }),
     /** Versions online that this computer has not got, each with the files it changed (#408, #484). */
     onlineVersions: (projectDir: string, options?: { maxAgeMs?: number }) =>

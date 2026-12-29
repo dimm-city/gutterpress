@@ -50,7 +50,6 @@ const runResult = (over: Partial<PublishBookResult> = {}): PublishBookResult => 
 
 interface Harness {
   ctrl: PublishSectionController;
-  onSaved: ReturnType<typeof spy>;
   projectDir: string | null;
   cards: PublishProviderCard[];
   setConfigCalls: Array<{ dir: string; providerId: string; values: Record<string, string> }>;
@@ -72,9 +71,7 @@ interface Harness {
 }
 
 function make(over: Partial<{ noProject: boolean; cards: PublishProviderCard[] }> = {}): Harness {
-  const onSaved = spy();
   const h = {
-    onSaved,
     projectDir: over.noProject ? null : "/proj",
     cards: over.cards ?? [CARD],
     setConfigCalls: [],
@@ -130,7 +127,6 @@ function make(over: Partial<{ noProject: boolean; cards: PublishProviderCard[] }
       };
     },
     openExternal: () => Promise.resolve({ ok: true }),
-    onSaved: () => onSaved(),
     onResult: (r) => h.results.push(r),
   });
   return h;
@@ -215,21 +211,22 @@ test("setPublishConfigDraft updates the per-provider draft map", () => {
   expect(h.ctrl.publishConfigDrafts).toEqual({ itch: { project: "my-book" } });
 });
 
-test("savePublishConfig flushes the draft, reloads cards, and fires onSaved", async () => {
+test("saveDrafts saves everything typed, for every target", async () => {
   const h = make();
   h.ctrl.setPublishConfigDraft("itch", "project", "my-book");
-  await h.ctrl.savePublishConfig("itch");
-  expect(h.setConfigCalls).toEqual([{ dir: "/proj", providerId: "itch", values: { project: "my-book" } }]);
-  expect(h.ctrl.publishConfigDrafts).toEqual({ itch: {} });
-  expect(h.onSaved.calls.length).toBe(1);
-  expect(h.ctrl.publishBusyId).toBeNull();
+  h.ctrl.setPublishConfigDraft("local", "dir", "exports");
+  expect(await h.ctrl.saveDrafts()).toBe(true);
+  expect(h.setConfigCalls).toEqual([
+    { dir: "/proj", providerId: "itch", values: { project: "my-book" } },
+    { dir: "/proj", providerId: "local", values: { dir: "exports" } },
+  ]);
+  expect(h.ctrl.publishConfigDrafts).toEqual({ itch: {}, local: {} });
 });
 
-test("savePublishConfig is a no-op when there is no pending draft (no host call)", async () => {
+test("saveDrafts does nothing when nothing was typed (no host call)", async () => {
   const h = make();
-  await h.ctrl.savePublishConfig("itch");
+  expect(await h.ctrl.saveDrafts()).toBe(true);
   expect(h.setConfigCalls.length).toBe(0);
-  expect(h.onSaved.calls.length).toBe(1); // still "saved" — reload + callback run either way
 });
 
 // ── The book's targets, and what this person sends ─────────────────────────
@@ -456,9 +453,9 @@ test("selectCredential records the chosen account through setConfig alone, and c
 test("picking an output folder sends the path exactly as picked; the host files it as shared or private", async () => {
   const h = make({ cards: [{ ...CARD, id: "local", credentialRequired: false, fields: [{ key: "dir", label: "Folder" }] }] });
   h.ctrl.setPublishConfigDraft("local", "dir", "/proj/exports");
-  await h.ctrl.savePublishConfig("local");
+  await h.ctrl.saveDrafts();
   h.ctrl.setPublishConfigDraft("local", "dir", "/Users/ada/Dropbox/Books");
-  await h.ctrl.savePublishConfig("local");
+  await h.ctrl.saveDrafts();
   expect(h.setConfigCalls.map((c) => c.values)).toEqual([{ dir: "/proj/exports" }, { dir: "/Users/ada/Dropbox/Books" }]);
 });
 

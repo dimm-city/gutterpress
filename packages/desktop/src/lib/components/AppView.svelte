@@ -115,7 +115,6 @@
     justify-content: center;
     align-items: flex-start;
     outline: none;
-    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Arial, sans-serif;
     color: var(--app-text);
   }
   .view-col {
@@ -124,7 +123,7 @@
     display: flex;
     flex-direction: column;
     gap: 22px;
-    padding: clamp(28px, 10vh, 110px) 0 32px;
+    padding: 32px 0;
   }
   .view-head {
     display: flex;
@@ -138,7 +137,7 @@
     align-items: center;
     gap: 8px;
     font-size: 20px;
-    font-weight: 700;
+    font-weight: 600;
     color: var(--app-text);
     letter-spacing: -0.3px;
   }

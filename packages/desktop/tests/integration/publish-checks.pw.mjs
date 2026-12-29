@@ -145,23 +145,16 @@ try {
     const wizard = page.locator(".app-view.wizard");
     await wizard.waitFor({ state: "visible", timeout: 5_000 });
     if (!(await wizard.locator(".setting", { hasText: "Check the files before sending" }).locator("input").isChecked())) fail("checks were not on by default");
-    const nextStep = async (label) => {
-      await wizard.locator(".steps li.current").filter({ hasText: label }).waitFor({ timeout: 10_000 });
-      await wizard.locator(".view-actions .app-btn-primary").click();
-    };
-    await nextStep("Targets");
-    await nextStep("Set up");
-    await wizard.locator(".steps li.current").filter({ hasText: "Publish" }).waitFor({ timeout: 10_000 });
     await wizard.locator(".view-actions button", { hasText: "Check only" }).click();
 
     // 3. The target is held back, with the safe-margins finding.
-    const row = wizard.locator(".pub-row").filter({ hasText: "DriveThruRPG" });
-    const held = row.locator(".warn").filter({ hasText: "Held back" });
+    const row = wizard.locator(".dest").filter({ hasText: "DriveThruRPG" });
+    const held = row.locator(".dest-state").filter({ hasText: "Held back" });
     await held.waitFor({ state: "visible", timeout: 180_000 });
     const rowText = (await row.textContent())?.replace(/\s+/g, " ").trim() ?? "";
     if (!/too close to the/.test(rowText)) fail(`the held target did not show the safe-margins finding: "${rowText}"`);
     log(`wizard: ${rowText}`);
-    await wizard.locator(".view-actions button", { hasText: "Done" }).click();
+    await wizard.locator(".view-close").click();
     await wizard.waitFor({ state: "hidden", timeout: 5_000 });
     await page.locator(".toggle-strip").click();
   } else {

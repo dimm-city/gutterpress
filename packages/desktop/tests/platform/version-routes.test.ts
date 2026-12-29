@@ -84,6 +84,21 @@ describe("POST /api/vcs/list-snapshots-page", () => {
     expect(page.entries[0].backedUp).toBe(false);
   });
 
+  test("another revision's page: listed and described by its name; an empty name is refused", async () => {
+    openProject();
+    const asked: unknown[] = [];
+    fakeLib({
+      detectProjectSource: async () => ({ type: "local-git-folder", path: "/abs/project", repoRoot: "/abs/project", subPath: "" }),
+      providerFor: () => ({ listHistoryPage: async (_dir: string, options: unknown) => (asked.push(options), { entries: [entry], hasMore: false }) }),
+      describeVersions: async (_dir: string, entries: unknown, revision?: string) => (asked.push(revision), entries),
+    });
+    const res = await listSnapshotsPage({ request: request({ projectDir: "/abs/project", revision: "second-edition" }) } as never);
+    expect((await res.json()).entries).toHaveLength(1);
+    expect(asked).toEqual([{ revision: "second-edition" }, "second-edition"]);
+    const status = await Promise.resolve(listSnapshotsPage({ request: request({ projectDir: "/abs/project", revision: "" }) } as never)).then((r) => r.status, (e) => e.status);
+    expect(status).toBe(400);
+  });
+
   test("a plain folder's page passes through without describing", async () => {
     openProject();
     fakeLib({

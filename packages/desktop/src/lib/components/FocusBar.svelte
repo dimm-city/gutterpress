@@ -228,9 +228,9 @@
     background: var(--app-control-hover-bg);
   }
   button.active {
-    background: linear-gradient(to bottom, var(--app-accent-hover), var(--app-accent));
+    background: var(--app-accent-subtle);
     border-color: var(--app-accent-border);
-    color: var(--app-accent-text);
+    color: var(--app-link);
   }
   button:disabled {
     opacity: 0.4;

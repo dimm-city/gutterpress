@@ -46,6 +46,7 @@
   import { PreviewClient, type OutlineEntry, type PreviewEvent, type PreviewTarget } from "#lib/preview-client.ts";
   import { activeOutlineIndexForLine } from "#lib/routes/outline.ts";
   import * as onlineCopyCache from "#lib/routes/online-copy-cache.ts";
+  import * as onlineView from "#lib/routes/online-view-cache.ts";
   import { PageNavController } from "#lib/routes/page-nav-controller.svelte.ts";
   import { ZoomViewController } from "#lib/routes/zoom-view-controller.svelte.ts";
   import { PreviewEventController } from "#lib/routes/preview-event-controller.ts";
@@ -219,7 +220,6 @@
     cancelPublish: () => getPlatform().cancelPublish(),
     onProgress: (cb) => getPlatform().onPublishProgress(cb),
     openExternal: (url) => api.shell.openExternal(url),
-    onSaved: () => toast?.success?.("Publish settings saved."),
     // The run's findings that need a built file (the build's diagnostics and
     // each target's PDF checks) join the Problems list, held apart from the
     // source lint like an export's (see `buildProblems`). Its source findings
@@ -353,8 +353,8 @@
   // Ref to the mounted Book setup so a backup completion can ask its Online
   // copy tab to reload the Version history list. Undefined while Book setup is closed.
   let settingsViewRef = $state<{ refreshHistory: () => void } | undefined>(undefined);
-  /** The Version history screen, over Book setup: open on this version (the newest when null). */
-  let versionsFor = $state<{ id: string | null } | null>(null);
+  /** The Version history screen, over Book setup: the open draft's, or another draft's (`revision`). */
+  let versionsFor = $state<{ revision?: string } | null>(null);
   /**
    * Settings: its own sheet (AppView), the same over a book and over the start
    * screen; closing it returns the author exactly where they were.
@@ -428,13 +428,15 @@
       (!settings.current.gitIdentity.authorName.trim() ||
         !settings.current.gitIdentity.authorEmail.trim()),
   );
-  /** After a successful version restore, or a revision switch, new revision or rename in Book setup →
-   * Online copy (#273 — passed as `onProjectFilesChanged` to ProjectSettingsView):
+  /** After a successful version restore, or a draft switch, new draft or rename in Book setup →
+   * Drafts (#273 — passed as `onProjectFilesChanged` to ProjectSettingsView):
    * reconcile the open editor buffer against disk — same reconciliation the
    * folder watcher runs for any external change (see
    * `startFolderWatch`/`onSyncFilesChanged`) — and re-check for print
    * problems, since either operation can rewrite many files at once. */
   function onSnapshotRestored(): void {
+    // What Online last compared was the book as it was before.
+    if (lifecycle.currentDir) onlineView.clear(lifecycle.currentDir);
     void buffer?.reconcileExternalChange();
     refreshProblems();
   }
@@ -1096,14 +1098,11 @@
   }
 
   // Book setup opens on Book; the status control sends writers to its Online
-  // copy tab, the one place for saving versions, revisions and backing up.
-  let projectSettingsTab = $state<"book" | "extensions" | "online-copy">("book");
-  /** Online opens with its Drafts list open (Manage drafts… in the status bar's picker). */
-  let projectSettingsDrafts = $state(false);
-  function openOnlineCopy(focus?: "drafts"): void {
+  // tab, and the draft picker (Manage drafts…) to its Drafts tab.
+  let projectSettingsTab = $state<"book" | "extensions" | "drafts" | "online-copy">("book");
+  function openOnlineCopy(tab: "drafts" | "online-copy" = "online-copy"): void {
     openProjectConfig();
-    projectSettingsTab = "online-copy";
-    projectSettingsDrafts = focus === "drafts";
+    projectSettingsTab = tab;
   }
   // A failed extension download's toast sends writers to Extensions, where the
   // row's Install button retries it.
@@ -2828,8 +2827,9 @@
     if (on) void loadFocusFiles();
     if (on && !focusHintShown) {
       focusHintShown = true;
-      toast?.info?.("Focus: press Esc to exit", 6000);
+      toast?.show?.("Focus: press Esc to exit", "info", 6000, undefined, "focus");
     }
+    if (!on) toast?.dismissKey?.("focus");
     if (!on && returnFocus) {
       void tick().then(() => document.getElementById("focus-toggle-btn")?.focus());
     }
@@ -3432,7 +3432,6 @@
         {:else if previewErrorDisplay}
           <div class="preview-error-view" role="alert">
             <div class="preview-error-card">
-              <p class="preview-error-eyebrow">Preview needs attention</p>
               <h2>{previewErrorDisplay.title}</h2>
               <p>{previewErrorDisplay.message}</p>
               <div class="preview-error-actions">
@@ -3575,12 +3574,11 @@
     projectDir={lifecycle.currentDir}
     repoRoot={projectSession.repoRoot}
     initialTab={projectSettingsTab}
-    showDrafts={projectSettingsDrafts}
     {toast}
     triggerEl={projectSettingsBtnEl}
     onClose={closeProjectSettings}
     onOpenFile={(path) => { closeProjectSettings(); openFileInEditor(path); }}
-    onVersionHistoryEnabled={(dir) => void projectSession.classify(dir)}
+    onTurnOnHistory={turnOnVersionHistory}
     onBackupSetUp={(dir) => { void projectSession.classify(dir); void syncController.refreshSyncDiag(dir); }}
     onProjectFilesChanged={onSnapshotRestored}
     backup={syncController.backup}
@@ -3589,7 +3587,7 @@
     onGetLatest={() => syncController.handleGetLatest()}
     onBringInMainDraft={() => syncController.handleGetLatest(true)}
     onRepair={() => syncController.handleRepair()}
-    onBrowseVersions={(id) => (versionsFor = { id: id ?? null })}
+    onBrowseVersions={(revision) => (versionsFor = { revision })}
     onCloseBook={() => lifecycle.stopPreview()}
     decide={decideCount}
     onReviewDecisions={() => { closeProjectSettings(); openProblemsList(); }}
@@ -3602,7 +3600,7 @@
     projectDir={lifecycle.currentDir}
     hasRemote={projectSession.projectHasRemote}
     logFilePath={syncController.logFile}
-    initialId={versionsFor.id}
+    revision={versionsFor.revision}
     onClose={() => (versionsFor = null)}
     onRestored={() => { onSnapshotRestored(); settingsViewRef?.refreshHistory(); }}
     onGetLatest={() => syncController.handleGetLatest()}
@@ -3872,35 +3870,25 @@
     display: grid;
     place-items: center;
     padding: clamp(20px, 5vw, 64px);
-    background:
-      radial-gradient(circle at 50% 20%, color-mix(in srgb, var(--app-error-strong) 10%, transparent), transparent 45%),
-      var(--app-bg);
+    background: var(--app-bg);
   }
   .preview-error-card {
     width: min(680px, 100%);
     padding: clamp(22px, 4vw, 38px);
-    border: 1px solid color-mix(in srgb, var(--app-error-strong) 45%, var(--app-border));
-    border-radius: 12px;
+    border: 1px solid var(--app-error-border);
+    border-radius: 8px;
     background: var(--app-surface-raised);
-    box-shadow: 0 18px 50px var(--app-shadow-md);
   }
   .preview-error-card h2 {
-    margin: 4px 0 10px;
+    margin: 0 0 10px;
     color: var(--app-text);
-    font-size: clamp(20px, 3vw, 28px);
+    font-size: 20px;
+    font-weight: 600;
   }
-  .preview-error-card > p:not(.preview-error-eyebrow) {
+  .preview-error-card > p {
     margin: 0;
     color: var(--app-text-muted);
     line-height: 1.55;
-  }
-  .preview-error-eyebrow {
-    margin: 0;
-    color: var(--app-error-text);
-    font-size: 11px;
-    font-weight: 700;
-    letter-spacing: 0.1em;
-    text-transform: uppercase;
   }
   .preview-error-actions {
     display: flex;
@@ -3973,7 +3961,7 @@
     background: var(--app-control-hover-bg);
     border-color: var(--app-control-hover-border);
   }
-  /* The primary-button color recipe (gradient/hover/border-color/font-weight)
+  /* The primary-button color recipe (fill/hover/border-color/font-weight)
      lives in theme.css's `.app-btn-primary` (the ONE primary variant); every
      `class="primary"` button in this file's template also carries
      `app-btn-primary`, which supplies the color. `.primary` itself is kept as

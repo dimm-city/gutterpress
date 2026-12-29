@@ -67,8 +67,6 @@ export interface PublishSectionDeps {
   /** Subscribe to the run's progress; returns an unsubscribe fn. */
   onProgress: (cb: (progress: PublishProgress) => void) => () => void;
   openExternal: (url: string) => Promise<unknown>;
-  /** Fired after Save settings succeeds (the panel wires this to a toast). */
-  onSaved?: () => void;
   /** Fired with each run's result (the page lists its findings in Problems). */
   onResult?: (result: PublishBookResult, projectDir: string) => void;
 }
@@ -300,7 +298,7 @@ export class PublishSectionController {
       await this.loadPublish();
       // Switching the saved account this book uses must refresh the
       // destinations picker, or the PREVIOUS account's folder list keeps
-      // showing until the wizard step is re-entered.
+      // showing until its settings are opened again.
       await this.loadDestinationsIfPickerAvailable(providerId);
     } catch (e) {
       this.publishError = messageOf(e);
@@ -310,9 +308,8 @@ export class PublishSectionController {
   };
 
   /**
-   * Save pending settings drafts — the one draft-flush implementation
-   * Save/Publish share, so a fix to draft handling can't diverge between
-   * them. On failure the draft is KEPT (the author's typed values must
+   * Save one target's typed settings (on leaving the view, and before a run).
+   * On failure the draft is KEPT (the author's typed values must
    * survive the error) and the error propagates.
    */
   private async flushPublishDraft(providerId: string): Promise<void> {
@@ -325,24 +322,19 @@ export class PublishSectionController {
   }
 
   // ── Intents ───────────────────────────────────────────────────────────────
-  savePublishConfig = async (providerId: string): Promise<void> => {
-    const projectDir = this.deps.projectDir();
-    if (!projectDir || this.publishBusyId) return;
-    this.publishBusyId = providerId;
-    this.publishError = null;
+  /** Save everything typed (called on leaving the view); false, with the reason on `publishError`, when it fails. */
+  saveDrafts = async (): Promise<boolean> => {
     try {
-      await this.flushPublishDraft(providerId);
-      await this.loadPublish();
-      this.deps.onSaved?.();
+      await this.flushAllDrafts();
+      return true;
     } catch (e) {
       this.publishError = messageOf(e);
-    } finally {
-      this.publishBusyId = null;
+      return false;
     }
   };
 
   /** After the account changes, populate the folder picker immediately
-   *  (#221) so the wizard doesn't need a manual step-revisit to show it —
+   *  (#221) so its settings needn't be opened again to show it —
    *  provider-neutral: a no-op for any provider without `destinations`. */
   private async loadDestinationsIfPickerAvailable(providerId: string): Promise<void> {
     const card = this.publishCards.find((c) => c.id === providerId);
@@ -350,8 +342,8 @@ export class PublishSectionController {
   }
 
   // ── Destinations picker (#221, #452) ──────────────────────────────────────
-  /** Load the folder list and where this person publishes (called on entering
-   *  setup once connected, after the account changes, and after a choice). */
+  /** Load the folder list and where this person publishes (called when the view
+   *  or the target's settings open, after the account changes, and after a choice). */
   loadDestinations = async (providerId: string): Promise<void> => {
     const projectDir = this.deps.projectDir();
     if (!projectDir || this.destinationsBusyId[providerId]) return;
