@@ -10,13 +10,15 @@ export function revisionNameFrom(input: string): string {
 
 /**
  * The revisions the list shows: those with `find` in their name (ignoring
- * case), the open one first and the rest as given (the lib lists them by name).
+ * case), the open one first, then the Main draft, and the rest as given (the
+ * lib lists them by name).
  */
 export function revisionsShown<T extends { name: string; current: boolean }>(revisions: T[], find: string): T[] {
   const needle = find.trim().toLowerCase();
+  const rank = (r: T): number => (r.current ? 0 : r.name === "main" ? 1 : 2);
   return revisions
     .filter((r) => r.name.toLowerCase().includes(needle) || draftName(r.name).toLowerCase().includes(needle))
-    .sort((a, b) => Number(b.current) - Number(a.current));
+    .sort((a, b) => rank(a) - rank(b));
 }
 
 /**

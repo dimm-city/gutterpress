@@ -9,6 +9,30 @@
 > this document**, cross-referenced from the relevant feature issue — not as
 > issue comments.
 
+## The rules
+
+They come before everything else in this document. A screen that breaks one is
+wrong, also when a section below describes it.
+
+1. **One decision at a time.** A screen that needs answers asks one question,
+   and shows nothing else until it is answered or put off.
+2. **Say where things stand, once, in a few words.** Each page opens with one
+   short statement and the one button that acts on it. At most one sentence
+   goes under it, only when the author needs it to act.
+3. **A list is names.** One name and at most two buttons to a row. Who, when
+   and what are on the thing's own page, one click away.
+4. **Show the author's own words and pictures**, large enough to read. Don't
+   describe a change that can be shown.
+5. **No paragraphs.** A dialog says what will happen in at most three short
+   sentences. If a button needs explaining, change the button.
+6. **Everything has an undo or a way back**, and it is on the screen.
+7. **Rare actions stay reachable**: in a row's menu, or in one quiet line at the
+   foot of the page. Never behind a collapsed section.
+
+Check a screen against these in the running app, with a real book, at the width
+of a phone and in dark mode. That something is described here is no evidence
+that it is good.
+
 Every feature area below is tagged with its implementation status:
 
 - **SHIPPED** — exists today; the named components/routes are the baseline.
@@ -63,7 +87,7 @@ section and the vocabulary review in #448 differ, this section wins.
 | **Saved** | "Saved" | Google Docs, Word AutoSave | file write |
 | **Version history** | a list of earlier versions of the book; go back to any one | Version history in Google Docs and Word | commits |
 | **Online copy** | the book kept online, up to date on its own; collaborators' changes arrive on their own | Dropbox, Google Drive | a remote (GitHub or a Git server) |
-| **Drafts** | separate lines of work in the same book ("Second edition", "Editor's pass") that you can start, switch, bring into one another, rename and delete; each says when it was last saved and whether it is also online | a second draft or edition of a book | branches |
+| **Drafts** | separate lines of work in the same book ("Second edition", "Editor's pass") | a second draft or edition of a book | branches |
 
 | Use | Never | Notes |
 |---|---|---|
@@ -72,13 +96,13 @@ section and the vocabulary review in #448 differ, this section wins.
 | **Restore this version** | revert, checkout | going back to a version |
 | **online copy** | online backup (noun), remote, repository, online repository/address/location | the book kept online |
 | **Send** / **Sent** / **Sending…** / **Not online yet** | back up (verb), sync, push, upload | the online copy's one verb. "Sent" is shown only when a pass sent your work or there was nothing to send. |
-| **Send now** / **Sending…** | Back up now, Sync, push, upload | the Online tab's one primary button when something is waiting to go, with sending automatically on or off (#485): one pass that gets the latest changes from the online copy, then sends yours, at once. When there is something to get as well, the same button reads **Get latest and send**, here and in the status popover. When the book is safe online there is nothing to send and no button; the **Send changes automatically** switch is below, with where the online copy is. While a file waits for the author's choice the button is there but can't be clicked, and the title says **Choose what to keep in N files**. After a failure it reads **Try again**. In the status bar a click on the status opens its popover, whose button sends, gets or does both (0.11.31). |
-| **Get latest** / **Getting the latest…** | pull, fetch, Get them, Get changes (as a button) | brings in the online copy's changes and sends nothing; this computer's own versions wait for the next send. On the Online tab it is a quiet button beside Get latest and send when both sides have changes, and the one button when only the online copy has news; in Version history it is the button on the versions not on this computer yet. The "New changes are online for this book." toast's action and the status popover's button read the same. |
-| **Bring in…** / **Bring into Main draft** / **Bringing them in…** | merge, pull, main, branch | brings another draft's work into the open one; the other draft stays as it is. **Bring in…** on a draft's row opens the files that differ, with the same choices as the Online tab, and the button says where they go. On a draft other than the Main draft, the Online tab's line "The Main draft has N changes by Grace this draft doesn't have yet." and the toast "The Main draft has N changes this draft doesn't have yet." (once per discovery) lead to the same page for the online Main draft (#524). Nothing is brought in before the author clicks the button, and nothing is sent; the next send sends it. |
-| **Mine** / **Online** / **Both** (between drafts: **This draft** / **The other draft** / **Both**) | ours, theirs, accept, resolve, conflict | what to keep of a file changed on both sides, or of each passage both changed. Where the changes don't touch, Both is already chosen; where they do, nothing is chosen and nothing runs until it is. Both puts the author's text first; a picture's online version is saved beside it as `name.online.ext`. |
-| **Undo** / **Undo all N** / **Bring them back** | revert, discard, reset | puts the author's own changes to a file back as the online copy has them. A version is saved first, and Bring them back returns them. |
-| **Leave out** / **Take it** | reject, skip, decline | an online change the author doesn't want: the next pass keeps this computer's file, and sending undoes the change online too, which the tab says. |
-| **draft**, **New draft**, **Main draft**, **You are here** | branch, revision, copy (for a branch), version (for a branch) | "copy" means only the online copy. Code and the routes keep the word "revision", and so does the history message "Saved before switching revision" (a file format in existing books). |
+| **Send now** / **Sending…** / **Get latest and send** | Back up now, Sync, push, upload | one pass that gets the latest from the online copy, then sends (#485). With something to get as well, the button says both, on the tab and in the status popover. After a failure it reads **Try again**. |
+| **Get latest** / **Getting the latest…** | pull, fetch, Get them, Get changes (as a button) | brings in the online copy's changes and sends nothing |
+| **Bring in…** / **Bring in** | merge, pull, main, branch | brings another draft's work into the open one, or the online Main draft's (#524). The other draft stays as it is, and nothing is sent. |
+| **Keep this one** / **Keep both** / **Leave it out** | ours, theirs, accept, resolve, conflict | the answer where both sides changed the same passage or picture. The sides are **On this computer** and **Online**, or **This draft** and the other draft's name. Both puts the author's text first; a picture's online version is saved beside it as `name.online.ext`. |
+| **Undo** / **Undo all** / **Bring them back** | revert, discard, reset | puts the author's own changes to a file back as the online copy has them; a version is saved first |
+| **Leave out** / **Take it** | reject, skip, decline | a change from the other side the author doesn't want. Sending then undoes it online too. |
+| **draft**, **New draft**, **Main draft**, **You are in** (**You are here** in the status bar's picker) | branch, revision, copy (for a branch), version (for a branch) | "copy" means only the online copy. Code and the routes keep the word "revision", and so does the history message "Saved before switching revision" (a file format in existing books). |
 | **Automatic version**, **3 automatic versions** | Changes, Automatic save, autosave | a version Gutterpress saved on its own; Version history's name for it. File names are shown as written there (`ch19.md`, `images/plate-1.png`); the Online tab lists chapters by their titles. |
 | **take**: "Two takes" | two versions, your version, online version | one side of a passage that Gutterpress 0.11.31 and earlier wrote into the file twice. New ones are never written; books can still hold them, so the Problems entry and the editor's card ("Keep yours / Keep online / Keep both") stay. The on-disk markers `<<<<<<< your version` / `>>>>>>> online version` are a file format in existing books. |
 | **sign-in**, **Sign in again** | connection, reconnect, token (except "access token" where a writer pastes one) | |
@@ -229,31 +253,12 @@ gutterpress/
 │   │                                                    N of M"), then exact-name (with an
 │   │                                                    optional named export), folder, .zip/.css
 │   │                                                    and web-address adds)
-│   ├── Drafts (id `drafts`)                   SHIPPED  (RevisionsList: the book's drafts, one list:
-│   │                                                    switch, new, rename, delete, each one's
-│   │                                                    Version history, and Bring in… (DraftReview:
-│   │                                                    what another draft has, file by file, and
-│   │                                                    what to keep of it); the banner
-│   │                                                    for a switch that didn't finish or a
-│   │                                                    repair's saved copies is first)
-│   ├── Online (id `online-copy`)              SHIPPED  (ProjectConnectionsSection: one statement of
-│   │                                                    whether the work is online, with ONE primary
-│   │                                                    action (Send now, Get latest, Get latest and
-│   │                                                    send, or Try again; #485), or the sign-in in
-│   │                                                    place; the files that differ in three
-│   │                                                    groups (ReviewFiles, shared with Bring in…):
-│   │                                                    changed here and online, with what to keep;
-│   │                                                    the author's own, with Undo; new online, with
-│   │                                                    Leave out. A row opens the passages both
-│   │                                                    changed, the two pictures, or the comparison
-│   │                                                    (#408). On another draft, what the online
-│   │                                                    Main draft has that this one has not (#524).
-│   │                                                    Then where the online copy is, Send changes
-│   │                                                    automatically, and, always in view, If
-│   │                                                    something isn't working (Check the
-│   │                                                    connection, Sign in again,
-│   │                                                    Repair, Start over; #448). A pointer to
-│   │                                                    Drafts when its banner is up)
+│   ├── Drafts (id `drafts`)                   SHIPPED  (RevisionsList: the open draft, then the
+│   │                                                    others; Bring in… is DraftReview)
+│   ├── Online (id `online-copy`)              SHIPPED  (ProjectConnectionsSection: where things
+│   │                                                    stand, then the files that differ.
+│   │                                                    Both tabs share ReviewFiles, the list, and
+│   │                                                    ReviewOne, one question or one file)
 │   └── Advanced (id `advanced`)               SHIPPED  (the ONE advanced path: Open manifest.yaml,
 │                                                        the Stylesheets list (StylesSection: the
 │                                                        manifest's `styles:` in order, each with
@@ -573,36 +578,21 @@ buttons.
   message ellipsizes; the draft name and status remain reachable. The Online tab keeps
   **Send now** and **Get latest**. A Reader sees no status or draft controls
   and no online toasts; latest changes arrive automatically.
-- **Drafts are SHIPPED in Book setup → Drafts** (#448, which replaced
-  #273's switcher in Settings → Saving): the list names each draft, marks
-  the one the author is working on (**You are here**), and says when each was
-  last saved and, as an icon with text, where it is kept (Online; Changes not
-  online yet; Online only; Only on this computer), for a book with an online copy. The open
-  draft comes first, then the rest by name; past five drafts a **Find a
-  draft** field filters them and the list shows five until **Show all**. A
-  switch that didn't finish, and the saved copies a repair kept, are a banner
-  at the top of the tab, not rows in the list. **New draft** is the last row: it starts from what
-  is open now, switches to it, and goes online with the next send. Switch
-  (saves a version of in-progress edits first; an online-only revision is
-  made on this computer first), Rename… and Delete… (never the open one) act
-  at once, and say what they do before they do it: an online revision is
-  renamed or deleted in the online copy too, when the author asks; an
-  online-only revision can be deleted from the online copy (refused, changing
-  nothing, when it changed online since the list was checked). Delete… is one
-  dialog with one confirmation: it first counts the versions found nowhere else
-  and says how many would be lost. Switch and New draft never wait for a send
-  that is running. **Bring in…** compares another draft with the open one, takes
-  the author's choices, and saves the result as one version of the open draft;
-  the other draft stays as it is.
+- **Drafts** (Book setup → Drafts, #448): New draft starts from what is open now
+  and switches to it. New draft and Switch save what is in the editor first, and
+  never wait for a send that is running. An online draft is renamed or deleted
+  online too when the author asks; an online-only one can't be deleted if it
+  changed online since the list was read. Delete… is one dialog with one
+  confirmation, which first counts the versions found nowhere else. Bringing a
+  draft in is saved as one version of the open draft.
 - **What to keep is the author's choice, made before anything changes**
   (ADR 0010, amended 2026-12-30). Changes that don't touch each other combine by
   themselves. The same passage or picture changed on both sides stops the pass:
-  nothing is combined, nothing is sent, and the status, a toast and the Online
-  tab ask what to keep. Picks last while the app is open, and one made for a
-  file that has changed since is asked again.
-- **Version history is SHIPPED as a screen of its own** (#448): the
-  **Version history** button on each draft's row, in Book setup → Drafts,
-  opens the screen over Book setup. Another draft's opens without switching to
+  nothing is combined or sent until each has an answer. Answers last while the
+  app is open, and are asked for again if the file has changed since.
+- **Version history is SHIPPED as a screen of its own** (#448): **Version
+  history**, on the open draft and in every other draft's menu in Book setup →
+  Drafts, opens the screen over Book setup. Another draft's opens without switching to
   it: the title names the draft, versions that are only online are in the list,
   and there is no Restore, only "To restore this version, switch to this draft
   first." (**Save a version** is on the status bar.) × or Esc returns to Book

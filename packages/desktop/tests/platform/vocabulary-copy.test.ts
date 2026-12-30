@@ -50,7 +50,7 @@ describe("the screens that were reshaped use the product's words", () => {
     "lib/components/RevisionsList.svelte",
     "lib/components/DraftReview.svelte",
     "lib/components/ReviewFiles.svelte",
-    "lib/components/ReviewFileDetail.svelte",
+    "lib/components/ReviewOne.svelte",
     "lib/components/VersionHistoryView.svelte",
     "lib/components/StatusBar.svelte",
     "lib/components/DraftPicker.svelte",
@@ -125,16 +125,16 @@ describe("Book setup → Online", () => {
 
   test("the fixes are in plain view: Check the connection, Sign in again, Repair, then Start over", () => {
     const all = markup("lib/components/ProjectConnectionsSection.svelte");
-    const tab = all.slice(all.indexOf("If something isn't working"));
+    const tab = all.slice(all.indexOf("Not working?"));
     expect(all).not.toContain("aria-expanded");
     const order = ["Check the connection", "Sign in again", "Repair…", "Start over…"].map((t) => tab.indexOf(t));
     expect(order.every((i) => i > -1)).toBe(true);
     expect([...order].sort((a, b) => a - b)).toEqual(order);
   });
 
-  test("Version history is a screen of its own, opened from a draft's row, never in the editor pane", () => {
+  test("Version history is a screen of its own, opened from any draft, never in the editor pane", () => {
     const rev = markup("lib/components/RevisionsList.svelte");
-    expect(rev).toContain("onclick={() => onBrowseVersions(r.current ? undefined : r.name)}>Version history</button>");
+    expect(rev).toContain("onclick={() => onBrowseVersions(r.name)}>Version history</button>");
     expect(rev).not.toContain("<ProjectActivityView");
     const page = read("routes/+page.svelte");
     expect(page).toContain("<VersionHistoryView");
@@ -149,19 +149,18 @@ describe("Book setup → Online", () => {
     }
   });
 
-  test("Drafts: New draft is the list's last row", () => {
+  test("Drafts: the open draft first, then the others, with New draft over them", () => {
     const rev = markup("lib/components/RevisionsList.svelte");
-    expect(rev.indexOf("New draft")).toBeGreaterThan(-1);
-    expect(rev.indexOf("New draft")).toBeGreaterThan(rev.indexOf('<ul class="rev-list" aria-label="Drafts"'));
+    const order = ["You are in", "Other drafts</h4>", "New draft</button>", '<ul class="rev-list" aria-label="Other drafts"'].map((t) => rev.indexOf(t));
+    expect(order.every((i) => i > -1)).toBe(true);
+    expect([...order].sort((a, b) => a - b)).toEqual(order);
   });
 
-  test("Drafts: the four places, the actions, and the notes the design asks for", () => {
+  test("Drafts: the actions and the notes", () => {
     const rev = read("lib/components/RevisionsList.svelte");
     for (const text of [
-      "You are here",
-      "Changes not online yet",
-      "Only on this computer",
-      "Online only",
+      "not online yet",
+      "Bring in…",
       "Switch",
       "Rename…",
       "Delete…",
@@ -185,9 +184,24 @@ describe("Book setup → Online", () => {
     const start = rev.indexOf('role="menu"');
     const menu = rev.slice(start, rev.indexOf("</div>", start));
     // Rename… is unconditional; only Delete… sits behind "not the open one".
-    expect(menu.indexOf("Rename…")).toBeGreaterThan(-1);
-    expect(menu.indexOf("Rename…")).toBeLessThan(menu.indexOf("{#if !r.current}"));
-    expect(menu.indexOf("{#if !r.current}")).toBeLessThan(menu.indexOf("Delete…"));
+    const guard = menu.lastIndexOf("{#if !r.current}");
+    expect(menu.slice(menu.indexOf("{/if}"), guard)).toContain("Rename…");
+    expect(guard).toBeLessThan(menu.indexOf("Delete…"));
+  });
+});
+
+describe("one decision at a time, and little to read", () => {
+  test("a list of changes is names and one button each: who, when and what are on the file's own page", () => {
+    expect(read("lib/components/ReviewFiles.svelte")).not.toMatch(/whoChanged|agoFull/);
+    expect(markup("lib/components/ReviewOne.svelte")).toContain("whoChanged(");
+  });
+
+  test("a question or an open file stands in place of the list, on both tabs", () => {
+    for (const file of ["ProjectConnectionsSection", "DraftReview"]) {
+      const tab = markup(`lib/components/${file}.svelte`);
+      expect(tab.indexOf("<ReviewOne")).toBeGreaterThan(-1);
+      expect(tab.slice(tab.indexOf("<ReviewOne"), tab.indexOf("<ReviewFiles"))).toContain("{:else}");
+    }
   });
 });
 

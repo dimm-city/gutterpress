@@ -118,9 +118,10 @@ describe("another draft's versions, without switching to it", () => {
     expect(markup.indexOf('<div class="restore">')).toBeGreaterThan(markup.indexOf("{:else}", note));
   });
 
-  test("every draft's row opens it; only the others say which draft", () => {
+  test("every draft opens it; only the others say which draft", () => {
     const list = readFileSync(new URL("../../src/lib/components/RevisionsList.svelte", import.meta.url), "utf8");
-    expect(list).toContain("onclick={() => onBrowseVersions(r.current ? undefined : r.name)}>Version history</button>");
+    expect(list).toContain("onclick={() => onBrowseVersions()}>Version history</button>");
+    expect(list).toContain("onclick={() => onBrowseVersions(r.name)}>Version history</button>");
     expect(page).toContain("onBrowseVersions={(revision) => (versionsFor = { revision })}");
   });
 });

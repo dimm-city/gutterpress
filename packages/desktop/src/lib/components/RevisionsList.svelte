@@ -5,22 +5,17 @@
    * switch, bring into the open one, rename and delete. (The git word is "revision"; the author's word
    * is "draft", and the first one is the "Main draft".)
    *
-   * One row per draft: its name, where it is kept (only for a book with an
-   * online copy), when it was saved, Bring in… (what it has that the open one
-   * has not: DraftReview, in place of the list) and Switch (not on the open
-   * one), and Version history, which shows any draft's without switching. The
-   * "more" menu has Rename… (every draft) and Delete… (every one but the open one). The list's last row is New draft.
-   *
-   *   Online                  — on this computer and in the online copy
-   *   Changes not online yet  — this computer has versions the online copy hasn't
-   *   Only on this computer   — never sent
-   *   Online only             — in the online copy, not on this computer yet
+   * The open draft stands on top, with its Version history. The others are a
+   * list: name, when it was saved (and that it isn't online yet, when so), and
+   * the two things to do with it: Bring in… (what it has that the open one has
+   * not: DraftReview, in place of all this) and Switch. The "more" menu has the
+   * rest: Version history (without switching), Rename… and Delete….
    *
    * New draft, Rename and Delete each open a small dialog that says what will
    * happen before it happens: an online draft is renamed or deleted in the
    * online copy too, now, and deleting one that holds versions found nowhere
    * else says how many, in the one dialog. A dialog can be closed while its
-   * work goes on: the list says what is running. The open draft comes first; past
+   * work goes on: the list says what is running. Past
    * five a field finds one by name, and the list shows five until "Show all".
    * A switch that didn't finish, and files a repair kept, come before the list.
    *
@@ -97,7 +92,8 @@
   let find = $state("");
   let showAll = $state(false);
   const filtering = $derived((list?.revisions.length ?? 0) > FEW);
-  const matching = $derived(revisionsShown(list?.revisions ?? [], filtering ? find : ""));
+  const openDraft = $derived(list?.revisions.find((r) => r.current) ?? null);
+  const matching = $derived(revisionsShown(list?.revisions ?? [], filtering ? find : "").filter((r) => !r.current));
   const shown = $derived(showAll || find.trim() ? matching : matching.slice(0, FEW));
   const currentName = $derived(list?.current ?? null);
   /** Each draft's shown name; two that would read the same carry their stored names. */
@@ -146,8 +142,12 @@
     };
   });
 
-  const whereLabel = (r: Revision): string =>
-    r.where === "online" ? (r.notBackedUp ? "Changes not online yet" : "Online") : r.where === "online-only" ? "Online only" : "Only on this computer";
+  /** When it was saved and, for a book kept online, that the online copy hasn't all of it. */
+  const saved = (r: Revision): string => {
+    const when = r.savedAt ? `Saved ${agoFull(r.savedAt, now)}` : "";
+    if (!hasOnlineCopy || (r.where !== "this-computer" && !r.notBackedUp)) return when;
+    return when ? `${when}, not online yet` : "Not online yet";
+  };
 
   /**
    * Run one revision action: `error` on failure; on success its dialog closes,
@@ -279,6 +279,30 @@
 
 <svelte:window onpointerdown={closeMenuOutside} />
 
+{#snippet more(r: Revision)}
+  <div class="menu-wrap">
+    <button
+      class="more"
+      aria-label="More for {label(r.name)}"
+      aria-haspopup="menu"
+      aria-expanded={menuFor === r.name}
+      onclick={(e) => void toggleMenu(r.name, e.currentTarget)}
+      disabled={!!working}
+    ><Icon name="more-horizontal" size={16} /></button>
+    {#if menuFor === r.name}
+      <div class="menu" role="menu" aria-label={label(r.name)} tabindex="-1" onkeydown={menuKeydown}>
+        {#if !r.current && onBrowseVersions}
+          <button role="menuitem" onclick={() => onBrowseVersions(r.name)}>Version history</button>
+        {/if}
+        <button role="menuitem" onclick={() => open({ kind: "rename", revision: r }, draftName(r.name))}>Rename…</button>
+        {#if !r.current}
+          <button role="menuitem" class="danger" onclick={() => void askDelete(r)}>Delete…</button>
+        {/if}
+      </div>
+    {/if}
+  </div>
+{/snippet}
+
 {#if list && (list.unfinishedSwitch || list.repairCopies?.length || repairNotice)}
   <!-- Something to put right after a switch or a repair: a banner the tab places at its top. -->
   <section class="drafts-banner" aria-label="Drafts to put right">
@@ -300,7 +324,7 @@
       <div class="banner-part" id="repair-copies">
         <h3><Icon name="info" size={15} /> Saved copies after a repair</h3>
         <p class="hint">
-          Gutterpress couldn't finish a repair or a switch, so it kept a copy of your files here first. Nothing is lost. You can bring a copy back, or discard it when you don't need it. Copies you no longer need clear themselves once their files are in a saved version.
+          Nothing is lost: Gutterpress copied your files before a repair or a switch that didn't finish.
         </p>
         <ul class="rev-list" aria-label="Saved copies after a repair">
           {#each list.repairCopies as c (c.id)}
@@ -340,67 +364,66 @@
     onBack={() => (bringingIn = null)}
   />
 {:else if list}
-  <section class="revisions" class:checking class:local={!hasOnlineCopy} aria-label="Drafts">
-    {#if list.revisions.length === 1 && !banner}<p>A draft is a separate line of work in this book, like a second edition.</p>{/if}
-    {#if filtering}
-      <input
-        class="input find"
-        type="search"
-        bind:value={find}
-        placeholder="Find a draft"
-        aria-label="Find a draft"
-        spellcheck="false"
-        autocomplete="off"
-      />
+  <section class="revisions" class:checking aria-label="Drafts">
+    {#if openDraft}
+      {@const r = openDraft}
+      <div class="open-draft">
+        <div>
+          <p class="here">You are in</p>
+          <h3>{label(r.name)}</h3>
+          <p class="saved">{saved(r)}</p>
+        </div>
+        <div class="rev-actions">
+          {#if onBrowseVersions}<button class="ghost" aria-label="Version history of {label(r.name)}" onclick={() => onBrowseVersions()}>Version history</button>{/if}
+          {@render more(r)}
+        </div>
+      </div>
     {/if}
 
-    <div class="list-box">
-      <ul class="rev-list drafts" aria-label="Drafts">
-        {#each shown as r (r.name)}
-          <li class="rev">
-            <div><span class="rev-name">{label(r.name)}</span> {#if r.current}<span class="here">You are here</span>{/if}</div>
-            {#if hasOnlineCopy}<span class="rev-where">{whereLabel(r)}</span>{/if}
-            <span class="rev-saved">{#if r.savedAt}Saved {agoFull(r.savedAt, now)}{/if}</span>
-            <div class="rev-actions">
-              {#if !r.current}
-                <button class="ghost small" aria-label="Bring in {label(r.name)}" onclick={() => (bringingIn = { draft: r.name })} disabled={!!working}>Bring in…</button>
-                <button class="ghost small" aria-label="Switch to {label(r.name)}" onclick={() => void switchTo(r.name)} disabled={!!working}>Switch</button>
-              {/if}
-              {#if onBrowseVersions}
-                <button class="ghost small" aria-label="Version history of {label(r.name)}" onclick={() => onBrowseVersions(r.current ? undefined : r.name)}>Version history</button>
-              {/if}
-              <div class="menu-wrap">
-                <button
-                  class="more"
-                  aria-label="More for {label(r.name)}"
-                  aria-haspopup="menu"
-                  aria-expanded={menuFor === r.name}
-                  onclick={(e) => void toggleMenu(r.name, e.currentTarget)}
-                  disabled={!!working}
-                ><Icon name="more-horizontal" size={16} /></button>
-                {#if menuFor === r.name}
-                  <div class="menu" role="menu" aria-label={label(r.name)} tabindex="-1" onkeydown={menuKeydown}>
-                    <button role="menuitem" onclick={() => open({ kind: "rename", revision: r }, draftName(r.name))}>Rename…</button>
-                    {#if !r.current}
-                      <button role="menuitem" class="danger" onclick={() => void askDelete(r)}>Delete…</button>
-                    {/if}
-                  </div>
-                {/if}
-              </div>
-            </div>
-          </li>
-        {:else}
-          <li class="none">No drafts match.</li>
-        {/each}
-      </ul>
-      {#if !find.trim() && matching.length > FEW}
-        <div class="list-foot">
-          <button class="link" onclick={() => (showAll = !showAll)}>
-            {showAll ? "Show fewer" : `Show all ${matching.length} drafts`}
-          </button>
-        </div>
+    <div class="others">
+      <header>
+        <h4>Other drafts</h4>
+        <button class="ghost" onclick={() => open({ kind: "new" })} disabled={!!working}><Icon name="plus" size={14} /> New draft</button>
+      </header>
+      {#if filtering}
+        <input
+          class="input find"
+          type="search"
+          bind:value={find}
+          placeholder="Find a draft"
+          aria-label="Find a draft"
+          spellcheck="false"
+          autocomplete="off"
+        />
       {/if}
-      <button class="new" onclick={() => open({ kind: "new" })} disabled={!!working}><Icon name="plus" size={14} /> New draft</button>
+      {#if list.revisions.length > 1 || !openDraft}
+        <div class="list-box">
+          <ul class="rev-list" aria-label="Other drafts">
+            {#each shown as r (r.name)}
+              <li class="rev">
+                <span class="rev-name">{label(r.name)}</span>
+                <span class="saved">{saved(r)}</span>
+                <div class="rev-actions">
+                  <button class="ghost small" aria-label="Bring in {label(r.name)}" onclick={() => (bringingIn = { draft: r.name })} disabled={!!working}>Bring in…</button>
+                  <button class="ghost small" aria-label="Switch to {label(r.name)}" onclick={() => void switchTo(r.name)} disabled={!!working}>Switch</button>
+                  {@render more(r)}
+                </div>
+              </li>
+            {:else}
+              <li class="none">No drafts match.</li>
+            {/each}
+          </ul>
+          {#if !find.trim() && matching.length > FEW}
+            <div class="list-foot">
+              <button class="link" onclick={() => (showAll = !showAll)}>
+                {showAll ? "Show fewer" : `Show all ${matching.length} drafts`}
+              </button>
+            </div>
+          {/if}
+        </div>
+      {:else}
+        <p class="none-yet">Start one to try something, like a second edition, without touching this one.</p>
+      {/if}
     </div>
     {#if hasOnlineCopy && !checking && !checkedOnline}
       <p class="hint">Couldn't check the online copy just now, so drafts made elsewhere may be missing.</p>
@@ -441,7 +464,7 @@
         </label>
         {#if kept && kept !== typed.trim()}<p class="hint quiet">It is stored as "{kept}".</p>{/if}
         <p class="hint">
-          It starts from your book as it is now (work not in a version yet is saved as one first), and you switch to it.{hasOnlineCopy ? " It goes online the next time you send." : ""}
+          It starts as a copy of your book as it is now, and you switch to it.
         </p>
       </div>
       {#if error}<p class="dlg-error error" role="alert">{error}</p>{/if}
@@ -537,34 +560,31 @@
   @import "../styles/config-section-shared.css";
   @import "../styles/dialog-shell.css";
 
-  .revisions { display: flex; flex-direction: column; gap: 12px; }
-  .revisions > p { margin: 0; font-size: 13px; }
-  .find { max-width: 280px; }
+  .revisions { display: flex; flex-direction: column; gap: 28px; font-size: 14px; }
+  .revisions p { margin: 0; }
   .turn-on { align-self: flex-start; }
   .rev-list { list-style: none; margin: 0; padding: 0; }
-  /* One grid for every row, so the columns line up whichever buttons a row has. */
-  .drafts { display: grid; grid-template-columns: minmax(0, 32fr) minmax(0, 24fr) minmax(0, 20fr) auto; }
-  .local .drafts { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto; }
-  .drafts > * { grid-column: 1 / -1; }
-  .rev {
-    display: grid; grid-template-columns: subgrid; align-items: center; gap: 2px 12px;
-    min-height: 44px; padding: 4px 8px 4px 14px; font-size: 13px; color: var(--app-text-secondary);
-  }
+
+  .open-draft { display: flex; align-items: center; justify-content: space-between; gap: 12px 16px; }
+  .open-draft > div:first-child { min-width: 0; }
+  .open-draft h3 { margin: 0; font-size: 22px; font-weight: 600; line-height: 1.3; letter-spacing: -0.2px; color: var(--app-text); overflow-wrap: anywhere; }
+  .here { color: var(--app-text-muted); }
+  .saved { font-size: 13px; color: var(--app-text-muted); }
+  /* While the online check runs, what is online is the last known answer. */
+  .checking .saved { opacity: 0.75; }
+
+  .others { display: flex; flex-direction: column; gap: 10px; }
+  .others header { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+  .others h4 { margin: 0; font-size: 14px; font-weight: 600; color: var(--app-text); }
+  .none-yet { color: var(--app-text-secondary); }
+  .find { max-width: 280px; }
+  .rev { display: flex; align-items: center; gap: 4px 16px; min-height: 52px; padding: 6px 10px 6px 18px; font-size: 13px; }
   .rev + .rev { border-top: 1px solid var(--app-border-subtle); }
-  .rev-name { font-weight: 500; color: var(--app-text); overflow-wrap: anywhere; }
-  .here { margin-left: 4px; color: var(--app-text-muted); white-space: nowrap; }
-  .rev-saved, .rev-meta { color: var(--app-text-muted); }
-  .rev-actions { display: flex; align-items: center; justify-content: flex-end; gap: 4px; }
-  /* While the online check runs, where each draft is kept is the last known answer: dimmed. */
-  .checking .rev-where { color: var(--app-text-muted); }
+  .rev-name { flex: 1; min-width: 0; font-size: 15px; font-weight: 500; color: var(--app-text); overflow-wrap: anywhere; }
+  .rev-meta { color: var(--app-text-muted); }
+  .rev-actions { display: flex; align-items: center; justify-content: flex-end; gap: 6px; flex-shrink: 0; }
   .working { display: flex; align-items: center; gap: 8px; }
-  .none { padding: 12px 14px; font-size: 13px; color: var(--app-text-muted); }
-  .new {
-    width: 100%; min-height: 44px; padding: 8px 14px; border: 0; border-top: 1px solid var(--app-border-subtle); border-radius: 0 0 5px 5px;
-    background: none; color: var(--app-link);
-  }
-  .new:hover:not(:disabled) { background: var(--app-surface-hover); }
-  .new:focus-visible { outline-offset: -2px; }
+  .none { padding: 14px 18px; color: var(--app-text-muted); }
 
   /* Something to put right: the one box on the page that asks for attention. */
   .drafts-banner { border: 1px solid var(--app-border); border-radius: 6px; background: var(--app-surface); }
@@ -574,24 +594,21 @@
   .banner-part h3 :global(svg) { color: var(--app-warning-text); }
   .banner-part p { margin: 0; }
   .banner-part .rev-list { margin: 4px -14px -14px; border-top: 1px solid var(--app-border-subtle); }
-  .banner-part .rev { grid-template-columns: minmax(0, 1fr) auto; padding: 8px 14px; }
+  .banner-part .rev { padding: 8px 14px; }
   .banner-part .pending { color: var(--app-warning-text); }
-  .rev-main { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+  .banner-part .rev-name { font-size: 13px; }
+  .rev-main { display: flex; flex: 1; flex-direction: column; gap: 2px; min-width: 0; }
   .banner-actions { display: flex; flex-wrap: wrap; gap: 8px; }
   .drafts-banner > p { padding: 0 14px 12px; }
 
   @media (max-width: 720px) {
-    .drafts, .local .drafts { grid-template-columns: minmax(0, 1fr) auto; }
-    .rev { padding: 8px 8px 8px 14px; }
-    .rev-where, .rev-saved { grid-column: 1; }
-    .rev-actions { grid-column: 2; grid-row: 1 / span 3; }
-    .banner-part .rev { grid-template-columns: minmax(0, 1fr); }
-    .banner-part .rev-actions { grid-column: 1; grid-row: auto; justify-content: flex-start; }
+    .rev { flex-wrap: wrap; padding-top: 12px; padding-bottom: 12px; }
+    .rev .rev-name { flex-basis: 100%; }
+    .rev .saved { flex: 1; }
   }
-  /* A phone's width has no room for the buttons beside the name. */
   @media (max-width: 480px) {
-    .drafts, .local .drafts { grid-template-columns: minmax(0, 1fr); }
-    .rev-actions { grid-column: 1; grid-row: auto; justify-content: flex-start; margin-top: 4px; }
+    .open-draft, .banner-part .rev { flex-direction: column; align-items: flex-start; }
+    .rev .saved { flex-basis: 100%; }
   }
 
   .menu-wrap { position: relative; }

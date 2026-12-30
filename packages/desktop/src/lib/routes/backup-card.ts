@@ -25,6 +25,7 @@ export type CardAction =
   | "try-again"
   | "sign-in"
   | "review-decisions"
+  | "choose"
   | "repair"
   | null;
 
@@ -81,16 +82,16 @@ function withWaiting(view: CardView, w: CardInput["waiting"]): CardView {
   return view;
 }
 
-const BOTH = { tone: "plain", title: "There are new changes here and online", detail: "", action: "update" } as const;
-const NEW_ONLINE = { tone: "plain", title: "There are new changes online", detail: "", action: "get-changes" } as const;
+const BOTH = { tone: "plain", title: "New changes here and online", detail: "", action: "update" } as const;
+const NEW_ONLINE = { tone: "plain", title: "New changes online", detail: "", action: "get-changes" } as const;
 /** Waiting to go online is how sending works, not a problem: said calmly. */
 const NOT_SENT = { tone: "plain", title: "Your latest changes aren't online yet", detail: "", action: "back-up" } as const;
 /** The same place changed here and online: the list below asks, file by file. */
 const toChoose = (n: number) => ({
   tone: "warn" as const,
   title: `Choose what to keep in ${plural(n, "file", "files")}`,
-  detail: "Nothing is combined or sent until you do.",
-  action: "update" as const,
+  detail: "",
+  action: "choose" as const,
 });
 
 export function backupCard(i: CardInput): CardView {

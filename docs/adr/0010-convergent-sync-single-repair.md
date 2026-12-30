@@ -14,9 +14,8 @@ The snapshot-first invariant of D5 is unchanged and remains binding.
 > copy; `gutterpress repair` is gone. **Decision 1 (convergent sync) stands
 > and remains binding.**
 
-> **Decision 1 was amended on 2026-12-30** (owner: the Drafts and Online tabs
-> offer "no way to actually fix/merge/choose the changes that should be kept,
-> cancel/undo local changes"). Sync still combines by itself whatever does not
+> **Decision 1 was amended on 2026-12-30** (owner request: the author
+> must be able to choose which changes to keep, and to undo their own). Sync still combines by itself whatever does not
 > overlap, and an edit still survives a deletion. Where both sides changed the
 > **same passage or the same picture**, it no longer writes both into the book:
 > `syncProject` answers `needs-choice` with the files, having changed nothing

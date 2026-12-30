@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { choicesFrom, keepOptions, kept, keptWhole, pick, reviewGroups, undecided, type Picks } from "../../src/lib/routes/review-picks";
+import { choicesFrom, firstUnanswered, keepOptions, kept, keptWhole, nextQuestion, pick, questions, reviewGroups, showing, undecided, type Opened, type Picks } from "../../src/lib/routes/review-picks";
 import type { ReviewFile } from "../../src/lib/platform/contract";
 
 const change = (kind = "changed") => ({ kind, paragraphs: 1 });
@@ -65,5 +65,49 @@ describe("review picks", () => {
     const newer = { ...clash, ids: { ...clash.ids, theirs: "newer" } };
     expect(undecided([newer], picks)).toBe(1);
     expect(choicesFrom([newer], picks)).toEqual([]);
+  });
+});
+
+describe("one question at a time", () => {
+  const at = (o: Opened | null) => o && `${o.file.path} ${o.passage}`;
+
+  test("every passage and picture both sides changed is asked about once, in the order of the list", () => {
+    expect(questions(all, {}).map(at)).toEqual(["art/map.png 0", "two.md 0", "two.md 1"]);
+    expect(at(firstUnanswered(all, {}))).toBe("art/map.png 0");
+  });
+
+  test("an answer leads to the next question without one, then to none", () => {
+    let picks = pick({}, picture, "both");
+    expect(at(nextQuestion(all, picks, { file: picture, passage: 0 }))).toBe("two.md 0");
+    picks = pick(picks, clash, "mine", 0);
+    expect(at(nextQuestion(all, picks, { file: clash, passage: 0 }))).toBe("two.md 1");
+    picks = pick(picks, clash, "online", 1);
+    expect(nextQuestion(all, picks, { file: clash, passage: 1 })).toBe(null);
+  });
+
+  test("a question left open earlier is asked before it is over", () => {
+    const picks = pick({}, clash, "mine");
+    expect(at(nextQuestion(all, picks, { file: clash, passage: 1 }))).toBe("art/map.png 0");
+  });
+
+  test("the same answer for the rest of a chapter skips its other passages, and keeps the earlier ones", () => {
+    const three = file("three.md", { clash: 3 });
+    const picks = pick(pick({}, three, "both", 0), three, "mine", 1, true);
+    expect(kept(three, picks)).toEqual(["both", "mine", "mine"]);
+    expect(nextQuestion([three], picks, { file: three, passage: 1 }, true)).toBe(null);
+  });
+
+  test("going through a settled chapter again shows each of its passages, then the list", () => {
+    const picks = pick(pick({}, clash, "mine"), picture, "both");
+    expect(at(nextQuestion(all, picks, { file: clash, passage: 0 }))).toBe("two.md 1");
+    expect(nextQuestion(all, picks, { file: clash, passage: 1 })).toBe(null);
+  });
+
+  test("an open file is shown while it still differs; otherwise the first question, when one may be asked", () => {
+    expect(at(showing(all, {}, { file: outgoing, passage: 0 }, true))).toBe("mine.md 0");
+    expect(at(showing(all, {}, { file: file("gone.md"), passage: 0 }, true))).toBe("art/map.png 0");
+    expect(showing(all, {}, null, false)).toBe(null);
+    // The file changed since: fewer passages than when it was opened.
+    expect(at(showing([picture], {}, { file: picture, passage: 4 }, true))).toBe("art/map.png 0");
   });
 });

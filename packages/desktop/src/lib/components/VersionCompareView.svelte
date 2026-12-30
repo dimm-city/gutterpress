@@ -15,9 +15,6 @@
    * is @codemirror/merge (#lib/editor/version-diff.ts), Inline or Side by
    * side, opened at the first change, with "Change 2 of 5" to step through
    * them (Alt+Down / Alt+Up). Read-only: nothing here edits, nothing is merged.
-   *
-   * `given` shows two texts the caller already has (Online's and Drafts' files),
-   * with no choice of comparison and no version.
    */
   import { onMount } from "svelte";
   import Icon from "#lib/components/Icon.svelte";
@@ -28,24 +25,20 @@
 
   let {
     projectDir,
-    id = "",
+    id,
     path,
-    given,
   }: {
     projectDir: string;
-    /** The version (not with `given`). */
-    id?: string;
+    /** The version. */
+    id: string;
     /** The file, repo-relative, as the version's changed files listed it. */
     path: string;
-    /** These two texts, and what each is. */
-    given?: { before: string; after: string; labels: { before: string; after: string } };
   } = $props();
 
   let base = $state<CompareBase>("previous");
   // A narrow window has no room for two columns: it opens Inline.
   let mode = $state<DiffMode>(window.matchMedia("(max-width: 999px)").matches ? "inline" : lastMode);
-  let loaded = $state<{ binary: true } | { binary: false; before: string; after: string } | null>(null);
-  const texts = $derived(given ? { binary: false as const, ...given } : loaded);
+  let texts = $state<{ binary: true } | { binary: false; before: string; after: string } | null>(null);
   let failed = $state<string | null>(null);
   let count = $state(0);
   let index = $state(0);
@@ -54,9 +47,9 @@
   /** The two texts are identical: nothing to step through. */
   const same = $derived(!!texts && !texts.binary && texts.before === texts.after);
   const labels = $derived(
-    given ? given.labels
-    : base === "previous" ? { before: "Before", after: "After · this version" }
-    : { before: "This version", after: "Your book now" },
+    base === "previous"
+      ? { before: "Before", after: "After · this version" }
+      : { before: "This version", after: "Your book now" },
   );
 
   /** The latest request; an answer to an earlier one is dropped. */
@@ -67,15 +60,13 @@
     try {
       const result = await api.vcs.compareFile(projectDir, id, path, next);
       if (mine !== asked) return;
-      loaded = result;
+      texts = result;
       failed = null;
     } catch (e) {
       if (mine === asked) failed = friendlyHostError(e instanceof Error ? e.message : String(e));
     }
   }
-  onMount(() => {
-    if (!given) void load("previous");
-  });
+  onMount(() => void load("previous"));
 
   function setMode(next: DiffMode): void {
     mode = next;
@@ -119,9 +110,7 @@
 
 <div class="compare-view">
   <div class="bar" role="toolbar" aria-label="Compare this file">
-    {#if !given}
-      <Segmented label="Compare" value={base} onpick={(b) => void load(b)} options={[{ id: "previous", label: "What this version changed" }, { id: "current", label: "Compared with your book now" }]} />
-    {/if}
+    <Segmented label="Compare" value={base} onpick={(b) => void load(b)} options={[{ id: "previous", label: "What this version changed" }, { id: "current", label: "Compared with your book now" }]} />
     {#if texts && !texts.binary && !same}
       <Segmented label="Layout" value={mode} onpick={setMode} options={[{ id: "inline", label: "Inline" }, { id: "split", label: "Side by side" }]} />
       <div class="nav">

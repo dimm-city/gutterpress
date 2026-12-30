@@ -19,4 +19,8 @@ describe("draft names", () => {
     expect(revisionsShown(rs, "second edition").map((r) => r.name)).toEqual(["Second-edition"]);
     expect(revisionsShown(rs, "second-ed").map((r) => r.name)).toEqual(["Second-edition"]);
   });
+  test("the open draft comes first, then the Main draft, then the rest as given", () => {
+    const rs = [{ name: "b", current: false }, { name: "main", current: false }, { name: "a", current: false }, { name: "open", current: true }];
+    expect(revisionsShown(rs, "").map((r) => r.name)).toEqual(["open", "main", "b", "a"]);
+  });
 });

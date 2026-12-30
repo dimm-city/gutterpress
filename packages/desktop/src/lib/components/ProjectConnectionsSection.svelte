@@ -7,13 +7,15 @@
    *      button that answers it, and a sign-in step when one is needed.
    *      With changes both ways the button gets the latest and sends; Get
    *      latest alone stands beside it.
-   *   2. The files that differ (ReviewFiles): choose what to keep of the ones
-   *      changed in both places, undo your own, leave out what came in. The
-   *      picks go with Get latest and Send now; both wait until every file
-   *      that needs a choice has one.
+   *   2. The names of the files that differ (ReviewFiles): undo your own,
+   *      leave out what came in. The picks go with Get latest and Send now.
    *   3. Where the online copy is, the "Send changes automatically" switch and
    *      the fixes: Check the connection, Sign in again, Repair, Start over.
    *      The one that answers a problem also stands beside the statement.
+   *
+   * All of that gives way to ReviewOne while one file is open, or while the
+   * same passage changed here and online: then the tab asks one question at a
+   * time, and nothing comes in or goes until each has an answer.
    *
    * Drafts and Version history are the Drafts tab (RevisionsList); a switch
    * that didn't finish, or files a repair kept, are pointed to from here.
@@ -39,9 +41,10 @@
   import Spinner from "#lib/components/Spinner.svelte";
   import Icon from "#lib/components/Icon.svelte";
   import ReviewFiles from "#lib/components/ReviewFiles.svelte";
+  import ReviewOne from "#lib/components/ReviewOne.svelte";
   import { ONLINE_PROMPTS } from "#lib/routes/sync-controller.svelte.ts";
   import * as view from "#lib/routes/online-view-cache.ts";
-  import { choicesFrom, undecided, type Picks } from "#lib/routes/review-picks.ts";
+  import { choicesFrom, showing, undecided, type Opened, type Picks } from "#lib/routes/review-picks.ts";
   import type { ToastController } from "#lib/components/Toast.svelte";
   import type { LastBackup } from "#lib/backup-state.ts";
   import type { ProjectRemoteDiagnosis, RemoteAccessResult } from "#lib/platform/contract.ts";
@@ -160,6 +163,17 @@
         })
       : null,
   );
+
+  /** The file opened from the list. */
+  let opened = $state<Opened | null>(null);
+  /** "All changes" was chosen over a question: it is asked again from the button. */
+  let later = $state(false);
+  /** What stands in place of everything else: the open file, or the first question. */
+  const one = $derived(situation === "ready" ? showing(files, picks, opened, !later && !!card?.answers) : null);
+  function open(at: Opened | null) {
+    opened = at;
+    later = !at;
+  }
 
   /** A backup finished, or a version was restored: what is waiting may have changed. */
   export function refresh() {
@@ -302,6 +316,7 @@
       } finally {
         running = null;
       }
+      later = false;
       // A pass can bring in versions and send a new draft online: read it all again.
       void onlineCopy.refresh(dir, { fresh: true });
       void loadReview(dir);
@@ -338,6 +353,7 @@
     "try-again": "Try again",
     "sign-in": "Sign in",
     "review-decisions": "Choose…",
+    choose: "Choose",
     repair: "Repair…",
   };
   const busyLabel = (a: CardAction): string | null =>
@@ -355,6 +371,7 @@
       case "back-up": case "update": case "try-again": void backUpNow(); break;
       case "get-changes": void getLatest(); break;
       case "review-decisions": onReviewDecisions?.(); break;
+      case "choose": later = false; break;
       case "repair": void askRepair(); break;
       case "sign-in": signInOpen = true; break;
       default: break;
@@ -501,6 +518,10 @@
     <p class="hint">Checking this book's online copy…</p>
   {:else if !diag || !card || !situation}
     <p class="hint">Couldn't read this book's online status. <button class="ghost small" onclick={load}>Try again</button></p>
+  {:else if one && projectDir}
+    {#key `${one.file.path} ${one.file.ids.mine} ${one.file.ids.theirs}`}
+      <ReviewOne {projectDir} {files} at={one} bind:picks={() => picks, (p) => view.keepPicks(projectDir!, (picks = p))} disabled={busy} onOpen={open} onUndo={(f) => void undo(f)} {fileName} {now} />
+    {/key}
   {:else}
     <section class="status" aria-labelledby="online-status-title">
       <div class="status-head">
@@ -512,13 +533,13 @@
         </h3>
         <div class="status-action">
           {#if offerGetLatest}
-            <button class="ghost" onclick={() => void getLatest()} disabled={busy || toChoose > 0}>{running === "get-latest" ? "Getting the latest…" : "Get latest"}</button>
+            <button class="ghost" onclick={() => void getLatest()} disabled={busy}>{running === "get-latest" ? "Getting the latest…" : "Get latest"}</button>
           {/if}
           {#if secondary}
             <button class="ghost" onclick={() => runAction(secondary)} disabled={busy}>{secondary === "sign-in" ? "Sign in again" : LABELS[secondary]}</button>
           {/if}
           {#if card.action && card.action !== "sign-in" && (card.action !== "review-decisions" || onReviewDecisions)}
-            <button class="app-btn-primary" onclick={() => runAction(card.action)} disabled={busy || testing || (toChoose > 0 && card.action === "update")}>
+            <button class="app-btn-primary" onclick={() => runAction(card.action)} disabled={busy || testing}>
               {busyLabel(card.action) ?? LABELS[card.action]}
             </button>
           {/if}
@@ -550,20 +571,19 @@
       {#if onOpenDrafts && (drafts?.unfinishedSwitch || drafts?.repairCopies?.length)}
         <p class="warn">{drafts.unfinishedSwitch ? "Switching drafts didn't finish." : "Gutterpress kept a copy of your files after a repair."} <button class="link" onclick={onOpenDrafts}>Open Drafts</button></p>
       {/if}
-
-
-      {#if situation === "ready" && fromMain && onReviewMainDraft}
-        <!-- On another draft: the Main draft's work this draft has not got yet, brought in only when asked (#524). -->
-        <div class="line list-box">
-          <span>{mainDraftLine(fromMain)}</span>
-          <button class="ghost" onclick={onReviewMainDraft} disabled={busy}>Bring in…</button>
-        </div>
-      {/if}
-      {#if situation === "ready" && projectDir && files.length > 0}
-        <ReviewFiles {projectDir} {files} bind:picks={() => picks, (p) => view.keepPicks(projectDir!, (picks = p))} disabled={busy} onUndo={(f) => void undo(f)} {fileName} {now} />
-        {#if review?.reason}<p class="hint">Couldn't check online just now, so newer changes may be missing.</p>{/if}
-      {/if}
     </section>
+
+    {#if situation === "ready" && fromMain && onReviewMainDraft}
+      <!-- On another draft: the Main draft's work this draft has not got yet, brought in only when asked (#524). -->
+      <div class="line list-box">
+        <span>{mainDraftLine(fromMain)}</span>
+        <button class="ghost" onclick={onReviewMainDraft} disabled={busy}>Bring in…</button>
+      </div>
+    {/if}
+    {#if situation === "ready" && projectDir && files.length > 0}
+      <ReviewFiles {files} bind:picks={() => picks, (p) => view.keepPicks(projectDir!, (picks = p))} disabled={busy} onOpen={open} onUndo={(f) => void undo(f)} {fileName} />
+      {#if review?.reason && card.answers}<p class="hint">Couldn't check online just now, so newer changes may be missing.</p>{/if}
+    {/if}
 
     {#if copyName}
       <section class="copy" aria-label="Online copy">
@@ -576,32 +596,17 @@
             <span>Send changes automatically</span>
             <input type="checkbox" role="switch" checked={autoBackup} onchange={(e) => setAutoBackup(e.currentTarget.checked)} />
           </label>
+          <div class="setting" role="group" aria-labelledby="online-fixes-title">
+            <span id="online-fixes-title">Not working?</span>
+            <div class="fixes">
+              <button class="ghost small" onclick={() => void testConnection()} disabled={busy || testing}>{testing ? "Checking…" : "Check the connection"}</button>
+              <button class="ghost small" onclick={() => { signInOpen = true; sectionEl?.focus(); }} disabled={busy}>Sign in again</button>
+              <button class="ghost small" onclick={() => void askRepair()} disabled={busy}>{running === "repair" ? "Repairing…" : "Repair…"}</button>
+              <button class="ghost small" onclick={() => (asking = "start-over")} disabled={busy}>{running === "start-over" ? "Working…" : "Start over…"}</button>
+            </div>
+          </div>
+          {#if testResult}<p class={testOk ? "ok" : "failed"} role="status">{testResult}{#if !testOk && backup?.state === "offline"}{" "}A network setting (a proxy or a firewall) can look like being offline.{/if}</p>{/if}
         {/if}
-      </section>
-    {/if}
-
-    {#if copyName && situation === "ready"}
-      <section class="fixes" aria-labelledby="online-fixes-title">
-        <h4 id="online-fixes-title">If something isn't working</h4>
-        <div class="list-box">
-          <div class="line">
-            {#if testResult}<span class={testOk ? "ok" : "failed"} role="status">{testResult}</span>
-            {:else}<span>See whether Gutterpress can reach the online copy.{#if backup?.state === "offline"}{" "}A network setting (a proxy or a firewall) can look like being offline.{/if}</span>{/if}
-            <button class="ghost" onclick={() => void testConnection()} disabled={busy || testing}>{testing ? "Checking…" : "Check the connection"}</button>
-          </div>
-          <div class="line">
-            <span>Use another account, or renew a sign-in that stopped working.</span>
-            <button class="ghost" onclick={() => { signInOpen = true; sectionEl?.focus(); }} disabled={busy}>Sign in again</button>
-          </div>
-          <div class="line">
-            <span>Get the version history from online again. Your files stay as they are.</span>
-            <button class="ghost" onclick={() => void askRepair()} disabled={busy}>{running === "repair" ? "Repairing…" : "Repair…"}</button>
-          </div>
-          <div class="line">
-            <span>If nothing else works, download the online copy again and put your files back on top.</span>
-            <button class="ghost danger" onclick={() => (asking = "start-over")} disabled={busy}>{running === "start-over" ? "Working…" : "Start over…"}</button>
-          </div>
-        </div>
       </section>
     {/if}
   {/if}
@@ -618,11 +623,10 @@
     <header class="dlg-header"><h2 id="fix-title">{asking === "repair" ? "Repair the online copy?" : "Start over from the online copy?"}</h2></header>
     <div class="dlg-body">
       {#if asking === "repair"}
-        <p>Repair sets this book's version history aside, downloads a fresh copy from the online copy, then puts your current files back on top. Your current files don't change, and you stay on the same draft. Then a version is saved and sent online. A draft that was only on this computer keeps its files and is sent online under its own name.</p>
+        <p>Your files don't change. This book's version history is downloaded again from the online copy, then your files are saved as a version and sent.</p>
         <p class:checking-aside={setAsideLoading}>{setAsideLoading ? "Checking what is only on this computer…" : setAsideText}</p>
       {:else}
-        <p>Gutterpress downloads the online copy again and puts your files, as they are now, back on top. The book closes when it is done.</p>
-        <p>A safety folder keeps everything as it is now, with the version history on this computer.</p>
+        <p>The online copy is downloaded again and your files are put back on top. Everything as it is now is kept in a safety folder. The book closes when it is done.</p>
       {/if}
     </div>
     <footer class="dlg-actions">
@@ -637,37 +641,35 @@
   @import "../styles/dialog-shell.css";
 
   .online-copy, section { display: flex; flex-direction: column; }
-  .online-copy { gap: 24px; outline: none; }
-  section { gap: 12px; font-size: 13px; line-height: 1.45; }
+  .online-copy { gap: 28px; outline: none; }
+  section { gap: 12px; font-size: 14px; line-height: 1.45; }
   p { margin: 0; outline: none; }
   .ok { color: var(--app-success-text); }
   .warn { color: var(--app-warning-text); }
-  .failed, .line .danger { color: var(--app-error-text); }
+  .failed { color: var(--app-error-text); }
 
   /* The tab's one statement and the button that answers it. */
   .status-head { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 4px 16px; min-height: 36px; }
   .ok .link { margin-left: 8px; }
-  h4 { margin: 0; font-size: 13px; font-weight: 600; color: var(--app-text); }
-  h3 { display: flex; align-items: center; gap: 8px; margin: 0; font-size: 20px; font-weight: 600; line-height: 1.3; color: var(--app-text); }
+  h3 { display: flex; align-items: center; gap: 10px; margin: 0; font-size: 22px; font-weight: 600; line-height: 1.3; letter-spacing: -0.2px; color: var(--app-text); }
   h3 span { display: inline-flex; }
   .status-action { display: flex; gap: 8px; }
   .status-head p { grid-column: 1 / -1; }
 
   /* A line of text and the button that acts on it. */
-  .line { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 8px 14px; }
-  .line + .line { border-top: 1px solid var(--app-border-subtle); }
+  .line { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 12px 12px 12px 18px; font-size: 14px; }
   .line button { flex-shrink: 0; }
-  .fixes { gap: 6px; }
-  .fixes button { justify-content: center; min-width: 164px; }
 
-  /* Values and switches line up with what changed, in the list above. */
-  .copy { padding-top: 16px; border-top: 1px solid var(--app-border-subtle); }
-  .setting { display: grid; grid-template-columns: 240px minmax(0, 1fr); align-items: center; gap: 4px 16px; min-height: 24px; }
+  /* The copy itself: quiet, below what is waiting. */
+  .copy { padding-top: 20px; border-top: 1px solid var(--app-border-subtle); font-size: 13px; }
+  .setting { display: grid; grid-template-columns: 200px minmax(0, 1fr); align-items: center; gap: 4px 16px; min-height: 28px; color: var(--app-text-secondary); }
+  .fixes { display: flex; flex-wrap: wrap; gap: 6px; }
   .setting input { justify-self: start; }
   .where { color: var(--app-text); overflow-wrap: anywhere; }
 
   @media (max-width: 720px) {
-    .setting { grid-template-columns: 180px minmax(0, 1fr); }
+    .setting { grid-template-columns: minmax(0, 1fr) auto; }
+    .setting:has(.fixes) { grid-template-columns: minmax(0, 1fr); }
     .status-head { grid-template-columns: minmax(0, 1fr); row-gap: 8px; }
     .status-head p { grid-row: 2; }
     .line { flex-direction: column; align-items: flex-start; gap: 8px; }

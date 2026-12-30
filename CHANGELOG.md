@@ -35,13 +35,13 @@ This project follows [Semantic Versioning](https://semver.org/).
 
 - **You choose what to keep when you and someone else change the same passage.** Gutterpress used to
   write both texts into your chapter and leave them for you to sort out. Now nothing is combined or
-  sent until you choose, on **Online**: **Mine**, **Online** or **Both**, for the whole file or
-  passage by passage. Pictures are shown side by side, with the same choice.
+  sent until you choose. **Online** shows one passage at a time, yours beside theirs: **Keep this one**
+  or **Keep both**. Pictures work the same way.
 
 - **Online shows every change, and lets you act on it.** It says in one sentence whether your book is
-  safe online, with one button, then lists what changed and who changed it. **Undo** takes back your
-  own change to a file, or all of them, and **Bring them back** reverses that. **Leave out** skips a
-  change someone else made. What to try when sending fails is in plain view at the bottom.
+  safe online, with one button, then the names of the files that changed. Click one to read it with its changes marked. **Undo** takes
+  back your own change to a file, or all of them, and **Bring them back** reverses that. **Leave out**
+  skips a change someone else made. What to try when sending fails is in plain view at the bottom.
 
 - **Drafts has its own tab in Book setup.** Each draft has its own **Version history**, which you
   can look through without switching to that draft. **Bring in…** brings one draft's work into the one
@@ -61,6 +61,8 @@ This project follows [Semantic Versioning](https://semver.org/).
 - **Closing the app while it gets the latest changes can't undo someone else's work.** The next send
   could take the half-written files for your own edits.
 - **A slow connection no longer fails a send.** Five quiet seconds were enough to stop one.
+- **A server that can't be reached is no longer reported as a refused sign-in.** It happened when the
+  server's port number contained 401 or 403.
 - **New draft and Switch in Book setup ask about unsaved text first**, as the status bar's list does.
 - **Going back to an earlier version is sent online** like any other change.
 - **Drafts that were brought into each other can be sent.** They used to fail every time.

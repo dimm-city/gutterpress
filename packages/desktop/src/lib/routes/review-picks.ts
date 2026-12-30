@@ -52,10 +52,33 @@ export function keptWhole(f: ReviewFile, picks: Picks): Keep | null {
   return all.every((k) => k === all[0]) ? all[0]! : null;
 }
 
-/** The picks with `keep` for the whole file, or for one passage of it. */
-export function pick(picks: Picks, f: ReviewFile, keep: Keep, passage?: number): Picks {
-  const next = kept(f, picks).map((k, i) => (passage === undefined || i === passage ? keep : k));
+/** The picks with `keep` for the whole file, for one passage of it, or (`rest`) from that passage on. */
+export function pick(picks: Picks, f: ReviewFile, keep: Keep, passage?: number, rest = false): Picks {
+  const next = kept(f, picks).map((k, i) => (passage === undefined || i === passage || (rest && i > passage) ? keep : k));
   return { ...picks, [f.path]: { seen: seen(f), keep: next } };
+}
+
+/** One file, opened: at the passage being asked about, where both sides changed the same ones. */
+export interface Opened {
+  file: ReviewFile;
+  passage: number;
+}
+
+/** Every question the author is asked, in the order they are asked: one per passage both sides changed. */
+export function questions(files: ReviewFile[], picks: Picks): Opened[] {
+  return reviewGroups(files).both.filter((f) => f.clash !== undefined).flatMap((file) => kept(file, picks).map((_, passage) => ({ file, passage })));
+}
+
+/** The first question without an answer. */
+export function firstUnanswered(files: ReviewFile[], picks: Picks): Opened | null {
+  return questions(files, picks).find((q) => kept(q.file, picks)[q.passage] === null) ?? null;
+}
+
+/** What is asked after `at` is answered: the next passage of a file being gone through again, else the next question without an answer. */
+export function nextQuestion(files: ReviewFile[], picks: Picks, at: Opened, rest = false): Opened | null {
+  const all = questions(files, picks);
+  const after = all.slice(all.findIndex((q) => q.file.path === at.file.path && q.passage === at.passage) + 1);
+  return after.find((q) => (q.file.path === at.file.path && !rest) || kept(q.file, picks)[q.passage] === null) ?? firstUnanswered(files, picks);
 }
 
 /** How many files wait for the author's choice. */
@@ -70,4 +93,11 @@ export function choicesFrom(files: ReviewFile[], picks: Picks): FileChoice[] {
     if (!f.theirs || keep.includes(null) || (f.clash === undefined && keep[0] === "both")) return [];
     return [{ path: f.path, mine: f.ids.mine, online: f.ids.theirs, use: f.clash ? (keep as Keep[]) : keep[0]! }];
   });
+}
+
+/** What a list gives way to: the file opened from it, or (`ask`) the first question. */
+export function showing(files: ReviewFile[], picks: Picks, opened: Opened | null, ask: boolean): Opened | null {
+  const file = opened && files.find((f) => f.path === opened.file.path);
+  if (file) return { file, passage: Math.min(opened.passage, kept(file, picks).length - 1) };
+  return ask ? firstUnanswered(files, picks) : null;
 }

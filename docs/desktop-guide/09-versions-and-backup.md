@@ -77,22 +77,20 @@ whether your work is safe, and offers the one next step:
   [Back up to another Git server](#back-up-to-another-git-server). A book you opened with
   [Open from GitHub](02-books.md#open-a-book-from-github) is already signed in.
 - **Your latest changes aren't online yet.** **Send now** sends them straight away.
-- **There are new changes online.** **Get latest** brings them in, without sending yours.
-- **There are new changes here and online.** **Get latest and send** does both; **Get latest** only
+- **New changes online.** **Get latest** brings them in, without sending yours.
+- **New changes here and online.** **Get latest and send** does both; **Get latest** only
   brings in the changes from the online copy.
 - **Your book is safe online.** Nothing is waiting.
 - **You're offline** and **Sending paused** offer **Try again**.
 
-While something is waiting, every file that differs is listed with who changed it, such as
-**You changed 4 paragraphs** or **Grace changed 2 paragraphs 20 hours ago**. Click a file to see what
-changed in it. What you can do depends on where it changed:
+While something is waiting, the files that differ are listed by name. Click one to see what changed in
+it, who changed it and when.
 
-- **Changed here and online**: keep **Mine**, **Online** or **Both**. If you changed different
-  passages, both are kept unless you say otherwise. If you changed the same passage, nothing is
-  combined or sent until you choose: see
+- **Changed in both places**: both changes are kept when they don't touch each other. If you changed the
+  same passage, Gutterpress asks which one to keep: see
   [When you and someone else changed the same passage](#when-you-and-someone-else-changed-the-same-passage).
-- **Your changes, not online yet**: **Undo** puts the file back as it is online, and **Undo all** does
-  that for all of them. **Bring them back** reverses it, and your version stays in Version history.
+- **Your changes**: **Undo** puts the file back as it is online, and **Undo all** does that for all of
+  them. **Bring them back** reverses it, and your version stays in Version history.
 - **New online**: **Leave out** skips a change someone else made. When you send, it is undone online
   too. **Take it** changes your mind.
 
@@ -110,24 +108,16 @@ GitHub and other Git servers can also be signed in to, edited and removed on the
 ### Drafts
 
 A draft is a separate line of work in the same book: a "Second edition", an "Editor's pass".
-**Setup → Drafts** lists them. Each row has the draft's name, where it is kept (once the book has an
-online copy) and when it was last saved. The open one comes first and says **You are here**; the rest follow by name:
+**Setup → Drafts** shows the one you are in, with its **Version history**, and the others below it, with
+when each was last saved and whether that is **not online yet**. With more than five others, the list
+shows five until **Show all**, and **Find a draft** narrows it as you type.
 
-- **Online**: on this computer and in the online copy.
-- **Changes not online yet**: this computer has work the online copy hasn't.
-- **Online only**: in the online copy, not on this computer yet.
-- **Only on this computer**: never sent.
+Each of the others has **Bring in…** and **Switch**, and a **⋯** menu with **Version history**,
+**Rename…** and **Delete…**:
 
-With more than five drafts, the list shows five until **Show all**, and **Find a draft** narrows it as
-you type.
-
-Each row has **Bring in…** and **Switch** (except the open one), **Version history** and a **⋯** menu with **Rename…** (every draft)
-and **Delete…** (every draft but the open one). Rename, Delete and New draft each open a
-small dialog that says what will happen before it happens:
-
-- **Bring in…** brings another draft's work into the one you are in. It lists the files that differ,
-  as **Online** does: leave out what you don't want, choose what to keep where both drafts changed the
-  same passage, then click **Bring into** and your draft's name. The other draft stays as it is.
+- **Bring in…** brings another draft's work into the one you are in. Where both changed the
+  same passage it asks which one to keep. Then it lists what is coming in: leave out what you don't
+  want, and click **Bring in**. The other draft stays as it is.
 - **Switch** opens another draft. Gutterpress first saves any work not in a version yet, and
   the editor, the file tree and the preview show the draft you switched to. A draft that is
   online only is made on this computer first.
@@ -208,7 +198,7 @@ Where each server makes its tokens:
 
 ### If sending keeps failing
 
-Once a book's online copy can send, **If something isn't working** at the bottom of **Setup →
+Once a book's online copy can send, **Not working?** at the bottom of **Setup →
 Online** has four things to try, in this order. After a send has failed twice, **Repair…** is also
 beside **Try again**:
 
@@ -242,19 +232,21 @@ waiting. A Reader gets the latest changes automatically and sees none of these c
 ### When you and someone else changed the same passage
 
 Gutterpress changes nothing and sends nothing until you choose. The status says **Choose what to keep
-in 1 file**, and **Choose** opens **Setup → Online**, where that file is first in the list.
+in 1 file**, and **Choose** opens **Setup → Online**, which asks about it.
 
-1. Click the file to see each passage you both changed, as it is **On this computer** and **Online**.
-2. Keep **Mine**, **Online** or **Both** for each passage, or once for the whole file. **Both** puts
-   your text first and the online text after it.
+1. You see one passage at a time, as it is **On this computer** and **Online**. Click **Keep this one**
+   under the one you want, or **Keep both**, which puts your text first and the online text after it.
+   **Back** returns to the one before. In a chapter with many of them, tick **Same for the rest of
+   this chapter** first.
+2. After the last one you see everything that will change. Click a chapter to change your mind.
 3. Click **Get latest and send**, or **Get latest** to bring everything in without sending.
 
-![Setup → Online: a chapter both authors changed, with what to keep of each passage](images/choose-what-to-keep.jpg)
+![Setup → Online: a passage two authors changed, side by side, each with a Keep this one button](images/choose-what-to-keep.jpg)
 
 Your choices are remembered while the app is open. Your chapter as it was before is a version in
 Version history.
 
-A picture is shown as each side has it. **Both** saves the online one beside yours, as
+A picture is shown as each side has it. **Keep both** saves the online one beside yours, as
 `cover.online.png`.
 
 A chapter that one of you deleted and the other edited is kept, unless you choose otherwise.
