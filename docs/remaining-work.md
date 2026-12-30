@@ -9,7 +9,7 @@ engineering work, and known upstream Chromium gaps. Spans three repos:
 `gutterpress` (this one), `gp-dimm-city` (the DC design system and its design
 guide) and `dc-op-manual` (the field guide).
 
-Last updated 2026-09-19.
+Last updated 2026-12-30.
 
 ---
 
@@ -26,7 +26,7 @@ Last updated 2026-09-19.
 | Streetwarden `<br>` | **Leave them.** A `<br>` in a table cell is legitimate markdown | The earlier flag was over-eager |
 | Missing art placeholders | **Leave them.** Loud magenta placeholders act as the to-do list | Build no longer fails; the gap stays visible |
 | Visual regression gate | **Gallery baseline + invariants**, owner-approved 2026-08-13 | The reviewed 44-page gallery is now the portable release gate; future changes still require an explained diff before re-approval |
-| Sync/conflict model | ~~Convergent, never interactive~~ **The author chooses where both sides changed the same passage or picture** (owner request 2026-12-30, ADR 0010 as amended) | Everything else still combines by itself, and an edit still wins over a deletion. The choice is made on the Online tab before anything is combined or sent. The 2026-08 conflict dialog, "(online copy)" files, conflict latch, and 16-handler recovery subsystem are DELETED — do not re-expand them "for symmetry" |
+| Sync/conflict model | ~~Convergent, never interactive~~ **The author chooses where both sides changed the same sentence or picture** (owner request 2026-12-30, ADR 0010 as amended) | Everything else still combines by itself, and an edit still wins over a deletion. The choice is made in the status bar's Choose sheet before anything is combined or sent. The 2026-08 conflict dialog, "(online copy)" files, conflict latch, and 16-handler recovery subsystem are DELETED — do not re-expand them "for symmetry" |
 
 ---
 
@@ -99,6 +99,28 @@ Last updated 2026-09-19.
       **Unverified (external to this repo)**: the audit's own targets
       (`dc-components.css`, `page.css`, `fg-overrides.css`, `dg-overrides.css`)
       all now live in dc-op-manual, not here.
+
+### Sync and drafts, after phase 1
+Phase 1 of the [chosen design](./product/sync-and-drafts/decision.md) (the status-bar indicator
+and its sheets) is built on today's engine. What it leaves out needs engine work first; do not
+fake any of it in the UI.
+
+Phase 2 (engine):
+- [ ] **A clash no longer stops all sending.** Today `needs-choice` holds the whole pass
+      ([ADR 0010](./adr/0010-convergent-sync-single-repair.md) as amended): nothing is combined or
+      sent until every place has an answer. Send everything else, and keep only the undecided
+      places waiting. This changes ADR 0010, so amend it first.
+- [ ] **Bring in passage by passage.** Bring in ticks whole chapters; frame S5 ticks each passage,
+      and unticked passages stay in the other draft.
+- [ ] **Search earlier versions, with Put it back.** A word search over past versions (needs an
+      index of them), "Put it back" for a removed paragraph, and going back by date, so going back
+      is not hidden behind the quiet cloud.
+
+Phase 3 (new work):
+- [ ] **Editor passes** ("Sam's edits", frame S6): every edit in place with Keep or Drop, undecided
+      edits kept for later.
+- [ ] **Print record** (frame S9): a PDF made from Main draft while writing in another, named
+      ("Proof 3"), can be made again exactly, and says when someone's words aren't settled yet.
 
 ---
 

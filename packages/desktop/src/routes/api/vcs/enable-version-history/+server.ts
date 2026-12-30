@@ -4,8 +4,8 @@ import { defineRoute, loadLib, requireProjectDir } from '../../_lib/route';
 import type { RequestHandler } from './$types';
 
 // The "turn a plain local-folder into a versioned project" half of the
-// CLAUDE.md §7 escape hatch. Book setup → Online copy calls it for a
-// plain folder (ProjectConnectionsSection, #310).
+// CLAUDE.md §7 escape hatch. The Protect sheet ("Only on this computer")
+// calls it for a plain folder (#310).
 
 export const POST: RequestHandler = defineRoute<{ projectDir: string }>({
   validate: async (raw) => ({

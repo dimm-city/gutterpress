@@ -133,15 +133,6 @@ describe("online-copy cache", () => {
     expect(await c.takeVersionsPage("/b")).toEqual({ entries: [], hasMore: false });
     expect(c.takeVersionsPage("/b")).toBeUndefined();
   });
-
-  test("only failures that are not offline count, and a good backup resets them", () => {
-    const c = createOnlineCopyCache(fakes().reads);
-    expect(c.noteBackupResult("/b", "offline")).toBe(0);
-    expect(c.noteBackupResult("/b", "error")).toBe(1);
-    expect(c.noteBackupResult("/b", "offline")).toBe(1);
-    expect(c.noteBackupResult("/b", "auth")).toBe(2);
-    expect(c.noteBackupResult("/b", "synced")).toBe(0);
-  });
 });
 
 describe("online-copy cache: after an action", () => {
@@ -180,12 +171,5 @@ describe("online-copy cache: after an action", () => {
     void c.versionsPage("/b");
     void c.versionsPage("/b");
     expect(n).toBe(2);
-  });
-
-  test("the same failing status seen twice counts once; a new one counts again", () => {
-    const c = createOnlineCopyCache(fakes().reads);
-    expect(c.noteBackupResult("/b", "error", "t1")).toBe(1);
-    expect(c.noteBackupResult("/b", "error", "t1")).toBe(1);
-    expect(c.noteBackupResult("/b", "error", "t2")).toBe(2);
   });
 });

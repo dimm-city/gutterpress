@@ -118,11 +118,11 @@ describe("another draft's versions, without switching to it", () => {
     expect(markup.indexOf('<div class="restore">')).toBeGreaterThan(markup.indexOf("{:else}", note));
   });
 
-  test("every draft opens it; only the others say which draft", () => {
-    const list = readFileSync(new URL("../../src/lib/components/RevisionsList.svelte", import.meta.url), "utf8");
-    expect(list).toContain("onclick={() => onBrowseVersions()}>Version history</button>");
-    expect(list).toContain("onclick={() => onBrowseVersions(r.name)}>Version history</button>");
-    expect(page).toContain("onBrowseVersions={(revision) => (versionsFor = { revision })}");
+  test("every draft opens it from its menu in the Drafts sheet; only the others say which draft", () => {
+    const sheet = readFileSync(new URL("../../src/lib/components/sheets/DraftsSheet.svelte", import.meta.url), "utf8");
+    expect(sheet).toContain('{ label: "Version history", run: () => onBrowseVersions(r.current ? undefined : r.name) }');
+    // The sheet closes without taking focus back: Version history takes it.
+    expect(page).toContain("onBrowseVersions={(revision) => { closeSheet(false); versionsFor = { revision }; }}");
   });
 });
 

@@ -26,8 +26,8 @@
  *      the line's marker goes (then undone and saved back).
  *   5. At 700px window width the toolbar still has zero pairwise overlaps
  *      (getBoundingClientRect audit of every visible toolbar control), and the
- *      status bar still shows its status-control text and the Problems badge (#316),
- *      its controls read Books, status, then settings and help, left to right,
+ *      status bar still shows its indicator (a pill keeps its words) and the Problems badge (#316),
+ *      its controls read Books, the indicator, then settings and help, left to right,
  *      none overlapping or spilling past the bar, and the left-panel drawer
  *      stops at the status bar's top edge (#307).
  *
@@ -604,9 +604,9 @@ await screenshot(join(tmpdir(), "problems-panel-narrow.png"));
 await evalJs(`document.querySelector('#mobile-tab-markdown')?.click(); true`);
 await sleep(600);
 
-// ── 9. #316: the save state keeps its words at 700px ─────────────────────────
-// The status control's single message (in the status bar) must
-// not collapse to a bare icon at this width; the Problems control on the editor toolbar is a compact
+// ── 9. #316: the indicator keeps its words at 700px ──────────────────────────
+// The indicator in the status bar: a pill must not collapse to a bare icon at this
+// width (the quiet cloud has no words, only its tooltip); the Problems control on the editor toolbar is a compact
 // badge (icon + count, no text label) with an accessible name that carries the
 // breakdown.
 const bar = await evalJs(`(() => {
@@ -615,21 +615,24 @@ const bar = await evalJs(`(() => {
     return !!el && el.getClientRects().length > 0 && getComputedStyle(el).display !== 'none';
   };
   return {
-    saveText: document.querySelector('.status-bar .status-text')?.textContent?.trim() ?? null,
-    saveTextShown: shown('.status-bar .status-text'),
+    indicator: shown('.status-bar .online-indicator'),
+    indicatorState: document.querySelector('.status-bar .online-indicator')?.dataset.state ?? null,
+    indicatorTitle: document.querySelector('.status-bar .online-indicator')?.title ?? '',
+    pillText: document.querySelector('.status-bar .online-indicator .text')?.textContent?.trim() ?? null,
+    pillTextShown: !document.querySelector('.status-bar .online-indicator .text') || shown('.status-bar .online-indicator .text'),
     stripShown: shown('.toggle-strip'),
     stripCountShown: shown('.toggle-strip .error-count, .toggle-strip .warning-count'),
     stripHasText: /problems/i.test(document.querySelector('.toggle-strip')?.textContent ?? ''),
     stripLabel: document.querySelector('.toggle-strip')?.getAttribute('aria-label') ?? null,
   };
 })()`);
-console.log(`[problems-panel] 700px save state + Problems badge: ${JSON.stringify(bar)}`);
-if (!bar.saveTextShown || !bar.saveText) fail(`save-state text is not visible at 700px: ${JSON.stringify(bar)}`);
+console.log(`[problems-panel] 700px indicator + Problems badge: ${JSON.stringify(bar)}`);
+if (!bar.indicator || !bar.indicatorTitle || !bar.pillTextShown || (bar.indicatorState !== 'quiet' && !bar.pillText)) fail(`the indicator (or its pill's words) is not visible at 700px: ${JSON.stringify(bar)}`);
 if (!bar.stripShown || !bar.stripCountShown) fail(`Problems badge (icon + count) is not visible at 700px: ${JSON.stringify(bar)}`);
 if (bar.stripHasText) fail(`Problems badge should carry no visible text label: ${JSON.stringify(bar)}`);
 if (!/^Problems: .*(error|warning)/.test(bar.stripLabel ?? "")) fail(`Problems badge accessible name is wrong: ${JSON.stringify(bar)}`);
 
-// The status bar's own controls: Books, the status control, then settings and
+// The status bar's own controls: Books, the indicator, then settings and
 // help at the far right; none overlapping, none past the bar's edge.
 const sb = await evalJs(`(() => {
   const bar = document.querySelector('.status-bar').getBoundingClientRect();
@@ -643,7 +646,7 @@ const sb = await evalJs(`(() => {
   }
   return {
     labels: rects.map((x) => x.label),
-    statusIndex: els.findIndex((el) => el.classList.contains('status-control')),
+    statusIndex: els.findIndex((el) => el.classList.contains('online-indicator')),
     lefts: rects.map((x) => Math.round(x.r.left)),
     overlaps,
     spill: rects.filter((x) => x.r.right > bar.right + 1 || x.r.left < bar.left - 1).map((x) => x.label),
@@ -652,7 +655,7 @@ const sb = await evalJs(`(() => {
 console.log(`[problems-panel] 700px status bar: ${JSON.stringify(sb)}`);
 if (sb.overlaps.length > 0 || sb.spill.length > 0) fail(`status bar controls overlap or spill at 700px: ${JSON.stringify(sb)}`);
 if (!/^Books/.test(sb.labels[0]) || sb.statusIndex !== 1 || sb.labels.slice(-3).join() !== "Settings,Accounts,Help" || sb.lefts.some((x, i) => i > 0 && x <= sb.lefts[i - 1])) {
-  fail(`status bar order at 700px should be Books, status, Settings, Accounts, Help: ${JSON.stringify(sb)}`);
+  fail(`status bar order at 700px should be Books, the indicator, Settings, Accounts, Help: ${JSON.stringify(sb)}`);
 }
 
 // ── 10. #307: at 700px the left-panel drawer overlays the workspace but stops

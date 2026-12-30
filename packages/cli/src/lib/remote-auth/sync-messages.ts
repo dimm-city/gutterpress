@@ -28,7 +28,7 @@ export const MSG_NOT_FOUND_GITHUB =
 export const MSG_INSECURE_TRANSPORT =
   "This book's online copy is at an address that isn't secure, so the saved sign-in wasn't sent — sign-ins are never sent over an insecure address. Switch the address to a secure one (starting with https), or to a local loopback address for a server on this computer, to back up.";
 export const MSG_NEEDS_CHOICE =
-  "The same passage or picture was changed here and online. Nothing was combined or sent. Choose what to keep in Book setup.";
+  "The same passage or picture was changed here and online. Nothing was combined or sent. Choose what to keep: click the button at the bottom left of the window.";
 export const MSG_BUSY =
   "The online copy is changing very quickly right now. Your work is saved on this computer — try again in a moment.";
 /**
@@ -38,13 +38,13 @@ export const MSG_BUSY =
  * always applies here) "Repair the online copy" is the way back.
  */
 export const MSG_HISTORY_UNREADABLE =
-  "This book's versions can't be read, so backing up can't continue. Your writing is safe — every file is still here on this computer. Use \"Repair the online copy\" in Book setup to get versions and backing up working again.";
+  "This book's versions can't be read, so backing up can't continue. Your writing is safe — every file is still here on this computer. Use Repair… (click the button at the bottom left of the window) to get versions and backing up working again.";
 // Two DIFFERENT causes produce "no versions in common", and the message must
 // not assert one of them: the online copy's address may point at a different
 // book, or this book's own versions may have been lost and started over. Naming
 // both beats sending a writer whose versions are gone to inspect a correct address.
 export const MSG_UNRELATED =
-  "This book and the online copy have no versions in common, so they can't be combined. Either the online copy's address points at a different book, or this book's own versions were lost and started over. Your writing is safe — every file is still here on this computer. Check the online copy's address; if it is correct, use \"Repair the online copy\" in Book setup.";
+  "This book and the online copy have no versions in common, so they can't be combined. Either the online copy's address points at a different book, or this book's own versions were lost and started over. Your writing is safe — every file is still here on this computer. Check the online copy's address; if it is correct, use Repair… (click the button at the bottom left of the window).";
 export const MSG_NO_REMOTE =
   "This book doesn't have an online copy yet.";
 export const MSG_SSH_REMOTE =

@@ -329,9 +329,9 @@ export function whenShort(ms: number, now: number): string {
   return `${d.toLocaleDateString(undefined, { month: "short", day: "numeric" })}, ${time}`;
 }
 
-// ── Book setup → Online ──────────────────────────────────────────────────────
+// ── The files waiting (the sheets' lists) ──────────────────────────────────────────────────────
 
-/** One file's change as the Online tab's row says it: "changed 2 paragraphs", "added this". */
+/** One file's change as its row in the sheets says it: "changed 2 paragraphs", "added this". */
 function did(f: { kind: string; hint: string }): string {
   if (f.kind === "added") return "added this";
   if (f.kind === "removed") return "deleted this";
@@ -349,13 +349,4 @@ export function whoChanged(here: ReviewFile["mine"], online: ReviewFile["theirs"
     here ? `You ${did(here)}` : "",
     online ? `${online.author || "Someone"} ${did(online)}${online.at ? ` ${agoFull(online.at, now)}` : ""}${note ? `: “${note}”` : ""}` : "",
   ].filter(Boolean).join(", ");
-}
-
-/**
- * The Online tab's line for work the Main draft has and the open draft has not (#524):
- * "The Main draft has 4 changes by Grace this draft doesn't have yet."
- */
-export function mainDraftLine(m: { count: number; authors: string[]; latestAt: number }): string {
-  const who = m.authors.length > 1 ? `${m.authors.slice(0, -1).join(", ")} and ${m.authors[m.authors.length - 1]}` : m.authors[0];
-  return `The Main draft has ${m.count} ${m.count === 1 ? "change" : "changes"}${who ? ` by ${who}` : ""} this draft doesn't have yet.`;
 }

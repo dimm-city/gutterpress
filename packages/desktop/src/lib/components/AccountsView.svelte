@@ -22,7 +22,7 @@
    * each saved account an Edit that opens the same form under its row. Edit
    * replaces the stored secret: a saved token is never read back or shown, so
    * it is pasted again, and the form drops it the moment it is saved. The
-   * in-task sign-ins stay where the task is (Book setup → Online copy, the Publish
+   * in-task sign-ins stay where the task is (the Problem and Protect sheets, the Publish
    * wizard), and they save to the same store.
    *
    * Everything here reads REDACTED entries only (host/username/label — never
@@ -276,7 +276,7 @@
             <GitServerForm
               host={server.host}
               username={server.username}
-              hint="Your saved token can't be shown. Paste the token again to save your changes."
+              hint="Your saved sign-in key can't be shown. Paste it again to save your changes."
               submitLabel="Save"
               takeFocus
               onConnected={() => afterSave("servers", `Saved ${server.host}.`)}

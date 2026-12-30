@@ -481,7 +481,8 @@ export interface OnlineReview {
  * file by file: check the online copy (the same check `listOnlineVersions`
  * makes, shared within `maxAgeMs`), then compare the files on disk now and the
  * online tip, each with the last version both have. Writes remote-tracking refs
- * only. Quiet on every failure, reporting why.
+ * only. Quiet on every failure, reporting why; an online copy it can't reach
+ * is compared as it was last read, so what waits to go is still listed.
  */
 export async function reviewOnline(options: {
   projectDir: string;
@@ -497,8 +498,9 @@ export async function reviewOnline(options: {
     ...(options.httpClient ? { httpClient: options.httpClient } : {}),
     ...(options.maxAgeMs ? { maxAgeMs: options.maxAgeMs } : {}),
   });
-  const empty = { files: [], checkedAt: checked.checkedAt };
-  if (!checked.refreshed) return { ...empty, ...(checked.reason ? { reason: checked.reason } : {}) };
+  // Not reached just now: compared with the online copy as last read, and says why.
+  const why = !checked.refreshed && checked.reason ? { reason: checked.reason } : {};
+  const empty = { files: [], checkedAt: checked.checkedAt, ...why };
   try {
     const dir = await repoDirFor(options.projectDir);
     const { remote } = await resolveTransport(dir, {
@@ -514,9 +516,10 @@ export async function reviewOnline(options: {
       files: tip ? await reviewWith(options.projectDir, dir, local, tip) : null,
       ...(mainDraft ? { mainDraft } : {}),
       checkedAt: checked.checkedAt,
+      ...why,
     };
   } catch {
-    return { ...empty, reason: "offline" };
+    return { ...empty, reason: checked.reason ?? "offline" };
   }
 }
 

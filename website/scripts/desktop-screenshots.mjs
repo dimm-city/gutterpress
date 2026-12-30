@@ -234,18 +234,15 @@ await screen("publish-targets", async () => {
 }, { crop: TALL, width: 960 });
 await press("Escape");
 await wait(800);
+// The book has versions and no online copy: the button at the bottom left offers to keep one,
+// with the drafts and Version history… under it.
 await screen("online-copy", async () => {
-  await click("[aria-label='Book setup']");
-  await click("[role=tab]:has-text('Online')");
+  await click(".status-bar .online-indicator");
   await wait(2000);
-}, { crop: [150, 0, 1140, 300], width: 960 });
-await screen("drafts", async () => {
-  await click("[role=tab]:has-text('Drafts')");
-  await wait(1000);
-}, { crop: [150, 0, 1140, 400], width: 960 });
-// Version history: its own screen, over Book setup.
+}, { crop: [0, 50, 760, 520], width: 760 });
+// Version history: its own screen, from the sheet.
 await screen("version-history", async () => {
-  await click(".app-view button:has-text('Version history')");
+  await click(".side-sheet button:has-text('Version history…')");
   await wait(1500); // the selected version's changed files
 }, { width: 1200 });
 

@@ -30,13 +30,13 @@
   <section>
     <h3>Versions and your online copy</h3>
     <ul class="steps">
-      <li><strong>Open the page</strong> — click the save status at the bottom left of the window, then <em>Online…</em>. It says whether your book is safe online and lists what changed. <em>Undo</em> takes back a change of yours; <em>Leave out</em> skips one from online.</li>
+      <li><strong>Your online copy</strong> — the button at the bottom left of the window. When everything is sent it is only a cloud; point at it to see who changed what last. Click it for your drafts, <em>Version history…</em> and the <em>Send changes automatically</em> switch.</li>
+      <li><strong>When something needs you</strong> — the button shows words instead of the cloud, such as <em>3 to choose</em>, <em>Sign in again</em>, <em>Only on this computer</em> or <em>3 not sent</em>. Click it: the panel that opens has the one thing to do.</li>
       <li><strong>Open from GitHub</strong> — on the start screen, click <em>Open from GitHub</em> to sign in and download a book from its online copy.</li>
-      <li><strong>Send</strong> — your book is sent online while you work, and the save status says <em>Sent</em> when it has. <em>Send now</em> sends straight away, and <em>Get latest</em> brings in new changes without sending yours. Offline, your work stays saved on this computer and is sent when you are back.</li>
-      <li><strong>Save status</strong> — click it for the button that fits: <em>New changes online</em> offers <em>Get latest</em>, <em>Not online yet</em> offers <em>Send now</em>, and <em>Changes here and online</em> offers <em>Get latest and send</em>. Clicking the save status never sends or gets anything by itself.</li>
-      <li><strong>When you both changed the same passage</strong> — nothing is combined or sent until you choose. <em>Online</em> shows yours beside theirs, one passage at a time: <em>Keep this one</em> or <em>Keep both</em>.</li>
-      <li><strong>Drafts</strong> — click the draft's name in the status bar, such as <em>Main draft</em>, to switch to another draft or start a <em>New draft</em>. Your current edits are kept first. <em>Bring in…</em>, in <em>Setup</em> &gt; <em>Drafts</em>, brings one draft's work into the one you are in.</li>
-      <li><strong>Other services</strong> — for a book kept on GitLab, Gitea or Forgejo, sign in from <em>Setup</em> &gt; <em>Online</em>.</li>
+      <li><strong>Send</strong> — your book is sent online while you work. Offline, your work stays saved on this computer and is sent when you are back. With <em>Send changes automatically</em> off, the button says what waits: <em>Send and get</em> sends yours and brings in theirs, and <em>Get only</em> brings theirs in without sending yours. <em>Undo</em>, in a chapter you open there, takes back your changes to it.</li>
+      <li><strong>When you both changed the same sentence</strong> — nothing is combined or sent until you choose. The panel shows the sentence as you wrote it and as they did: pick one, or pick one and click the pencil to write it your way, then <em>Apply</em>.</li>
+      <li><strong>Drafts</strong> — click the button, then a draft to switch to it, or <em>New draft</em>. Your current edits are kept first. In another draft, the button shows its name. A draft's menu brings its work into the one you are in.</li>
+      <li><strong>Other services</strong> — for a book kept on GitLab, Gitea or Forgejo, click the button when it says <em>Sign in again</em> and sign in there.</li>
     </ul>
   </section>
 

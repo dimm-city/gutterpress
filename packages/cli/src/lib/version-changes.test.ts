@@ -536,11 +536,16 @@ describe("reviewOnline", () => {
     }
   });
 
-  test("an online copy it can't reach compares nothing and says why", async () => {
+  test("an online copy it can't reach is compared as last read, and says why", async () => {
     const h = await setupClone();
     try {
       await h.server.close();
       expect(await reviewOnline({ projectDir: h.projectDir })).toMatchObject({ files: [], reason: "offline" });
+      // Work waiting while it can't be reached is still listed: what would go.
+      await writeFile(path.join(h.projectDir, "chapter-01.md"), "# One\n\nWritten offline.\n");
+      const { files, reason } = await reviewOnline({ projectDir: h.projectDir });
+      expect(reason).toBe("offline");
+      expect(files).toMatchObject([{ path: "chapter-01.md", mine: {} }]);
     } finally {
       await h.cleanup().catch(() => {});
     }

@@ -67,14 +67,8 @@ describe("status bar structure", () => {
     return i;
   };
 
-  test("left cluster: Books (folder) button, the book switcher, then the one status control", () => {
-    const order = [
-      at('<Icon name="folder"'),
-      at("<BookSwitcher"),
-      at("<DraftPicker"),
-      at('class="status-control'),
-      at('class="shell-actions"'),
-    ];
+  test("left cluster: Books (folder) button, the book switcher, then the one indicator", () => {
+    const order = [at('<Icon name="folder"'), at("<BookSwitcher"), at("<SyncIndicator"), at('class="shell-actions"')];
     expect([...order].sort((a, b) => a - b)).toEqual(order);
     expect(at('class="shell-actions"')).toBeGreaterThan(at('class="status-left"'));
   });
@@ -85,41 +79,27 @@ describe("status bar structure", () => {
     expect(markup).not.toContain("status-right");
   });
 
-  test("there is one status control, and no second save indicator or sync pill", () => {
-    expect(markup.match(/class="status-control/g)).toHaveLength(1);
-    expect(markup).not.toContain("save-indicator");
-    expect(markup).not.toContain("SyncStatusPill");
+  test("there is one indicator, and no draft picker, status text or second button to get or send", () => {
+    expect(markup.match(/<SyncIndicator/g)).toHaveLength(1);
+    for (const gone of ["DraftPicker", "status-control", "StatusPopover", "save-indicator", "get-latest", '"Sync"', "Back up now"]) expect(src).not.toContain(gone);
   });
 
-  test("a reader gets no status control, and there is no second button to get or send", () => {
-    expect(markup).toContain("{#if showStatus}");
-    expect(src).toContain("showStatus = $derived(!!projectDir && sourceMode === \"folder\" && !readerMode)");
-    // The old Get latest, Sync and Update buttons are gone: the status itself gets and sends.
-    expect(markup).not.toContain("get-latest");
-    expect(markup).not.toContain('"Sync"');
-    expect(markup).not.toContain("labelled");
-    // Back up now lives in the status popover and Book setup, not as a second button in the bar.
-    expect(markup).not.toContain("Back up now");
+  test("a reader gets no indicator: the page passes none", () => {
+    expect(markup).toContain("{#if indicator}");
+    const page = readFileSync(new URL("../../src/routes/+page.svelte", import.meta.url), "utf8");
+    expect(page).toContain('if (!lifecycle.currentDir || lifecycle.sourceMode !== "folder" || readerMode) return null;');
   });
 
-  test("a divider leads each group after Books, rendered only with its group", () => {
+  test("only the book switcher has a divider, rendered with it", () => {
     expect(markup).toMatch(
       /\{#if showBookSwitcher\}\s*<span class="divider" aria-hidden="true"><\/span>\s*<BookSwitcher[^\n]*\n\s*\{\/if\}/,
     );
-    expect(markup).toMatch(/\{#if showStatus\}\s*<span class="divider" aria-hidden="true"><\/span>\s*<div class="status-wrap">\s*<button[^>]*class="status-control/);
-    expect(markup.match(/class="divider"/g)).toHaveLength(3);
+    expect(markup.match(/class="divider"/g)).toHaveLength(1);
   });
 
-  test("aria-live carries only the time-free line, so the minute tick is silent", () => {
-    expect(markup).toContain('aria-live="polite" aria-atomic="true">{line.announce}</span>');
-    expect(markup.match(/aria-live/g)).toHaveLength(1);
-    expect(src).toContain("setInterval(() => (now = Date.now()), 60_000)");
-  });
-
-  test("the popover is the BookSwitcher pattern: opens upward, closes on Escape or an outside click", () => {
-    const pop = readFileSync(new URL("../../src/lib/components/StatusPopover.svelte", import.meta.url), "utf8");
-    expect(pop).toContain("bottom: 100%");
-    expect(pop).toContain('e.key === "Escape"');
-    expect(pop).toContain('addEventListener("mousedown"');
+  test("the indicator announces its words only when they change, never its tooltip", () => {
+    const ind = readFileSync(new URL("../../src/lib/components/SyncIndicator.svelte", import.meta.url), "utf8");
+    expect(ind).toContain('aria-live="polite" aria-atomic="true">{ind.text}</span>');
+    expect(ind.match(/aria-live/g)).toHaveLength(1);
   });
 });

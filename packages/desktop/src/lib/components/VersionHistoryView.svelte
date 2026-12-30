@@ -87,8 +87,8 @@
     onClose: () => void;
     /** A version was restored: the parent reloads the open editor and preview from disk. */
     onRestored?: () => void;
-    /** Get them: the page's get-latest pass, the one the Online tab runs. */
-    onGetLatest?: () => Promise<void> | void;
+    /** Get them: the page's get-latest pass, the one the By-hand sheet's Get only runs. */
+    onGetLatest?: () => Promise<unknown> | void;
   } = $props();
 
   let entries = $state<VersionEntry[]>([]);
@@ -223,7 +223,7 @@
 
   /** What is in the online copy and not on this computer yet. Quiet when it can't tell. */
   async function loadOnline(): Promise<void> {
-    // The Online tab checked a moment ago, as a rule: its check is reused rather than asked again.
+    // The sheet it was opened from checked a moment ago, as a rule: its check is reused rather than asked again.
     online = (await api.vcs.onlineVersions(projectDir, { maxAgeMs: onlineCopy.FRESH_MS }).catch(() => null))?.entries ?? [];
   }
 
@@ -479,7 +479,7 @@
       <Icon name="panel-left" size={16} /> <span>Versions</span>
     </button>
     <h1 id="vh-title"><Icon name="history" size={18} /> Version history{revision ? `: ${draftName(revision)}` : ""}</h1>
-    <button class="vh-icon" onclick={onClose} aria-label="Close version history" title="Back to Book setup (Esc)"><Icon name="x" size={16} /></button>
+    <button class="vh-icon" onclick={onClose} aria-label="Close version history" title="Close (Esc)"><Icon name="x" size={16} /></button>
   </header>
 
   <div class="vh-body" class:drawer-open={drawerOpen}>

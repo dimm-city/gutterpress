@@ -1,8 +1,8 @@
 <script lang="ts">
   /**
    * GitHubConnect — the one "Connect GitHub…" control (Accounts, where a
-   * connected account's is "Sign in again…", the backup wizard and Book setup →
-   * Online). It runs GitHub's device flow in place: the browser
+   * connected account's is "Sign in again…", and the Protect and Problem
+   * sheets). It runs GitHub's device flow in place: the browser
    * opens, the code to type there is shown big ("We opened GitHub in your
    * browser. Type this code there, then come back.") with Copy code, Open
    * GitHub again (for a page closed by mistake) and Cancel, and
@@ -24,6 +24,7 @@
     label = "Connect GitHub…",
     autoStart = false,
     onConnected,
+    onCancel,
     children,
   }: {
     /** The button is the screen's next step (Online copy), not one row among others (Accounts). */
@@ -32,6 +33,8 @@
     /** Start the sign-in as soon as this shows (a wizard step whose one job is signing in). */
     autoStart?: boolean;
     onConnected?: () => void;
+    /** The author stopped waiting (a step whose one job is signing in goes back). */
+    onCancel?: () => void;
     /** What sits before the button on its row (Accounts: the name, status and the row's other buttons). */
     children?: Snippet;
   } = $props();
@@ -86,6 +89,7 @@
     attempt++;
     stop();
     getPlatform().connectGitHubCancel().catch(() => {});
+    onCancel?.();
   }
 
   async function copyCode() {

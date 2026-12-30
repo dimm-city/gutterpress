@@ -13,7 +13,7 @@ import path from "node:path";
 
 import git from "isomorphic-git";
 
-import { convergeMerge, CONVERGE_MERGE_MESSAGE, treeWithFilesFrom, type FileChoice } from "./converge-merge.ts";
+import { convergeMerge, CONVERGE_MERGE_MESSAGE, mergeWithMarkers, treeWithFilesFrom, type FileChoice, type Keep } from "./converge-merge.ts";
 
 const author = { name: "A", email: "a@test.local" };
 const dirs: string[] = [];
@@ -193,6 +193,17 @@ describe("what the author chose", () => {
     }
   });
 
+  test("a passage the author wrote is kept, beside picks for the others; a picture takes no text", async () => {
+    const { dir, theirs } = await twoSides(
+      { "a.md": "top\n\none\n\ntwo\n", "p.png": new Uint8Array([0x89, 0, 1]) },
+      { "a.md": "top\n\none here\n\ntwo here\n", "p.png": new Uint8Array([0x89, 0, 2]) },
+      { "a.md": "top\n\none there\n\ntwo there\n", "p.png": new Uint8Array([0x89, 0, 3]) },
+    );
+    expect((await merge(dir, theirs, [await choose(dir, theirs, "p.png", { text: "x" })])).undecided).toContain("p.png");
+    await merge(dir, theirs, [await choose(dir, theirs, "a.md", [{ text: "one, as I want it" }, "online"]), await choose(dir, theirs, "p.png", "mine")]);
+    expect(await read(dir, "a.md")).toBe("top\n\none, as I want it\n\ntwo there\n");
+  });
+
   test("changed on both sides without a clash: both land unless one side is chosen", async () => {
     for (const [use, result] of [[null, "MINE\n2\nTHEIRS\n"], ["mine", "MINE\n2\n3\n"], ["online", "1\n2\nTHEIRS\n"]] as const) {
       const { dir, theirs } = await twoSides({ "a.md": "1\n2\n3\n" }, { "a.md": "MINE\n2\n3\n" }, { "a.md": "1\n2\nTHEIRS\n" });
@@ -219,6 +230,49 @@ describe("what the author chose", () => {
     await save(dir, { "a.md": "mine, and a line typed since\n" });
     expect((await merge(dir, theirs, [choice])).undecided).toEqual(["a.md"]);
     expect(await read(dir, "a.md")).toBe("mine, and a line typed since\n");
+  });
+});
+
+describe("a paragraph both changed", () => {
+  const was = "# Toll\n\nThe keeper asked for coins. She paid. The road went on.\n\nEnd.\n";
+  const merge = (ours: string, theirs: string, keep?: Keep) => mergeWithMarkers(was, ours, theirs, keep && (() => keep));
+
+  test("in different sentences, next to each other or not: both land and nobody is asked", () => {
+    const mine = was.replace("asked for coins", "asked for two coins");
+    expect(merge(mine, was.replace("The road went on.", "The road bent west."))).toEqual({ text: "# Toll\n\nThe keeper asked for two coins. She paid. The road bent west.\n\nEnd.\n", clashes: 0 });
+    expect(merge(mine, was.replace("She paid.", "She paid him."))).toEqual({ text: "# Toll\n\nThe keeper asked for two coins. She paid him. The road went on.\n\nEnd.\n", clashes: 0 });
+    expect(merge(mine, was.replace(" She paid.", ""))).toEqual({ text: "# Toll\n\nThe keeper asked for two coins. The road went on.\n\nEnd.\n", clashes: 0 });
+  });
+
+  test("in the same sentence: one question, and the other sentences land whatever is kept", () => {
+    const mine = was.replace("for coins", "for two coins").replace("went on", "went on and on");
+    const theirs = was.replace("for coins", "for a secret").replace("She paid.", "She paid him.");
+    const around = (s: string) => `# Toll\n\n${s} She paid him. The road went on and on.\n\nEnd.\n`;
+    expect(merge(mine, theirs).clashes).toBe(1);
+    expect(merge(mine, theirs, "mine").text).toBe(around("The keeper asked for two coins."));
+    expect(merge(mine, theirs, "online").text).toBe(around("The keeper asked for a secret."));
+    expect(merge(mine, theirs, "both").text).toBe(around("The keeper asked for two coins. The keeper asked for a secret."));
+  });
+
+  test("the passage as the author wrote it: kept whole, ending as the passage did", () => {
+    const mine = was.replace("for coins", "for two coins");
+    const theirs = was.replace("for coins", "for a secret");
+    const written = "The keeper asked for two secret coins. She paid. The road went on.";
+    expect(merge(mine, theirs, { text: written }).text).toBe(`# Toll\n\n${written}\n\nEnd.\n`);
+    expect(merge(mine, theirs, { text: `${written}\n\n` }).text).toBe(`# Toll\n\n${written}\n\nEnd.\n`);
+    // Written empty: the passage goes (the blank lines around it stay).
+    expect(merge(mine, theirs, { text: "" }).text).toBe("# Toll\n\n\nEnd.\n");
+    // Line breaks as the file has them.
+    const crlf = (s: string) => s.replace(/\n/g, "\r\n");
+    expect(mergeWithMarkers(crlf(was), crlf(mine), crlf(theirs), () => ({ text: `${written}\nA second line.\n` })).text).toBe(crlf(`# Toll\n\n${written}\nA second line.\n\nEnd.\n`));
+  });
+
+  test("a whole paragraph written twice: both stay two paragraphs", () => {
+    expect(merge(was.replace("End.", "Mine."), was.replace("End.", "Theirs."), "both").text).toEndWith("on.\n\nMine.\n\nTheirs.\n");
+  });
+
+  test("lines next to each other, as in the book's settings, change apart", () => {
+    expect(mergeWithMarkers("title: Toll\nauthor: Ada\n", "title: The Toll\nauthor: Ada\n", "title: Toll\nauthor: Ada Reed\n")).toEqual({ text: "title: The Toll\nauthor: Ada Reed\n", clashes: 0 });
   });
 });
 

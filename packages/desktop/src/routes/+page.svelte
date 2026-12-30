@@ -22,7 +22,7 @@
   import type { MarkdownFileLaunchEvent } from "#lib/platform/contract.ts";
   import type { ProblemEntry } from "#lib/platform/dtos.ts";
   import { buildProblems, checkProblems, mergeProblems, problemCounts } from "#lib/problems.ts";
-  import { NOTHING_NEW_NOTICE, saveFailureReason } from "#lib/save-status.ts";
+  import { NOTHING_NEW_NOTICE, indicator as indicatorFor, saveFailureReason, type IndicatorInput, type ProblemCause, type SheetKind } from "#lib/save-status.ts";
   import StatusBar from "#lib/components/StatusBar.svelte";
   import ProblemsPanel from "#lib/components/ProblemsPanel.svelte";
   import ActivityIndicator from "#lib/components/ActivityIndicator.svelte";
@@ -38,6 +38,14 @@
   import FocusBar from "#lib/components/FocusBar.svelte";
   import VersionHistoryView from "#lib/components/VersionHistoryView.svelte";
   import ProjectSettingsView from "#lib/components/ProjectSettingsView.svelte";
+  import QuietSheet from "#lib/components/sheets/QuietSheet.svelte";
+  import ChooseSheet from "#lib/components/sheets/ChooseSheet.svelte";
+  import ProblemSheet from "#lib/components/sheets/ProblemSheet.svelte";
+  import ProtectSheet from "#lib/components/sheets/ProtectSheet.svelte";
+  import ByHandSheet from "#lib/components/sheets/ByHandSheet.svelte";
+  import DraftsSheet from "#lib/components/sheets/DraftsSheet.svelte";
+  import { onlineCopyName } from "#lib/backup-state.ts";
+  import { draftLabels, draftName } from "#lib/revision-name.ts";
   import SettingsView from "#lib/components/SettingsView.svelte";
   import AccountsView from "#lib/components/AccountsView.svelte";
   import EditorToolbar from "#lib/components/EditorToolbar.svelte";
@@ -47,6 +55,8 @@
   import { activeOutlineIndexForLine } from "#lib/routes/outline.ts";
   import * as onlineCopyCache from "#lib/routes/online-copy-cache.ts";
   import * as onlineView from "#lib/routes/online-view-cache.ts";
+  import { choicesFrom, left as placesLeft, otherNames, whoElse, type Picks } from "#lib/routes/review-picks.ts";
+  import { firstHeading, readableFileName } from "#lib/components/config/source-files.ts";
   import { PageNavController } from "#lib/routes/page-nav-controller.svelte.ts";
   import { ZoomViewController } from "#lib/routes/zoom-view-controller.svelte.ts";
   import { PreviewEventController } from "#lib/routes/preview-event-controller.ts";
@@ -64,7 +74,7 @@
   } from "#lib/editor/block-properties.ts";
   import type { LinePatch } from "#lib/editor/block-attrs.ts";
   import { CommitEngine } from "#lib/editor/commit-engine.ts";
-  import { SyncController } from "#lib/routes/sync-controller.svelte.ts";
+  import { SyncController, type Incoming, type SendResult } from "#lib/routes/sync-controller.svelte.ts";
   import { ProjectSessionController } from "#lib/routes/project-session-controller.svelte.ts";
   import { ProjectLifecycleController } from "#lib/routes/project-lifecycle-controller.svelte.ts";
   import { StartupController } from "#lib/routes/startup-controller.svelte.ts";
@@ -73,7 +83,7 @@
   import { buildCanvasBackgroundStyles } from "#lib/iframe-styles.ts";
   import { getPlatform } from "#lib/platform/index.ts";
   import type { ReadLayout, WorkspaceMode } from "#lib/platform/index.ts";
-  import { api, type ClassCatalogEntry, type LocationVariant, type MarkerComponent, type OtherSide } from "#lib/api.ts";
+  import { api, type ClassCatalogEntry, type LocationVariant, type MarkerComponent, type OtherSide, type ReviewFile } from "#lib/api.ts";
   import { buildSourceList } from "#lib/components/config/source-files.ts";
   import { isEditableTarget } from "#lib/a11y.ts";
   import { invalidateDiscoveredProjects } from "#lib/projects-discover-cache.ts";
@@ -350,11 +360,10 @@
 
   // Toast controller (populated by Toast.svelte via bind:api)
   let toast = $state<ToastController | null>(null);
-  // Ref to the mounted Book setup so a backup completion can ask its Online
-  // copy tab to reload the Version history list. Undefined while Book setup is closed.
-  let settingsViewRef = $state<ProjectSettingsView | undefined>(undefined);
-  /** The Version history screen, over Book setup: the open draft's, or another draft's (`revision`). */
+  /** The Version history screen: the open draft's, or another draft's (`revision`). */
   let versionsFor = $state<{ revision?: string } | null>(null);
+  /** The status bar, whose indicator takes focus back when its sheet closes. */
+  let statusBarRef = $state<StatusBar | undefined>(undefined);
   /**
    * Settings: its own sheet (AppView), the same over a book and over the start
    * screen; closing it returns the author exactly where they were.
@@ -428,15 +437,13 @@
       (!settings.current.gitIdentity.authorName.trim() ||
         !settings.current.gitIdentity.authorEmail.trim()),
   );
-  /** After a successful version restore, or a draft switch, new draft or rename in Book setup →
-   * Drafts (#273 — passed as `onProjectFilesChanged` to ProjectSettingsView):
+  /** After a successful version restore, an undo, or a draft switch, new draft or rename in the
+   * Drafts sheet (#273):
    * reconcile the open editor buffer against disk — same reconciliation the
    * folder watcher runs for any external change (see
    * `startFolderWatch`/`onSyncFilesChanged`) — and re-check for print
    * problems, since either operation can rewrite many files at once. */
   function onSnapshotRestored(): void {
-    // What Online last compared was the book as it was before.
-    if (lifecycle.currentDir) onlineView.clear(lifecycle.currentDir);
     void buffer?.reconcileExternalChange();
     refreshProblems();
   }
@@ -444,6 +451,8 @@
   function onDraftChanged(dir: string): void {
     if (lifecycle.currentDir !== dir) return;
     onSnapshotRestored();
+    // What waits is the new draft's: never the counts of the draft before.
+    syncController.draftChanged();
     void projectSession.classify(dir);
     void syncController.refreshSyncDiag(dir);
   }
@@ -483,8 +492,8 @@
   // forceSyncing runes (sync always converges — 2026-08-14). Host coupling
   // injected so the routing is
   // unit-testable and PWA-clean (§8). onSyncCompleted / onSyncFilesChanged
-  // stay component methods (they touch toast + settingsViewRef.refreshHistory
-  // + buffer).
+  // stay component methods (they touch toast, the online-copy snapshot and
+  // the buffer).
   const syncController = new SyncController({
     syncChanges: (dir, choices) => api.remote.syncChanges(dir, choices),
     getLatest: (dir, choices) => api.remote.getLatest(dir, choices),
@@ -500,8 +509,11 @@
     autoBackup: () => settings.current.versionHistory.autoSync,
     getStatus: (dir) => api.sync.getStatus(dir),
     isReader: () => settings.current.workspace.role === "reader",
-    onChoose: () => openOnlineCopy(),
-    onReviewMainDraft: () => openOnlineCopy("drafts", { draft: "main", online: true }),
+    onReviewMainDraft: () => openSheet("drafts", { draft: "main", online: true }),
+    reviewOnline: (dir) => api.vcs.reviewOnline(dir),
+    latestIncoming: (dir) => latestIncoming(dir),
+    onPaths: (paths) => readTitles(paths),
+    store: globalThis.localStorage,
   });
 
   // Why the book's automatic versions keep failing: only news while they are on.
@@ -559,7 +571,10 @@
     clearSyncDiag: () => {
       syncController.syncDiag = null;
     },
-    refreshSyncDiag: (dir) => void syncController.refreshSyncDiag(dir),
+    refreshSyncDiag: (dir) => {
+      followSnapshot(dir);
+      void syncController.refreshSyncDiag(dir);
+    },
     pageNav,
     zoomView,
     setSplitRatioSetting: (value) => settings.set({ preview: { splitRatio: value } }),
@@ -601,6 +616,9 @@
       // A project closed while its settings view was up must not show that
       // view over the next project (or the empty workspace).
       projectSettingsOpen = false;
+      sheet = null;
+      chapterTitles = {};
+      titlesAsked.clear();
       // Focus is per-book-session: closing drops it here (switching via
       // onProjectSwitch), so the next book never opens chromeless. The saved
       // mode is untouched (a reset is not a choice; forcing Read here once
@@ -951,7 +969,7 @@
       // The same key as every other sync outcome: one message per action.
       toast?.show(
         mergedRemoteChanges
-          ? "Sent — changes from the online copy were combined in, so the preview will refresh."
+          ? "Sent. Changes from the online copy are in."
           : "Sent — your changes are in the online copy.",
         "success",
         undefined,
@@ -959,10 +977,12 @@
         "sync-outcome",
       );
     }
-    // Backing up may add new versions to the book's version history (both
-    // sending and getting latest) — refresh the Version history list so new
-    // entries appear if it's open in Book setup.
-    settingsViewRef?.refreshHistory();
+    // Sending may add versions (both sending and getting latest): the
+    // drafts and Version history read the book again.
+    if (lifecycle.currentDir) {
+      onlineCopyCache.dropVersionsPage(lifecycle.currentDir);
+      void onlineCopyCache.refresh(lifecycle.currentDir, { network: false });
+    }
     // If remote changes landed on disk, re-lint immediately (the preview
     // file-watcher re-renders and fires refreshProblems via renderingComplete,
     // but a manual refresh here catches edge cases where no re-render fires).
@@ -1086,21 +1106,364 @@
   function openProjectConfig(): void {
     if (!lifecycle.currentDir || lifecycle.sourceMode !== "folder") return;
     projectSettingsTab = "book";
-    projectSettingsBringIn = null;
     projectSettingsOpen = true;
   }
 
-  // Book setup opens on Book; the status control sends writers to its Online
-  // tab, and the draft picker (Manage drafts…) to its Drafts tab.
-  let projectSettingsTab = $state<"book" | "extensions" | "drafts" | "online-copy">("book");
-  /** With `bringIn`, Drafts shows what that draft has that the open one has not. */
-  let projectSettingsBringIn = $state<OtherSide | null>(null);
-  function openOnlineCopy(tab: "drafts" | "online-copy" = "online-copy", bringIn: OtherSide | null = null): void {
-    if (projectSettingsOpen) return settingsViewRef?.show(tab, bringIn);
-    openProjectConfig();
-    projectSettingsTab = tab;
-    projectSettingsBringIn = bringIn;
+  // Book setup opens on Book (or Extensions, from a failed download's toast).
+  let projectSettingsTab = $state<"book" | "extensions">("book");
+
+  // ── The sync sheet ─────────────────────────────────────────────────────
+  // The status bar's indicator opens one sheet, docked over the tree and the
+  // editor (SyncSheet), whose content fixes the one thing the indicator says:
+  // choose, a problem, keep a copy online, send by hand, drafts, or (quiet)
+  // drafts, versions and the auto-send switch. Not modal; opening another
+  // state replaces the content. The host passes each content every state and
+  // action it needs.
+  let sheet = $state<SheetKind | null>(null);
+  /** The Drafts sheet opens straight into bringing this side in (the Main-draft notice). */
+  let sheetBringIn = $state<OtherSide | null>(null);
+
+  function openSheet(kind: SheetKind, bringIn: OtherSide | null = null): void {
+    const dir = lifecycle.currentDir;
+    if (!dir || lifecycle.sourceMode !== "folder") return;
+    // Never over another full-window view.
+    closeProjectSettings();
+    versionsFor = null;
+    picks = picksFor(dir);
+    sheetBringIn = bringIn;
+    sheet = kind;
+    if (kind === "choose" || kind === "problem" || kind === "by-hand") void readReview();
+    // The drafts as they are now: one made or deleted outside Gutterpress shows when the list opens.
+    if (kind === "quiet" || kind === "drafts") void onlineCopyCache.refresh(dir, { network: false });
   }
+
+  /** Close the sheet. `focus`: give focus back to the indicator; not when a screen opens in the sheet's place and takes it. */
+  function closeSheet(focus = true): void {
+    sheet = null;
+    sheetBringIn = null;
+    if (focus) void tick().then(() => statusBarRef?.focusIndicator());
+  }
+
+  /** A click on the indicator: its sheet (again: closes it), or its one action. */
+  function clickIndicator(): void {
+    const state = syncIndicator;
+    if (!state) return;
+    if (state.sheet) return state.sheet === shownSheet ? closeSheet() : openSheet(state.sheet);
+    if (state.action === "save") void handleForceSave();
+    else if (state.action === "open-problems") openProblemsList();
+  }
+
+  // The book's drafts and online copy, as the shared snapshot last said (the indicator's draft name, the Drafts sheet).
+  let snap = $state<onlineCopyCache.OnlineCopySnapshot | null>(null);
+  let snapDir: string | null = null;
+  let stopSnap = (): void => {};
+  function followSnapshot(dir: string): void {
+    if (snapDir === dir) return;
+    stopSnap();
+    snapDir = dir;
+    // The book's picks, so the indicator counts only what is still to choose.
+    picks = picksFor(dir);
+    snap = onlineCopyCache.peek(dir) ?? null;
+    stopSnap = onlineCopyCache.subscribe(dir, (next) => {
+      if (snapDir === dir) snap = next;
+    });
+    void onlineCopyCache.get(dir).then((next) => {
+      if (snapDir === dir) snap = next;
+    }, () => {});
+  }
+  const bookSnap = $derived(snapDir === lifecycle.currentDir ? snap : null);
+  /** The open draft's name, when it is not the Main draft. */
+  const openDraft = $derived.by(() => {
+    const list = bookSnap?.revisions;
+    if (!list?.current) return null;
+    const name = draftLabels(list.revisions.map((r) => r.name)).get(list.current) ?? draftName(list.current);
+    return name === "Main draft" ? null : name;
+  });
+
+  // What the author picked against the online copy (and ticked): kept per book, across closing the
+  // sheet and restarts. A pick about a file that changed since is asked again (review-picks `seen`).
+  let picks = $state<Picks>({});
+  const picksKey = (dir: string): string => `gutterpress.picks:${dir}`;
+  function picksFor(dir: string): Picks {
+    const kept = onlineView.picks(dir);
+    if (Object.keys(kept).length) return kept;
+    try {
+      return JSON.parse(globalThis.localStorage?.getItem(picksKey(dir)) ?? "{}") as Picks;
+    } catch {
+      return {};
+    }
+  }
+  function keepPicks(next: Picks): void {
+    const dir = lifecycle.currentDir;
+    if (!dir) return;
+    // Only the files still waiting are remembered.
+    const paths = new Set(reviewFiles.map((f) => f.path));
+    picks = Object.fromEntries(Object.entries(next).filter(([path]) => paths.has(path)));
+    onlineView.keepPicks(dir, picks);
+    try {
+      globalThis.localStorage?.setItem(picksKey(dir), JSON.stringify(picks));
+    } catch {
+      // Storage full or off: the picks still last until the app closes.
+    }
+  }
+
+  const reviewFiles = $derived(syncController.review?.files ?? []);
+  const clashFiles = $derived(reviewFiles.filter((f) => f.clash !== undefined));
+  /** What the author picked against the online copy, for a pass. */
+  const onlineChoices = (dir: string | null) => (dir && dir === lifecycle.currentDir ? choicesFrom(reviewFiles, picksFor(dir)) : []);
+
+  /**
+   * Chapter titles for the sheets, read once each when a review or an incoming change names the
+   * file (never while drawing); until then, and for anything else, a readable file name.
+   * The book's styles are its Look; a picture is its name without the extension.
+   */
+  let chapterTitles = $state<Record<string, string>>({});
+  const titlesAsked = new Set<string>();
+  function readTitles(paths: string[]): void {
+    const root = projectSession.repoRoot ?? lifecycle.currentDir;
+    const dir = lifecycle.currentDir;
+    if (!root || !dir) return;
+    for (const path of paths) {
+      if (!/\.md$/i.test(path) || titlesAsked.has(path)) continue;
+      titlesAsked.add(path);
+      // A chapter that is only online yet (coming in): its title as it is there.
+      const online = async (): Promise<string> => {
+        const r = await api.vcs.reviewFile(dir, path, {});
+        return r && !r.binary ? r.theirs : "";
+      };
+      void api.fs.readFile(joinPath(root, path)).catch(online).then((text) => {
+        const title = firstHeading(text);
+        if (title) chapterTitles = { ...chapterTitles, [path]: title };
+      }, () => {});
+    }
+  }
+  function chapterName(path: string): string {
+    if (/\.css$/i.test(path)) return "Look";
+    if (!/\.md$/i.test(path)) {
+      // "map.online.png", the online one kept beside yours: "map (online copy)".
+      const [, name = basenameOf(path), online] = /^(.*?)(\.online)?\.[^.]+$/.exec(basenameOf(path)) ?? [];
+      return online ? `${name} (online copy)` : name;
+    }
+    return chapterTitles[path] ?? readableFileName(path);
+  }
+
+  /** The files compared with the online copy, read again; a read that fails says so (the Choose sheet's retry). */
+  let reviewFailed = $state(false);
+  async function readReview(): Promise<void> {
+    reviewFailed = false;
+    const r = await syncController.loadReview();
+    reviewFailed = !r && !syncController.review;
+  }
+
+  /** The newest change someone else made that is in the book: their newest version, and its first chapter. */
+  async function latestIncoming(dir: string): Promise<Incoming | null> {
+    const me = settings.current.gitIdentity.authorName.trim();
+    if (!me) return null;
+    const page = await api.vcs.listSnapshotsPage(dir);
+    const theirs = page.entries.find((e) => e.author && e.author !== me);
+    if (!theirs?.author) return null;
+    const changes = await api.vcs.versionChanges(dir, theirs.id);
+    const file = changes.files.find((f) => /\.md$/i.test(f.path)) ?? changes.files[0];
+    return file ? { author: theirs.author, path: file.path, at: theirs.timestamp } : null;
+  }
+  /** "Grace Ito changed Low Water at 10:42." */
+  const incomingLine = $derived.by(() => {
+    const c = syncController.incoming;
+    if (!c) return null;
+    const d = new Date(c.at);
+    const today = d.toDateString() === new Date(clock).toDateString();
+    const when = today
+      ? `at ${d.toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" })}`
+      : `on ${d.toLocaleDateString(undefined, { weekday: "long", month: "short", day: "numeric" })}`;
+    return `${c.author} changed ${chapterName(c.path)} ${when}.`;
+  });
+
+  // The clock behind "Not sent for 4 days": once a minute.
+  let clock = $state(Date.now());
+  onMount(() => {
+    const timer = setInterval(() => (clock = Date.now()), 60_000);
+    return () => clearInterval(timer);
+  });
+  // Cmd on a Mac, Ctrl elsewhere: the key the "Unsaved changes" tooltip names.
+  const saveKey = typeof navigator !== "undefined" && /mac/i.test(navigator.platform ?? "") ? "Cmd+S" : "Ctrl+S";
+
+  /** The status bar's one indicator: null for a reader or a web page. */
+  const syncIndicator = $derived.by(() => {
+    if (!lifecycle.currentDir || lifecycle.sourceMode !== "folder" || readerMode) return null;
+    return indicatorFor(indicatorInput());
+  });
+  /** Everything the indicator goes by. */
+  function indicatorInput(): IndicatorInput {
+    const autoSync = settings.current.versionHistory.autoSync;
+    return {
+      savePhase: editorSavePhase === "error" && !shownSaveError ? "clean" : editorSavePhase,
+      saveError: shownSaveError,
+      autoSave: settings.current.versionHistory.autoSave,
+      forceSaving,
+      versionsProblem,
+      switchPaused: projectSession.switchUnfinished,
+      backup: syncController.backup,
+      hasRemote: projectSession.projectHasRemote,
+      classified: projectSession.projectCapabilities !== null,
+      noHistory: projectSession.projectCapabilities?.canEnableVersionHistory === true,
+      remoteNeeds,
+      checked: syncController.checkedDir === lifecycle.currentDir,
+      decide: decideCount,
+      saveKey,
+      updatesAvailable: syncController.updatesAvailable,
+      backingUp: syncController.forceSyncing,
+      gettingLatest: syncController.gettingLatest,
+      now: clock,
+      autoSync,
+      places: clashFiles.reduce((n, f) => n + (f.clash || 1), 0),
+      left: placesLeft(clashFiles, picks),
+      up: reviewFiles.filter((f) => f.mine).length,
+      down: reviewFiles.filter((f) => f.theirs).length,
+      draft: openDraft,
+      lastSentAt: syncController.lastSentAt,
+      incoming: incomingLine,
+      chooseWith: whoElse(clashFiles),
+      unsentDrafts,
+    };
+  }
+
+  /** Drafts other than the open one that are only on this computer, while the book has an online copy. */
+  const unsentDrafts = $derived.by(() => {
+    const list = bookSnap?.revisions;
+    if (!list || !bookSnap?.diag?.remoteUrl) return [];
+    const labels = draftLabels(list.revisions.map((r) => r.name));
+    return list.revisions.filter((r) => !r.current && (r.where === "this-computer" || r.notBackedUp)).map((r) => labels.get(r.name) ?? draftName(r.name));
+  });
+
+  /**
+   * What the sheets go by: the indicator, but with what the online copy said before a running pass
+   * (a Try again, the host's own pass) held until the pass ends, so a Problem or By-hand sheet keeps
+   * what it said, and what was typed, through it.
+   */
+  const settledIndicator = $derived.by(() => {
+    if (!syncIndicator || !syncController.passing) return syncIndicator;
+    return indicatorFor({ ...indicatorInput(), backup: syncController.settledBackup, backingUp: false, gettingLatest: false });
+  });
+  /** The problem the Problem sheet is about. */
+  const problemCause = $derived<ProblemCause | null>(settledIndicator?.cause ?? null);
+
+  /**
+   * The content the open sheet shows. A problem or a by-hand sheet whose state cleared gives way to
+   * what the indicator says now: another problem, something to choose, else the Quiet sheet.
+   */
+  const shownSheet = $derived.by((): SheetKind | null => {
+    if (sheet !== "problem" && sheet !== "by-hand") return sheet;
+    const now = settledIndicator?.sheet ?? null;
+    const shown = now === sheet ? sheet : now === "problem" || now === "choose" || now === "by-hand" ? now : "quiet";
+    return shown === "problem" && !problemCause ? "quiet" : shown;
+  });
+
+  /** Where the online copy is, as the author says it: "github.com/ada/the-toll-road". */
+  const onlineAddress = $derived(syncController.syncDiag?.remoteUrl ? onlineCopyName(syncController.syncDiag.remoteUrl) : null);
+
+  /** A pass a sheet asked for: its failure is thrown, for the sheet to say (nothing toasts). */
+  function orThrow(r: SendResult): SendResult {
+    if (!r.done && !r.choose) throw new Error(r.message ?? "Couldn't send just now. Your work is safe on this computer.");
+    return r;
+  }
+
+  /** Choose → Apply: sending automatically, the picks go with a full pass; by hand, a Get latest uses them. */
+  async function applyChoices(): Promise<void> {
+    const dir = lifecycle.currentDir;
+    if (!dir) return;
+    const choices = onlineChoices(dir);
+    orThrow(settings.current.versionHistory.autoSync ? await syncController.handleForceSync(choices, true) : await syncController.handleGetLatest(choices, true));
+    // Changed again while the author was choosing: what is new is asked about.
+    await syncController.loadReview();
+    if (lifecycle.currentDir !== dir) return;
+    // Applied: what was picked about these files has done its work.
+    keepPicks({});
+    if (!clashFiles.length) closeSheet();
+  }
+
+  /** Undo the author's changes to these files: as they are online. Saves the editor first. */
+  async function undoFiles(files: ReviewFile[]): Promise<string | null> {
+    const dir = lifecycle.currentDir;
+    if (!dir || !(await leaveEditorBuffer())) return null;
+    await api.vcs.putFilesBack(dir, files.map((f) => f.path));
+    onSnapshotRestored();
+    await syncController.loadReview();
+    return `Undid your changes to ${files.length === 1 ? chapterName(files[0]!.path) : `${files.length} chapters`}.`;
+  }
+
+  /** "Check the connection": whether the online copy answers and the sign-in works, in plain words. */
+  async function checkConnection(): Promise<{ ok: boolean; message: string }> {
+    const url = syncController.syncDiag?.remoteUrl;
+    if (!url) return { ok: false, message: "This book has no online copy." };
+    try {
+      const r = await api.remote.testRemoteAccess(url);
+      if (r.ok) return { ok: true, message: "Gutterpress can reach the online copy and your sign-in works." };
+      // The author's words for the common answers; the rest as the check says them.
+      const plain: Record<string, string> = {
+        auth: "The online copy didn't accept the saved sign-in. Sign in again, then try again.",
+        unreachable: "Couldn't reach the online copy. Check your internet connection, then try again.",
+      };
+      if (r.reason && plain[r.reason]) return { ok: false, message: plain[r.reason]! };
+      // A raw transport string could carry an address (with a credential in it): never show one.
+      const safe = r.message.replace(/https?:\/\/\S+/g, "(address hidden)").slice(0, 200).trim();
+      return { ok: false, message: safe || "The check failed. See Troubleshooting > Logs for details." };
+    } catch (e) {
+      return { ok: false, message: friendlyHostError(unwrapRouteError(e instanceof Error ? e.message : String(e))) };
+    }
+  }
+
+  /** Start over from the online copy, then close the book it reset; the outcome is a toast. */
+  async function startOver(): Promise<void> {
+    const dir = lifecycle.currentDir;
+    if (!dir) return;
+    const notify = toast;
+    let message: string | null = null;
+    let failure: string | null = null;
+    try {
+      const r = await api.remote.scorchedEarth(dir);
+      message = `Started over from the online copy, with your files put back on top. A safety folder with everything as it was is kept at ${r.backupDir}. Open the book and send to save the result.`;
+    } catch (e) {
+      failure = `${unwrapRouteError(e instanceof Error ? e.message : String(e))} See Troubleshooting > Logs for details.`;
+    }
+    sheet = null;
+    const closed = await lifecycle.stopPreview().catch(() => false);
+    if (!closed) failure = `${failure ? `${failure} ` : ""}The book couldn't be closed. Close it before you keep working.`;
+    if (failure) notify?.error(failure);
+    else if (message) notify?.success(message);
+  }
+
+  /** A switch that didn't finish: the host puts it right when it reads the list again. True when it did. */
+  async function putBookBack(): Promise<boolean> {
+    const dir = lifecycle.currentDir;
+    if (!dir) return false;
+    const next = await onlineCopyCache.refresh(dir, { network: false });
+    if (next.revisions?.unfinishedSwitch) return false;
+    onDraftChanged(dir);
+    return true;
+  }
+
+  /** "Keep the files as they are" for a switch that couldn't be put right. */
+  async function keepSwitchAsIs(): Promise<void> {
+    const dir = lifecycle.currentDir;
+    if (!dir || !(await leaveEditorBuffer())) return;
+    await api.vcs.keepUnfinishedSwitch(dir);
+    await onlineCopyCache.refresh(dir, { network: false });
+    onDraftChanged(dir);
+  }
+
+  /** The online copy was just set up or signed in to: read the book's state again. */
+  function onlineSetUp(dir: string): void {
+    onlineCopyCache.invalidate(dir);
+    void projectSession.classify(dir);
+    void syncController.refreshSyncDiag(dir);
+  }
+
+  /** Settings → Saving "Send changes automatically", from the Quiet sheet. */
+  function setAutoSync(on: boolean): void {
+    settings.set({ versionHistory: { autoSync: on } });
+    void api.sync.setAutoSync(on).catch(() => {});
+  }
+
   // A failed extension download's toast sends writers to Extensions, where the
   // row's Install button retries it.
   function openBookExtensions(): void {
@@ -3462,6 +3825,75 @@
   {/if}
 
     </div> <!-- /main-content -->
+
+    <!-- The sync sheet: docked over the tree and the editor, the preview still in view. -->
+    {#if sheet && lifecycle.currentDir && !inFocus}
+      {@const dir = lifecycle.currentDir}
+      {#key dir}
+        <!-- The drafts list, compact: in the Quiet sheet, and in the Protect sheet of a book with versions. -->
+        {#snippet sheetDrafts()}
+          <DraftsSheet compact projectDir={dir} repoRoot={projectSession.repoRoot} drafts={bookSnap?.revisions ?? null}
+            hasOnlineCopy={!!bookSnap?.diag?.remoteUrl} checking={bookSnap?.checking ?? false}
+            paused={projectSession.switchUnfinished} fileName={chapterName} readNames={readTitles}
+            beforeChange={() => leaveEditorBuffer()} onChanged={onDraftChanged}
+            onBrowseVersions={(revision) => { closeSheet(false); versionsFor = { revision }; }}
+            onExpand={(bringIn) => openSheet("drafts", bringIn ?? null)} onClose={closeSheet} />
+        {/snippet}
+        {#if shownSheet === "choose"}
+          <!-- Nothing until the files are read, never the Quiet sheet in its place. -->
+          <!-- Read again (remounted) when a file to choose in changes: never the takes of before. -->
+          {#key clashFiles.map((f) => `${f.path} ${f.ids.mine} ${f.ids.theirs}`).join()}
+            <ChooseSheet projectDir={dir} files={clashFiles} reading={!syncController.review} failed={reviewFailed} onRetry={() => void readReview()}
+              bind:picks={() => picks, keepPicks} fileName={chapterName}
+              sends={settings.current.versionHistory.autoSync} onApply={applyChoices} onClose={closeSheet} />
+          {/key}
+        {:else if shownSheet === "problem" && problemCause}
+          <ProblemSheet projectDir={dir} cause={problemCause}
+            message={problemCause === "save-failed" ? shownSaveError : problemCause === "versions" ? (versionsProblem?.message ?? null) : (syncController.backup?.message ?? null)}
+            diag={syncController.syncDiag} github={syncController.syncDiag?.provider === "github" || syncController.backup?.host === "github"}
+            lastSentAt={syncController.lastSentAt} now={clock}
+            others={otherNames([...reviewFiles, { theirs: { author: syncController.incoming?.author } } as ReviewFile])}
+            waiting={reviewFiles.filter((f) => f.mine)} fileName={chapterName} failingAgain={syncController.failingAgain}
+            busy={syncController.forceSyncing || syncController.gettingLatest}
+            unfinishedSwitch={bookSnap?.revisions?.unfinishedSwitch ?? null}
+            onTryAgain={() => syncController.handleForceSync(onlineChoices(dir), true)}
+            onSignedIn={() => { onlineSetUp(dir); return syncController.handleForceSync(onlineChoices(dir), true); }}
+            onUndo={undoFiles} onCheckConnection={checkConnection}
+            onRepair={async () => { const folder = await syncController.handleRepair(); onlineSetUp(dir); return folder; }}
+            onStartOver={startOver} onSave={() => handleForceSave()}
+            onSaveVersion={() => saveVersion().then((r) => { if (r === "unchanged") toast?.show(NOTHING_NEW_NOTICE, "info", undefined, undefined, "version-saved"); })}
+            onPutBack={putBookBack} onKeepAsIs={keepSwitchAsIs} onClose={closeSheet} />
+        {:else if shownSheet === "protect"}
+          <ProtectSheet projectDir={dir} bookTitle={displayTitle}
+            noHistory={projectSession.projectCapabilities?.canEnableVersionHistory === true}
+            onTurnOnHistory={turnOnVersionHistory}
+            drafts={projectSession.projectCapabilities?.canSnapshot ? sheetDrafts : undefined}
+            onBrowseVersions={projectSession.projectCapabilities?.canSnapshot ? () => { closeSheet(false); versionsFor = {}; } : undefined}
+            onDone={() => { onlineSetUp(dir); toast?.show("Copied online. New writing is sent as you go.", "success", undefined, undefined, "sync-outcome"); closeSheet(); }}
+            onFailed={(message) => { toast?.error(message); onlineSetUp(dir); }}
+            onClose={closeSheet} />
+        {:else if shownSheet === "by-hand"}
+          <ByHandSheet projectDir={dir} review={syncController.review} bind:picks={() => picks, keepPicks} fileName={chapterName} now={clock}
+            busy={syncController.gettingLatest ? "get" : syncController.forceSyncing ? "send" : null}
+            onSend={async () => { orThrow(await syncController.handleForceSync(onlineChoices(dir), true)); await syncController.loadReview(); }}
+            onGetOnly={async () => { orThrow(await syncController.handleGetLatest(onlineChoices(dir), true)); await syncController.loadReview(); }}
+            onUndo={undoFiles} onChoose={() => openSheet("choose")} onClose={closeSheet} />
+        {:else if shownSheet === "drafts"}
+          <DraftsSheet projectDir={dir} repoRoot={projectSession.repoRoot} drafts={bookSnap?.revisions ?? null}
+            hasOnlineCopy={!!bookSnap?.diag?.remoteUrl} checking={bookSnap?.checking ?? false}
+            paused={projectSession.switchUnfinished} bringIn={sheetBringIn} fileName={chapterName} readNames={readTitles}
+            beforeChange={() => leaveEditorBuffer()} onChanged={onDraftChanged}
+            onBrowseVersions={(revision) => { closeSheet(false); versionsFor = { revision }; }}
+            onClose={closeSheet} />
+        {:else}
+          <QuietSheet title={syncIndicator?.key === "quiet" ? syncIndicator.headline : "Everything is sent"}
+            address={onlineAddress} incoming={incomingLine}
+            canSync={!!syncController.syncDiag?.canSync} autoSync={settings.current.versionHistory.autoSync} onAutoSync={setAutoSync}
+            drafts={projectSession.projectCapabilities?.canSnapshot ? sheetDrafts : undefined}
+            onBrowseVersions={() => { closeSheet(false); versionsFor = {}; }} onClose={closeSheet} />
+        {/if}
+      {/key}
+    {/if}
   </div> <!-- /left-panel-region -->
 
   <!-- StatusBar: always-visible bottom bar with the book switcher, the one
@@ -3470,44 +3902,15 @@
        preview iframe (normal layout flow). -->
   {#if !inFocus}
   <StatusBar
+    bind:this={statusBarRef}
     projectDir={lifecycle.currentDir}
     sourceMode={lifecycle.sourceMode}
-    hasRemote={projectSession.projectHasRemote}
-    classified={projectSession.projectCapabilities !== null}
-    noHistory={projectSession.projectCapabilities?.canEnableVersionHistory === true}
-    remoteNeeds={remoteNeeds}
-    checked={syncController.checkedDir === lifecycle.currentDir && lifecycle.currentDir !== null}
-    decide={decideCount}
-    savePhase={editorSavePhase === "error" && !shownSaveError ? "clean" : editorSavePhase}
-    saveError={shownSaveError}
-    autoSave={settings.current.versionHistory.autoSave}
-    {forceSaving}
-    forceSyncing={syncController.forceSyncing}
-    {readerMode}
-    canSwitchDrafts={projectSession.projectCapabilities?.canSnapshot === true}
-    onBeforeDraftChange={() => leaveEditorBuffer()}
-    {onDraftChanged}
+    indicator={syncIndicator}
+    sheetOpen={!!shownSheet && shownSheet === syncIndicator?.sheet}
+    onIndicator={clickIndicator}
     books={projectSession.books}
     activeBookDir={projectSession.activeBookDir}
-    backup={syncController.backup}
-    {versionsProblem}
-    switchPaused={projectSession.switchUnfinished}
     onSwitchBook={(path) => void switchBook(path)}
-    onForceSync={() => syncController.handleForceSync()}
-    onGetLatest={() => syncController.handleGetLatest()}
-    gettingLatest={syncController.gettingLatest}
-    updatesAvailable={syncController.updatesAvailable}
-    onSave={() => handleForceSave()}
-    onOpenBackup={openOnlineCopy}
-    onOpenProblems={openProblemsList}
-    onTurnOnHistory={turnOnVersionHistory}
-    onSaveVersion={() =>
-      saveVersion()
-        .then((result) => {
-          // Nothing else says it.
-          if (result === "unchanged") toast?.show(NOTHING_NEW_NOTICE, "info", undefined, undefined, "version-saved");
-        })
-        .catch(() => {})}
     onOpenSettings={() => openSettings()}
     onOpenHelp={openHelp}
     onOpenAccounts={() => (accountsOpen = true)}
@@ -3562,39 +3965,24 @@
        transitions are local, and a key block between the {#if} and the view
        would swallow AppView's fade in both directions. -->
   <ProjectSettingsView
-    bind:this={settingsViewRef}
     projectDir={lifecycle.currentDir}
     repoRoot={projectSession.repoRoot}
     initialTab={projectSettingsTab}
-    initialBringIn={projectSettingsBringIn}
     {toast}
     triggerEl={projectSettingsBtnEl}
     onClose={closeProjectSettings}
     onOpenFile={(path) => { closeProjectSettings(); openFileInEditor(path); }}
-    onTurnOnHistory={turnOnVersionHistory}
-    onBackupSetUp={(dir) => { void projectSession.classify(dir); void syncController.refreshSyncDiag(dir); }}
-    onProjectFilesChanged={onSnapshotRestored}
-    backup={syncController.backup}
-    {versionsProblem}
-    onBackUpNow={(choices) => syncController.handleForceSync(choices)}
-    onGetLatest={(choices) => syncController.handleGetLatest(choices)}
-    beforeChange={() => leaveEditorBuffer()}
-    onRepair={() => syncController.handleRepair()}
-    onBrowseVersions={(revision) => (versionsFor = { revision })}
-    onCloseBook={() => lifecycle.stopPreview()}
-    passages={decideCount}
-    onReviewDecisions={() => { closeProjectSettings(); openProblemsList(); }}
   />
 {/if}
 {#if versionsFor && lifecycle.currentDir}
-  <!-- Version history opens over Book setup; closing it returns there. -->
+  <!-- Version history, from the sheets: the open draft's or another's, without switching. -->
   <VersionHistoryView
     projectDir={lifecycle.currentDir}
     hasRemote={projectSession.projectHasRemote}
     logFilePath={syncController.logFile}
     revision={versionsFor.revision}
-    onClose={() => (versionsFor = null)}
-    onRestored={() => { onSnapshotRestored(); settingsViewRef?.refreshHistory(); }}
+    onClose={() => { versionsFor = null; void tick().then(() => statusBarRef?.focusIndicator()); }}
+    onRestored={onSnapshotRestored}
     onGetLatest={() => syncController.handleGetLatest()}
   />
 {/if}

@@ -4,13 +4,14 @@
  *
  * Changes that don't touch each other combine by themselves:
  *
- *   - Different files, and different passages of one text file: both land.
+ *   - Different files, and different sentences or lines of one text file:
+ *     both land.
  *   - Deleted on one side, edited on the other: the EDIT survives (a deletion
  *     is trivially re-doable; a lost edit is not).
  *   - A file on one side where the other has a folder: both are kept, theirs
  *     beside ours (`onlineSiblingPath`).
  *
- * The same passage, or the same picture, changed on both sides is the author's
+ * The same sentence, or the same picture, changed on both sides is the author's
  * to decide (docs/adr/0010, amended 2026-12-30). Then nothing at all is changed
  * and the result names the files (`undecided`); the author chooses in Book
  * setup, and the merge runs again with the choices ({@link FileChoice}).
@@ -68,37 +69,57 @@ export const CONVERGE_MERGE_MESSAGE =
 
 const LINEBREAKS = /^.*(\r?\n|$)/gm;
 
+/** A passage as its sentences and lines, with the space between them on its own so that neighbours can change apart. */
+const sentences = (s: string): string[] => s.split(/((?<=[.!?…]["'”’)\]*_]*)\s+|\r?\n)/).filter((t) => t !== "");
+
 /**
  * One text from two: passages only one side changed merge as git's own driver
- * does. A passage both changed keeps BOTH takes between markers, for the review
- * that lets the author pick; `clashes` counts those, and a text with any is
- * never written into the book. With `keep`, each such passage (by its place
- * among them) is what the author picked: one side's, or yours and then the
- * online one with a blank line between, so two paragraphs stay two.
+ * does. That compares lines, and a paragraph is one line, so a passage both
+ * changed is compared again sentence by sentence: what only one side changed
+ * lands. Where both changed the same sentence, the passage keeps BOTH takes
+ * between markers, alike but for those sentences, for the review that lets the
+ * author pick; `clashes` counts those, and a text with any is never written
+ * into the book. With `keep`, each such passage (by its place among them) is
+ * what the author picked: one side's, yours and then the online one (a
+ * sentence after a sentence or a paragraph after a paragraph), or the whole
+ * passage as the author wrote it.
  */
 export function mergeWithMarkers(base: string, ours: string, theirs: string, keep?: (passage: number) => Keep | undefined): { text: string; clashes: number } {
   const lines = (s: string) => s.match(LINEBREAKS) ?? [];
   // A side that ends the file without a line break would run into the
   // separator ("…last words=======") and leave a family nothing can read
   // back; every marker line stands on its own line.
-  const onItsOwnLine = (taken: string[]): string => {
-    const text = taken.join("");
-    return text === "" || text.endsWith("\n") ? text : `${text}\n`;
-  };
+  const onItsOwnLine = (take: string): string => (take === "" || take.endsWith("\n") ? take : `${take}\n`);
   let text = "";
   let clashes = 0;
   for (const item of diff3Merge(lines(ours), lines(base), lines(theirs))) {
     if (item.ok) text += item.ok.join("");
     if (item.conflict) {
-      const [mine, online] = [item.conflict.a, item.conflict.b];
+      const { a, o, b } = item.conflict;
+      const parts = diff3Merge(sentences(a.join("")), sentences(o.join("")), sentences(b.join("")));
+      const take = (of: (mine: string, online: string, part: number) => string) =>
+        parts.map((p, i) => (p.conflict ? of(p.conflict.a.join(""), p.conflict.b.join(""), i) : p.ok!.join(""))).join("");
+      const [mine, online] = [take((yours) => yours), take((_, theirs) => theirs)];
+      if (!parts.some((p) => p.conflict)) {
+        text += mine;
+        continue;
+      }
       const kept = keep?.(clashes);
       clashes++;
-      if (kept === "mine") text += mine.join("");
-      else if (kept === "online") text += online.join("");
-      else if (kept === "both") {
-        const breakLine = mine.concat(online).some((l) => l.endsWith("\r\n")) ? "\r\n" : "\n";
-        const first = mine.join("").trimEnd();
-        text += first && online.join("").trim() ? first + breakLine + breakLine + online.join("").replace(/^[\r\n]+/, "") : (first ? mine : online).join("");
+      const breakLine = (mine + online).includes("\r\n") ? "\r\n" : "\n";
+      if (kept === "mine") text += mine;
+      else if (kept === "online") text += online;
+      else if (typeof kept === "object") {
+        // The passage as the author wrote it, ending as the passage did.
+        const written = kept.text.replace(/\r?\n/g, breakLine).replace(/(\r?\n)+$/, "");
+        text += written && written + /(\r?\n)*$/.exec(mine || online)![0];
+      } else if (kept === "both") {
+        text += take((yours, theirs, i) => {
+          if (!yours.trim() || !theirs.trim()) return yours.trim() ? yours : theirs;
+          const [before, after] = [parts[i - 1]?.ok?.join(""), parts[i + 1]?.ok?.join("")];
+          const wholeLines = (!before || before.endsWith("\n")) && (!after || /^\r?\n/.test(after) || yours.endsWith("\n"));
+          return yours.trimEnd() + (wholeLines ? breakLine + breakLine : " ") + theirs.replace(/^[\r\n]+/, "");
+        });
       } else text +=
         `<<<<<<< ${YOUR_VERSION_LABEL}\n${onItsOwnLine(mine)}=======\n` +
         `${onItsOwnLine(online)}>>>>>>> ${ONLINE_VERSION_LABEL}\n`;
@@ -159,10 +180,13 @@ async function mergeEntry(run: MergeRun, filepath: string, ours: Entry, base: En
     const use = run.use(filepath, ours, theirs);
     if (use === "both") return { entry: ours, online: theirs };
     if (use !== undefined) {
+      const forAll = !Array.isArray(use);
       // Where a text clashes, the choice is about those passages, and what doesn't clash still lands.
-      const both = !same(base, ours) && !same(base, theirs) ? await combineEntries(run, filepath, ours, base, theirs, (i) => (typeof use === "string" ? use : use[i])) : null;
-      if (typeof use === "string") return { entry: both?.clashes ? both.entry : use === "mine" ? ours : theirs };
-      if (both?.clashes === use.length) return { entry: both.entry };
+      const both = !same(base, ours) && !same(base, theirs) ? await combineEntries(run, filepath, ours, base, theirs, (i) => (forAll ? use : use[i])) : null;
+      if (forAll && both?.clashes) return { entry: both.entry };
+      // A written passage is no answer for a whole file.
+      if (typeof use === "string") return { entry: use === "mine" ? ours : theirs };
+      if (!forAll && both?.clashes === use.length) return { entry: both.entry };
     }
     run.undecided.push(filepath);
     return { entry: ours };

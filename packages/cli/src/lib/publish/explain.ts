@@ -62,7 +62,7 @@ export function explainBuildFailure(e: unknown, what = "PDF"): Failure {
     return failure(
       "UNFINISHED_SWITCH",
       "Gutterpress can't make the book while it is part-way through switching drafts. " +
-        "Go to Book setup → Drafts to put it right.",
+        "Click Saving is paused at the bottom left of the window to put it right.",
       raw,
     );
   }

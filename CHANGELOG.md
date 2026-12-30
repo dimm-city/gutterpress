@@ -33,23 +33,40 @@ This project follows [Semantic Versioning](https://semver.org/).
   **Publish**. A target that needs a key, a sign-in or a folder says so on its row, and its
   settings open under it. After a run, each target's result is under its own row.
 
-- **You choose what to keep when you and someone else change the same passage.** Gutterpress used to
+- **One button at the bottom left says what your online copy needs.** It replaces the save status
+  and the draft picker. When everything is sent it is only a cloud: point at it to see who changed
+  what last. Otherwise it says the one thing that needs you: **3 to choose**, **Sign in again**,
+  **Not sent for 4 days**, **Only on this computer**, **3 not sent**, or the name of the draft you
+  are in. A click opens a panel beside the preview with that one thing to do. Book setup's
+  **Online** and **Drafts** tabs and "Sent just now" are gone: what they held is in that panel.
+
+- **You choose what to keep when you and someone else change the same sentence.** Gutterpress used to
   write both texts into your chapter and leave them for you to sort out. Now nothing is combined or
-  sent until you choose. **Online** shows one passage at a time, yours beside theirs: **Keep this one**
-  or **Keep both**. Pictures work the same way.
+  sent until you choose. The panel shows the chapter as prose, with your sentence and theirs on
+  their own lines: pick one, and write over it if you like. A picture shows both, with **Keep both**.
+  With many places it shows one chapter at a time, with **All mine** and **All Grace's** for that
+  chapter. Your choices are kept when you close the panel or quit.
 
-- **Online shows every change, and lets you act on it.** It says in one sentence whether your book is
-  safe online, with one button, then the names of the files that changed. Click one to read it with its changes marked. **Undo** takes
-  back your own change to a file, or all of them, and **Bring them back** reverses that. **Leave out**
-  skips a change someone else made. What to try when sending fails is in plain view at the bottom.
+- **Two people can change the same paragraph.** Changes to different sentences of it are combined by
+  themselves. Only the same sentence changed twice is asked about.
 
-- **Drafts has its own tab in Book setup.** Each draft has its own **Version history**, which you
-  can look through without switching to that draft. **Bring in…** brings one draft's work into the one
-  you are in, with the same choices as Online. **Delete…** asks once, and says first whether any
-  version would be lost.
+- **When sending fails, the panel says why and what is at risk**, such as "Until you sign in, 4 days
+  of work are only on this computer and Grace can't see them.", with one button to fix it. The
+  chapters waiting to go are named: open one to see what changed, and **Undo** your changes to it.
+  **Check the connection**, **Repair…** and **Start over…** are under **Other fixes…**.
 
-- **Getting changes has one name.** The status panel and the message about new changes now say
-  **Get latest**, as the Online tab does, and **Get latest and send** when you have changes too.
+- **Sending by hand shows what goes and what comes.** With **Send changes automatically** off, the
+  button says what is waiting. The panel lists what others changed, each with a tick (untick to
+  leave it out), and what you changed (open one to **Undo** it). **Send and get** does both; **Get
+  only** sends nothing.
+
+- **Drafts are in the same panel.** Click a draft to switch, or **New draft**. Each draft's menu has
+  **Bring into …**, which brings its work into the draft you are in with the same choices,
+  **Version history**, which you can look through without switching, **Rename…** and **Delete…**,
+  which asks once and says first whether any version would be lost.
+
+- **Signing in to another Git server asks for a sign-in key**, with **Show me how** for where to
+  make one, and a username only if your server asks for one.
 
 - **Diagnostics reads as a list.** The two print-shop tools say whether they are installed, with
   **Install** beside the one that is missing. **Check now** is now **Check for updates**. The
@@ -63,7 +80,6 @@ This project follows [Semantic Versioning](https://semver.org/).
 - **A slow connection no longer fails a send.** Five quiet seconds were enough to stop one.
 - **A server that can't be reached is no longer reported as a refused sign-in.** It happened when the
   server's port number contained 401 or 403.
-- **New draft and Switch in Book setup ask about unsaved text first**, as the status bar's list does.
 - **Going back to an earlier version is sent online** like any other change.
 - **Drafts that were brought into each other can be sent.** They used to fail every time.
 - **Getting the latest changes no longer damages a text file in an older encoding**, or fails when
@@ -73,11 +89,10 @@ This project follows [Semantic Versioning](https://semver.org/).
   name and reported, like other arguments a marker can't read.
 - **Buttons, tabs and fields use the app's font.** Many were drawn in Arial.
 - **The selected row in the table of contents can be read in the light theme.**
-- **Green text and icons can be read in the dark theme**, such as the **New** tag on Online.
+- **Green text and icons can be read in the dark theme.**
 - **Choosing a tab no longer moves the others.** The selected one turned bold and pushed them along.
-- **Narrow windows.** The save status panel no longer runs off the screen, Book setup's tabs
-  fit without a scrollbar, Version history's compare switch is no longer cut off, and a message
-  in Problems keeps the full width.
+- **Narrow windows.** Book setup's tabs fit without a scrollbar, Version history's compare switch
+  is no longer cut off, and a message in Problems keeps the full width.
 - **Shopify's store domain is asked for once.** Connecting an account from Publish asked again.
 - **The Focus message goes away when you leave Focus.**
 - **Version history no longer says Online for a version that isn't.** After **Get latest**, a version

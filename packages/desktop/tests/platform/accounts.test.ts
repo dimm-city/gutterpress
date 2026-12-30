@@ -147,8 +147,7 @@ describe("wiring", () => {
     }
   });
 
-  test("Book setup's server connect and the Accounts page share one Git server form", () => {
-    expect(read("src/lib/components/ProjectConnectionsSection.svelte")).toContain("<GitServerForm");
+  test("the Accounts page connects a Git server with the one Git server form", () => {
     expect(read("src/lib/components/AccountsView.svelte")).toContain("<GitServerForm");
   });
 

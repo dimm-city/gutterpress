@@ -8,9 +8,13 @@
  */
 import { describe, expect, test } from "bun:test";
 import {
+  differingSentences,
+  differingSpans,
   differOnlyInSpacing,
   findTwoVersions,
   markDifferences,
+  proseAround,
+  sentencesAround,
   resolveTwoVersions,
 } from "../../src/lib/editor/two-versions";
 
@@ -145,7 +149,7 @@ describe("resolveTwoVersions — both", () => {
 });
 
 describe("markDifferences", () => {
-  test("marks only the words one side has; whitespace never", () => {
+  test("marks only the words one side has, not the space around them", () => {
     const r = markDifferences("The lantern was out tonight.", "The torch was out tonight.");
     expect(r.yours).toEqual([
       { text: "The ", changed: false },
@@ -156,6 +160,20 @@ describe("markDifferences", () => {
       { text: "The ", changed: false },
       { text: "torch", changed: true },
       { text: " was out tonight.", changed: false },
+    ]);
+  });
+
+  test("a changed phrase is one mark, the spaces inside it included; a line break never is", () => {
+    const r = markDifferences("The lamp over the door had burned for three nights, without anyone filling it.", "The lamp over the door had burned for three nights, though the oil was gone.");
+    expect(r.yours).toEqual([
+      { text: "The lamp over the door had burned for three nights, ", changed: false },
+      { text: "without anyone filling it.", changed: true },
+    ]);
+    expect(markDifferences("Red\nsky at night.", "Blue\nsea at night.").yours).toEqual([
+      { text: "Red", changed: true },
+      { text: "\n", changed: false },
+      { text: "sky", changed: true },
+      { text: " at night.", changed: false },
     ]);
   });
 
@@ -180,5 +198,79 @@ describe("differOnlyInSpacing", () => {
     expect(differOnlyInSpacing("a\nb\n", "a b\n")).toBe(true);
     expect(differOnlyInSpacing("a b\n", "a b\n")).toBe(false);
     expect(differOnlyInSpacing("a b\n", "a c\n")).toBe(false);
+  });
+});
+
+describe("differingSentences", () => {
+  const around = (s: string) => `The boards were dark with rain. ${s} After that nobody spoke.`;
+
+  test("only the sentences that differ are shown", () => {
+    expect(differingSentences(around("Mara counted the steps and came to forty."), around("Mara counted the steps and came to forty-one."))).toEqual(["Mara counted the steps and came to forty.", "Mara counted the steps and came to forty-one."]);
+    expect(differingSentences(around("Mara counted the steps down to the old landing!"), around("Mara counted the steps down to the old landing."))).toEqual(["Mara counted the steps down to the old landing!", "Mara counted the steps down to the old landing."]);
+  });
+
+  test("a very short one brings the sentence before it", () => {
+    expect(differingSentences("It was late in the evening. The bell rang. He left. The end came.", "It was late in the evening. The bell rang. He stayed. The end came.")).toEqual(["The bell rang. He left.", "The bell rang. He stayed."]);
+  });
+
+  test("a sentence only one side has, and texts that share nothing", () => {
+    expect(differingSentences("One came in from the cold and the dark. Two sat down.", "One came in from the cold and the dark. A third was lost on the road north. Two sat down.")[1]).toContain("A third was lost on the road north.");
+    expect(differingSentences("Mine.", "Theirs, altogether")).toEqual(["Mine.", "Theirs, altogether"]);
+    expect(differingSentences("", "Only here.")).toEqual(["", "Only here."]);
+  });
+});
+
+describe("differingSpans and sentencesAround", () => {
+  const yours = "The boards were dark with rain. Mara counted the steps and came to forty. After that nobody spoke.\n";
+  const online = "The boards were dark with rain. Mara counted the steps and came to forty-one. After that nobody spoke.\n";
+
+  test("each side's span, and the same text around them", () => {
+    const { yours: a, online: b } = differingSpans(yours, online);
+    expect(yours.slice(...a)).toBe("Mara counted the steps and came to forty.");
+    expect(online.slice(...b)).toBe("Mara counted the steps and came to forty-one.");
+    expect([yours.slice(0, a[0]), yours.slice(a[1])]).toEqual([online.slice(0, b[0]), online.slice(b[1])]);
+    // Rewriting the span gives the whole passage back.
+    expect(yours.slice(0, a[0]) + "Mara lost count." + yours.slice(a[1])).toBe("The boards were dark with rain. Mara lost count. After that nobody spoke.\n");
+  });
+
+  test("the sentence before and after, where there is one", () => {
+    expect(sentencesAround(yours, differingSpans(yours, online).yours)).toEqual({ before: "The boards were dark with rain.", after: "After that nobody spoke." });
+    const first = "Mara counted the steps and came to forty. Then she sat.";
+    const span = differingSpans(first, first.replace("forty", "fifty")).yours;
+    expect(sentencesAround(first, span)).toEqual({ before: "", after: "Then she sat." });
+    expect(sentencesAround("One. Two. Three is long enough to stand alone here.", [10, 51])).toEqual({ before: "Two.", after: "" });
+  });
+});
+
+describe("proseAround", () => {
+  test("the sentence a reader meets before and after a block, from the prose around it, never from another block", async () => {
+    const base = "# The Toll House\n\nThe bridge was out. The ferry was the only way.\n\nThe toll was three coins.\n\nNobody had paid it. Mara laughed.\n\n![Map](map.png)\n\nThe road went north.\n";
+    const ours = base.replace("three coins", "three silver coins").replace("went north", "went north to the hills");
+    const theirs = base.replace("three coins", "two coins").replace("went north", "went east");
+    const text = await realMerge(base, ours, theirs);
+    const blocks = findTwoVersions(text);
+    expect(blocks).toHaveLength(2);
+    expect(proseAround(text, blocks, 0)).toEqual({ before: "The bridge was out. The ferry was the only way.", after: "Nobody had paid it. Mara laughed." });
+    // A picture is not prose, so the one short paragraph between the two comes whole to both; nothing after the last block.
+    expect(proseAround(text, blocks, 1)).toEqual({ before: "Nobody had paid it. Mara laughed.", after: "" });
+    expect(proseAround(text, blocks, 2)).toEqual({ before: "", after: "" });
+  });
+
+  test("one short paragraph between two blocks comes whole to both; a longer one gives each its nearest sentence", () => {
+    const block = (a: string, b: string) => `<<<<<<< your version\n${a}\n=======\n${b}\n>>>>>>> online version\n`;
+    const short = `${block("A.", "B.")}\nMara had the coins. She had no story.\n\n${block("C.", "D.")}`;
+    const s = findTwoVersions(short);
+    expect([proseAround(short, s, 0).after, proseAround(short, s, 1).before]).toEqual(["Mara had the coins. She had no story.", "Mara had the coins. She had no story."]);
+    const long = `${block("A.", "B.")}\nOne. Two. Three.\n\n${block("C.", "D.")}`;
+    const l = findTwoVersions(long);
+    expect([proseAround(long, l, 0).after, proseAround(long, l, 1).before]).toEqual(["One.", "Three."]);
+  });
+
+  test("a heading is not a sentence before, and two blocks back to back give each other nothing", () => {
+    const block = (a: string, b: string) => `<<<<<<< your version\n${a}\n=======\n${b}\n>>>>>>> online version\n`;
+    const text = `# One\n\n${block("A.", "B.")}${block("C.", "D.")}\nAfter it.\n`;
+    const blocks = findTwoVersions(text);
+    expect(proseAround(text, blocks, 0)).toEqual({ before: "", after: "" });
+    expect(proseAround(text, blocks, 1)).toEqual({ before: "", after: "After it." });
   });
 });

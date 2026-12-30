@@ -12,9 +12,8 @@
    * The children carry no state — the `api.*` calls live in the controllers
    * under `#lib/routes/*-section-controller.svelte.ts`.
    *
-   * Tabs Book · Look · Extensions · Online, and Advanced set apart at the
-   * right; four controllers (no `$effect`: data loads on mount + after
-   * mutations):
+   * Tabs Book · Look · Extensions, and Advanced set apart at the right; four
+   * controllers (no `$effect`: data loads on mount + after mutations):
    *   1. Book     — title, authors, page size and margins, print checks,
    *                 chapters (`DetailsSection`, `api.manifest.*`,
    *                 `api.pageSize.*`); flushed on tab switch and close.
@@ -24,14 +23,7 @@
    *   3. Extensions — the manifest's ordered extension list and the one Add
    *                 area: built-in extras, npm, folders and web addresses
    *                 (`ExtensionsSection`).
-   *   4. Drafts   — the book's drafts: switch, bring one into another, their
-   *                 Version history (`RevisionsList`, self-loading — no
-   *                 controller).
-   *   5. Online   — (id `online-copy`) whether the book is safe online, what
-   *                 to do with each change waiting to go or come in, and where
-   *                 the online copy is (`ProjectConnectionsSection`,
-   *                 self-loading).
-   *   6. Advanced — the one place for developer controls: the manifest file,
+   *   4. Advanced — the one place for developer controls: the manifest file,
    *                 the stylesheet list (`StylesSection`), and every design
    *                 setting (`DesignSection`).
    *
@@ -39,7 +31,7 @@
    * and `afterChange` (a styles-carrying extension or a stylesheet changed →
    * reload the design settings) are the cross-section refresh hooks; every
    * other refresh is a section reloading its own state after its own
-   * mutation.
+   * mutation. The online copy and drafts are the status bar's sheets, not a tab.
    *
    * The body carries the `.config-panel` class: the sections' shared chrome
    * (`#lib/styles/config-section-shared.css`, @imported per section) scopes
@@ -51,9 +43,8 @@
   import { onMount, tick } from "svelte";
   import { api } from "#lib/api.ts";
   import { useSettings } from "#lib/settings.svelte.ts";
-  import type { FileChoice, OtherSide } from "#lib/api.ts";
   import type { ToastController } from "#lib/components/Toast.svelte";
-  import { basenameOf, isPathAtOrUnder, joinPath } from "#lib/platform/paths.ts";
+  import { joinPath } from "#lib/platform/paths.ts";
   import { DetailsSectionController } from "#lib/routes/details-section-controller.svelte.ts";
   import { ExtensionsSectionController } from "#lib/routes/extensions-section-controller.svelte.ts";
   import { StylesSectionController } from "#lib/routes/styles-section-controller.svelte.ts";
@@ -67,74 +58,28 @@
   import StylesSection from "#lib/components/config/StylesSection.svelte";
   import DesignSection from "#lib/components/config/DesignSection.svelte";
   import { firstHeading } from "#lib/components/config/source-files.ts";
-  import ProjectConnectionsSection from "#lib/components/ProjectConnectionsSection.svelte";
-  import RevisionsList from "#lib/components/RevisionsList.svelte";
-  import * as onlineCopy from "#lib/routes/online-copy-cache.ts";
-  import type { LastBackup } from "#lib/backup-state.ts";
   import SaveTemplateDialog from "#lib/components/SaveTemplateDialog.svelte";
 
   let {
     projectDir,
     repoRoot = null,
     initialTab = "book",
-    initialBringIn = null,
     toast = null,
     onOpenFile,
     onClose,
-    backup = null,
-    versionsProblem = null,
-    onTurnOnHistory,
-    onBackupSetUp,
-    onProjectFilesChanged,
-    onBackUpNow,
-    onGetLatest,
-    beforeChange,
-    onRepair,
-    onBrowseVersions,
-    onCloseBook,
-    passages = 0,
-    onReviewDecisions,
     triggerEl,
   }: {
     projectDir: string | null;
     /** The repo the open book belongs to — lets the pickers offer SHARED styles. */
     repoRoot?: string | null;
     /** Tab to open on. Read once at mount (the view is keyed per open). */
-    initialTab?: "book" | "extensions" | "drafts" | "online-copy";
-    /** On Drafts: the draft to show for bringing in. Read once at mount, like `initialTab`. */
-    initialBringIn?: OtherSide | null;
+    initialTab?: "book" | "extensions";
     toast?: ToastController | null;
     /** Open one of the book's files (absolute path) in the editor; the parent
      *  closes this view first. Advanced › Open manifest.yaml, and a stylesheet's Open. */
     onOpenFile?: (path: string) => void;
     /** Close the view — return to the workspace. */
     onClose?: () => void;
-    /** The online copy's last word for this book (the host's stream or the last Sync). */
-    backup?: LastBackup | null;
-    /** Automatic versions keep failing, and why. */
-    versionsProblem?: { message: string | null } | null;
-    /** Drafts and Online: turn on version history (the page's own; its toast says how it went). */
-    onTurnOnHistory?: () => Promise<void>;
-    /** The Online tab just set up or signed in to the online copy: re-read the project's state. */
-    onBackupSetUp?: (projectDir: string) => void;
-    /** The Drafts tab opened, made or brought in a draft, or the Online tab undid a change: the book's files changed on disk. */
-    onProjectFilesChanged?: () => void;
-    /** The Online tab's Send now / Get latest and send / Try again: the page's full pass. */
-    onBackUpNow?: (choices?: FileChoice[]) => Promise<void>;
-    /** The Online tab's Get latest: the page's get-latest pass, which sends nothing. */
-    onGetLatest?: (choices?: FileChoice[]) => Promise<void>;
-    /** Save what is still in the editor before a draft is opened, made or brought in, or a change undone. */
-    beforeChange?: () => Promise<boolean>;
-    /** The Online tab's Repair the online copy: the page's repair. */
-    onRepair?: () => Promise<string | null | void>;
-    /** Drafts › Version history: the parent opens that screen over this one. */
-    onBrowseVersions?: (revision?: string) => void;
-    /** Close the book: the Online copy tab's Start over from the online copy ends with it. */
-    onCloseBook?: () => Promise<boolean>;
-    /** Passages in the book's text that hold two takes (the status bar's count). */
-    passages?: number;
-    /** Online › Choose…: close Book setup and open the Problems list on them. */
-    onReviewDecisions?: () => void;
     /** The control that opened the view, for focus restore on close. */
     triggerEl?: HTMLElement | null;
   } = $props();
@@ -240,24 +185,18 @@
   });
 
   // ── Tabs (the start screen's strip; Advanced sits apart at the right) ────
-  type BookSetupTab = "book" | "look" | "extensions" | "drafts" | "online-copy" | "advanced";
+  type BookSetupTab = "book" | "look" | "extensions" | "advanced";
   const TABS: Array<{ id: BookSetupTab; label: string }> = [
     { id: "book", label: "Book" },
     { id: "look", label: "Look" },
     { id: "extensions", label: "Extensions" },
-    { id: "drafts", label: "Drafts" },
-    { id: "online-copy", label: "Online" },
     { id: "advanced", label: "Advanced" },
   ];
   // svelte-ignore state_referenced_locally
   let activeTab = $state<BookSetupTab>(initialTab);
-  /** Drafts: the draft being looked at to bring into the open one. */
-  // svelte-ignore state_referenced_locally
-  let bringingIn = $state<OtherSide | null>(initialBringIn);
 
   /** Go to a tab while this view is already open (a toast's button). */
-  export function show(tab: BookSetupTab, bringIn: OtherSide | null = null): void {
-    bringingIn = bringIn;
+  export function show(tab: BookSetupTab): void {
     selectTab(tab);
   }
 
@@ -268,8 +207,8 @@
     activeTab = id;
   }
 
-  /** Look's links to Extensions and Advanced, and Online's to Drafts: the tab's top, or Advanced's "All design settings". */
-  async function openTab(id: "extensions" | "drafts" | "advanced", at?: "design") {
+  /** Look's links to Extensions and Advanced: the tab's top, or Advanced's "All design settings". */
+  async function openTab(id: "extensions" | "advanced", at?: "design") {
     selectTab(id);
     await tick();
     if (at === "design") {
@@ -302,23 +241,6 @@
   /** Advanced › Open manifest.yaml, and a stylesheet's Open. */
   async function openFile(path: string) {
     if (await flushAll()) onOpenFile?.(path);
-  }
-
-  let online = $state<{ refresh: () => void }>();
-  /** The book was sent, or a version was restored: what Drafts, Online and Version history show may have changed. */
-  export function refreshHistory() {
-    if (!projectDir) return;
-    onlineCopy.dropVersionsPage(projectDir);
-    void onlineCopy.refresh(projectDir, { network: false });
-    online?.refresh();
-  }
-
-  /** What the author calls a file: a chapter's title, else its file name. `path` is relative to the repo, which may hold several books. */
-  function fileName(path: string): string {
-    if (!/\.md$/i.test(path)) return basenameOf(path);
-    const slashed = (p: string) => p.replace(/\\/g, "/");
-    const book = repoRoot && projectDir && isPathAtOrUnder(projectDir, repoRoot) ? slashed(projectDir.slice(repoRoot.length + 1)) : "";
-    return details.chapterTitle(book && path.startsWith(`${book}/`) ? path.slice(book.length + 1) : path);
   }
 
   // "Save as template…" (Book tab) — mounted fresh per open so its form
@@ -358,37 +280,6 @@
 
       {#if activeTab === "extensions"}
         <ExtensionsSection controller={extensions} />
-      {/if}
-
-      {#if activeTab === "drafts" && projectDir}
-        <RevisionsList {projectDir} bind:bringingIn {beforeChange} onChanged={onProjectFilesChanged} {onTurnOnHistory} {onBrowseVersions} {fileName} />
-      {/if}
-
-      {#if activeTab === "online-copy"}
-        <!-- Signing in to the book's GitHub account or server happens here, in place. -->
-        <ProjectConnectionsSection
-          bind:this={online}
-          {projectDir}
-          {backup}
-          {versionsProblem}
-          {passages}
-          {fileName}
-          {toast}
-          {beforeChange}
-          {onTurnOnHistory}
-          {onBackupSetUp}
-          {onBackUpNow}
-          {onGetLatest}
-          onFilesChanged={onProjectFilesChanged}
-          {onRepair}
-          onOpenDrafts={() => void openTab("drafts")}
-          onReviewMainDraft={() => {
-            bringingIn = { draft: "main", online: true };
-            void openTab("drafts");
-          }}
-          {onCloseBook}
-          {onReviewDecisions}
-        />
       {/if}
 
       {#if activeTab === "advanced"}

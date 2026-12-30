@@ -559,8 +559,8 @@ export interface ProjectRemoteDiagnosis {
 // themselves; the same passage or picture changed in both places waits for the
 // author (`needs-choice`), who answers with `FileChoice`s.
 
-/** What to keep of one thing both sides changed: one side's, or both (yours first). */
-export type Keep = "mine" | "online" | "both";
+/** What to keep of one thing both sides changed: one side's, both (yours first), or (`text`) the whole passage as the author wrote it. */
+export type Keep = "mine" | "online" | "both" | { text: string };
 
 /** What the author chose for one file, beside the contents they saw (mirrors the lib's FileChoice). */
 export interface FileChoice {

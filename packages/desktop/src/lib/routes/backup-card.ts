@@ -1,175 +1,98 @@
 /**
- * The top of Book setup → Online: one title, one primary action and, when the
- * title can't say it all, one line for each situation the book can be in.
- * Pure, so the whole table is unit-tested. ProjectConnectionsSection draws it.
- *
- * Inputs the host may not send yet (`ahead`, `behind`, a "not-found" outcome)
- * are optional: without them the card falls back to the states the
- * host does report (safe, not backed up yet, offline, sign-in, paused).
+ * The Problem sheet's words: a title by cause and one sentence that says the
+ * cause and what is at risk, with the real numbers (how long nothing has gone,
+ * who can't see it). Pure, so the whole table is unit-tested. ProblemSheet draws it.
  */
 import { draftName } from "#lib/revision-name.ts";
-import type { BackupState } from "#lib/backup-state.ts";
+import type { ProblemCause } from "#lib/save-status.ts";
 
-import { agoFull } from "#lib/format.ts";
-export { agoFull };
-const relativeTime = agoFull;
+const DAY = 24 * 60 * 60_000;
 
-export type CardTone = "ok" | "warn" | "pending" | "plain";
-/** What the one primary button does; the section maps each to its own handler. */
-export type CardAction =
-  | "turn-on-versions"
-  | "set-up-backup"
-  | "back-up"
-  | "get-changes"
-  | "update"
-  | "try-again"
-  | "sign-in"
-  | "review-decisions"
-  | "choose"
-  | "repair"
-  | null;
-
-export interface CardInput {
-  situation: BackupState;
-  /** The host's last word: a SyncStatus (state names as sent), plus the optional newer fields. */
-  backup: { state: string; lastSyncAt: string | null; message?: string; ahead?: number; behind?: boolean; decide?: number } | null;
-  /** The online copy is being checked right now (the shared snapshot). */
-  checking: boolean;
-  /** The "Sign in" step needs the GitHub flow (true) or a server's form (false). */
+export interface ProblemInput {
+  cause: ProblemCause;
+  /** The online copy is on GitHub. */
   github: boolean;
+  /** The service the online copy is on, when not GitHub ("git.example.com"). */
+  host?: string | null;
+  /** A sign-in is saved for the online copy, so signing in is "again". */
+  again: boolean;
+  /** The host's own words (a failed send's message, a failed save's reason). */
+  message?: string | null;
+  /** When the book was last sent (ms), when known. */
+  lastSentAt?: number | null;
   now: number;
-  /** Passages in the book's own text that hold two takes (books combined by an earlier Gutterpress). */
-  passages?: number;
-  /**
-   * What is waiting, once compared (the tab lists the files): how many changed here, how many
-   * changed online, and how many still need the author's choice; `draftOnlyHere`: the open draft has
-   * never been sent, so all of it goes.
-   */
-  waiting?: { up: number; down: number; choose: number; draftOnlyHere?: boolean };
-}
-
-export interface CardView {
-  tone: CardTone;
-  title: string;
-  detail: string;
-  action: CardAction;
-  /** A second button beside the primary one ("Sign in again" beside "Try again"). */
-  secondary?: CardAction;
-  /** The online copy answers, so what is waiting (`waiting`) decides the title. */
-  answers?: boolean;
+  /** Chapters changed here and not sent. */
+  waiting: number;
+  /** First names of the other people who write in this book. */
+  others: string[];
 }
 
 /** A host message as one plain sentence, or null when it looks technical (a path, a URL, a code, very long). */
-function plainSentence(m: string | undefined): string | null {
+function plainSentence(m: string | null | undefined): string | null {
   const t = (m ?? "").replace(/\s+/g, " ").trim();
   if (!t || t.length > 140 || /https?:|[\\/]\w+\/|\b[A-Z_]{4,}\b|\bat \S+:\d+/.test(t)) return null;
   return /[.!?]$/.test(t) ? t : `${t}.`;
 }
 
-const plural = (n: number, one: string, many: string): string => `${n} ${n === 1 ? one : many}`;
-
-/**
- * What a book whose online copy answers says once the files are compared. The tab lists
- * them, so the title only names what is waiting. With nothing waiting the state's own title stays.
- */
-function withWaiting(view: CardView, w: CardInput["waiting"]): CardView {
-  if (!w) return view;
-  if (w.draftOnlyHere) return { ...view, tone: "plain", title: "This draft isn't online yet", detail: "", action: "back-up" };
-  if (w.choose > 0) return { ...view, ...toChoose(w.choose) };
-  if (w.up > 0 && w.down > 0) return { ...view, ...BOTH };
-  if (w.down > 0) return { ...view, ...NEW_ONLINE };
-  if (w.up > 0) return { ...view, ...NOT_SENT };
-  return view;
+/** The host's words without the reassurance and the advice the sheet gives itself ("Your work is saved on this computer", "please try again"). */
+function causeOnly(m: string | null | undefined): string | null {
+  const kept = (m ?? "").split(/(?<=[.!?])\s+/).filter((s) => !/this computer|try again/i.test(s)).join(" ");
+  return plainSentence(kept);
 }
 
-const BOTH = { tone: "plain", title: "New changes here and online", detail: "", action: "update" } as const;
-const NEW_ONLINE = { tone: "plain", title: "New changes online", detail: "", action: "get-changes" } as const;
-/** Waiting to go online is how sending works, not a problem: said calmly. */
-const NOT_SENT = { tone: "plain", title: "Your latest changes aren't online yet", detail: "", action: "back-up" } as const;
-/** The same place changed here and online: the list below asks, file by file. */
-const toChoose = (n: number) => ({
-  tone: "warn" as const,
-  title: `Choose what to keep in ${plural(n, "file", "files")}`,
-  detail: "",
-  action: "choose" as const,
-});
-
-export function backupCard(i: CardInput): CardView {
-  const view = situationCard(i);
-  return view.answers ? withWaiting(view, i.waiting) : view;
+/** "Grace", "Grace and Sam", "the others". */
+function names(others: string[]): string {
+  if (others.length === 1) return others[0]!;
+  if (others.length === 2) return `${others[0]} and ${others[1]}`;
+  return "the others";
 }
 
-function situationCard(i: CardInput): CardView {
-  switch (i.situation) {
-    case "no-versions":
-      return { tone: "plain", title: "Version history is off", detail: "Turn it on so you can go back to earlier versions. They stay on this computer.", action: "turn-on-versions" };
-    case "local-only":
+/** "Until you sign in, 4 days of work are only on this computer and Grace can't see them." */
+function risk(i: ProblemInput): string {
+  const days = i.lastSentAt ? Math.floor((i.now - i.lastSentAt) / DAY) : 0;
+  const [what, one] = days >= 1 ? [`${days} ${days === 1 ? "day" : "days"} of work`, days === 1] : i.waiting > 0 ? ["your latest changes", false] : [null, false];
+  if (!what) return "Your work is safe on this computer.";
+  const until = i.cause === "sign-in" ? "Until you sign in" : i.cause === "offline" ? "Until you're back online" : "Until this is fixed";
+  const who = i.others.length ? ` and ${names(i.others)} can't see ${one ? "it" : "them"}` : "";
+  return `${until}, ${what} ${one ? "is" : "are"} only on this computer${who}.`;
+}
+
+/** The services authors know by name; any other is its address. */
+const SERVICES: Record<string, string> = { "github.com": "GitHub", "gitlab.com": "GitLab", "bitbucket.org": "Bitbucket", "codeberg.org": "Codeberg" };
+
+export function problemCopy(i: ProblemInput): { title: string; text: string } {
+  const host = (i.host ?? "").replace(/^[a-z][a-z0-9+.-]*:\/\//i, "").split("/")[0]!.toLowerCase();
+  const service = i.github ? "GitHub" : SERVICES[host.replace(/^www\./, "")] ?? host;
+  switch (i.cause) {
+    case "sign-in":
       return {
-        tone: "plain",
-        title: "Your book isn't online yet",
-        detail: "If this computer is lost or broken, so is your book. A free online copy on GitHub keeps it safe.",
-        action: "set-up-backup",
+        title: service ? `Sign in to ${service}${i.again ? " again" : ""}` : "Sign in again",
+        text: `${i.again ? `Your sign-in${service ? ` to ${service}` : ""} no longer works.` : `${service || "The online copy"} needs you to sign in before Gutterpress can send.`} ${risk(i)}`,
       };
-    case "connect-github":
-    case "connect-server":
-      return { tone: "warn", title: "Sign in to send", detail: "Your work is safe on this computer.", action: "sign-in" };
-    case "own-tools":
-      return { tone: "plain", title: "Kept online with your own tool", detail: "", action: null };
-    case "ready":
-      break;
+    case "not-found":
+      return {
+        title: "Can't find the online copy",
+        text: `It may have been renamed or deleted, or your account may not have access.${i.github ? " On GitHub, signing in again often fixes this." : ""} ${risk(i)}`,
+      };
+    case "failing":
+      return { title: "Can't send to the online copy", text: `${causeOnly(i.message) ?? "Gutterpress couldn't send just now."} ${risk(i)}` };
+    case "offline":
+      return { title: "You're offline", text: `Gutterpress can't reach the online copy. It sends when you're connected again. ${risk(i)}` };
+    case "save-failed": {
+      const why = plainSentence(i.message);
+      return { title: "Couldn't save", text: `Your latest changes couldn't be saved to this computer.${why ? ` ${why}` : ""} Keep Gutterpress open until they are.` };
+    }
+    case "versions":
+      return {
+        title: "Versions aren't being saved",
+        text: `${plainSentence(i.message) ?? "Earlier versions aren't being saved automatically."} If saving a version fails too, close any other program that might be using your book folder.`,
+      };
+    case "switch-paused":
+      return {
+        title: "Switching drafts didn't finish",
+        text: "Your files may be a mix of two drafts, so saving is paused. Put the book back as it was before the switch, or keep the files as they are.",
+      };
   }
-
-  const b = i.backup;
-  const state = b?.state;
-  // The host's own `reason` first; the wording regex only for an older host that sends none.
-  const reason = (b as { reason?: string } | null)?.reason;
-  const lost = state === "not-found" || (state === "error" && (reason === "not-found" || (reason === undefined && /can'?t find/i.test(b?.message ?? ""))));
-  const onGitHub = i.github || (b as { host?: string } | null)?.host === "github";
-  if ((i.passages ?? 0) > 0) {
-    const n = i.passages!;
-    return { tone: "warn", title: `${plural(n, "passage needs", "passages need")} your decision`, detail: "The same passage was changed here and online. Nothing is lost. Your work is safe on this computer.", action: "review-decisions" };
-  }
-  if (state === "auth") {
-    return { tone: "warn", title: "Your saved sign-in no longer works", detail: "Sign in again to keep sending changes. Your work is safe on this computer.", action: "sign-in" };
-  }
-  if (lost) {
-    return { tone: "warn", title: "Can't find the online copy", detail: `It may have been renamed or deleted, or your account may not have access.${onGitHub ? " On GitHub that often means Gutterpress needs you to sign in again." : ""} Your work is safe on this computer.`, action: "try-again", secondary: "sign-in" };
-  }
-  if (state === "offline") {
-    return { tone: "plain", title: "You're offline", detail: "Your work is saved on this computer.", action: "try-again" };
-  }
-  if (state === "error") {
-    return { tone: "warn", title: "Sending paused", detail: `${plainSentence(b?.message) ?? "Gutterpress couldn't send just now."} Your work is safe on this computer.`, action: "try-again" };
-  }
-  if ((b?.decide ?? 0) > 0) return { ...toChoose(b!.decide!), answers: true };
-  const ahead = b?.ahead ?? 0;
-  const behind = b?.behind === true;
-  if (behind && ahead > 0) {
-    return { ...BOTH, answers: true };
-  }
-  if (behind) {
-    return { ...NEW_ONLINE, answers: true };
-  }
-  if (ahead > 0) {
-    return { ...NOT_SENT, answers: true };
-  }
-  if (state === "syncing") {
-    return { tone: "pending", title: "Sending…", detail: "", action: null };
-  }
-  const at = Date.parse(b?.lastSyncAt ?? "");
-  const known = !Number.isNaN(at);
-  if (i.checking && state !== "synced" && state !== "up-to-date") {
-    return { tone: "pending", title: "Checking your online copy…", detail: known ? `Last sent ${relativeTime(at, i.now)}.` : "", action: null };
-  }
-  if (!b || (state !== "synced" && state !== "up-to-date" && state !== "unsent")) {
-    // Nothing heard yet (the host reports once its first pass has run), or only that nothing has run: say what is known, offer the one action.
-    return { tone: "plain", title: "Your online copy is set up", detail: "", action: "back-up", answers: true };
-  }
-  if (state === "unsent") {
-    return { ...NOT_SENT, answers: true };
-  }
-  // Safe online: nothing to send, so nothing is offered (withWaiting adds Send now if files are waiting).
-  return { tone: "ok", title: "Your book is safe online", detail: known ? `Last sent ${relativeTime(at, i.now)}.` : "", action: null, answers: true };
 }
 
 /**
