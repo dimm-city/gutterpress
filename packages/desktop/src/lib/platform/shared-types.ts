@@ -552,26 +552,24 @@ export interface ProjectRemoteDiagnosis {
     | "ssh-use-own-tools";
 }
 
-// ── Sync (#15; converge ruling 2026-08-14) ───────────────────────────────
+// ── Sync (#15) ───────────────────────────────────────────────────────────
 //
 // Mirrors the lib's sync types — defined locally so the SPA never
-// value-imports the lib (§8). Sync ALWAYS converges: there is no
-// "conflict" arm, no per-file choices, and no resolve call. Overlapping text
-// edits land in the file inside standard git conflict markers
-// (`combinedFiles`); a clashing binary keeps BOTH versions as two files
-// (`keptBothFiles`); every version is reachable in history.
+// value-imports the lib (§8). Changes that don't touch each other combine by
+// themselves; the same passage or picture changed in both places waits for the
+// author (`needs-choice`), who answers with `FileChoice`s.
 
-/**
- * One file that changed on both sides and cannot carry conflict markers (a
- * binary, or an SVG). Both versions are on disk: ours stayed at `path`, the
- * online one was written beside it. The UI names the pair so the writer can
- * fix it by hand.
- */
-export interface KeptBothFile {
-  /** Repo-relative path holding OUR version (unchanged). */
+/** What to keep of one thing both sides changed: one side's, or both (yours first). */
+export type Keep = "mine" | "online" | "both";
+
+/** What the author chose for one file, beside the contents they saw (mirrors the lib's FileChoice). */
+export interface FileChoice {
+  /** Repo-relative path. */
   path: string;
-  /** Repo-relative path holding the ONLINE version (`name.online.ext`). */
-  onlinePath: string;
+  mine: string | null;
+  online: string | null;
+  /** For the file, or a list: one answer per passage both changed, in order. */
+  use: Keep | Keep[];
 }
 
 /** Outcome of a sync attempt. */
@@ -582,24 +580,19 @@ export type SyncOutcome =
       snapshotId?: string;
       mergedRemoteChanges: boolean;
       filesChanged?: boolean;
-      /** Files whose text now holds BOTH versions inside git conflict markers. */
-      combinedFiles?: string[];
-      /** Files kept as a pair (ours at `path`, theirs at `onlinePath`). */
-      keptBothFiles?: KeptBothFile[];
     }
   | {
       status: "up-to-date";
       message: string;
       snapshotId?: string;
       filesChanged?: boolean;
-      // A pull-merge-only pass reports here and CAN have combined files
-      // (both sides moved, the push was held). Mirrors the lib.
-      combinedFiles?: string[];
-      keptBothFiles?: KeptBothFile[];
       // A pull-only pass that held the push: this computer has versions the
       // online copy lacks. Mirrors the lib.
       pushDeferred?: true;
     }
+  // The same passage or picture changed in both places: nothing was combined
+  // or sent, and the author chooses what to keep of `files` (repo-relative).
+  | { status: "needs-choice"; message: string; files: string[]; snapshotId?: string; filesChanged?: boolean }
   | { status: "auth"; message: string; snapshotId?: string; filesChanged?: boolean }
   // The online copy's address answered "not found" (404): a typo'd, renamed or
   // deleted online copy, or one this account can't see. Not a sign-in failure.
@@ -843,25 +836,41 @@ export interface OnlineVersionEntry extends VersionEntry {
   moreChanges: number;
 }
 
-/** A file changed on one side of the online copy (mirrors the lib's ComparedFile); online, who changed it there last. */
-export interface ComparedFile extends VersionFileChange {
-  author?: string;
-  /** When (ms). */
-  at?: number;
-  /** That version's note. */
-  message?: string;
+/** What one side did to a file since both sides had the same one. */
+export interface SideChange {
+  kind: VersionFileChange["kind"];
+  hint: string;
 }
 
-/** This computer beside the online copy, by file (mirrors the lib's OnlineComparison). */
-export interface OnlineComparison {
-  /** Changed here since the last version both share, sent or not saved in a version; null = this draft was never sent, so all of it goes. */
-  here: ComparedFile[] | null;
-  /** Changed online since that version. */
-  online: ComparedFile[];
+/** A file that differs between this computer and the online copy, or another draft (mirrors the lib's ReviewFile). */
+export interface ReviewFile {
+  path: string;
+  /** What changed here; absent when nothing did. */
+  mine?: SideChange;
+  /** What changed on the other side, and who did it last, when, and that version's note. */
+  theirs?: SideChange & { author?: string; at?: number; message?: string };
+  /** Changed in the same place on both sides, so the author chooses: how many passages, or 0 when the file can only be taken whole. */
+  clash?: number;
+  /** Both sides are text, so they can be compared. */
+  text: boolean;
+  /** The file's content on each side as compared, for a `FileChoice`. */
+  ids: { mine: string | null; theirs: string | null };
+}
+
+/** The open draft beside its online copy, by file (mirrors the lib's OnlineReview). */
+export interface OnlineReview {
+  /** null = this draft was never sent, so all of it goes. */
+  files: ReviewFile[] | null;
   /** On a draft other than the Main draft: what the online Main draft has that this draft has not. */
   mainDraft?: MainDraftAhead;
   reason?: "no-remote" | "auth" | "not-found" | "offline";
   checkedAt?: string | null;
+}
+
+/** What the open draft is set beside: its online copy (neither field), or another draft (`online`: as the online copy has it). */
+export interface OtherSide {
+  draft?: string;
+  online?: boolean;
 }
 
 /** What the online Main draft has that the open draft has not (#524; mirrors the lib's MainDraftAhead). */

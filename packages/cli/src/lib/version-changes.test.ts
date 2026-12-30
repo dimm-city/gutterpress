@@ -493,14 +493,13 @@ describe("reviewOnline", () => {
       expect(files!.filter((f) => f.mine && f.theirs).map((f) => f.path)).toEqual(["chapter-01.md"]);
       expect(await reviewFile(d, "chapter-01.md")).toEqual({
         binary: false,
-        before: "# One\n\nSecond draft.\n",
         mine,
         theirs,
         combined: "# One\n\n<<<<<<< your version\nMy draft.\n=======\nTheir draft.\n>>>>>>> online version\n",
       });
       // Changed on one side only: nothing to settle.
-      expect(await reviewFile(d, "notes.md")).toEqual({ binary: false, before: "", mine: "Notes\n", theirs: "" });
-      expect(await reviewFile(d, "chapter-02.md")).toEqual({ binary: false, before: "", mine: "", theirs: "# Two\n" });
+      expect(await reviewFile(d, "notes.md")).toEqual({ binary: false, mine: "Notes\n", theirs: "" });
+      expect(await reviewFile(d, "chapter-02.md")).toEqual({ binary: false, mine: "", theirs: "# Two\n" });
       expect(await reviewFile(d, "cover.png")).toEqual({ binary: true });
       expect(await readReviewFile(d, "cover.png", "mine")).toEqual(PNG_A);
       expect(await readReviewFile(d, "cover.png", "theirs")).toBeNull();
@@ -517,7 +516,7 @@ describe("reviewOnline", () => {
       const [file] = (await reviewOnline({ projectDir: h.projectDir })).files!;
       expect(file).toMatchObject({ path: "chapter-01.md", mine: {}, theirs: {} });
       expect(file!.clash).toBeUndefined();
-      expect(await reviewFile(h.projectDir, "chapter-01.md")).not.toHaveProperty("combined");
+      expect(await reviewFile(h.projectDir, "chapter-01.md")).toMatchObject({ combined: "# One, mine\n\nTheir draft.\n" });
     } finally {
       await h.cleanup();
     }

@@ -48,6 +48,9 @@ describe("the screens that were reshaped use the product's words", () => {
     "lib/components/HelpContent.svelte",
     "lib/components/ProjectConnectionsSection.svelte",
     "lib/components/RevisionsList.svelte",
+    "lib/components/DraftReview.svelte",
+    "lib/components/ReviewFiles.svelte",
+    "lib/components/ReviewFileDetail.svelte",
     "lib/components/VersionHistoryView.svelte",
     "lib/components/StatusBar.svelte",
     "lib/components/DraftPicker.svelte",
@@ -109,13 +112,10 @@ describe("Book setup → Online", () => {
 
   test("one subject, in order: the statement, the files, the online copy and its fixes; Drafts and Version history are the Drafts tab", () => {
     const tab = markup("lib/components/ProjectConnectionsSection.svelte");
-    const order = [tab.indexOf('id="online-status-title"'), tab.indexOf("<WaitingChanges"), tab.indexOf(">Online copy</span>"), tab.indexOf("Send changes automatically"), tab.indexOf("Check the connection")];
+    const order = [tab.indexOf('id="online-status-title"'), tab.indexOf("<ReviewFiles"), tab.indexOf(">Online copy</span>"), tab.indexOf("Send changes automatically"), tab.indexOf("Check the connection")];
     expect(order.every((i) => i > -1)).toBe(true);
     expect([...order].sort((a, b) => a - b)).toEqual(order);
     expect(tab).not.toMatch(/<RevisionsList|Version history<|Saved versions|Save a version…/);
-    const src = read("lib/components/ProjectConnectionsSection.svelte");
-    // The fixes open by themselves after sends keep failing; the author's choice wins.
-    expect(src).toContain("const toolsOpen = $derived(troubleOpen ?? failingAgain);");
     // A switch that didn't finish, or files a repair kept, are pointed to from here.
     expect(tab).toContain("{#if onOpenDrafts && (drafts?.unfinishedSwitch || drafts?.repairCopies?.length)}");
     const view = read("lib/components/ProjectSettingsView.svelte");
@@ -123,9 +123,10 @@ describe("Book setup → Online", () => {
     expect(view).toContain("<RevisionsList");
   });
 
-  test("Fix a problem: Check the connection, Sign in again, Repair, then Start over", () => {
+  test("the fixes are in plain view: Check the connection, Sign in again, Repair, then Start over", () => {
     const all = markup("lib/components/ProjectConnectionsSection.svelte");
-    const tab = all.slice(all.indexOf("Fix a problem"));
+    const tab = all.slice(all.indexOf("If something isn't working"));
+    expect(all).not.toContain("aria-expanded");
     const order = ["Check the connection", "Sign in again", "Repair…", "Start over…"].map((t) => tab.indexOf(t));
     expect(order.every((i) => i > -1)).toBe(true);
     expect([...order].sort((a, b) => a - b)).toEqual(order);
@@ -167,7 +168,7 @@ describe("Book setup → Online", () => {
       "New draft",
       "Delete on this computer only",
       "Delete everywhere",
-      "It is deleted from the online copy. It isn't on this computer.",
+      "It is only in the online copy.",
       "It is renamed in the online copy. It isn't on this computer.",
       "Find a draft",
       "No drafts match.",

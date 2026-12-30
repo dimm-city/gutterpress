@@ -29,7 +29,7 @@ export interface StatusBackup {
   ahead?: number;
   /** The online copy has changes this computer lacks (the host, when it checked). */
   behind?: boolean;
-  /** Passages with two takes waiting for a decision (the host, when it counted). */
+  /** Files changed in the same place here and online, waiting for the author's choice. */
   decide?: number;
   /** The answer came from local records only; the network pass has not confirmed it yet. */
   local?: boolean;
@@ -68,8 +68,6 @@ export interface StatusLineInput {
   checked?: boolean;
   /** Passages with two takes (counted from the Problems list). */
   decide?: number;
-  /** The Problems list has loaded, so its count beats a host count that may be stale. */
-  problemsLoaded?: boolean;
   /** A revision switch is unresolved: saving is paused until it is settled in Drafts. */
   switchPaused?: boolean;
   /** Clock, for "3 minutes ago". */
@@ -83,6 +81,7 @@ export type StatusKey =
   | "versions-failing"
   | "switch-paused"
   | "decide"
+  | "choose"
   | "offline"
   | "sign-in"
   | "not-found"
@@ -205,7 +204,7 @@ function isTransient(message: string | undefined): boolean {
 
 /**
  * The one line in the status bar, by precedence:
- * save failed > switch paused > unsaved > saving > versions failing > decide > (offline | sign-in |
+ * save failed > switch paused > unsaved > saving > versions failing > decide > choose > (offline | sign-in |
  * can't find | paused) > (behind and/or ahead) > backing up > checking > backed up >
  * no online copy > no history. An action in flight (backing up) outranks the
  * "behind/ahead" it is about to fix, so the bar never keeps saying "New changes
@@ -283,9 +282,8 @@ export function statusLine(i: StatusLineInput): StatusLine {
       primary: { id: "save-version", label: "Save a version" },
     });
   }
-  // 12. Two takes of a passage: stays until decided, over any backup news. The Problems list is the
-  // truth once it has loaded; the host's count (per pass, it can stick) only fills in before that.
-  const decide = i.problemsLoaded ? (i.decide ?? 0) : Math.max(i.decide ?? 0, b?.decide ?? 0);
+  // 12. Two takes of a passage in the book's own text: stays until decided, over any backup news.
+  const decide = i.decide ?? 0;
   if (decide > 0) {
     return make({
       key: "decide",
@@ -295,6 +293,19 @@ export function statusLine(i: StatusLineInput): StatusLine {
       icon: "triangle-alert",
       tone: "warn",
       primary: { id: "open-problems", label: "Choose which to keep" },
+    });
+  }
+  // The same place changed here and online: nothing is combined or sent until the author chooses.
+  const choose = b?.decide ?? 0;
+  if (choose > 0 && !i.backingUp && !i.gettingLatest) {
+    return make({
+      key: "choose",
+      right: `Choose what to keep in ${plural(choose, "file", "files")}`,
+      title: `${plural(choose, "file", "files")} changed in the same place here and online. Click for details.`,
+      detail: `${plural(choose, "file", "files")} changed in the same place here and online. Nothing is combined or sent until you choose what to keep.`,
+      icon: "triangle-alert",
+      tone: "warn",
+      primary: { id: "open-backup", label: "Choose" },
     });
   }
 

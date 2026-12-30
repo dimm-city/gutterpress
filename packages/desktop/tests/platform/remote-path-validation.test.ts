@@ -74,7 +74,7 @@ describe("POST /api/remote/sync", () => {
   });
 });
 
-describe("POST /api/remote/sync: Bring them in (#524)", () => {
+describe("POST /api/remote/sync: what the author chose", () => {
   /** The options the route handed the lib's sync, for each request. */
   async function optionsFor(body: Record<string, unknown>): Promise<Record<string, unknown>> {
     registerHostServices(makeHostServices({ fsGuard: { projectRoots: () => ["/abs/project"], readOnlyRoots: () => [] as string[] } }));
@@ -91,9 +91,23 @@ describe("POST /api/remote/sync: Bring them in (#524)", () => {
     return seen;
   }
 
-  test("bringInMainDraft: true reaches the lib's pass", async () => {
-    const seen = await optionsFor({ push: false, bringInMainDraft: true });
-    expect(seen).toMatchObject({ projectDir: "/abs/project", push: false, bringInMainDraft: true });
+  const id = "a".repeat(40);
+  test("the choices reach the lib's pass as they were made", async () => {
+    const choices = [
+      { path: "chapter-01.md", mine: id, online: id, use: ["mine", "both"] },
+      { path: "art/cover.png", mine: null, online: id, use: "online" },
+    ];
+    expect(await optionsFor({ push: false, choices })).toMatchObject({ projectDir: "/abs/project", push: false, choices });
+    expect((await optionsFor({})).choices).toEqual([]);
+  });
+
+  test("400 on a choice that names no version, an answer there isn't, or a file outside the book", async () => {
+    registerHostServices(makeHostServices({ fsGuard: { projectRoots: () => ["/abs/project"], readOnlyRoots: () => [] as string[] } }));
+    for (const bad of [{ mine: "x" }, { use: "theirs" }, { use: ["mine", 1] }, { path: "../other/a.md" }, { path: "/etc/passwd" }]) {
+      const body = { projectDir: "/abs/project", choices: [{ path: "a.md", mine: id, online: id, use: "mine", ...bad }] };
+      expect((await caught(remoteSyncRoute({ request: request(body) } as never))).status).toBe(400);
+    }
+    expect((await caught(remoteSyncRoute({ request: request({ projectDir: "/abs/project", choices: "all" }) } as never))).status).toBe(400);
   });
 
   test("the pass writes the book's sync log, so a failed send can be read afterwards", async () => {
@@ -114,11 +128,6 @@ describe("POST /api/remote/sync: Bring them in (#524)", () => {
     } as unknown as Partial<LibModule>);
     await remoteSyncRoute({ request: request({ projectDir: "/abs/project" }) } as never);
     expect(seen.logFile).toBe("/logs/repo.log");
-  });
-
-  test("anything but true leaves it out, so an ordinary pass never combines the Main draft", async () => {
-    expect(await optionsFor({ push: false })).not.toHaveProperty("bringInMainDraft");
-    expect(await optionsFor({ push: false, bringInMainDraft: "yes" })).not.toHaveProperty("bringInMainDraft");
   });
 });
 

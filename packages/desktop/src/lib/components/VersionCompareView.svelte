@@ -16,11 +16,12 @@
    * side, opened at the first change, with "Change 2 of 5" to step through
    * them (Alt+Down / Alt+Up). Read-only: nothing here edits, nothing is merged.
    *
-   * `online` compares the file online with the file on this computer now
-   * (the Online tab's lists), with no choice of comparison and no version.
+   * `given` shows two texts the caller already has (Online's and Drafts' files),
+   * with no choice of comparison and no version.
    */
   import { onMount } from "svelte";
   import Icon from "#lib/components/Icon.svelte";
+  import Segmented from "#lib/components/Segmented.svelte";
   import { api, type CompareBase } from "#lib/api.ts";
   import { friendlyHostError } from "#lib/errors.ts";
   import { mountVersionDiff } from "#lib/editor/version-diff.ts";
@@ -29,21 +30,22 @@
     projectDir,
     id = "",
     path,
-    online = false,
+    given,
   }: {
     projectDir: string;
-    /** The version (not with `online`). */
+    /** The version (not with `given`). */
     id?: string;
     /** The file, repo-relative, as the version's changed files listed it. */
     path: string;
-    /** Compare the file online with the file on this computer now, only. */
-    online?: boolean;
+    /** These two texts, and what each is. */
+    given?: { before: string; after: string; labels: { before: string; after: string } };
   } = $props();
 
   let base = $state<CompareBase>("previous");
   // A narrow window has no room for two columns: it opens Inline.
   let mode = $state<DiffMode>(window.matchMedia("(max-width: 999px)").matches ? "inline" : lastMode);
-  let texts = $state<{ binary: true } | { binary: false; before: string; after: string } | null>(null);
+  let loaded = $state<{ binary: true } | { binary: false; before: string; after: string } | null>(null);
+  const texts = $derived(given ? { binary: false as const, ...given } : loaded);
   let failed = $state<string | null>(null);
   let count = $state(0);
   let index = $state(0);
@@ -52,7 +54,7 @@
   /** The two texts are identical: nothing to step through. */
   const same = $derived(!!texts && !texts.binary && texts.before === texts.after);
   const labels = $derived(
-    online ? { before: "Online now", after: "On this computer" }
+    given ? given.labels
     : base === "previous" ? { before: "Before", after: "After · this version" }
     : { before: "This version", after: "Your book now" },
   );
@@ -63,17 +65,17 @@
     base = next;
     const mine = ++asked;
     try {
-      const result = online
-        ? await api.vcs.onlineCompareFile(projectDir, path).then((r) => (r.binary ? r : { binary: false as const, before: r.online, after: r.here }))
-        : await api.vcs.compareFile(projectDir, id, path, next);
+      const result = await api.vcs.compareFile(projectDir, id, path, next);
       if (mine !== asked) return;
-      texts = result;
+      loaded = result;
       failed = null;
     } catch (e) {
       if (mine === asked) failed = friendlyHostError(e instanceof Error ? e.message : String(e));
     }
   }
-  onMount(() => void load("previous"));
+  onMount(() => {
+    if (!given) void load("previous");
+  });
 
   function setMode(next: DiffMode): void {
     mode = next;
@@ -117,17 +119,11 @@
 
 <div class="compare-view">
   <div class="bar" role="toolbar" aria-label="Compare this file">
-    {#if !online}
-      <div class="seg" role="group" aria-label="Compare">
-        <button class:active={base === "previous"} aria-pressed={base === "previous"} onclick={() => void load("previous")}>What this version changed</button>
-        <button class:active={base === "current"} aria-pressed={base === "current"} onclick={() => void load("current")}>Compared with your book now</button>
-      </div>
+    {#if !given}
+      <Segmented label="Compare" value={base} onpick={(b) => void load(b)} options={[{ id: "previous", label: "What this version changed" }, { id: "current", label: "Compared with your book now" }]} />
     {/if}
     {#if texts && !texts.binary && !same}
-      <div class="seg" role="group" aria-label="Layout">
-        <button class:active={mode === "inline"} aria-pressed={mode === "inline"} onclick={() => setMode("inline")}>Inline</button>
-        <button class:active={mode === "split"} aria-pressed={mode === "split"} onclick={() => setMode("split")}>Side by side</button>
-      </div>
+      <Segmented label="Layout" value={mode} onpick={setMode} options={[{ id: "inline", label: "Inline" }, { id: "split", label: "Side by side" }]} />
       <div class="nav">
         <span class="count" aria-live="polite">{count === 0 ? "No changes" : `Change ${index + 1} of ${count}`}</span>
         <button class="icon" onclick={() => step(-1)} disabled={index <= 0} aria-label="Previous change" title="Previous change (Alt+Up)"><Icon name="chevron-up" size={15} /></button>
@@ -144,7 +140,7 @@
   {:else if texts?.binary}
     <p class="note">This file is a picture or another kind of file that has no text to compare.</p>
   {:else if same}
-    <p class="note">{online ? "This file is the same online and on this computer." : base === "previous" ? "This version left this file as it was." : "This file is the same in your book now."}</p>
+    <p class="note">{base === "previous" ? "This version left this file as it was." : "This file is the same in your book now."}</p>
   {:else if texts}
     <div class="labels" class:split={mode === "split"}>
       {#if mode === "split"}
@@ -167,10 +163,6 @@
   button:focus-visible { outline: 2px solid var(--app-focus-ring); outline-offset: 1px; }
   .retry { margin-left: 8px; padding: 3px 10px; border: 1px solid var(--app-border); border-radius: 5px; background: var(--app-surface); color: var(--app-text); }
   .retry:hover { background: var(--app-control-hover-bg); }
-  .seg { display: inline-flex; min-width: 0; padding: 2px; border: 1px solid var(--app-control-border); border-radius: 6px; background: var(--app-control-bg); }
-  .seg button { padding: 3px 9px; border: 0; border-radius: 4px; background: transparent; color: var(--app-text-muted); }
-  .seg button:not(.active):hover { background: var(--app-control-hover-bg); color: var(--app-text); }
-  .seg button.active { background: var(--app-accent-subtle); color: var(--app-link); }
   .nav { display: inline-flex; align-items: center; gap: 2px; flex: 0 0 auto; margin-left: auto; }
   .count { min-width: 92px; margin-right: 4px; font-size: 13px; text-align: right; color: var(--app-text-secondary); font-variant-numeric: tabular-nums; }
   .icon { display: inline-flex; padding: 4px; border: 1px solid var(--app-border); border-radius: 5px; background: transparent; color: var(--app-text-secondary); }

@@ -50,6 +50,12 @@ import { POST as vcsUnversionedChanges } from "../../src/routes/api/vcs/unversio
 import { POST as vcsEnableVersionHistory } from "../../src/routes/api/vcs/enable-version-history/+server";
 import { POST as vcsListRevisions } from "../../src/routes/api/vcs/list-revisions/+server";
 import { POST as vcsSwitchBranch } from "../../src/routes/api/vcs/switch-branch/+server";
+import { POST as vcsReviewOnline } from "../../src/routes/api/vcs/review-online/+server";
+import { POST as vcsReviewDraft } from "../../src/routes/api/vcs/review-draft/+server";
+import { POST as vcsReviewFile } from "../../src/routes/api/vcs/review-file/+server";
+import { POST as vcsPutFilesBack } from "../../src/routes/api/vcs/put-files-back/+server";
+import { POST as vcsBringInDraft } from "../../src/routes/api/vcs/bring-in-draft/+server";
+import { POST as vcsVersionsLost } from "../../src/routes/api/vcs/versions-lost/+server";
 import { POST as remoteSync } from "../../src/routes/api/remote/sync/+server";
 import { POST as remoteDiagnoseProject } from "../../src/routes/api/remote/diagnose-project/+server";
 import { POST as publishTargets } from "../../src/routes/api/publish/targets/+server";
@@ -106,6 +112,12 @@ const ROUTES: Array<{ name: string; handler: RouteHandler; body: (dir: string) =
   { name: "vcs/enable-version-history", handler: vcsEnableVersionHistory as RouteHandler, body: (d) => ({ projectDir: d }) },
   { name: "vcs/list-revisions", handler: vcsListRevisions as RouteHandler, body: (d) => ({ projectDir: d }) },
   { name: "vcs/switch-branch", handler: vcsSwitchBranch as RouteHandler, body: (d) => ({ projectDir: d, branch: "main" }) },
+  { name: "vcs/review-online", handler: vcsReviewOnline as RouteHandler, body: (d) => ({ projectDir: d }) },
+  { name: "vcs/review-draft", handler: vcsReviewDraft as RouteHandler, body: (d) => ({ projectDir: d, draft: "main" }) },
+  { name: "vcs/review-file", handler: vcsReviewFile as RouteHandler, body: (d) => ({ projectDir: d, path: "a.md" }) },
+  { name: "vcs/put-files-back", handler: vcsPutFilesBack as RouteHandler, body: (d) => ({ projectDir: d, files: ["a.md"] }) },
+  { name: "vcs/bring-in-draft", handler: vcsBringInDraft as RouteHandler, body: (d) => ({ projectDir: d, draft: "main" }) },
+  { name: "vcs/versions-lost", handler: vcsVersionsLost as RouteHandler, body: (d) => ({ projectDir: d, name: "main" }) },
   { name: "remote/sync", handler: remoteSync as RouteHandler, body: (d) => ({ projectDir: d }) },
   { name: "remote/diagnose-project", handler: remoteDiagnoseProject as RouteHandler, body: (d) => ({ projectDir: d }) },
   { name: "publish/targets", handler: publishTargets as RouteHandler, body: (d) => ({ projectDir: d, target: "local", inBook: false }) },

@@ -109,14 +109,11 @@ describe("routes that save a version or open another revision", () => {
     expect(messages).toEqual(["First version"]);
   });
 
-  test("going back to a version re-checks the status only when it saved a safety version first", async () => {
+  test("going back to a version re-checks the status: the book as it was is a new version", async () => {
     const checked: string[] = [];
     openProject({ vcs: { refreshOnlineStatus: (dir: string) => checked.push(dir) } });
     const id = "b".repeat(40);
     fakeLib({ restoreVersionWithBackup: async () => ({ restoredId: id }) });
-    await restoreSnapshot({ request: request({ projectDir: DIR, id }) } as never);
-    expect(checked).toEqual([]);
-    fakeLib({ restoreVersionWithBackup: async () => ({ restoredId: id, backupId: "c".repeat(40) }) });
     await restoreSnapshot({ request: request({ projectDir: DIR, id }) } as never);
     expect(checked).toEqual([DIR]);
   });

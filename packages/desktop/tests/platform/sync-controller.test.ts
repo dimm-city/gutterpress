@@ -1,11 +1,7 @@
 import { expect, test } from "bun:test";
-import {
-  combinedFilesMessage,
-  keptBothMessage,
-  SyncController,
-} from "../../src/lib/routes/sync-controller.svelte";
+import { SyncController } from "../../src/lib/routes/sync-controller.svelte";
 import type { SyncOutcome } from "../../src/lib/api";
-import type { KeptBothFile, ProjectRemoteDiagnosis, SyncStatus } from "../../src/lib/platform/contract";
+import type { FileChoice, ProjectRemoteDiagnosis, ReviewFile, SyncStatus } from "../../src/lib/platform/contract";
 
 // Bun imports the rune-bearing .svelte.ts module without Svelte's compiler in
 // these unit tests. The production compiler replaces $state; the class only
@@ -91,10 +87,10 @@ function make(): Harness {
   return h;
 }
 
-const CLASH: KeptBothFile = {
-  path: "images/cover.png",
-  onlinePath: "images/cover.online.png",
-};
+/** A file changed in the same place here and online. */
+const CLASH = { path: "images/cover.png", clash: 0, text: false, ids: { mine: "a", theirs: "b" } } as unknown as ReviewFile;
+const CHOOSE: SyncOutcome = { status: "needs-choice", message: "", files: [CLASH] };
+const CHOICES: FileChoice[] = [{ path: CLASH.path, mine: "a", online: "b", use: "mine" }];
 
 // ── Initial state ────────────────────────────────────────────────────────────
 
@@ -114,22 +110,13 @@ test("synced -> onSyncCompleted with merged/filesChanged flags", async () => {
   expect(h.ctrl.forceSyncing).toBe(false);
 });
 
-test("synced with a converge report -> one toast per kind of kept-both file", async () => {
+test("files that need the author's choice -> asked, never called sent or up to date", async () => {
   const h = make();
-  h.sync.next = {
-    status: "synced",
-    message: "",
-    mergedRemoteChanges: true,
-    combinedFiles: ["chapters/chapter-02.md"],
-    keptBothFiles: [CLASH],
-  };
+  h.sync.next = CHOOSE;
   await h.ctrl.handleForceSync();
-  expect(h.toast.info.calls).toHaveLength(2);
-  // One message for the pass, which never says "Backed up" while two takes are waiting.
-  expect(h.toast.info.calls[0]![0]).toBe("New changes came in. Some passages were changed in both places. Choose which to keep.");
-  expect(h.onSyncCompleted.calls).toEqual([[true, false]]);
-  expect(h.toast.info.calls[1]![0]).toContain("cover.png");
-  expect(h.toast.info.calls[1]![0]).toContain("cover.online.png");
+  expect(h.toast.info.calls).toEqual([["1 file changed in the same place here and online. Choose what to keep."]]);
+  expect(h.onSyncCompleted.calls).toEqual([]);
+  expect(h.ctrl.backup).toMatchObject({ state: "unsent", decide: 1 });
 });
 
 test("up-to-date without changes -> info toast only", async () => {
@@ -220,7 +207,6 @@ test("project switched mid-sync -> no state applied", async () => {
     status: "synced",
     message: "",
     mergedRemoteChanges: true,
-    keptBothFiles: [CLASH],
   };
   h.sync.fn = async (dir) => {
     h.dir = "/other"; // switch DURING the sync
@@ -237,63 +223,6 @@ test("re-entry guarded by forceSyncing", async () => {
   h.ctrl.forceSyncing = true;
   await h.ctrl.handleForceSync();
   expect(h.sync.calls).toEqual([]);
-});
-
-// ── Converge report ─────────────────────────────────────────────────────────
-
-test("applyConvergeReport with nothing to report is a no-op", () => {
-  const h = make();
-  h.ctrl.applyConvergeReport(undefined, undefined);
-  h.ctrl.applyConvergeReport([], []);
-  expect(h.toast.info.calls).toEqual([]);
-});
-
-test("combined files -> a sticky toast with a Review button that opens the Problems list (#407)", () => {
-  const show = spy<[string, string | undefined, number | undefined, { label: string; onClick: () => void } | undefined]>();
-  const toast = { ...makeToast(), show };
-  const onReviewCombined = spy<[]>();
-  const ctrl = new SyncController({
-    syncChanges: () => Promise.reject(new Error("not wired")),
-    getLatest: () => Promise.reject(new Error("not wired")),
-    checkUpdates: () => Promise.resolve({ available: false }),
-    repair: () => Promise.reject(new Error("not wired")),
-    diagnose: () => Promise.resolve(DIAG),
-    currentDir: () => "/proj",
-    toast: () => toast,
-    onSyncCompleted: () => {},
-    onFilesChanged: () => {},
-    onReviewCombined,
-  });
-  ctrl.applyConvergeReport(["chapters/chapter-02.md"], []);
-  expect(toast.info.calls).toEqual([]);
-  expect(show.calls).toHaveLength(1);
-  const [message, type, duration, action] = show.calls[0]!;
-  expect(message).toBe("New changes came in. Some passages were changed in both places. Choose which to keep.");
-  expect(type).toBe("info");
-  expect(duration).toBe(0);
-  expect(action?.label).toBe("Review");
-  expect(show.calls[0]![4]).toBe("sync-outcome");
-  action!.onClick();
-  expect(onReviewCombined.calls).toHaveLength(1);
-});
-
-test("keptBothMessage names the pair and never says 'conflict'", () => {
-  const one = keptBothMessage([CLASH]);
-  expect(one).toContain("cover.png");
-  expect(one).toContain("cover.online.png");
-  expect(one).toContain("changed in two places");
-  expect(one).not.toContain("conflict");
-  const many = keptBothMessage(
-    ["a", "b", "c", "d", "e"].map((n) => ({ path: `${n}.png`, onlinePath: `${n}.online.png` })),
-  );
-  expect(many).toContain("and 2 more");
-});
-
-test("combinedFilesMessage names no file: the status bar counts, Review lists", () => {
-  const one = combinedFilesMessage(["a/one.md"]);
-  expect(one).toBe("New changes came in. Some passages were changed in both places. Choose which to keep.");
-  expect(combinedFilesMessage(["a.md", "b.md", "c.md", "d.md", "e.md"])).toBe(one);
-  expect(one).not.toContain(".md");
 });
 
 // ── refreshSyncDiag ──────────────────────────────────────────────────────────
@@ -421,20 +350,23 @@ function makeManual(opts: { auto?: boolean; reader?: boolean; available?: boolea
   const syncs: string[] = [];
   /** Get latest passes: the same pass with push: false, which never sends. */
   const pulls: string[] = [];
-  /** What each Get latest pass was asked to do besides (Bring them in, #524). */
-  const pullOptions: ({ bringInMainDraft?: boolean } | undefined)[] = [];
+  /** What the author had chosen, for each pass. */
+  const choices: (FileChoice[] | undefined)[] = [];
+  const onChoose = spy<[]>();
+  const onReviewMainDraft = spy<[]>();
   const state = { dir: "/proj" as string | null, available: opts.available ?? true, reason: opts.reason as string | undefined, host: opts.host, mainMoved: false, mainCount: 0 };
   const outcome = opts.sync ?? { status: "synced", message: "", mergedRemoteChanges: true, filesChanged: true };
   // What the lib's push: false pass returns: always "up-to-date", never "synced".
   const latest = opts.latest ?? { status: "up-to-date", message: "", filesChanged: true };
   const ctrl = new SyncController({
-    syncChanges: (d) => {
+    syncChanges: (d, c) => {
       syncs.push(d);
+      choices.push(c);
       return outcome instanceof Error ? Promise.reject(outcome) : Promise.resolve(outcome);
     },
-    getLatest: (d, o) => {
+    getLatest: (d, c) => {
       pulls.push(d);
-      pullOptions.push(o);
+      choices.push(c);
       return latest instanceof Error ? Promise.reject(latest) : Promise.resolve(latest);
     },
     checkUpdates: (d) => {
@@ -450,8 +382,10 @@ function makeManual(opts: { auto?: boolean; reader?: boolean; available?: boolea
     onFilesChanged: () => onFilesChanged(),
     autoBackup: () => opts.auto ?? false,
     isReader: () => opts.reader ?? false,
+    onChoose,
+    onReviewMainDraft,
   });
-  return { ctrl, toast: toast as typeof toast & { show: typeof show }, show, dismissKey, onFilesChanged, onSyncCompleted, checks, syncs, pulls, pullOptions, state };
+  return { ctrl, toast: toast as typeof toast & { show: typeof show }, show, dismissKey, onFilesChanged, onSyncCompleted, checks, syncs, pulls, choices, onChoose, onReviewMainDraft, state };
 }
 
 test("checkForUpdates: automatic sending off -> one sticky prompt with a Get latest action (#485)", async () => {
@@ -526,11 +460,24 @@ test("handleGetLatest: nothing new -> info toast, no reload", async () => {
   expect(m.toast.info.calls).toEqual([["Already up to date — nothing new online."]]);
 });
 
-test("handleGetLatest: overlapping passages are named, as after any pass", async () => {
-  const m = makeManual({ showless: true, latest: { status: "up-to-date", message: "", filesChanged: true, pushDeferred: true, combinedFiles: ["chapters/chapter-02.md"] } });
+test("handleGetLatest: files that need a choice -> asked, with the way to the Online tab", async () => {
+  const m = makeManual({ latest: CHOOSE });
   await m.ctrl.handleGetLatest();
-  expect(m.toast.info.calls).toHaveLength(1);
-  expect(m.toast.info.calls[0]![0]).toBe("New changes came in. Some passages were changed in both places. Choose which to keep.");
+  expect(m.onFilesChanged.calls).toEqual([]);
+  const [message, type, duration, action, key] = m.show.calls[0]!;
+  expect([message, type, duration, action?.label, key]).toEqual(["1 file changed in the same place here and online. Choose what to keep.", "info", 0, "Choose", "choose-files"]);
+  action!.onClick();
+  expect(m.onChoose.calls).toHaveLength(1);
+  expect(m.ctrl.backup).toMatchObject({ state: "unsent", decide: 1 });
+});
+
+test("what the author chose goes with either pass, and settling it takes the prompt away", async () => {
+  const m = makeManual();
+  await m.ctrl.handleGetLatest(CHOICES);
+  await m.ctrl.handleForceSync(CHOICES);
+  expect(m.choices).toEqual([CHOICES, CHOICES]);
+  expect(m.dismissKey.calls).toContainEqual(["choose-files"]);
+  expect(m.ctrl.backup?.decide).toBeUndefined();
 });
 
 test("handleGetLatest: not signed in or offline -> says so in the product's words", async () => {
@@ -547,31 +494,6 @@ test("handleGetLatest: a thrown call toasts the fixed failure and clears getting
   await m.ctrl.handleGetLatest();
   expect(m.toast.error.calls[0]![0]).toContain("Couldn't get the latest changes");
   expect(m.ctrl.gettingLatest).toBe(false);
-});
-
-// ── Bring them in (#524): Get latest, also combining the Main draft ──────────
-
-test("Bring them in: the Get latest pass, asked to combine the Main draft too", async () => {
-  const m = makeManual({ showless: true });
-  await m.ctrl.handleGetLatest(true);
-  expect(m.pulls).toEqual(["/proj"]);
-  expect(m.pullOptions).toEqual([{ bringInMainDraft: true }]);
-  expect(m.syncs).toEqual([]);
-  expect(m.onFilesChanged.calls).toHaveLength(1);
-  expect(m.toast.success.calls).toEqual([["Brought in the Main draft's changes."]]);
-  // Plain Get latest asks for nothing more.
-  await m.ctrl.handleGetLatest();
-  expect(m.pullOptions[1]).toBeUndefined();
-});
-
-test("Bring them in: nothing new, or a failure, is said in its own words", async () => {
-  const none = makeManual({ showless: true, latest: { status: "up-to-date", message: "" } });
-  await none.ctrl.handleGetLatest(true);
-  expect(none.toast.info.calls).toEqual([["Nothing new from the Main draft."]]);
-  const failed = makeManual({ showless: true, latest: new Error("net down") });
-  await failed.ctrl.handleGetLatest(true);
-  expect(failed.toast.error.calls[0]![0]).toContain("Couldn't bring in the Main draft's changes");
-  expect(failed.ctrl.gettingLatest).toBe(false);
 });
 
 test("Get latest and Sync never run at once", async () => {
@@ -855,12 +777,22 @@ test("a failed check for online changes is still an answer: the bar stops 'Check
   }
 });
 
-test("the host's own two-takes toast has its own key, so a manual error is never replaced by it", async () => {
-  const m = makeManual({ sync: { status: "error", message: "The online copy is full." } });
-  await m.ctrl.handleForceSync();
-  m.ctrl.applyConvergeReport(["a.md"], [], true);
-  const keys = m.toast.show.calls.map((c) => c[4]);
-  expect(keys).toEqual(["sync-outcome", "converge-ambient"]);
+test("automatic passes ask once, again only when more files join, and never a reader", () => {
+  const m = makeManual({ auto: true });
+  const found = (decide?: number) => m.ctrl.applyStatus(status({ state: "unsent", decide } as Partial<SyncStatus>));
+  found(1);
+  found(1);
+  expect(m.show.calls.map((c) => c[4])).toEqual(["choose-files"]);
+  found(3);
+  expect(m.show.calls[1]![0]).toBe("3 files changed in the same place here and online. Choose what to keep.");
+  expect(m.ctrl.backup).toMatchObject({ decide: 3 });
+  found();
+  expect(m.dismissKey.calls).toContainEqual(["choose-files"]);
+  found(1);
+  expect(m.show.calls).toHaveLength(3);
+  const reader = makeManual({ auto: true, reader: true });
+  reader.ctrl.applyStatus(status({ state: "unsent", decide: 1 } as Partial<SyncStatus>));
+  expect(reader.show.calls).toEqual([]);
 });
 
 test("offline, then a successful check: the failure is cleared and the bar can say something true again", async () => {
@@ -918,12 +850,10 @@ test("a tick that finds new Main draft work prompts once, with Bring them in", a
   expect(m.show.calls).toHaveLength(1);
   m.ctrl.applyStatus(status({ fromMain: 5 } as Partial<SyncStatus>));
   expect(m.show.calls[1]![0]).toBe(MAIN_PROMPT(5));
-  // Its button runs Bring them in, which clears the prompt once the work is in.
+  // Its button shows what there is to bring in; nothing happens by itself.
   action!.onClick();
-  await new Promise((r) => setTimeout(r, 0));
-  expect(m.pullOptions.at(-1)).toEqual({ bringInMainDraft: true });
-  expect(m.ctrl.mainDraftAhead).toBe(0);
-  expect(m.dismissKey.calls).toContainEqual(["new-main-draft"]);
+  expect(m.onReviewMainDraft.calls).toHaveLength(1);
+  expect(m.pulls).toEqual([]);
 });
 
 test("nothing waiting from the Main draft drops the prompt; a reader is never prompted", () => {

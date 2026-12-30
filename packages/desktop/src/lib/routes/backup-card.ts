@@ -3,8 +3,8 @@
  * title can't say it all, one line for each situation the book can be in.
  * Pure, so the whole table is unit-tested. ProjectConnectionsSection draws it.
  *
- * Inputs the host may not send yet (`ahead`, `behind`, `decide`, a "not-found"
- * outcome) are optional: without them the card falls back to the states the
+ * Inputs the host may not send yet (`ahead`, `behind`, a "not-found" outcome)
+ * are optional: without them the card falls back to the states the
  * host does report (safe, not backed up yet, offline, sign-in, paused).
  */
 import { draftName } from "#lib/revision-name.ts";
@@ -25,7 +25,7 @@ export type CardAction =
   | "try-again"
   | "sign-in"
   | "review-decisions"
-  | "check-address"
+  | "repair"
   | null;
 
 export interface CardInput {
@@ -37,12 +37,14 @@ export interface CardInput {
   /** The "Sign in" step needs the GitHub flow (true) or a server's form (false). */
   github: boolean;
   now: number;
+  /** Passages in the book's own text that hold two takes (books combined by an earlier Gutterpress). */
+  passages?: number;
   /**
    * What is waiting, once compared (the tab lists the files): how many changed here, how many
-   * changed online and how many of them in both places; `draftOnlyHere`: the open draft has never been
-   * sent, so all of it goes.
+   * changed online, and how many still need the author's choice; `draftOnlyHere`: the open draft has
+   * never been sent, so all of it goes.
    */
-  waiting?: { up: number; down: number; both?: number; draftOnlyHere?: boolean };
+  waiting?: { up: number; down: number; choose: number; draftOnlyHere?: boolean };
 }
 
 export interface CardView {
@@ -50,7 +52,7 @@ export interface CardView {
   title: string;
   detail: string;
   action: CardAction;
-  /** A second button beside the primary one ("Sign in again" beside "Check the address"). */
+  /** A second button beside the primary one ("Sign in again" beside "Try again"). */
   secondary?: CardAction;
   /** The online copy answers, so what is waiting (`waiting`) decides the title. */
   answers?: boolean;
@@ -72,17 +74,24 @@ const plural = (n: number, one: string, many: string): string => `${n} ${n === 1
 function withWaiting(view: CardView, w: CardInput["waiting"]): CardView {
   if (!w) return view;
   if (w.draftOnlyHere) return { ...view, tone: "plain", title: "This draft isn't online yet", detail: "", action: "back-up" };
-  if (w.up > 0 && w.down > 0) return { ...view, ...BOTH, detail: w.both ? CHOOSE : "" };
+  if (w.choose > 0) return { ...view, ...toChoose(w.choose) };
+  if (w.up > 0 && w.down > 0) return { ...view, ...BOTH };
   if (w.down > 0) return { ...view, ...NEW_ONLINE };
   if (w.up > 0) return { ...view, ...NOT_SENT };
   return view;
 }
 
-const BOTH = { tone: "plain", title: "There are new changes here and online", action: "update" } as const;
+const BOTH = { tone: "plain", title: "There are new changes here and online", detail: "", action: "update" } as const;
 const NEW_ONLINE = { tone: "plain", title: "There are new changes online", detail: "", action: "get-changes" } as const;
 /** Waiting to go online is how sending works, not a problem: said calmly. */
 const NOT_SENT = { tone: "plain", title: "Your latest changes aren't online yet", detail: "", action: "back-up" } as const;
-const CHOOSE = "If the same passage changed in both places, you'll choose which to keep.";
+/** The same place changed here and online: the list below asks, file by file. */
+const toChoose = (n: number) => ({
+  tone: "warn" as const,
+  title: `Choose what to keep in ${plural(n, "file", "files")}`,
+  detail: "Nothing is combined or sent until you do.",
+  action: "update" as const,
+});
 
 export function backupCard(i: CardInput): CardView {
   const view = situationCard(i);
@@ -115,26 +124,27 @@ function situationCard(i: CardInput): CardView {
   const reason = (b as { reason?: string } | null)?.reason;
   const lost = state === "not-found" || (state === "error" && (reason === "not-found" || (reason === undefined && /can'?t find/i.test(b?.message ?? ""))));
   const onGitHub = i.github || (b as { host?: string } | null)?.host === "github";
-  if ((b?.decide ?? 0) > 0) {
-    const n = b!.decide!;
+  if ((i.passages ?? 0) > 0) {
+    const n = i.passages!;
     return { tone: "warn", title: `${plural(n, "passage needs", "passages need")} your decision`, detail: "The same passage was changed here and online. Nothing is lost. Your work is safe on this computer.", action: "review-decisions" };
   }
   if (state === "auth") {
     return { tone: "warn", title: "Your saved sign-in no longer works", detail: "Sign in again to keep sending changes. Your work is safe on this computer.", action: "sign-in" };
   }
   if (lost) {
-    return { tone: "warn", title: "Can't find the online copy", detail: `It may have been renamed or deleted, or your account may not have access.${onGitHub ? " On GitHub that often means Gutterpress needs you to sign in again." : ""} Your work is safe on this computer.`, action: "check-address", ...(onGitHub ? { secondary: "sign-in" as const } : {}) };
+    return { tone: "warn", title: "Can't find the online copy", detail: `It may have been renamed or deleted, or your account may not have access.${onGitHub ? " On GitHub that often means Gutterpress needs you to sign in again." : ""} Your work is safe on this computer.`, action: "try-again", secondary: "sign-in" };
   }
   if (state === "offline") {
-    return { tone: "plain", title: "You're offline", detail: "Your work is saved here and will send when you're back online.", action: "try-again" };
+    return { tone: "plain", title: "You're offline", detail: "Your work is saved on this computer.", action: "try-again" };
   }
   if (state === "error") {
     return { tone: "warn", title: "Sending paused", detail: `${plainSentence(b?.message) ?? "Gutterpress couldn't send just now."} Your work is safe on this computer.`, action: "try-again" };
   }
+  if ((b?.decide ?? 0) > 0) return { ...toChoose(b!.decide!), answers: true };
   const ahead = b?.ahead ?? 0;
   const behind = b?.behind === true;
   if (behind && ahead > 0) {
-    return { ...BOTH, detail: CHOOSE, answers: true };
+    return { ...BOTH, answers: true };
   }
   if (behind) {
     return { ...NEW_ONLINE, answers: true };

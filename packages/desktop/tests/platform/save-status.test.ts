@@ -212,9 +212,11 @@ describe("statusLine: two takes", () => {
     const l = statusLine(input({ hasRemote: true, sync: "synced", decide: 2 }));
     expect(l).toMatchObject({ key: "decide", text: "2 passages to decide", icon: "triangle-alert", tone: "warn", primary: { id: "open-problems", label: "Choose which to keep" } });
     expect(text({ hasRemote: true, sync: "offline", decide: 1 })).toBe("1 passage to decide");
-    // Before the Problems list has loaded the host's count fills in; after, the list is the truth.
-    expect(text({ sync: "synced", extra: { decide: 3 }, hasRemote: true })).toBe("3 passages to decide");
-    expect(key({ sync: "synced", extra: { decide: 3 }, hasRemote: true, problemsLoaded: true, decide: 0 })).toBe("backed-up");
+  });
+
+  test("files a pass could not combine are chosen on the Online tab", () => {
+    expect(statusLine(input({ hasRemote: true, sync: "unsent", extra: { decide: 3 } }))).toMatchObject({ key: "choose", text: "Choose what to keep in 3 files", tone: "warn", primary: { id: "open-backup", label: "Choose" } });
+    expect(text({ hasRemote: true, sync: "unsent", extra: { decide: 1 } })).toBe("Choose what to keep in 1 file");
   });
 
   test("a failed save and unsaved changes still come first", () => {

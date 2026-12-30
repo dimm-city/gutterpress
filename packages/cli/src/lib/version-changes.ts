@@ -613,17 +613,15 @@ async function bookScope(projectDir: string): Promise<{ prefix: string; skip: st
 }
 
 /**
- * One file as each side has it, and `before`: as it was when both had the same
- * one (each empty where there is no such file). When both changed the same
- * passages, `combined` is one text with everything that combines by itself in
- * place and each of those passages as two takes between markers, for the
- * author to settle.
+ * One file as each side has it (empty where there is no such file). When both
+ * changed it, `combined` is one text with everything that combines by itself in
+ * place, and each passage both changed as two takes between markers.
  */
 export async function reviewFile(
   projectDir: string,
   filepath: string,
   other: OtherSide = {},
-): Promise<{ binary: true } | { binary: false; before: string; mine: string; theirs: string; combined?: string }> {
+): Promise<{ binary: true } | { binary: false; mine: string; theirs: string; combined?: string }> {
   assertRepoRelative(filepath);
   const dir = await repoDirFor(projectDir);
   const tip = await otherTip(dir, other);
@@ -633,12 +631,12 @@ export async function reviewFile(
     fileOnDisk(dir, filepath),
     tip ? blobOrNull(dir, tip, filepath) : null,
   ]);
-  if ([before, mine, theirs].some((b) => b && looksBinary(b))) return { binary: true };
+  if ([mine, theirs].some((b) => b && looksBinary(b))) return { binary: true };
   const text = (b: Uint8Array | null) => (b ? decoder.decode(b) : "");
-  const texts = { binary: false as const, before: text(before), mine: text(mine), theirs: text(theirs) };
-  if (!mine || !theirs || texts.before === texts.mine || texts.before === texts.theirs) return texts;
+  const texts = { binary: false as const, mine: text(mine), theirs: text(theirs) };
+  if (!mine || !theirs || text(before) === texts.mine || text(before) === texts.theirs) return texts;
   const combined = combineFiles(filepath, mine, before, theirs);
-  return combined?.clashes ? { ...texts, combined: combined.text } : texts;
+  return combined ? { ...texts, combined: combined.text } : texts;
 }
 
 /** A file's bytes on this computer (`mine`) or on the other side, or null where there is no such file: a picture to look at. */

@@ -32,13 +32,16 @@ describe("backupCard", () => {
     expect(card({ backup: synced({ behind: true }) })).toMatchObject({ title: "There are new changes online", action: "get-changes" });
     expect(card({ backup: synced({ behind: true, ahead: 2 }) })).toMatchObject({ title: "There are new changes here and online", action: "update" });
   });
-  test("decide beats everything else", () => {
-    expect(card({ backup: synced({ decide: 2, behind: true }) })).toMatchObject({ title: "2 passages need your decision", action: "review-decisions" });
+  test("two takes in the book's own text beat everything else", () => {
+    expect(card({ passages: 2, backup: synced({ decide: 1, behind: true }) })).toMatchObject({ title: "2 passages need your decision", action: "review-decisions" });
+  });
+  test("files the last pass could not combine: the author chooses, and nothing has gone anywhere", () => {
+    expect(card({ backup: synced({ decide: 2, behind: true }) })).toMatchObject({ title: "Choose what to keep in 2 files", detail: "Nothing is combined or sent until you do.", action: "update" });
   });
   test("offline, sign-in lost, can't find, paused", () => {
     expect(card({ backup: { state: "offline", lastSyncAt: null } })).toMatchObject({ title: "You're offline", action: "try-again" });
     expect(card({ backup: { state: "auth", lastSyncAt: null } })).toMatchObject({ title: "Your saved sign-in no longer works", action: "sign-in" });
-    expect(card({ backup: { state: "not-found", lastSyncAt: null } })).toMatchObject({ title: "Can't find the online copy", action: "check-address", secondary: "sign-in" });
+    expect(card({ backup: { state: "not-found", lastSyncAt: null } })).toMatchObject({ title: "Can't find the online copy", action: "try-again", secondary: "sign-in" });
     expect(card({ backup: { state: "error", lastSyncAt: null, message: "Disk is full." } })).toMatchObject({ title: "Sending paused", action: "try-again" });
   });
   test("sign-in never shows a token word", () => {
@@ -50,23 +53,24 @@ describe("backupCard", () => {
 
 describe("drafts and reassurance", () => {
   test("a book is only safe when the open draft is online", () => {
-    const c = card({ backup: synced(), waiting: { up: 0, down: 0, draftOnlyHere: true } });
+    const c = card({ backup: synced(), waiting: { up: 0, down: 0, choose: 0, draftOnlyHere: true } });
     expect(c).toMatchObject({ title: "This draft isn't online yet", tone: "plain", action: "back-up" });
-    expect(card({ backup: synced(), waiting: { up: 0, down: 0 } })).toMatchObject({ title: "Your book is safe online", tone: "ok" });
+    expect(card({ backup: synced(), waiting: { up: 0, down: 0, choose: 0 } })).toMatchObject({ title: "Your book is safe online", tone: "ok" });
   });
   test("the compared files decide the title only while the online copy answers, never on a problem card", () => {
     for (const b of [synced(), synced({ ahead: 1 }), synced({ behind: true }), synced({ behind: true, ahead: 1 }), { state: "unsent", lastSyncAt: null }, null]) {
       expect(card({ backup: b }).answers).toBe(true);
     }
-    for (const b of [{ state: "offline", lastSyncAt: null }, { state: "auth", lastSyncAt: null }, { state: "error", lastSyncAt: null }, { state: "syncing", lastSyncAt: null }, synced({ decide: 1 })]) {
+    for (const b of [{ state: "offline", lastSyncAt: null }, { state: "auth", lastSyncAt: null }, { state: "error", lastSyncAt: null }, { state: "syncing", lastSyncAt: null }]) {
       expect(card({ backup: b }).answers).toBeUndefined();
     }
+    expect(card({ backup: synced(), passages: 1 }).answers).toBeUndefined();
   });
   test("warning cards tell the author their work is safe", () => {
     for (const c of [
       card({ backup: { state: "auth", lastSyncAt: null } }),
       card({ backup: { state: "not-found", lastSyncAt: null } }),
-      card({ backup: synced({ decide: 1 }) }),
+      card({ backup: synced(), passages: 1 }),
       card({ backup: { state: "error", lastSyncAt: null, message: "ENOENT: /x/y/z at a.js:1:2" } }),
       card({ situation: "connect-server", github: false }),
     ]) expect(c.detail).toContain("safe on this computer");
@@ -106,29 +110,27 @@ describe("repairSetAsideText", () => {
 
 describe("what is waiting, once the files are compared", () => {
   test("the title names what is waiting and leaves the files to the list", () => {
-    expect(card({ backup: synced(), waiting: { up: 7, down: 0 } })).toMatchObject({ title: "Your latest changes aren't online yet", detail: "", tone: "plain", action: "back-up" });
-    expect(card({ backup: synced(), waiting: { up: 0, down: 1 } })).toMatchObject({ title: "There are new changes online", detail: "", tone: "plain", action: "get-changes" });
-    expect(card({ backup: synced(), waiting: { up: 5, down: 2 } })).toMatchObject({ title: "There are new changes here and online", detail: "", tone: "plain", action: "update" });
+    expect(card({ backup: synced(), waiting: { up: 7, down: 0, choose: 0 } })).toMatchObject({ title: "Your latest changes aren't online yet", detail: "", tone: "plain", action: "back-up" });
+    expect(card({ backup: synced(), waiting: { up: 0, down: 1, choose: 0 } })).toMatchObject({ title: "There are new changes online", detail: "", tone: "plain", action: "get-changes" });
+    expect(card({ backup: synced(), waiting: { up: 5, down: 2, choose: 0 } })).toMatchObject({ title: "There are new changes here and online", detail: "", tone: "plain", action: "update" });
   });
-  test("a file changed in both places says the author will choose", () => {
-    expect(card({ backup: synced({ behind: true, ahead: 1 }), waiting: { up: 5, down: 2, both: 1 } })).toMatchObject({
-      title: "There are new changes here and online",
-      detail: "If the same passage changed in both places, you'll choose which to keep.",
-      action: "update",
-    });
+  test("while a file waits for a choice, that is what the title asks for", () => {
+    expect(card({ backup: synced({ behind: true, ahead: 1 }), waiting: { up: 5, down: 2, choose: 1 } })).toMatchObject({ title: "Choose what to keep in 1 file", tone: "warn", action: "update" });
+    // Everything is chosen: the host's count of the last pass no longer matters.
+    expect(card({ backup: synced({ decide: 1 }), waiting: { up: 5, down: 2, choose: 0 } })).toMatchObject({ title: "There are new changes here and online", tone: "plain" });
   });
   test("nothing waiting keeps the state's own title", () => {
-    expect(card({ backup: synced(), waiting: { up: 0, down: 0 } })).toMatchObject({ title: "Your book is safe online", tone: "ok", action: null });
+    expect(card({ backup: synced(), waiting: { up: 0, down: 0, choose: 0 } })).toMatchObject({ title: "Your book is safe online", tone: "ok", action: null });
     // Files waiting to go: Send now is offered even though the last pass said the copy was up to date.
-    expect(card({ backup: synced(), waiting: { up: 7, down: 0 } }).action).toBe("back-up");
-    expect(card({ backup: synced(), waiting: { up: 0, down: 0, draftOnlyHere: true } }).action).toBe("back-up");
-    expect(card({ backup: null, waiting: { up: 0, down: 0 } }).title).toBe("Your online copy is set up");
-    expect(card({ backup: synced({ ahead: 2 }), waiting: { up: 0, down: 0 } }).title).toBe("Your latest changes aren't online yet");
+    expect(card({ backup: synced(), waiting: { up: 7, down: 0, choose: 0 } }).action).toBe("back-up");
+    expect(card({ backup: synced(), waiting: { up: 0, down: 0, choose: 0, draftOnlyHere: true } }).action).toBe("back-up");
+    expect(card({ backup: null, waiting: { up: 0, down: 0, choose: 0 } }).title).toBe("Your online copy is set up");
+    expect(card({ backup: synced({ ahead: 2 }), waiting: { up: 0, down: 0, choose: 0 } }).title).toBe("Your latest changes aren't online yet");
   });
   test("a problem outranks what is waiting", () => {
-    expect(card({ backup: { state: "offline", lastSyncAt: null }, waiting: { up: 4, down: 1 } }).title).toBe("You're offline");
-    expect(card({ backup: { state: "auth", lastSyncAt: null }, waiting: { up: 4, down: 1 } }).title).toBe("Your saved sign-in no longer works");
-    expect(card({ backup: synced({ decide: 1 }), waiting: { up: 4, down: 1 } }).title).toBe("1 passage needs your decision");
-    expect(card({ backup: { state: "offline", lastSyncAt: null }, waiting: { up: 0, down: 0, draftOnlyHere: true } }).title).toBe("You're offline");
+    expect(card({ backup: { state: "offline", lastSyncAt: null }, waiting: { up: 4, down: 1, choose: 0 } }).title).toBe("You're offline");
+    expect(card({ backup: { state: "auth", lastSyncAt: null }, waiting: { up: 4, down: 1, choose: 0 } }).title).toBe("Your saved sign-in no longer works");
+    expect(card({ backup: synced(), passages: 1, waiting: { up: 4, down: 1, choose: 0 } }).title).toBe("1 passage needs your decision");
+    expect(card({ backup: { state: "offline", lastSyncAt: null }, waiting: { up: 0, down: 0, choose: 0, draftOnlyHere: true } }).title).toBe("You're offline");
   });
 });

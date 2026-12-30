@@ -1,6 +1,6 @@
 # ADR 0010 — Convergent sync and single-path repair
 
-**Status:** Partially superseded (product owner directive, 2026-08-21)
+**Status:** Partially superseded (product owner directives, 2026-08-21 and 2026-12-30)
 **Supersedes:** the interactive conflict-resolution half of ADR 0006 D5.
 The snapshot-first invariant of D5 is unchanged and remains binding.
 
@@ -13,6 +13,22 @@ The snapshot-first invariant of D5 is unchanged and remains binding.
 > history cannot be read now reports that plainly and points at the online
 > copy; `gutterpress repair` is gone. **Decision 1 (convergent sync) stands
 > and remains binding.**
+
+> **Decision 1 was amended on 2026-12-30** (owner: the Drafts and Online tabs
+> offer "no way to actually fix/merge/choose the changes that should be kept,
+> cancel/undo local changes"). Sync still combines by itself whatever does not
+> overlap, and an edit still survives a deletion. Where both sides changed the
+> **same passage or the same picture**, it no longer writes both into the book:
+> `syncProject` answers `needs-choice` with the files, having changed nothing
+> and sent nothing, and the next pass carries the author's choices
+> (`FileChoice`: mine, online or both, per file or per passage). A choice names
+> the content it was made for, so one made against a file that has since
+> changed is asked again: the stale-id dead end below cannot return. The merge
+> is worked out from version to version and the files are written before the
+> draft moves, so an interrupted pass leaves the draft as it was. The
+> marker-writing, `combinedFiles`, `keptBothFiles` and "equalizing" text below
+> is history. Books from 0.11.31 and earlier can still hold markers, so the
+> check, the preview's two boxes and the editor's card stay.
 
 ## Context
 

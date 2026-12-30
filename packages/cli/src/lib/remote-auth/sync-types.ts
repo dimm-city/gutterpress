@@ -21,6 +21,9 @@ export type GitCache = Record<string, unknown>;
 
 // ── Result types ──────────────────────────────────────────────────────────────
 
+/** What to keep of one thing both sides changed: one side's, or both (yours first). */
+export type Keep = "mine" | "online" | "both";
+
 /**
  * What the author chose to keep for one file that differs between the two
  * sides being combined. `mine` and `online` are the file's content ids as the
@@ -34,10 +37,11 @@ export interface FileChoice {
   mine: string | null;
   online: string | null;
   /**
-   * One side: its take of the passages both changed, else its whole file (or
-   * none, where it has none). Or both as two files, or the author's own text.
+   * For the file: one side (its take of the passages both changed, else its
+   * whole file, or none where it has none), or both as two files. A list
+   * settles the passages both changed one by one, in order.
    */
-  use: "mine" | "online" | "both" | { text: string };
+  use: Keep | Keep[];
 }
 
 /**

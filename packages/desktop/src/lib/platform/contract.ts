@@ -64,7 +64,7 @@ import type {
   RemoteAccessResult,
   ProjectRemoteDiagnosis as SharedProjectRemoteDiagnosis,
   SyncOutcome,
-  KeptBothFile,
+  FileChoice,
   ConnectGenericHostArgs,
   HostConnectionInfo,
   PublishProviderCard,
@@ -75,8 +75,10 @@ import type {
   VersionEntry,
   OnlineVersionEntry,
   MainDraftAhead,
-  ComparedFile,
-  OnlineComparison,
+  ReviewFile,
+  OnlineReview,
+  OtherSide,
+  Keep,
   VersionChanges,
   VersionFileChange,
   CompareBase,
@@ -127,7 +129,7 @@ export type {
   CloneRepositoryArgs,
   RemoteAccessResult,
   SyncOutcome,
-  KeptBothFile,
+  FileChoice,
   ConnectGenericHostArgs,
   HostConnectionInfo,
   PublishProviderCard,
@@ -138,8 +140,10 @@ export type {
   VersionEntry,
   OnlineVersionEntry,
   MainDraftAhead,
-  ComparedFile,
-  OnlineComparison,
+  ReviewFile,
+  OnlineReview,
+  OtherSide,
+  Keep,
   VersionChanges,
   VersionFileChange,
   CompareBase,
@@ -312,27 +316,15 @@ export interface SyncStatus {
   ahead?: number;
   /** The online copy, as last heard from, holds versions this computer has not got. */
   behind?: boolean;
-  /** Files needing the author's decision (combined with markers, or kept as a pair). */
+  /** Files changed in the same place here and online: nothing is combined or sent until the author chooses. */
   decide?: number;
   /** True when the completed sync changed files in the local worktree. */
   filesChanged?: boolean;
-  /**
-   * Files whose text now holds BOTH versions inside standard git conflict
-   * markers (the converge merge) — the toast tells the writer to review them.
-   * Present on "synced" after a combining sync.
-   */
-  combinedFiles?: string[];
-  /**
-   * Files that changed on both sides and can't hold conflict markers: ours
-   * stayed at `path`, the online version was saved beside it at
-   * `onlinePath`. Present after a combining sync.
-   */
-  keptBothFiles?: KeptBothFile[];
 }
 
 // ── Sync (#15) ────────────────────────────────────────────────────────────────
 //
-// SyncOutcome, KeptBothFile, ConnectGenericHostArgs, HostConnectionInfo
+// SyncOutcome, FileChoice, ConnectGenericHostArgs, HostConnectionInfo
 // imported from shared-types above (re-exported at the top of this file).
 
 // ── User settings (#45) ──────────────────────────────────────────────────────

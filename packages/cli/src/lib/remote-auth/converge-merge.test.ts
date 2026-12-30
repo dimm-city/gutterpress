@@ -145,8 +145,8 @@ describe("what each file becomes when nothing is chosen", () => {
 });
 
 describe("what the author chose", () => {
-  test("keep mine, use theirs, or a text of their own, for a file changed in both places", async () => {
-    for (const [use, result] of [["mine", "mine\n"], ["online", "theirs\n"], [{ text: "blended\n" }, "blended\n"]] as const) {
+  test("keep mine or use theirs, for a file changed in both places", async () => {
+    for (const [use, result] of [["mine", "mine\n"], ["online", "theirs\n"]] as const) {
       const { dir, theirs } = await twoSides(CLASH.base, CLASH.mine, CLASH.online);
       const report = await merge(dir, theirs, [await choose(dir, theirs, "a.md", use)]);
       expect(await read(dir, "a.md")).toBe(result);
@@ -175,6 +175,21 @@ describe("what the author chose", () => {
       const { dir, theirs } = await twoSides(clash.base, clash.mine, clash.online);
       await merge(dir, theirs, [await choose(dir, theirs, "a.md", use)]);
       expect(await read(dir, "a.md")).toBe(`first, mine\nx\nMIDDLE ${middle}\ny\nlast, theirs\n`);
+    }
+  });
+
+  test("passage by passage: each is what the author picked, and both stay two paragraphs", async () => {
+    const book = (one: string, two: string, end: string, br = "\n") => ["top", "", one, "", "middle", "", two, "", end, ""].join(br);
+    for (const br of ["\n", "\r\n"]) {
+      const { dir, theirs } = await twoSides(
+        { "a.md": book("one", "two", "end", br) },
+        { "a.md": book("one here", "two here", "end", br) },
+        { "a.md": book("one there", "two there", "end there", br) },
+      );
+      // A pick for every passage, or the author is asked again.
+      expect((await merge(dir, theirs, [await choose(dir, theirs, "a.md", ["mine"])])).undecided).toEqual(["a.md"]);
+      await merge(dir, theirs, [await choose(dir, theirs, "a.md", ["online", "both"])]);
+      expect(await read(dir, "a.md")).toBe(book("one there", `two here${br}${br}two there`, "end there", br));
     }
   });
 

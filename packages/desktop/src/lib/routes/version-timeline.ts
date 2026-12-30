@@ -1,4 +1,4 @@
-import type { ComparedFile, SnapshotEntry, VersionChanges, VersionEntry, VersionFileChange } from "#lib/api.ts";
+import type { ReviewFile, SnapshotEntry, VersionChanges, VersionEntry, VersionFileChange } from "#lib/api.ts";
 import { agoFull } from "#lib/format.ts";
 
 /**
@@ -343,7 +343,7 @@ function did(f: { kind: string; hint: string }): string {
  * Who changed a file, and how, in one sentence: "You changed 1 paragraph, Grace changed 2 paragraphs
  * 20 hours ago: “Wrote the ending”". The words in quotes are the note saved with the online change, if any.
  */
-export function whoChanged(here: ComparedFile | undefined, online: ComparedFile | undefined, now: number): string {
+export function whoChanged(here: ReviewFile["mine"], online: ReviewFile["theirs"], now: number): string {
   const note = online?.message ? versionDescription(online.message) : null;
   return [
     here ? `You ${did(here)}` : "",

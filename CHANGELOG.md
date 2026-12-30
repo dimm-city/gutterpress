@@ -33,12 +33,20 @@ This project follows [Semantic Versioning](https://semver.org/).
   **Publish**. A target that needs a key, a sign-in or a folder says so on its row, and its
   settings open under it. After a run, each target's result is under its own row.
 
-- **Online answers one question: is my book safe online?** It says so in one sentence with one
-  button, then lists the chapters that changed and who changed them; click one to read both texts.
-  The tools for a failing online copy are under **Fix a problem**.
+- **You choose what to keep when you and someone else change the same passage.** Gutterpress used to
+  write both texts into your chapter and leave them for you to sort out. Now nothing is combined or
+  sent until you choose, on **Online**: **Mine**, **Online** or **Both**, for the whole file or
+  passage by passage. Pictures are shown side by side, with the same choice.
+
+- **Online shows every change, and lets you act on it.** It says in one sentence whether your book is
+  safe online, with one button, then lists what changed and who changed it. **Undo** takes back your
+  own change to a file, or all of them, and **Bring them back** reverses that. **Leave out** skips a
+  change someone else made. What to try when sending fails is in plain view at the bottom.
 
 - **Drafts has its own tab in Book setup.** Each draft has its own **Version history**, which you
-  can look through without switching to that draft.
+  can look through without switching to that draft. **Bring in…** brings one draft's work into the one
+  you are in, with the same choices as Online. **Delete…** asks once, and says first whether any
+  version would be lost.
 
 - **Getting changes has one name.** The status panel and the message about new changes now say
   **Get latest**, as the Online tab does, and **Get latest and send** when you have changes too.
@@ -49,6 +57,15 @@ This project follows [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 
+- **New draft and Switch no longer wait for a send.** They froze until a running upload finished.
+- **Closing the app while it gets the latest changes can't undo someone else's work.** The next send
+  could take the half-written files for your own edits.
+- **A slow connection no longer fails a send.** Five quiet seconds were enough to stop one.
+- **New draft and Switch in Book setup ask about unsaved text first**, as the status bar's list does.
+- **Going back to an earlier version is sent online** like any other change.
+- **Drafts that were brought into each other can be sent.** They used to fail every time.
+- **Getting the latest changes no longer damages a text file in an older encoding**, or fails when
+  one side has a file where the other has a folder of the same name.
 - **A quoted marker argument can't add an HTML attribute of its own.** `@callout "x title=a"` wrote
   a separate `title` on the block, and any other attribute the same way. It is now kept as a class
   name and reported, like other arguments a marker can't read.

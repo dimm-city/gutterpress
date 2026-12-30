@@ -18,7 +18,8 @@
   let list = $state<RevisionList | null>(null);
   let current = $state<string | null>(null);
   let loading = $state(true);
-  let working = $state(false);
+  /** What is running, said on the closed picker too: "Creating draft…". */
+  let working = $state<string | null>(null);
   let error = $state<string | null>(null);
   let open = $state(false);
   let creating = $state(false);
@@ -90,7 +91,7 @@
   async function change(target: string, create = false): Promise<void> {
     if (working || disabled || paused) return;
     if (!create && target === current) return close(true);
-    working = true;
+    working = create ? "Creating draft…" : "Switching draft…";
     error = null;
     const dir = projectDir;
     try {
@@ -103,13 +104,15 @@
       if (lifetime.active) {
         // The successful action owns this fact even if the subsequent list read failed.
         current = result.current;
-        close(true);
+        close(open);
       }
       onChanged(dir);
     } catch (e) {
-      if (lifetime.active) error = friendlyHostError(unwrapRouteError(e instanceof Error ? e.message : String(e)));
+      if (!lifetime.active) return;
+      error = friendlyHostError(unwrapRouteError(e instanceof Error ? e.message : String(e)));
+      open = true; // closed while it ran: a failure is still said
     } finally {
-      if (lifetime.active) working = false;
+      if (lifetime.active) working = null;
     }
   }
 
@@ -153,9 +156,9 @@
 }}>
   <button type="button" class="draft-toggle" bind:this={trigger} onclick={() => void toggle()}
     aria-haspopup="dialog" aria-expanded={open} aria-label={`Draft: ${currentLabel}`}
-    disabled={working} title={`Draft: ${currentLabel}. Switch drafts or start a new one.`}>
+    disabled={!!working} title={`Draft: ${currentLabel}. Switch drafts or start a new one.`}>
     <Icon name="files" size={13} />
-    <span class="draft-name">{loading && !current ? "Loading draft…" : currentLabel}</span>
+    <span class="draft-name">{working ?? (loading && !current ? "Loading draft…" : currentLabel)}</span>
     <Icon name={working ? "refresh-cw" : open ? "chevron-up" : "chevron-down"} size={12} />
   </button>
   {#if open}
@@ -164,10 +167,10 @@
         <form onsubmit={(e) => { e.preventDefault(); if (kept) void change(name, true); }}>
           <h3>New draft</h3>
           <p>A separate line of work, starting from this draft. Your current work is saved first.</p>
-          <label>Name <input bind:value={name} placeholder="Second edition" autocomplete="off" spellcheck="false" disabled={working} /></label>
+          <label>Name <input bind:value={name} placeholder="Second edition" autocomplete="off" spellcheck="false" disabled={!!working} /></label>
           <div class="form-actions">
-            <button type="button" class="quiet" onclick={() => void cancelNew()} disabled={working}>Cancel</button>
-            <button type="submit" class="app-btn-primary" disabled={working || disabled || paused || !kept}>{working ? "Creating…" : "Create draft"}</button>
+            <button type="button" class="quiet" onclick={() => (working ? close() : void cancelNew())}>{working ? "Close" : "Cancel"}</button>
+            <button type="submit" class="app-btn-primary" disabled={!!working || disabled || paused || !kept}>{working ? "Creating…" : "Create draft"}</button>
           </div>
         </form>
       {:else}
@@ -179,20 +182,20 @@
             {#each shown as draft (draft.name)}
               <li><button type="button" class="draft-option" aria-current={draft.name === current ? "true" : undefined}
                 aria-label={draft.name === current ? `${labels.get(draft.name)} — You are here` : `Switch to ${labels.get(draft.name)}`}
-                disabled={working || disabled || paused} onclick={() => void change(draft.name)}>
+                disabled={!!working || disabled || paused} onclick={() => void change(draft.name)}>
                 <span>{labels.get(draft.name)}</span>
                 {#if draft.name === current}<span class="current"><Icon name="check" size={13} /> You are here</span>
                 {:else if draft.where === "online-only"}<span class="hint">Online only</span>{/if}
               </button></li>
             {:else}<li class="empty">No drafts match.</li>{/each}
           </ul>
-          <button type="button" class="new-draft quiet" disabled={working || disabled || paused} onclick={() => void newDraft()}><Icon name="plus" size={14} /> New draft</button>
+          <button type="button" class="new-draft quiet" disabled={!!working || disabled || paused} onclick={() => void newDraft()}><Icon name="plus" size={14} /> New draft</button>
         {/if}
       {/if}
       {#if paused}<p>Saving is paused. Open Drafts in Book setup to finish putting this book back.</p>{/if}
       {#if error}
         <p class="error" role="alert">{error}</p>
-        {#if !list}<button type="button" class="quiet" onclick={() => void load(true)} disabled={working}>Try again</button>{/if}
+        {#if !list}<button type="button" class="quiet" onclick={() => void load(true)} disabled={!!working}>Try again</button>{/if}
       {/if}
       <button type="button" class="manage" onclick={() => { close(); onManage(); }}>Manage drafts…</button>
     </div>

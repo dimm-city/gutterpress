@@ -55,7 +55,7 @@ export type LastBackup = Pick<SyncStatus, "lastSyncAt" | "message"> & {
   ahead?: number;
   /** The online copy has changes this computer lacks, when the host checked. */
   behind?: boolean;
-  /** Passages with two takes, when the host counted. */
+  /** Files changed in the same place here and online, waiting for the author's choice. */
   decide?: number;
   /** From this computer's own records only; the network has not confirmed it yet. */
   local?: boolean;

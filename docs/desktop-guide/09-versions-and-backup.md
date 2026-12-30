@@ -83,13 +83,21 @@ whether your work is safe, and offers the one next step:
 - **Your book is safe online.** Nothing is waiting.
 - **You're offline** and **Sending paused** offer **Try again**.
 
-While something is waiting, a list shows each file that differs and who changed it, such as
-**You changed 4 paragraphs** or **Grace changed 2 paragraphs 20 hours ago**. A file changed in both
-places comes first: if you both changed the same passage, you'll choose which to keep. Click a file to
-see its text as it is **Online now** beside **On this computer**.
+While something is waiting, every file that differs is listed with who changed it, such as
+**You changed 4 paragraphs** or **Grace changed 2 paragraphs 20 hours ago**. Click a file to see what
+changed in it. What you can do depends on where it changed:
 
-Below the list are where the online copy is, the **Send changes automatically** switch, and **Fix a
-problem** for [when sending keeps failing](#if-sending-keeps-failing).
+- **Changed here and online**: keep **Mine**, **Online** or **Both**. If you changed different
+  passages, both are kept unless you say otherwise. If you changed the same passage, nothing is
+  combined or sent until you choose: see
+  [When you and someone else changed the same passage](#when-you-and-someone-else-changed-the-same-passage).
+- **Your changes, not online yet**: **Undo** puts the file back as it is online, and **Undo all** does
+  that for all of them. **Bring them back** reverses it, and your version stays in Version history.
+- **New online**: **Leave out** skips a change someone else made. When you send, it is undone online
+  too. **Take it** changes your mind.
+
+Below the list are where the online copy is, the **Send changes automatically** switch, and what to
+try [when sending keeps failing](#if-sending-keeps-failing).
 
 - **Kept online with your own tool.** The online copy uses an address Gutterpress can't send to, such as
   SSH (git@…).
@@ -113,10 +121,13 @@ online copy) and when it was last saved. The open one comes first and says **You
 With more than five drafts, the list shows five until **Show all**, and **Find a draft** narrows it as
 you type.
 
-Each row has **Switch** (except the open one), **Version history** and a **⋯** menu with **Rename…** (every draft)
+Each row has **Bring in…** and **Switch** (except the open one), **Version history** and a **⋯** menu with **Rename…** (every draft)
 and **Delete…** (every draft but the open one). Rename, Delete and New draft each open a
 small dialog that says what will happen before it happens:
 
+- **Bring in…** brings another draft's work into the one you are in. It lists the files that differ,
+  as **Online** does: leave out what you don't want, choose what to keep where both drafts changed the
+  same passage, then click **Bring into** and your draft's name. The other draft stays as it is.
 - **Switch** opens another draft. Gutterpress first saves any work not in a version yet, and
   the editor, the file tree and the preview show the draft you switched to. A draft that is
   online only is made on this computer first.
@@ -125,10 +136,9 @@ small dialog that says what will happen before it happens:
   copy has versions this computer doesn't, it asks you to get the latest changes first.
 - **Delete…** deletes a draft you are not working on. For an online draft you choose
   **Delete on this computer only** or **Delete everywhere**. A draft that is online only is
-  deleted from the online copy, after you confirm; if it changed online since the list was
-  checked, nothing is deleted and Gutterpress asks you to try again. If the draft holds
-  versions that are in no other draft, Gutterpress says how many would be lost and asks once
-  more.
+  deleted from the online copy; if it changed online since the list was
+  checked, nothing is deleted and Gutterpress asks you to try again. The dialog says first
+  whether the draft holds versions that are in no other draft, and how many would be lost.
 
 **New draft** asks for a name, starts the draft from your book as it is now (saving any work not in a
 version yet first), and opens it. It goes online the next time your book is sent. If the online copy
@@ -198,12 +208,13 @@ Where each server makes its tokens:
 
 ### If sending keeps failing
 
-Once a book's online copy can send, click **Fix a problem** at the bottom of **Setup →
-Online**:
+Once a book's online copy can send, **If something isn't working** at the bottom of **Setup →
+Online** has four things to try, in this order. After a send has failed twice, **Repair…** is also
+beside **Try again**:
 
 - **Check the connection** checks that Gutterpress can reach this book's online copy. Nothing is
   changed or uploaded.
-- **Sign in again** opens the [Accounts](10-settings.md#accounts) page, for a book on GitHub.
+- **Sign in again** signs in with another account, or renews a sign-in that stopped working.
 - **Repair…** replaces this book's versions with a fresh download from the online
   copy. Your files stay as they are and win; files only the online copy has come back. The old
   versions are kept aside in the app's data folder, then a version is saved and backed up.
@@ -228,37 +239,30 @@ and when you return to the window. The status says **New changes online** when s
 waiting. A Reader gets the latest changes automatically and sees none of these controls.
 
 
-### When your changes and the online copy overlap
+### When you and someone else changed the same passage
 
-If you and someone else edited the same passage, getting the latest changes combines both sides in
-the file and tells you so: **Two takes of a passage were kept in chapter-02.md — yours and the
-online copy's. Choose which to keep in the editor**, with a **Review** button. Nothing is lost,
-but the book will not export until you choose.
+Gutterpress changes nothing and sends nothing until you choose. The status says **Choose what to keep
+in 1 file**, and **Choose** opens **Setup → Online**, where that file is first in the list.
 
-1. Click **Review**, or open the Problems list from the editor toolbar. Each passage with two
-   takes is listed as **Two takes**; click one to open its file.
-2. A card above the text asks, one passage at a time, which take you want to keep: **Keep
-   yours**, **Keep online** or **Keep both**. The editor scrolls to that passage, and the preview
-   shows both takes in the page, each in a labelled box, so you can read either one as it
-   would print. **Compare the text** shows the two texts in the card, with the words only one
-   side has marked (two takes that differ only in spacing say so). With several passages, the
-   count and arrows in the card's corner move between them.
-3. Click your choice. The file is updated right away, the card moves on to the next passage, and
-   a message confirms it with an **Undo** button. **Keep both** puts your take first and the
-   online copy's take after it, as two paragraphs.
+1. Click the file to see each passage you both changed, as it is **On this computer** and **Online**.
+2. Keep **Mine**, **Online** or **Both** for each passage, or once for the whole file. **Both** puts
+   your text first and the online text after it.
+3. Click **Get latest and send**, or **Get latest** to bring everything in without sending.
 
-When the last passage in a file is settled, a message offers the **Next file** that has one.
-Undo in the text (Ctrl+Z, or Cmd+Z on a Mac) also brings both takes back. Stylesheets work
-the same way, rule by rule, and so does the book's settings file: while `manifest.yaml` holds
-two takes of a setting the preview shows **This book's settings have two takes** instead
-of a page, and comes back on its own once you choose.
+Your choices are remembered while the app is open. Your chapter as it was before is a version in
+Version history.
 
-If a passage's two texts look nothing alike, someone online may have rewritten or removed
-paragraphs above it, so the two sides are offset by a paragraph from there on. Keep the same
-side all the way down the chapter, or keep both and tidy the text afterwards.
+A picture is shown as each side has it. **Both** saves the online one beside yours, as
+`cover.online.png`.
 
-A picture or other file that cannot hold two takes is kept as two files instead, the online
-one named `cover.online.png` beside your `cover.png`. Keep the one you want and delete the other
-from the Files list.
+A chapter that one of you deleted and the other edited is kept, unless you choose otherwise.
+
+#### Two takes from an earlier version
+
+Before 0.11.32, Gutterpress wrote both texts into the file and asked you to choose afterwards. A book
+can still hold some, and does not export until they are settled. **Choose which to keep** on the
+status opens the Problems list, where each is listed as **Two takes**. Click one, then choose **Keep
+yours**, **Keep online** or **Keep both** in the card above the text. **Undo**, or Ctrl+Z (Cmd+Z on a
+Mac), brings both back.
 
 Next: [settings, updates and getting help](10-settings.md).

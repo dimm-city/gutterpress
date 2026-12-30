@@ -5,8 +5,8 @@
  *  - `vcs/version-changes` validates the id, then lists one version's
  *    changed files;
  *  - `vcs/online-versions` forwards to the lib with the host's token store;
- *  - `vcs/online-compare` forwards to the lib with the host's token store,
- *    and `vcs/online-compare-file` validates the path first;
+ *  - `vcs/review-online` forwards to the lib with the host's token store, and
+ *    the other review routes validate the draft, the paths and the ids first;
  *  - `vcs/compare-file` validates the id and the path before the lib sees
  *    them;
  *  - `vcs/open-version-preview` / `close-version-preview` reach the host's
@@ -19,8 +19,13 @@ import { makeHostServices } from "../support/host-services-fake";
 import { setLibForTests, type LibModule } from "../../src/routes/api/_lib/route";
 import { POST as listSnapshotsPage } from "../../src/routes/api/vcs/list-snapshots-page/+server";
 import { POST as onlineVersions } from "../../src/routes/api/vcs/online-versions/+server";
-import { POST as onlineCompare } from "../../src/routes/api/vcs/online-compare/+server";
-import { POST as onlineCompareFile } from "../../src/routes/api/vcs/online-compare-file/+server";
+import { POST as reviewOnline } from "../../src/routes/api/vcs/review-online/+server";
+import { POST as reviewDraft } from "../../src/routes/api/vcs/review-draft/+server";
+import { POST as reviewFile } from "../../src/routes/api/vcs/review-file/+server";
+import { GET as reviewPicture } from "../../src/routes/api/vcs/review-picture/+server";
+import { POST as putFilesBack } from "../../src/routes/api/vcs/put-files-back/+server";
+import { POST as bringInDraft } from "../../src/routes/api/vcs/bring-in-draft/+server";
+import { POST as versionsLost } from "../../src/routes/api/vcs/versions-lost/+server";
 import { POST as versionChanges } from "../../src/routes/api/vcs/version-changes/+server";
 import { POST as compareFile } from "../../src/routes/api/vcs/compare-file/+server";
 import { POST as openVersionPreview } from "../../src/routes/api/vcs/open-version-preview/+server";
@@ -162,28 +167,64 @@ describe("POST /api/vcs/online-versions", () => {
   });
 });
 
-describe("POST /api/vcs/online-compare + online-compare-file", () => {
-  test("compare forwards with the host's token store; the file route validates the path, then forwards", async () => {
+describe("the review routes: what differs, and what to do with it", () => {
+  const DIR = "/abs/project";
+  const BAD_PATHS = ["", "/etc/passwd", "../x.md", "C:\\x.md", undefined];
+  const post = (route: unknown, body: Record<string, unknown>) =>
+    (route as (e: never) => Promise<Response>)({ request: request({ projectDir: DIR, ...body }) } as never).then((r) => r.json());
+  const status = (route: unknown, body: Record<string, unknown>) => caught(post(route, body)).then((c) => c.status);
+
+  test("review-online forwards with the host's token store", async () => {
     const services = openProject();
-    let seen: { projectDir: string; tokenStore: unknown; maxAgeMs: number } | null = null;
+    let seen: Record<string, unknown> = {};
+    fakeLib({ reviewOnline: async (o: typeof seen) => ((seen = o), { files: [] }) });
+    expect(await post(reviewOnline, {})).toEqual({ files: [] });
+    expect(seen).toEqual({ projectDir: DIR, tokenStore: services.remote.tokenStore, maxAgeMs: 20_000 });
+  });
+
+  test("review-draft needs a draft; review-file and versions-lost forward what they were asked about", async () => {
+    openProject();
     const calls: unknown[] = [];
-    fakeLib({
-      compareWithOnline: async (o: typeof seen) => ((seen = o), { here: [], online: [] }),
-      compareWithOnlineFile: async (...args: unknown[]) => (calls.push(args), { binary: false, online: "a", here: "b" }),
-    });
-    const res = await onlineCompare({ request: request({ projectDir: "/abs/project" }) } as never);
-    expect(await res.json()).toEqual({ here: [], online: [] });
-    expect(seen!.projectDir).toBe("/abs/project");
-    expect(seen!.tokenStore).toBe(services.remote.tokenStore);
-    expect(seen!.maxAgeMs).toBe(20_000);
-    for (const path of ["", "/etc/passwd", "../x.md", "C:\\x.md", undefined]) {
-      const { status } = await caught(onlineCompareFile({ request: request({ projectDir: "/abs/project", path }) } as never));
-      expect(status).toBe(400);
-    }
+    const note = (name: string, answer: unknown) => async (...args: unknown[]) => (calls.push([name, ...args]), answer);
+    fakeLib({ reviewDraft: note("draft", []), reviewFile: note("file", { binary: true }), versionsLostByDeleting: note("lost", { here: 0, everywhere: 2 }) });
+    expect(await status(reviewDraft, {})).toBe(400);
+    expect(await status(versionsLost, { name: " " })).toBe(400);
+    for (const path of BAD_PATHS) expect(await status(reviewFile, { path })).toBe(400);
     expect(calls).toEqual([]);
-    const file = await onlineCompareFile({ request: request({ projectDir: "/abs/project", path: "chapters/a.md" }) } as never);
-    expect(await file.json()).toEqual({ binary: false, online: "a", here: "b" });
-    expect(calls).toEqual([["/abs/project", "chapters/a.md"]]);
+    await post(reviewDraft, { draft: "main", online: true });
+    await post(reviewFile, { path: "a.md", draft: "Second-edition" });
+    expect(await post(versionsLost, { name: "Second-edition" })).toEqual({ here: 0, everywhere: 2 });
+    expect(calls).toEqual([["draft", DIR, { draft: "main", online: true }], ["file", DIR, "a.md", { draft: "Second-edition" }], ["lost", DIR, "Second-edition"]]);
+  });
+
+  test("review-picture serves one side of a picture, and nothing else", async () => {
+    openProject();
+    fakeLib({ readReviewFile: async (_d: string, path: string, side: string) => (path === "gone.png" ? null : new TextEncoder().encode(side)) });
+    const get = (path: string, side = "theirs") => reviewPicture({ url: new URL(`http://local.test/?${new URLSearchParams({ projectDir: DIR, path, side })}`) } as never);
+    const res = await get("art/cover.png", "mine");
+    expect([res.headers.get("content-type"), await res.text()]).toEqual(["image/png", "mine"]);
+    expect((await caught(get("chapter-01.md"))).status).toBe(415);
+    expect((await caught(get("gone.png"))).status).toBe(404);
+    expect((await caught(get("../cover.png"))).status).toBe(400);
+  });
+
+  test("putting files back and bringing a draft in check what they are given, then the status is asked again", async () => {
+    const checked: string[] = [];
+    openProject({ vcs: { refreshOnlineStatus: (dir: string) => checked.push(dir) } } as never);
+    const calls: Record<string, unknown>[] = [];
+    const note = (answer: unknown) => async (o: Record<string, unknown>) => (calls.push(o), answer);
+    fakeLib({ putFilesBack: note({ before: SHA }), bringInDraft: note({ status: "done", filesChanged: 2 }) });
+    for (const path of BAD_PATHS) expect(await status(putFilesBack, { files: ["a.md", path] })).toBe(400);
+    expect(await status(putFilesBack, { files: [] })).toBe(400);
+    expect(await status(putFilesBack, { files: ["a.md"], from: "HEAD" })).toBe(400);
+    expect(await status(bringInDraft, {})).toBe(400);
+    expect(await status(bringInDraft, { draft: "main", choices: [{ path: "a.md", mine: SHA, online: SHA, use: "theirs" }] })).toBe(400);
+    expect([calls, checked]).toEqual([[], []]);
+    expect(await post(putFilesBack, { files: ["a.md"], from: SHA })).toEqual({ before: SHA });
+    const choices = [{ path: "a.md", mine: SHA, online: SHA, use: "mine" }];
+    expect(await post(bringInDraft, { draft: "main", choices })).toEqual({ status: "done", filesChanged: 2 });
+    expect(calls).toMatchObject([{ projectDir: DIR, files: ["a.md"], from: SHA }, { projectDir: DIR, draft: "main", choices }]);
+    expect(checked).toEqual([DIR, DIR]);
   });
 });
 

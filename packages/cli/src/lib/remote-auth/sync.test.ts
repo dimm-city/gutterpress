@@ -326,10 +326,10 @@ describe("syncProject", () => {
       expect(await isClean(h.projectDir)).toBe(true);
 
       const id = async (text: string) => (await git.hashBlob({ object: new TextEncoder().encode(text) })).oid;
-      const text = "# One\n\nLocal rewrite, with the best of the online one.\n";
+      const text = "# One\n\nLocal rewrite.\n\nOnline rewrite.\n";
       const chosen = await syncProject({
         projectDir: h.projectDir,
-        choices: [{ path: "chapter-01.md", mine: await id(mine), online: await id("# One\n\nOnline rewrite.\n"), use: { text } }],
+        choices: [{ path: "chapter-01.md", mine: await id(mine), online: await id("# One\n\nOnline rewrite.\n"), use: ["both"] }],
       });
       expect(chosen).toMatchObject({ status: "synced", mergedRemoteChanges: true, filesChanged: true });
       expect(await readFile(path.join(h.projectDir, "chapter-01.md"), "utf8")).toBe(text);

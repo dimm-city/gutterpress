@@ -1,31 +1,33 @@
 <script lang="ts">
   /**
    * ProjectConnectionsSection — Book setup → Online: is this book safe online,
-   * and is there anything to do about it?
+   * and what to do with every change that is waiting.
    *
    *   1. One statement (`backupCard`, routes/backup-card.ts) with the one
-   *      button that answers it, a sign-in step when one is needed, and the
-   *      files that differ, each once, with who changed it (WaitingChanges).
+   *      button that answers it, and a sign-in step when one is needed.
    *      With changes both ways the button gets the latest and sends; Get
    *      latest alone stands beside it.
-   *   2. Where the online copy is, the "Send changes automatically" switch and
-   *      "Fix a problem" (Check the connection, Sign in again, Repair, Start
-   *      over), which opens by itself after two sends in a row failed for a
-   *      reason other than being offline.
+   *   2. The files that differ (ReviewFiles): choose what to keep of the ones
+   *      changed in both places, undo your own, leave out what came in. The
+   *      picks go with Get latest and Send now; both wait until every file
+   *      that needs a choice has one.
+   *   3. Where the online copy is, the "Send changes automatically" switch and
+   *      the fixes: Check the connection, Sign in again, Repair, Start over.
+   *      The one that answers a problem also stands beside the statement.
    *
    * Drafts and Version history are the Drafts tab (RevisionsList); a switch
    * that didn't finish, or files a repair kept, are pointed to from here.
    *
    * What it reads: the shared online-copy snapshot (`online-copy-cache`) and one
-   * comparison with the online copy (`api.vcs.onlineCompare`). It paints at once
+   * review of the open draft beside the online copy (`api.vcs.reviewOnline`). It paints at once
    * from what it last read (`online-view-cache`).
    *
    * PWA-clean (§8): api.* routes only.
    */
   import { onMount, tick } from "svelte";
-  import { api, type MainDraftAhead, type OnlineComparison } from "#lib/api.ts";
+  import { api, type FileChoice, type MainDraftAhead, type OnlineReview, type ReviewFile } from "#lib/api.ts";
   import { friendlyHostError, unwrapRouteError } from "#lib/errors.ts";
-  import { cancelInlineConfirm, dialogBehavior, requestInlineConfirm, type InlineConfirmState } from "#lib/dialog.ts";
+  import { dialogBehavior } from "#lib/dialog.ts";
   import { useSettings } from "#lib/settings.svelte.ts";
   import { backupState, onlineCopyName } from "#lib/backup-state.ts";
   import { mainDraftLine } from "#lib/routes/version-timeline.ts";
@@ -36,8 +38,10 @@
   import GitServerForm from "#lib/components/GitServerForm.svelte";
   import Spinner from "#lib/components/Spinner.svelte";
   import Icon from "#lib/components/Icon.svelte";
-  import WaitingChanges from "#lib/components/WaitingChanges.svelte";
+  import ReviewFiles from "#lib/components/ReviewFiles.svelte";
+  import { ONLINE_PROMPTS } from "#lib/routes/sync-controller.svelte.ts";
   import * as view from "#lib/routes/online-view-cache.ts";
+  import { choicesFrom, undecided, type Picks } from "#lib/routes/review-picks.ts";
   import type { ToastController } from "#lib/components/Toast.svelte";
   import type { LastBackup } from "#lib/backup-state.ts";
   import type { ProjectRemoteDiagnosis, RemoteAccessResult } from "#lib/platform/contract.ts";
@@ -50,13 +54,14 @@
     onBackupSetUp,
     onBackUpNow,
     onGetLatest,
-    onBringInMainDraft,
+    beforeChange,
+    onFilesChanged,
     onRepair,
     onOpenDrafts,
+    onReviewMainDraft,
     onCloseBook,
-    onOpenAccounts,
     onReviewDecisions,
-    decide = 0,
+    passages = 0,
     toast = null,
     fileName,
   }: {
@@ -69,24 +74,26 @@
     onTurnOnHistory?: () => Promise<void>;
     /** The online copy was just set up or signed in to: the parent re-reads the project's state so the status bar catches up. */
     onBackupSetUp?: (projectDir: string) => void;
-    /** Send now / Update / Try again: the page's own pass, which gets the latest then backs up (its toasts and editor refresh). */
-    onBackUpNow?: () => Promise<void>;
+    /** Send now / Get latest and send / Try again: the page's own pass, which gets the latest then sends (its toasts and editor refresh). */
+    onBackUpNow?: (choices?: FileChoice[]) => Promise<void>;
     /** Get latest: the page's own pass that gets the latest and sends nothing (its toasts and editor refresh). */
-    onGetLatest?: () => Promise<void>;
-    /** Bring them in: the page's get-latest pass that also combines the online Main draft into this draft (#524). */
-    onBringInMainDraft?: () => Promise<void>;
+    onGetLatest?: (choices?: FileChoice[]) => Promise<void>;
+    /** Save what is still in the editor before files change under it; false: the author said no, or it failed. */
+    beforeChange?: () => Promise<boolean>;
+    /** An undo changed the book's files. */
+    onFilesChanged?: () => void;
     /** Repair the online copy: the page's repair (its toasts and editor refresh). */
     onRepair?: () => Promise<string | null | void>;
     /** Show the Drafts tab. */
     onOpenDrafts?: () => void;
+    /** Show what the online Main draft has that this draft has not, to bring it in (#524). */
+    onReviewMainDraft?: () => void;
     /** Close the open book: Start over from the online copy ends with it. */
     onCloseBook?: () => Promise<boolean>;
-    /** Open the Accounts page, over this one. */
-    onOpenAccounts?: () => void;
-    /** "Choose…" on the two-takes card: opens the Problems list on them (the host reports a count once it can). */
+    /** "Choose…" on the two-takes card: opens the Problems list on them. */
     onReviewDecisions?: () => void;
-    /** Passages with two takes waiting for a decision (the same count the status bar shows). */
-    decide?: number;
+    /** Passages in the book's text that hold two takes (the same count the status bar shows). */
+    passages?: number;
     /** What the author calls a file: a chapter's title, else its file name. */
     fileName: (path: string) => string;
     /** Start over's outcome: Book setup closes with the book, so it is a toast. */
@@ -108,8 +115,7 @@
   let done = $state<string | null>(null);
   /** The one action of the current situation is running. */
   let busy = $state(false);
-  let running = $state<"back-up" | "get-latest" | "bring-in" | "repair" | "start-over" | null>(null);
-  let confirm = $state<InlineConfirmState>({});
+  let running = $state<"back-up" | "get-latest" | "repair" | "start-over" | null>(null);
   let actionError = $state<string | null>(null);
   // Where focus goes after an action: the button that ran it is disabled or
   // gone, and Escape only reaches Book setup from inside it.
@@ -130,29 +136,34 @@
     return onGitHub ? name.replace(/^[^/]*\//, "") : name;
   });
 
-  // This computer beside the online copy, by file.
-  let compared = $state<OnlineComparison | null>((projectDir && view.peek(projectDir)) || null);
+  // This computer beside the online copy, by file, and what the author picked.
+  let review = $state<OnlineReview | null>((projectDir && view.peek(projectDir)) || null);
+  let picks = $state<Picks>(projectDir ? view.picks(projectDir) : {});
+  const files = $derived(review?.files ?? []);
+  /** Files that still need the author's choice: until then nothing can come in or go. */
+  const toChoose = $derived(undecided(files, picks));
   /** On another draft: what the online Main draft has that this draft has not (#524). */
-  const fromMain = $derived<MainDraftAhead | null>((!compared?.reason && compared?.mainDraft) || null);
-  /** Files changed in both places. */
-  const both = $derived(compared?.here?.filter((f) => compared?.online.some((o) => o.path === f.path)).length ?? 0);
+  const fromMain = $derived<MainDraftAhead | null>((!review?.reason && review?.mainDraft) || null);
 
   const card = $derived(
     situation
       ? backupCard({
           situation,
-          backup: decide > 0 ? { ...(backup ?? { state: "idle" as const, lastSyncAt: null }), decide } : backup,
+          backup,
+          passages,
           checking,
           github: onGitHub,
           now,
-          ...(compared && !compared.reason ? { waiting: { up: compared.here?.length ?? 0, down: compared.online.length, both, draftOnlyHere: compared.here === null } } : {}),
+          ...(review && !review.reason
+            ? { waiting: { up: files.filter((f) => f.mine).length, down: files.filter((f) => f.theirs).length, choose: toChoose, draftOnlyHere: review.files === null } }
+            : {}),
         })
       : null,
   );
 
   /** A backup finished, or a version was restored: what is waiting may have changed. */
   export function refresh() {
-    if (projectDir) void loadCompare(projectDir);
+    if (projectDir) void loadReview(projectDir);
   }
 
   function apply(snap: onlineCopy.OnlineCopySnapshot): void {
@@ -162,7 +173,7 @@
     // A snapshot can change the situation behind what is showing (a sign-in elsewhere made the book ready).
     if (projectDir && situation && situation !== readFor) {
       readFor = situation;
-      if (situation === "ready") void loadCompare(projectDir);
+      if (situation === "ready") void loadReview(projectDir);
     }
   }
 
@@ -212,12 +223,13 @@
   }
 
   /** This computer beside the online copy, by file. */
-  async function loadCompare(dir: string) {
+  async function loadReview(dir: string) {
     try {
-      const r = await api.vcs.onlineCompare(dir);
+      const r = await api.vcs.reviewOnline(dir);
       // Couldn't check: keep the files last known, and say so.
-      compared = r.reason ? { ...(compared ?? { here: [], online: [] }), reason: r.reason } : r;
-      view.update(dir, compared);
+      review = r.reason ? { ...(review ?? { files: [] }), reason: r.reason } : r;
+      view.update(dir, review);
+      for (const key of ONLINE_PROMPTS) toast?.dismissKey(key);
     } catch {
       // Keep what is showing.
     }
@@ -228,6 +240,8 @@
     if (!projectDir || busy) return;
     busy = true;
     actionError = null;
+    done = null;
+    testResult = null;
     let message: string | null = null;
     try {
       message = await run(projectDir);
@@ -279,22 +293,38 @@
     });
 
   // The page's passes, run from here; the sync controller's `backup` is the headline.
-  const pass = (kind: "back-up" | "get-latest" | "bring-in", run: (() => Promise<void>) | undefined) =>
+  const pass = (kind: "back-up" | "get-latest", run: ((choices?: FileChoice[]) => Promise<void>) | undefined) =>
     act(async (dir) => {
       running = kind;
+      undone = null;
       try {
-        await run?.();
+        await run?.(choicesFrom(files, picks));
       } finally {
         running = null;
       }
       // A pass can bring in versions and send a new draft online: read it all again.
       void onlineCopy.refresh(dir, { fresh: true });
-      void loadCompare(dir);
+      void loadReview(dir);
       return null;
     });
   const backUpNow = () => pass("back-up", onBackUpNow);
   const getLatest = () => pass("get-latest", onGetLatest);
-  const bringInMainDraft = () => pass("bring-in", onBringInMainDraft);
+
+  // ── Undo ───────────────────────────────────────────────────────────────────
+  /** The changes last undone, until something else happens: they can come back. */
+  let undone = $state<{ paths: string[]; what: string; before: string } | null>(null);
+
+  /** Put `paths` back as they were online, or (`from`) as they were before that. */
+  const putBack = (paths: string[], what: string, from?: string) =>
+    act(async (dir) => {
+      if (beforeChange && !(await beforeChange())) return null;
+      const { before } = await api.vcs.putFilesBack(dir, paths, from);
+      undone = from ? null : { paths, what, before };
+      onFilesChanged?.();
+      await loadReview(dir);
+      return from ? `Your changes to ${what} are back.` : `Undid your changes to ${what}.`;
+    });
+  const undo = (chosen: ReviewFile[]) => putBack(chosen.map((f) => f.path), chosen.length === 1 ? fileName(chosen[0]!.path) : `${chosen.length} files`);
 
   // ── The primary button ─────────────────────────────────────────────────────
   // The full pass gets the latest, then sends: Send now when there is nothing to get. Get latest
@@ -308,7 +338,7 @@
     "try-again": "Try again",
     "sign-in": "Sign in",
     "review-decisions": "Choose…",
-    "check-address": "Check the online link",
+    repair: "Repair…",
   };
   const busyLabel = (a: CardAction): string | null =>
     a === "turn-on-versions" && busy ? "Turning on…"
@@ -325,11 +355,7 @@
       case "back-up": case "update": case "try-again": void backUpNow(); break;
       case "get-changes": void getLatest(); break;
       case "review-decisions": onReviewDecisions?.(); break;
-      case "check-address":
-        troubleOpen = true;
-        void revealTools();
-        void testConnection();
-        break;
+      case "repair": void askRepair(); break;
       case "sign-in": signInOpen = true; break;
       default: break;
     }
@@ -341,12 +367,12 @@
     void api.sync.setAutoSync(on).catch(() => {});
   }
 
-  // ── Fix a problem ──────────────────────────────────────────────────────────
-  let troubleOpen = $state<boolean | null>(null);
+  // ── The fixes ──────────────────────────────────────────────────────────────
   let testing = $state(false);
   let testResult = $state<string | null>(null);
   let testOk = $state(false);
-  let repairAsk = $state(false);
+  /** The fix whose dialog is open: it says what will happen, and asks once. */
+  let asking = $state<"repair" | "start-over" | null>(null);
   /** What a repair would set aside (the host's preview, when it has one). */
   let setAside = $state<{ revisions: string[]; versions: number } | null>(null);
   let setAsideLoading = $state(false);
@@ -357,7 +383,7 @@
 
   /**
    * Two sends in a row failed for a reason other than being offline, and the
-   * latest word is itself a failure: the drawer opens. The counter takes each
+   * latest word is itself a failure: Repair stands beside Try again. The counter takes each
    * distinct status (its time and message) once, so reading it again on a
    * re-render or a reopened tab adds nothing.
    */
@@ -398,7 +424,7 @@
 
   /** The repair confirm: says what would be set aside before anything happens. */
   async function askRepair() {
-    repairAsk = true;
+    asking = "repair";
     setAside = null;
     if (!projectDir) return;
     // The host's preview (what exists only on this computer), when this version of it has one.
@@ -422,7 +448,7 @@
   };
 
   async function repair() {
-    repairAsk = false;
+    asking = null;
     running = "repair";
     repairBackup = null;
     await act(async () => {
@@ -437,9 +463,8 @@
     const dir = projectDir;
     // Read now: closing the book unmounts this view before the outcome is shown.
     const notify = toast;
-    const { state, confirmed } = requestInlineConfirm(confirm, "start-over");
-    confirm = state;
-    if (!confirmed || !dir || busy) return;
+    asking = null;
+    if (!dir || busy) return;
     busy = true;
     running = "start-over";
     let message: string | null = null;
@@ -464,15 +489,8 @@
     else if (message) notify?.success(message);
   }
 
-  /** The files show only when one is waiting, either way. */
-  const showWaiting = $derived(situation === "ready" && !!compared && ((compared.here?.length ?? 0) > 0 || compared.online.length > 0));
-  /** Bring the tools into view once they are open. */
-  async function revealTools() {
-    await tick();
-    sectionEl?.querySelector("#online-fixes")?.scrollIntoView({ block: "nearest" });
-  }
-  /** The tools, opened or closed by the author; until then open only after sends keep failing. */
-  const toolsOpen = $derived(troubleOpen ?? failingAgain);
+  /** What stands beside the statement's own button: its second answer, or a repair once sends keep failing. */
+  const secondary = $derived<CardAction>(card?.secondary ?? (failingAgain && card?.action === "try-again" ? "repair" : null));
   const needsSignIn = $derived(
     card?.action === "sign-in" || (signInOpen && !!card),
   );
@@ -494,13 +512,13 @@
         </h3>
         <div class="status-action">
           {#if offerGetLatest}
-            <button class="ghost" onclick={() => void getLatest()} disabled={busy}>{running === "get-latest" ? "Getting the latest…" : "Get latest"}</button>
+            <button class="ghost" onclick={() => void getLatest()} disabled={busy || toChoose > 0}>{running === "get-latest" ? "Getting the latest…" : "Get latest"}</button>
           {/if}
-          {#if card.secondary}
-            <button class="ghost" onclick={() => runAction(card.secondary ?? null)} disabled={busy}>{card.secondary === "sign-in" ? "Sign in again" : LABELS[card.secondary]}</button>
+          {#if secondary}
+            <button class="ghost" onclick={() => runAction(secondary)} disabled={busy}>{secondary === "sign-in" ? "Sign in again" : LABELS[secondary]}</button>
           {/if}
           {#if card.action && card.action !== "sign-in" && (card.action !== "review-decisions" || onReviewDecisions)}
-            <button class="app-btn-primary" onclick={() => runAction(card.action)} disabled={busy}>
+            <button class="app-btn-primary" onclick={() => runAction(card.action)} disabled={busy || testing || (toChoose > 0 && card.action === "update")}>
               {busyLabel(card.action) ?? LABELS[card.action]}
             </button>
           {/if}
@@ -524,7 +542,7 @@
         </p>
       {/if}
 
-      {#if done}<p class="ok" role="status" bind:this={doneEl} tabindex="-1">{done}{#if repairBackup} <button class="link" onclick={showBackupFolder}>Show in folder</button>{/if}</p>{/if}
+      {#if done}<p class="ok" role="status" bind:this={doneEl} tabindex="-1">{done}{#if repairBackup}<button class="link" onclick={showBackupFolder}>Show in folder</button>{/if}{#if undone}{@const u = undone}<button class="link" onclick={() => void putBack(u.paths, u.what, u.before)} disabled={busy}>Bring them back</button>{/if}</p>{/if}
       {#if actionError}<p class="error" role="alert" bind:this={errorEl} tabindex="-1">{actionError}</p>{/if}
       {#if situation !== "no-versions" && versionsProblem}
         <p class="warn">Automatic versions aren't working right now. Try Save a version. If that fails, close any other program that might be using your book folder.</p>
@@ -533,18 +551,17 @@
         <p class="warn">{drafts.unfinishedSwitch ? "Switching drafts didn't finish." : "Gutterpress kept a copy of your files after a repair."} <button class="link" onclick={onOpenDrafts}>Open Drafts</button></p>
       {/if}
 
-      {#if showWaiting && projectDir && compared}
-        <WaitingChanges {projectDir} here={compared.here ?? []} online={compared.online} {fileName} {now} />
-        {#if compared.reason}<p class="hint">Couldn't check online just now, so newer changes may be missing.</p>{/if}
-      {/if}
 
-      {#if situation === "ready" && fromMain && onBringInMainDraft}
-        {@const line = mainDraftLine(fromMain)}
+      {#if situation === "ready" && fromMain && onReviewMainDraft}
         <!-- On another draft: the Main draft's work this draft has not got yet, brought in only when asked (#524). -->
         <div class="line list-box">
-          <span>{line}</span>
-          <button class="ghost" onclick={() => void bringInMainDraft()} disabled={busy}>{running === "bring-in" ? "Bringing them in…" : "Bring them in"}</button>
+          <span>{mainDraftLine(fromMain)}</span>
+          <button class="ghost" onclick={onReviewMainDraft} disabled={busy}>Bring them in…</button>
         </div>
+      {/if}
+      {#if situation === "ready" && projectDir && files.length > 0}
+        <ReviewFiles {projectDir} {files} bind:picks={() => picks, (p) => view.keepPicks(projectDir!, (picks = p))} disabled={busy} onUndo={(f) => void undo(f)} {fileName} {now} />
+        {#if review?.reason}<p class="hint">Couldn't check online just now, so newer changes may be missing.</p>{/if}
       {/if}
     </section>
 
@@ -559,43 +576,32 @@
             <span>Send changes automatically</span>
             <input type="checkbox" role="switch" checked={autoBackup} onchange={(e) => setAutoBackup(e.currentTarget.checked)} />
           </label>
-          <button class="link" aria-expanded={toolsOpen} aria-controls="online-fixes" onclick={() => { troubleOpen = !toolsOpen; if (troubleOpen) void revealTools(); }}>
-            <Icon name={toolsOpen ? "chevron-down" : "chevron-right"} size={14} /> Fix a problem
-          </button>
-          {#if toolsOpen}
-            <div class="fixes list-box" id="online-fixes">
-              <div class="line">
-                <span>
-                  {#if testResult}
-                    <span class={testOk ? "ok" : "failed"} role="status">{testResult}</span>
-                  {:else}
-                    See whether Gutterpress can reach the online copy.{#if backup?.state === "offline"}{" "}A network setting (a proxy or a firewall) can look like being offline.{/if}
-                  {/if}
-                </span>
-                <button class="ghost" onclick={() => void testConnection()} disabled={busy || testing}>{testing ? "Checking…" : "Check the connection"}</button>
-              </div>
-              {#if onOpenAccounts && onGitHub}
-                <div class="line">
-                  <span>Sign in to GitHub again, in Accounts.</span>
-                  <button class="ghost" onclick={onOpenAccounts}>Sign in again</button>
-                </div>
-              {/if}
-              <div class="line">
-                <span>Get the version history from online again. Your files stay as they are.</span>
-                <button class="ghost" onclick={() => void askRepair()} disabled={busy}>{running === "repair" ? "Repairing…" : "Repair…"}</button>
-              </div>
-              <div class="line">
-                <span>If nothing else works, download the online copy again and put your files back on top. The book closes, and a safety folder keeps everything as it is now.</span>
-                <button
-                  class="ghost danger"
-                  onclick={() => void startOver()}
-                  onblur={() => (confirm = cancelInlineConfirm(confirm, "start-over"))}
-                  disabled={busy}
-                >{running === "start-over" ? "Working…" : confirm["start-over"] ? "Really start over?" : "Start over…"}</button>
-              </div>
-            </div>
-          {/if}
         {/if}
+      </section>
+    {/if}
+
+    {#if copyName && situation === "ready"}
+      <section class="fixes" aria-labelledby="online-fixes-title">
+        <h4 id="online-fixes-title">If something isn't working</h4>
+        <div class="list-box">
+          <div class="line">
+            {#if testResult}<span class={testOk ? "ok" : "failed"} role="status">{testResult}</span>
+            {:else}<span>See whether Gutterpress can reach the online copy.{#if backup?.state === "offline"}{" "}A network setting (a proxy or a firewall) can look like being offline.{/if}</span>{/if}
+            <button class="ghost" onclick={() => void testConnection()} disabled={busy || testing}>{testing ? "Checking…" : "Check the connection"}</button>
+          </div>
+          <div class="line">
+            <span>Use another account, or renew a sign-in that stopped working.</span>
+            <button class="ghost" onclick={() => { signInOpen = true; sectionEl?.focus(); }} disabled={busy}>Sign in again</button>
+          </div>
+          <div class="line">
+            <span>Get the version history from online again. Your files stay as they are.</span>
+            <button class="ghost" onclick={() => void askRepair()} disabled={busy}>{running === "repair" ? "Repairing…" : "Repair…"}</button>
+          </div>
+          <div class="line">
+            <span>If nothing else works, download the online copy again and put your files back on top.</span>
+            <button class="ghost danger" onclick={() => (asking = "start-over")} disabled={busy}>{running === "start-over" ? "Working…" : "Start over…"}</button>
+          </div>
+        </div>
       </section>
     {/if}
   {/if}
@@ -605,17 +611,23 @@
   <BackupWizard {projectDir} onClose={() => (wizardOpen = false)} onDone={wizardDone} onFailed={wizardFailed} />
 {/if}
 
-{#if repairAsk}
-  <div class="dlg-backdrop" role="presentation" onclick={() => (repairAsk = false)}></div>
-  <div class="dlg-shell repair-dialog" use:dialogBehavior={{ onClose: () => (repairAsk = false), labelledBy: "repair-title", initialFocus: ".dlg-ghost" }}>
-    <header class="dlg-header"><h2 id="repair-title">Repair the online copy?</h2></header>
+{#if asking}
+  {@const close = () => (asking = null)}
+  <div class="dlg-backdrop" role="presentation" onclick={close}></div>
+  <div class="dlg-shell fix-dialog" use:dialogBehavior={{ onClose: close, labelledBy: "fix-title", initialFocus: ".dlg-ghost" }}>
+    <header class="dlg-header"><h2 id="fix-title">{asking === "repair" ? "Repair the online copy?" : "Start over from the online copy?"}</h2></header>
     <div class="dlg-body">
-      <p>Repair sets this book's version history aside, downloads a fresh copy from the online copy, then puts your current files back on top. Your current files don't change, and you stay on the same draft. Then a version is saved and sent online. A draft that was only on this computer keeps its files and is sent online under its own name.</p>
-      <p class:checking-aside={setAsideLoading}>{setAsideLoading ? "Checking what is only on this computer…" : setAsideText}</p>
+      {#if asking === "repair"}
+        <p>Repair sets this book's version history aside, downloads a fresh copy from the online copy, then puts your current files back on top. Your current files don't change, and you stay on the same draft. Then a version is saved and sent online. A draft that was only on this computer keeps its files and is sent online under its own name.</p>
+        <p class:checking-aside={setAsideLoading}>{setAsideLoading ? "Checking what is only on this computer…" : setAsideText}</p>
+      {:else}
+        <p>Gutterpress downloads the online copy again and puts your files, as they are now, back on top. The book closes when it is done.</p>
+        <p>A safety folder keeps everything as it is now, with the version history on this computer.</p>
+      {/if}
     </div>
     <footer class="dlg-actions">
-      <button class="dlg-ghost" onclick={() => (repairAsk = false)}>Cancel</button>
-      <button class="dlg-primary app-btn-primary" onclick={() => void repair()} disabled={setAsideLoading}>Repair</button>
+      <button class="dlg-ghost" onclick={close}>Cancel</button>
+      <button class="dlg-primary app-btn-primary" onclick={() => void (asking === "repair" ? repair() : startOver())} disabled={asking === "repair" && setAsideLoading}>{asking === "repair" ? "Repair" : "Start over"}</button>
     </footer>
   </div>
 {/if}
@@ -634,6 +646,8 @@
 
   /* The tab's one statement and the button that answers it. */
   .status-head { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 4px 16px; min-height: 36px; }
+  .ok .link { margin-left: 8px; }
+  h4 { margin: 0; font-size: 13px; font-weight: 600; color: var(--app-text); }
   h3 { display: flex; align-items: center; gap: 8px; margin: 0; font-size: 20px; font-weight: 600; line-height: 1.3; color: var(--app-text); }
   h3 span { display: inline-flex; }
   .status-action { display: flex; gap: 8px; }
@@ -643,6 +657,7 @@
   .line { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 8px 14px; }
   .line + .line { border-top: 1px solid var(--app-border-subtle); }
   .line button { flex-shrink: 0; }
+  .fixes { gap: 6px; }
   .fixes button { justify-content: center; min-width: 164px; }
 
   /* Values and switches line up with what changed, in the list above. */
@@ -658,9 +673,9 @@
     .line { flex-direction: column; align-items: flex-start; gap: 8px; }
   }
 
-  .repair-dialog { width: min(480px, 92vw); }
-  .repair-dialog .dlg-actions { padding-top: 12px; }
-  .repair-dialog :global(.dlg-ghost:focus-visible) { outline: 2px solid var(--app-focus-ring); outline-offset: 2px; }
-  .repair-dialog .dlg-body { display: flex; flex-direction: column; gap: 10px; padding: 16px 18px 6px; font-size: 13px; line-height: 1.5; color: var(--app-text-secondary); }
-  .repair-dialog .dlg-body p { margin: 0; }
+  .fix-dialog { width: min(480px, 92vw); }
+  .fix-dialog .dlg-actions { padding-top: 12px; }
+  .fix-dialog :global(.dlg-ghost:focus-visible) { outline: 2px solid var(--app-focus-ring); outline-offset: 2px; }
+  .fix-dialog .dlg-body { display: flex; flex-direction: column; gap: 10px; padding: 16px 18px; font-size: 13px; line-height: 1.5; color: var(--app-text-secondary); }
+  .fix-dialog .dlg-body p { margin: 0; }
 </style>

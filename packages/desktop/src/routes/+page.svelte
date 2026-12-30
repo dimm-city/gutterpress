@@ -73,7 +73,7 @@
   import { buildCanvasBackgroundStyles } from "#lib/iframe-styles.ts";
   import { getPlatform } from "#lib/platform/index.ts";
   import type { ReadLayout, WorkspaceMode } from "#lib/platform/index.ts";
-  import { api, type ClassCatalogEntry, type LocationVariant, type MarkerComponent } from "#lib/api.ts";
+  import { api, type ClassCatalogEntry, type LocationVariant, type MarkerComponent, type OtherSide } from "#lib/api.ts";
   import { buildSourceList } from "#lib/components/config/source-files.ts";
   import { isEditableTarget } from "#lib/a11y.ts";
   import { invalidateDiscoveredProjects } from "#lib/projects-discover-cache.ts";
@@ -352,7 +352,7 @@
   let toast = $state<ToastController | null>(null);
   // Ref to the mounted Book setup so a backup completion can ask its Online
   // copy tab to reload the Version history list. Undefined while Book setup is closed.
-  let settingsViewRef = $state<{ refreshHistory: () => void } | undefined>(undefined);
+  let settingsViewRef = $state<ProjectSettingsView | undefined>(undefined);
   /** The Version history screen, over Book setup: the open draft's, or another draft's (`revision`). */
   let versionsFor = $state<{ revision?: string } | null>(null);
   /**
@@ -486,8 +486,8 @@
   // stay component methods (they touch toast + settingsViewRef.refreshHistory
   // + buffer).
   const syncController = new SyncController({
-    syncChanges: (dir) => api.remote.syncChanges(dir),
-    getLatest: (dir, options) => api.remote.getLatest(dir, options),
+    syncChanges: (dir, choices) => api.remote.syncChanges(dir, choices),
+    getLatest: (dir, choices) => api.remote.getLatest(dir, choices),
     checkUpdates: (dir) => api.remote.checkUpdates(dir),
     mainDraftAhead: (dir) => api.vcs.onlineVersions(dir).then((r) => r.mainDraft?.count ?? 0),
     repair: (dir) => api.remote.repairOnlineBackup(dir),
@@ -500,11 +500,8 @@
     autoBackup: () => settings.current.versionHistory.autoSync,
     getStatus: (dir) => api.sync.getStatus(dir),
     isReader: () => settings.current.workspace.role === "reader",
-    // The combined-files toast's Review button: the Problems list names every
-    // passage with two takes, and each entry opens its file under the
-    // two-takes panel (combined paths come back repo-relative, so the
-    // list is the one place that already knows where each file is).
-    onReviewCombined: () => openProblemsList(),
+    onChoose: () => openOnlineCopy(),
+    onReviewMainDraft: () => openOnlineCopy("drafts", { draft: "main", online: true }),
   });
 
   // Why the book's automatic versions keep failing: only news while they are on.
@@ -589,7 +586,6 @@
     toast: () => toast,
     clearStaleProjectState: () => {
       problems = [];
-      problemsLoaded = false;
       projectComponents = [];
       projectVariants = [];
       projectClasses = [];
@@ -615,7 +611,6 @@
       crashRecovery.reset();
       pendingRecoveryScanDir = null;
       problems = [];
-      problemsLoaded = false;
       projectComponents = [];
       projectVariants = [];
       projectClasses = [];
@@ -990,10 +985,9 @@
 
   // ── Status subscription ─────────────────────────────────────────────────────
   // The host's sync:status channel feeds the sync controller (the status control
-  // and the Online copy tab read it) and carries the converge report —
-  // combined-with-markers files and side-by-side pairs each get a review
-  // toast. A reader gets the latest quietly: files reload, no toasts. Per §8:
-  // runs in the SPA, no lib value imports, all host work through getPlatform().
+  // and the Online tab read it). A reader gets the latest quietly: files
+  // reload, no toasts. Per §8: runs in the SPA, no lib value imports, all host
+  // work through getPlatform().
   onMount(() => {
     const off = getPlatform().onSyncStatus((status) => {
       // Scope to the currently open project.
@@ -1003,9 +997,7 @@
         syncController.noteFilesWritten();
         onSyncFilesChanged();
       }
-      if (readerMode) return;
-      if (status.state === "syncing") identityNoticeArmed = true;
-      syncController.applyConvergeReport(status.combinedFiles, status.keptBothFiles, true);
+      if (!readerMode && status.state === "syncing") identityNoticeArmed = true;
     });
     return () => off?.();
   });
@@ -1094,15 +1086,20 @@
   function openProjectConfig(): void {
     if (!lifecycle.currentDir || lifecycle.sourceMode !== "folder") return;
     projectSettingsTab = "book";
+    projectSettingsBringIn = null;
     projectSettingsOpen = true;
   }
 
   // Book setup opens on Book; the status control sends writers to its Online
   // tab, and the draft picker (Manage drafts…) to its Drafts tab.
   let projectSettingsTab = $state<"book" | "extensions" | "drafts" | "online-copy">("book");
-  function openOnlineCopy(tab: "drafts" | "online-copy" = "online-copy"): void {
+  /** With `bringIn`, Drafts shows what that draft has that the open one has not. */
+  let projectSettingsBringIn = $state<OtherSide | null>(null);
+  function openOnlineCopy(tab: "drafts" | "online-copy" = "online-copy", bringIn: OtherSide | null = null): void {
+    if (projectSettingsOpen) return settingsViewRef?.show(tab, bringIn);
     openProjectConfig();
     projectSettingsTab = tab;
+    projectSettingsBringIn = bringIn;
   }
   // A failed extension download's toast sends writers to Extensions, where the
   // row's Install button retries it.
@@ -1872,10 +1869,8 @@
   // toolbar with an errors+warnings count badge.
   let problemsOpen = $state(false);
   let problems = $state<ProblemEntry[]>([]);
-  /** The first lint of this book has come back, so its count of two takes is the truth. */
-  let problemsLoaded = $state(false);
   /** Passages with two takes waiting for a decision (the status bar's "to decide"). */
-  const decideCount = $derived(problems.filter((p) => p.source === "source.sync.merge-markers").length);
+  const decideCount = $derived(problems.filter((p) => p.source === "source.sync.merge-markers" && p.severity === "error").length);
   /** Findings from the last export (see the `buildPdf` wrapper above). */
   let buildProblemEntries = $state<ProblemEntry[]>([]);
   let problemsLoading = $state(false);
@@ -1953,7 +1948,6 @@
         // The project may have changed while the lint was in flight.
         if (lifecycle.currentDir === dir) {
           problems = entries;
-          problemsLoaded = true;
           problemsError = null;
         }
       })
@@ -1963,7 +1957,6 @@
         // distinct error state instead of silently clearing to [].
         if (lifecycle.currentDir === dir) {
           problems = [];
-          problemsLoaded = false;
           problemsError = "We couldn't check your book this time.";
         }
       })
@@ -3487,7 +3480,6 @@
     decide={decideCount}
     savePhase={editorSavePhase === "error" && !shownSaveError ? "clean" : editorSavePhase}
     saveError={shownSaveError}
-    problemsLoaded={problemsLoaded}
     autoSave={settings.current.versionHistory.autoSave}
     {forceSaving}
     forceSyncing={syncController.forceSyncing}
@@ -3574,6 +3566,7 @@
     projectDir={lifecycle.currentDir}
     repoRoot={projectSession.repoRoot}
     initialTab={projectSettingsTab}
+    initialBringIn={projectSettingsBringIn}
     {toast}
     triggerEl={projectSettingsBtnEl}
     onClose={closeProjectSettings}
@@ -3583,15 +3576,14 @@
     onProjectFilesChanged={onSnapshotRestored}
     backup={syncController.backup}
     {versionsProblem}
-    onBackUpNow={() => syncController.handleForceSync()}
-    onGetLatest={() => syncController.handleGetLatest()}
-    onBringInMainDraft={() => syncController.handleGetLatest(true)}
+    onBackUpNow={(choices) => syncController.handleForceSync(choices)}
+    onGetLatest={(choices) => syncController.handleGetLatest(choices)}
+    beforeChange={() => leaveEditorBuffer()}
     onRepair={() => syncController.handleRepair()}
     onBrowseVersions={(revision) => (versionsFor = { revision })}
     onCloseBook={() => lifecycle.stopPreview()}
-    decide={decideCount}
+    passages={decideCount}
     onReviewDecisions={() => { closeProjectSettings(); openProblemsList(); }}
-    onOpenAccounts={() => (accountsOpen = true)}
   />
 {/if}
 {#if versionsFor && lifecycle.currentDir}

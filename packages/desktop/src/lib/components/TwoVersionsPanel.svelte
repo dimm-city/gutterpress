@@ -2,8 +2,9 @@
   /**
    * TwoVersionsPanel — one decision at a time (#407).
    *
-   * After getting the latest changes kept two takes of a passage (yours and
-   * the online copy's), the file holds both inside marker lines. This card
+   * Gutterpress up to 0.11.31 wrote a passage changed both here and online into
+   * the file twice, inside marker lines, and a book can still hold some (now
+   * Book setup → Online asks before anything is combined). This card
    * sits above the editor and asks ONE question about ONE passage: which take
    * to keep. Three buttons answer it; a
    * count with arrows moves to the other passages; the editor (and, through
@@ -19,12 +20,8 @@
    */
   import { onMount, tick } from "svelte";
   import Icon from "#lib/components/Icon.svelte";
-  import {
-    differOnlyInSpacing,
-    markDifferences,
-    type TwoVersionsBlock,
-    type TwoVersionsChoice,
-  } from "#lib/editor/two-versions.ts";
+  import TwoTakes from "#lib/components/TwoTakes.svelte";
+  import type { TwoVersionsBlock, TwoVersionsChoice } from "#lib/editor/two-versions.ts";
 
   let {
     blocks,
@@ -53,17 +50,10 @@
   const block = $derived(blocks[index]);
   const noun = $derived(isCss ? "rule" : "passage");
 
-  /** Display text for one side: the merge's trailing line break is not content. */
+  /** One side's text: the merge's trailing line break is not content. */
   function sideText(s: string): string {
     return s.replace(/\r?\n$/, "");
   }
-
-  // Two texts that look the same are the hard case: say so when only
-  // spacing differs, and mark the words that differ when the compare is open.
-  const spacingOnly = $derived(!!block && differOnlyInSpacing(block.yours, block.online));
-  const runs = $derived.by(() =>
-    compareOpen && block ? markDifferences(sideText(block.yours), sideText(block.online)) : null,
-  );
 
   /**
    * Button labels that say what will happen. When one side is empty (the
@@ -126,9 +116,6 @@
         </span>
       {/if}
     </p>
-    {#if spacingOnly}
-      <p class="tv-note">The two takes differ only in spacing or line breaks — either one reads the same.</p>
-    {/if}
     <div class="tv-actions">
       <button class="tv-btn" bind:this={firstButton} onclick={() => void choose("yours")}>{labels.yours}</button>
       <button class="tv-btn" onclick={() => void choose("online")}>{labels.online}</button>
@@ -141,25 +128,7 @@
       </button>
     </div>
     {#if compareOpen}
-      <div class="tv-columns" class:stacked={isCss}>
-        <div class="tv-col">
-          <div class="tv-col-label" id="tv-yours">Your take</div>
-          {#if sideText(block.yours)}
-            <!-- One line: inside <pre>, whitespace between runs would be text. -->
-            <pre class="tv-text" class:mono={isCss} aria-labelledby="tv-yours">{#each runs?.yours ?? [] as run}{#if run.changed}<mark>{run.text}</mark>{:else}{run.text}{/if}{/each}</pre>
-          {:else}
-            <p class="tv-empty" aria-labelledby="tv-yours">Nothing — your take has no text here.</p>
-          {/if}
-        </div>
-        <div class="tv-col">
-          <div class="tv-col-label" id="tv-online">Online take</div>
-          {#if sideText(block.online)}
-            <pre class="tv-text" class:mono={isCss} aria-labelledby="tv-online">{#each runs?.online ?? [] as run}{#if run.changed}<mark>{run.text}</mark>{:else}{run.text}{/if}{/each}</pre>
-          {:else}
-            <p class="tv-empty" aria-labelledby="tv-online">Nothing — the online take has no text here.</p>
-          {/if}
-        </div>
-      </div>
+      <TwoTakes yours={block.yours} online={block.online} labels={{ yours: "Your take", online: "Online take" }} {isCss} />
     {/if}
   {/if}
 </section>
@@ -269,68 +238,5 @@
   .tv-link:hover {
     color: var(--app-link-hover);
     text-decoration: underline;
-  }
-  .tv-columns {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 8px;
-  }
-  .tv-columns.stacked {
-    flex-direction: column;
-  }
-  /* Stacked, each text takes its own height; the basis is for columns only. */
-  .tv-columns.stacked .tv-col {
-    flex: 0 0 auto;
-  }
-  .tv-col {
-    flex: 1 1 13rem;
-    min-width: 0;
-    display: flex;
-    flex-direction: column;
-    gap: 4px;
-  }
-  .tv-col-label {
-    font-size: 12px;
-    font-weight: 600;
-    color: var(--app-text-muted);
-  }
-  .tv-text,
-  .tv-empty {
-    margin: 0;
-    padding: 6px 10px;
-    border: 1px solid var(--app-border);
-    border-radius: 6px;
-    background: var(--app-surface-sunken);
-    font: inherit;
-    line-height: 1.45;
-    /* About ten lines, then the column scrolls: the whole text is in the
-       editor below and rendered in the preview. */
-    max-height: calc(1.45em * 10 + 12px);
-    overflow: auto;
-    white-space: pre-wrap;
-    overflow-wrap: anywhere;
-  }
-  /* The words only this side has. */
-  .tv-text mark {
-    background: var(--app-warning-bg);
-    color: inherit;
-    border-bottom: 2px solid var(--app-warning-border);
-    border-radius: 2px;
-  }
-  .tv-note {
-    margin: 0;
-    font-size: 12px;
-    color: var(--app-text-secondary);
-  }
-  /* Stylesheet rules keep their lines; the column scrolls sideways. */
-  .tv-text.mono {
-    font-family: var(--app-font-mono);
-    font-size: 12px;
-    white-space: pre;
-    overflow-wrap: normal;
-  }
-  .tv-empty {
-    color: var(--app-text-muted);
-    font-style: italic;
   }
 </style>

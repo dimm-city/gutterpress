@@ -31,9 +31,7 @@ line identifies the operation to investigate. Do not infer success from silence.
 | `fetch` | Connectivity, HTTP status, authentication, downloaded objects |
 | `merge`, `merge-base` | Original Git error and its affected paths; common history |
 | `read-conflict-blobs` | A required historical file could not be read; inspect the original code and object ID |
-| `write-conflict-file`, `delete-conflict-file`, `snapshot-equalized` | Preparing conflicting files while retaining both versions in history |
-| `checkout`, `rollback` | Late edits or filesystem failures; whether the branch was restored after checkout refused |
-| `restore-conflict-file`, `snapshot-restored` | Restoring kept versions after merge |
+| `checkout` | Late edits or filesystem failures. The files are written first and the draft moves last, so a pass that stops here leaves the draft where it was |
 | `compare-trees`, `merged-ref` | Reading the resulting commit and its metadata |
 | `push` | GitHub/remote rejection, permissions, network failure, or a non-fast-forward race |
 
@@ -48,6 +46,8 @@ support information; the log is not an anonymous report.
 
 - `snapshot=none` means this attempt did not create a new snapshot. Older local
   commits may still need uploading.
+- `status=needs-choice` is not a failure: the same passage or picture changed on both
+  sides, and nothing was changed or sent. The author chooses on the Online tab.
 - A pull-only result can leave local commits waiting for the scheduled push.
   Look for `push=false` and `push deferred`.
 - Repeated `sync pass 1/3` entries are separate attempts. Only a non-fast-forward

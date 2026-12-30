@@ -26,7 +26,7 @@ export const POST: RequestHandler = defineRoute<{ projectDir: string; id: string
       id: body.id,
       ...(await gitIdentityArgs()),
     });
-    if (restored.backupId) getHostServices().vcs.refreshOnlineStatus?.(body.projectDir);
+    getHostServices().vcs.refreshOnlineStatus?.(body.projectDir);
     return restored;
   },
   onError: (e) => friendlyVcsError(e, 'vcs/restore-snapshot'),

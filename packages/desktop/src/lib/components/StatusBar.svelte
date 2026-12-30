@@ -47,7 +47,6 @@
     /** Passages with two takes (counted from the Problems list). */
     decide = 0,
     /** The Problems list has loaded, so its count beats a host count that may be stale. */
-    problemsLoaded = false,
     /** Current save phase from the editor buffer. */
     savePhase = "clean" as "clean" | "dirty" | "saving" | "error",
     /** Why the last save failed, when the editor said. */
@@ -109,7 +108,6 @@
     remoteNeeds?: "sign-in" | "own-tools" | null;
     checked?: boolean;
     decide?: number;
-    problemsLoaded?: boolean;
     savePhase?: "clean" | "dirty" | "saving" | "error";
     saveError?: string | null;
     autoSave?: boolean;
@@ -168,7 +166,6 @@
       remoteNeeds,
       checked,
       decide,
-      problemsLoaded,
       saveKey,
       updatesAvailable,
       backingUp: forceSyncing,
@@ -189,7 +186,6 @@
     if (refocus) statusBtn?.focus();
   }
   const busy = $derived(forceSyncing || gettingLatest || forceSaving);
-  const draftBusy = $derived(busy || backup?.state === "syncing" || switchPaused);
 
   /** A popover button: close the panel, focus back on the status control, then act. */
   function run(id: StatusActionId): void {
@@ -257,7 +253,7 @@
     {#if showStatus && canSwitchDrafts && projectDir}
       <span class="divider" aria-hidden="true"></span>
       {#key projectDir}
-        <DraftPicker {projectDir} disabled={draftBusy}
+        <DraftPicker {projectDir} disabled={switchPaused}
           beforeChange={() => onBeforeDraftChange?.() ?? Promise.resolve(false)}
           onChanged={(dir) => onDraftChanged?.(dir)} onManage={() => onOpenBackup?.("drafts")} />
       {/key}

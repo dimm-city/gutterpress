@@ -436,20 +436,15 @@ test("a failed push-due pass leaves the push window armed — the next tick retr
   expect([pushFlagOf(h, 0), pushFlagOf(h, 1)]).toEqual([true, true]);
 });
 
-test("a pull-only pass that combined files forwards the converge report on its emit", async () => {
-  const h = makeHarness({
-    syncProject: () => ({
-      status: "up-to-date",
-      filesChanged: true,
-      combinedFiles: ["chapter-01.md"],
-      keptBothFiles: [{ path: "cover.png", onlinePath: "cover.online.png" }],
-    }),
-  });
+test("a pass that needs the author's choice says how many files, and leaves the push due", async () => {
+  const T0 = 1_700_000_000_000;
+  const h = makeHarness({ syncProject: () => ({ status: "needs-choice", message: "", files: [{ path: "chapter-01.md" }, { path: "cover.png" }] }) });
+  h.setClock(T0);
   await h.orch.run(DIR);
-  await tick();
-  const done = h.emitted.find((e) => e.state === "synced");
-  expect(done?.combinedFiles).toEqual(["chapter-01.md"]);
-  expect(done?.keptBothFiles).toEqual([{ path: "cover.png", onlinePath: "cover.online.png" }]);
+  expect(h.emitted.at(-1)).toMatchObject({ state: "unsent", decide: 2 });
+  h.setClock(T0 + 2 * 60_000);
+  await h.orch.run(DIR);
+  expect([pushFlagOf(h, 0), pushFlagOf(h, 1)]).toEqual([true, true]);
 });
 
 // ── The exit pass (project close / app quit) ─────────────────────────────────
@@ -558,18 +553,17 @@ test("background sync errors include the technical log path", async () => {
 // "synced" means the online copy has every version this computer has. A
 // pull-only pass that held the push says "unsent" instead.
 
-test("a pull-only pass that held the push emits 'unsent', converge extras still forwarded", async () => {
+test("a pull-only pass that held the push emits 'unsent', and that files changed", async () => {
   const h = makeHarness({
     syncProject: () => ({
       status: "up-to-date",
       pushDeferred: true,
       filesChanged: true,
-      combinedFiles: ["chapter-01.md"],
     }),
   });
   await h.orch.run(DIR);
   expect(h.emitted.map((e) => e.state)).toEqual(["syncing", "unsent"]);
-  expect(h.emitted[1]).toMatchObject({ filesChanged: true, combinedFiles: ["chapter-01.md"] });
+  expect(h.emitted[1]).toMatchObject({ filesChanged: true });
 });
 
 test("'up-to-date' without a held push and a sending pass both emit 'synced'", async () => {
@@ -786,20 +780,18 @@ test("scheduleInitialSync emits the local answer immediately and starts the pass
   h.orch.cancelAll();
 });
 
-test("a finished pass carries source 'network', the unsent count, and the files to decide, and keeps the answer", async () => {
+test("a finished pass carries source 'network', and the unsent count, and keeps the answer", async () => {
   const h = makeHarness({
     openRevision: { where: "online", notBackedUp: true },
     behind: true,
     syncProject: () => ({
       status: "up-to-date",
       pushDeferred: true,
-      combinedFiles: ["a.md", "b.md"],
-      keptBothFiles: [{ path: "c.png", onlinePath: "c.online.png" }],
     }),
   });
   await h.orch.run(DIR);
   const done = h.emitted.at(-1)!;
-  expect(done).toMatchObject({ state: "unsent", source: "network", ahead: 2, behind: true, decide: 3 });
+  expect(done).toMatchObject({ state: "unsent", source: "network", ahead: 2, behind: true });
   expect(h.saved).toEqual([[DIR, { state: "unsent", at: done.lastSyncAt!, ahead: 2 }]]);
 });
 

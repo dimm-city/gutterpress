@@ -66,9 +66,9 @@ describe("a Reader's status bar and online copy", () => {
     expect(page).toMatch(/<StatusBar[\s\S]*?\{readerMode\}[\s\S]*?\/>/);
   });
 
-  test("hears no online toast: no new-changes prompt, no combined-passage toast", () => {
+  test("hears no online toast: no new-changes prompt, no prompt to choose", () => {
     expect(page).toContain('isReader: () => settings.current.workspace.role === "reader"');
-    expect(page).toMatch(/if \(readerMode\) return;\s*if \(status\.state === "syncing"\) identityNoticeArmed = true;\s*syncController\.applyConvergeReport/);
+    expect(page).toContain('if (!readerMode && status.state === "syncing") identityNoticeArmed = true;');
   });
 });
 

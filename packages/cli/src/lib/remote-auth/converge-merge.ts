@@ -41,10 +41,10 @@ import { onlineSiblingPath } from "./sync-messages.ts";
 import { ONLINE_VERSION_LABEL, YOUR_VERSION_LABEL } from "../two-versions-markers.ts";
 
 import { moveDraftToVersion } from "../source-provider.ts";
-import type { FileChoice, GitCache } from "./sync-types.ts";
+import type { FileChoice, GitCache, Keep } from "./sync-types.ts";
 import type { LogData } from "./operation-log.ts";
 
-export type { FileChoice };
+export type { FileChoice, Keep };
 
 export interface ConvergeResult {
   /** The draft's version afterwards: the merge, the other side's version, or the one it already had. */
@@ -72,9 +72,11 @@ const LINEBREAKS = /^.*(\r?\n|$)/gm;
  * One text from two: passages only one side changed merge as git's own driver
  * does. A passage both changed keeps BOTH takes between markers, for the review
  * that lets the author pick; `clashes` counts those, and a text with any is
- * never written into the book. With `keep` those passages are one side's.
+ * never written into the book. With `keep`, each such passage (by its place
+ * among them) is what the author picked: one side's, or yours and then the
+ * online one with a blank line between, so two paragraphs stay two.
  */
-export function mergeWithMarkers(base: string, ours: string, theirs: string, keep?: "mine" | "online"): { text: string; clashes: number } {
+export function mergeWithMarkers(base: string, ours: string, theirs: string, keep?: (passage: number) => Keep | undefined): { text: string; clashes: number } {
   const lines = (s: string) => s.match(LINEBREAKS) ?? [];
   // A side that ends the file without a line break would run into the
   // separator ("…last words=======") and leave a family nothing can read
@@ -88,11 +90,18 @@ export function mergeWithMarkers(base: string, ours: string, theirs: string, kee
   for (const item of diff3Merge(lines(ours), lines(base), lines(theirs))) {
     if (item.ok) text += item.ok.join("");
     if (item.conflict) {
+      const [mine, online] = [item.conflict.a, item.conflict.b];
+      const kept = keep?.(clashes);
       clashes++;
-      if (keep) text += (keep === "mine" ? item.conflict.a : item.conflict.b).join("");
-      else text +=
-        `<<<<<<< ${YOUR_VERSION_LABEL}\n${onItsOwnLine(item.conflict.a)}=======\n` +
-        `${onItsOwnLine(item.conflict.b)}>>>>>>> ${ONLINE_VERSION_LABEL}\n`;
+      if (kept === "mine") text += mine.join("");
+      else if (kept === "online") text += online.join("");
+      else if (kept === "both") {
+        const breakLine = mine.concat(online).some((l) => l.endsWith("\r\n")) ? "\r\n" : "\n";
+        const first = mine.join("").trimEnd();
+        text += first && online.join("").trim() ? first + breakLine + breakLine + online.join("").replace(/^[\r\n]+/, "") : (first ? mine : online).join("");
+      } else text +=
+        `<<<<<<< ${YOUR_VERSION_LABEL}\n${onItsOwnLine(mine)}=======\n` +
+        `${onItsOwnLine(online)}>>>>>>> ${ONLINE_VERSION_LABEL}\n`;
     }
   }
   return { text, clashes };
@@ -148,18 +157,15 @@ async function mergeFolder(run: MergeRun, folder: string, ours: Entry, base: Ent
 async function mergeEntry(run: MergeRun, filepath: string, ours: Entry, base: Entry, theirs: Entry): Promise<{ entry: Entry; online?: Entry }> {
   if (run.chosen.includes(filepath)) {
     const use = run.use(filepath, ours, theirs);
-    if (use === undefined) {
-      run.undecided.push(filepath);
-      return { entry: ours };
-    }
     if (use === "both") return { entry: ours, online: theirs };
-    if (use === "mine" || use === "online") {
+    if (use !== undefined) {
       // Where a text clashes, the choice is about those passages, and what doesn't clash still lands.
-      const both = !same(base, ours) && !same(base, theirs) ? await combineEntries(run, filepath, ours, base, theirs, use) : null;
-      return { entry: both?.clashes ? both.entry : use === "mine" ? ours : theirs };
+      const both = !same(base, ours) && !same(base, theirs) ? await combineEntries(run, filepath, ours, base, theirs, (i) => (typeof use === "string" ? use : use[i])) : null;
+      if (typeof use === "string") return { entry: both?.clashes ? both.entry : use === "mine" ? ours : theirs };
+      if (both?.clashes === use.length) return { entry: both.entry };
     }
-    const oid = await git.writeBlob({ fs, dir: run.dir, blob: new TextEncoder().encode(use.text) });
-    return { entry: { mode: "100644", type: "blob", path: "", ...(ours ?? theirs), oid } };
+    run.undecided.push(filepath);
+    return { entry: ours };
   }
   const folders = folderOrNothing(ours) && folderOrNothing(theirs);
   const chosenInside = folders && run.chosen.some((p) => p.startsWith(`${filepath}/`));
@@ -181,7 +187,7 @@ async function mergeEntry(run: MergeRun, filepath: string, ours: Entry, base: En
 }
 
 /** Two versions of a file as one text ({@link combineFiles}), saved; null when they can't be combined. */
-async function combineEntries(run: MergeRun, filepath: string, ours: Entry, base: Entry, theirs: Entry, keep?: "mine" | "online"): Promise<{ entry: TreeEntry; clashes: number } | null> {
+async function combineEntries(run: MergeRun, filepath: string, ours: Entry, base: Entry, theirs: Entry, keep?: (passage: number) => Keep | undefined): Promise<{ entry: TreeEntry; clashes: number } | null> {
   if (!ours || !theirs || !isPlainFile(ours) || !isPlainFile(theirs)) return null;
   const { dir, cache } = run;
   run.onStep("read-conflict-blobs", { filepath });
@@ -198,7 +204,7 @@ async function combineEntries(run: MergeRun, filepath: string, ours: Entry, base
  * null when it can only be kept or replaced whole. Added on both sides
  * (`base` null): nothing shared to compare with, so all of it differs.
  */
-export function combineFiles(filepath: string, mine: Uint8Array, base: Uint8Array | null, online: Uint8Array, keep?: "mine" | "online"): { text: string; clashes: number } | null {
+export function combineFiles(filepath: string, mine: Uint8Array, base: Uint8Array | null, online: Uint8Array, keep?: (passage: number) => Keep | undefined): { text: string; clashes: number } | null {
   const [ours, was, theirs] = [mine, base ?? new Uint8Array(), online].map((bytes) => mergeableText(filepath, bytes));
   return ours == null || was == null || theirs == null ? null : mergeWithMarkers(was, ours, theirs, keep);
 }

@@ -6,8 +6,9 @@
  * the status emit, the clock, the watched-dir guard, and the operation-log
  * path — is INJECTED via `deps`, so tests drive it with fakes.
  *
- * Sync ALWAYS converges, so there is no conflict latch or per-kind recovery
- * routing. The class owns:
+ * Changes that can't be combined by themselves wait for the author
+ * (`needs-choice`): every pass says so again until they choose, so there is no
+ * latch here. The class owns:
  *
  *   - the single-flight + runAgain guards and the periodic safety interval;
  *   - the PUSH CADENCE gate: every tick calls
@@ -20,9 +21,9 @@
  *     the default cadence, whatever "Back up online automatically" says, and
  *     never send — no push window, no exit pass. Their events still emit (the
  *     renderer reloads on `filesChanged`); the UI shows them nothing;
- *   - outcome → ambient status mapping (no conflict arm; the converge
- *     report — combinedFiles/keptBothFiles — rides on the payload; "synced"
- *     only when nothing is left to send, "unsent" when versions wait);
+ *   - outcome → ambient status mapping ("synced" only when nothing is left to
+ *     send, "unsent" when versions wait, with `decide` when they wait for the
+ *     author's choice);
  *   - the same "unsent"/"synced" report, from refs alone, for a book whose
  *     automatic backing up is off (`reportUnsent`).
  *
@@ -32,7 +33,7 @@
 import { operationLogSlug } from "../recovery-paths";
 import { gitIdentityFrom, type GitIdentityArgs, type GitIdentitySettings } from "../git-identity";
 import type { WorkspaceRole } from "../../src/lib/platform/shared-types";
-import type { KeptBothFile, SyncOutcome, TokenStore } from "gutterpress";
+import type { SyncOutcome, TokenStore } from "gutterpress";
 
 type LibModule = typeof import("gutterpress");
 
@@ -120,14 +121,10 @@ export interface SyncStatusPayload {
   behind?: boolean;
   /** On a draft other than the Main draft: versions the online Main draft has that this draft has not (#524). */
   fromMain?: number;
-  /** Files that need the author's decision (combined with markers, or kept as a pair). */
+  /** Files changed in the same place here and online: nothing is combined or sent until the author chooses. */
   decide?: number;
   /** True when the completed sync changed files in the local worktree. */
   filesChanged?: boolean;
-  /** Files whose text now holds BOTH versions inside git conflict markers. */
-  combinedFiles?: string[];
-  /** Files kept as a pair: ours at `path`, the online one at `onlinePath`. */
-  keptBothFiles?: KeptBothFile[];
 }
 
 /** The last answer a pass gave for a book, kept between launches so the next open can show it at once. */
@@ -419,16 +416,13 @@ export class AutoSyncOrchestrator {
       this.lastPushAt.set(dir, this.deps.now());
     }
 
-    // Map outcome → ambient status emit. There is no conflict arm — sync
-    // always converges; the converge report rides on the payload.
+    // Map outcome → ambient status emit.
     let payload: SyncStatusPayload;
     switch (outcome.status) {
       // "synced" means the online copy has every version this computer has: a
       // pass that sent them, or found nothing to send. A pull-merge-only pass
       // lands on `up-to-date` and, when it held the push (`pushDeferred`),
-      // says "unsent" instead. It CAN also have combined files (both sides
-      // moved), so the converge report is forwarded from either — keeping them
-      // one arm is what stops the next field being added to only one of them.
+      // says "unsent" instead.
       case "synced":
       case "up-to-date":
         payload = {
@@ -436,12 +430,18 @@ export class AutoSyncOrchestrator {
           projectDir: dir,
           lastSyncAt: completedAt,
           ...(outcome.filesChanged ? { filesChanged: true } : {}),
-          ...(outcome.combinedFiles && outcome.combinedFiles.length > 0
-            ? { combinedFiles: outcome.combinedFiles }
-            : {}),
-          ...(outcome.keptBothFiles && outcome.keptBothFiles.length > 0
-            ? { keptBothFiles: outcome.keptBothFiles }
-            : {}),
+        };
+        break;
+
+      // Nothing was combined or sent; the push window stays armed, so the
+      // first pass after the author chose sends it all.
+      case "needs-choice":
+        payload = {
+          state: "unsent",
+          projectDir: dir,
+          lastSyncAt: completedAt,
+          decide: outcome.files.length,
+          ...(outcome.filesChanged ? { filesChanged: true } : {}),
         };
         break;
 
@@ -510,9 +510,9 @@ export class AutoSyncOrchestrator {
 
   /**
    * Emit a finished pass's status with the contract extras (`source: "network"`,
-   * the unsent count, whether the online copy is ahead, how many files need a
-   * decision) and keep the answer for the next launch. The counts come from refs
-   * on disk, so this adds no network time.
+   * the unsent count, whether the online copy is ahead) and keep the answer for
+   * the next launch. The counts come from refs on disk, so this adds no network
+   * time.
    */
   private async emitPass(dir: string, lib: LibModule, payload: SyncStatusPayload): Promise<void> {
     const full: SyncStatusPayload = { ...payload, source: "network" };
@@ -529,8 +529,6 @@ export class AutoSyncOrchestrator {
         // The counts are a nicety; the state itself stands.
       }
     }
-    const decide = (payload.combinedFiles?.length ?? 0) + (payload.keptBothFiles?.length ?? 0);
-    if (decide > 0) full.decide = decide;
     this.deps.emit(full);
     // Only a pass that reached the online copy updates what the next launch
     // shows; a failed one leaves the last good answer and its time alone.

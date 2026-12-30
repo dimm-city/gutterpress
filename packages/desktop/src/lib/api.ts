@@ -65,8 +65,11 @@ export type {
   VersionEntry,
   OnlineVersionEntry,
   MainDraftAhead,
-  ComparedFile,
-  OnlineComparison,
+  FileChoice,
+  ReviewFile,
+  OtherSide,
+  Keep,
+  OnlineReview,
   VersionChanges,
   VersionFileChange,
   CompareBase,
@@ -100,7 +103,10 @@ import type {
   VersionEntry,
   OnlineVersionEntry,
   MainDraftAhead,
-  OnlineComparison,
+  FileChoice,
+  ReviewFile,
+  OtherSide,
+  OnlineReview,
   VersionChanges,
   CompareBase,
   RevisionList,
@@ -760,12 +766,24 @@ export const api = {
         reason?: 'no-remote' | 'auth' | 'not-found' | 'offline';
         checkedAt?: string | null;
       }>('/api/vcs/online-versions', { projectDir, ...options }),
-    /** This computer beside the online copy, by file: what would be sent and what would come in. */
-    onlineCompare: (projectDir: string, options?: { maxAgeMs?: number }) =>
-      post<OnlineComparison>('/api/vcs/online-compare', { projectDir, ...options }),
-    /** One file's text online beside its text on this computer now. */
-    onlineCompareFile: (projectDir: string, path: string) =>
-      post<{ binary: true } | { binary: false; online: string; here: string }>('/api/vcs/online-compare-file', { projectDir, path }),
+    /** The open draft beside its online copy, by file: what would be sent, what would come in, what needs a choice. */
+    reviewOnline: (projectDir: string, options?: { maxAgeMs?: number }) =>
+      post<OnlineReview>('/api/vcs/review-online', { projectDir, ...options }),
+    /** What another draft has that the open one has not, by file. */
+    reviewDraft: (projectDir: string, other: OtherSide) =>
+      post<ReviewFile[]>('/api/vcs/review-draft', { projectDir, ...other }),
+    /** One file's text here and on the other side; `combined` where both changed it, with each clashing passage as two takes. */
+    reviewFile: (projectDir: string, path: string, other: OtherSide) =>
+      post<{ binary: true } | { binary: false; mine: string; theirs: string; combined?: string }>('/api/vcs/review-file', { projectDir, path, ...other }),
+    /** The address of a picture as one side has it. `id` names its content, so a changed picture is loaded again. */
+    reviewPictureUrl: (projectDir: string, path: string, side: 'mine' | 'theirs', id: string, other: OtherSide): string =>
+      `/api/vcs/review-picture?${new URLSearchParams({ projectDir, path, side, id, ...(other.draft ? { draft: other.draft } : {}), ...(other.online ? { online: '1' } : {}) })}`,
+    /** Undo the changes to `files` that are not online yet; pass the answer's `before` as `from` to bring them back. */
+    putFilesBack: (projectDir: string, files: string[], from?: string) =>
+      post<{ before: string }>('/api/vcs/put-files-back', { projectDir, files, ...(from ? { from } : {}) }),
+    /** Bring another draft's work into the open one, with what the author chose. */
+    bringInDraft: (projectDir: string, other: OtherSide, choices: FileChoice[]) =>
+      post<{ status: 'done'; filesChanged: boolean } | { status: 'needs-choice'; files: string[] }>('/api/vcs/bring-in-draft', { projectDir, ...other, choices }),
     /** The files one version changed, each with a plain hint; `more` beyond the ones listed (#408). */
     versionChanges: (projectDir: string, id: string) =>
       post<VersionChanges>('/api/vcs/version-changes', { projectDir, id }),
@@ -807,6 +825,9 @@ export const api = {
     /** Rename a revision; an online one is renamed in the online copy too (#448). */
     renameRevision: (projectDir: string, from: string, to: string) =>
       post<{ current: string | null; name: string }>('/api/vcs/rename-revision', { projectDir, from, to }),
+    /** How many versions deleting a revision would lose for good: on this computer only, and everywhere. */
+    versionsLost: (projectDir: string, name: string) =>
+      post<{ here: number; everywhere: number }>('/api/vcs/versions-lost', { projectDir, name }),
     /** Delete a revision that is not open (#448). Without `discard`, a revision holding versions
      *  found nowhere else is not deleted: the result says how many would be lost. */
     deleteRevision: (projectDir: string, name: string, options?: { everywhere?: boolean; discard?: boolean }) =>
@@ -888,19 +909,13 @@ export const api = {
     forgeTokenUrl: (host: string) =>
       post<string | null>('/api/remote/forge-token-url', { host }),
 
-    /** Sync / Back up now: get the latest from the online copy, then back up. */
-    syncChanges: (projectDir: string, message?: string) =>
-      post<SyncOutcome>('/api/remote/sync', {
-        projectDir,
-        ...(message ? { message } : {}),
-      }),
+    /** Send now: get the latest from the online copy, then send. `choices`: what the author chose for files changed in both places. */
+    syncChanges: (projectDir: string, choices?: FileChoice[]) =>
+      post<SyncOutcome>('/api/remote/sync', { projectDir, choices }),
 
-    /**
-     * "Get latest": the same pass with `push: false`: fetch and merge the online changes; never sends.
-     * `bringInMainDraft`: also combine the online Main draft into the open draft ("Bring them in", #524).
-     */
-    getLatest: (projectDir: string, options?: { bringInMainDraft?: boolean }) =>
-      post<SyncOutcome>('/api/remote/sync', { projectDir, push: false, ...(options?.bringInMainDraft ? { bringInMainDraft: true } : {}) }),
+    /** "Get latest": the same pass with `push: false`: fetch and merge the online changes; never sends. */
+    getLatest: (projectDir: string, choices?: FileChoice[]) =>
+      post<SyncOutcome>('/api/remote/sync', { projectDir, push: false, choices }),
 
     /** Whether the book's branch has moved online (reads refs only; never throws). */
     checkUpdates: (projectDir: string) =>

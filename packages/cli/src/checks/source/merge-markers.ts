@@ -1,14 +1,14 @@
 /**
  * Merge-marker check — makes an unfinished combine VISIBLE before it prints.
  *
- * When a sync finds a passage edited both here and online, the converge merge
- * (lib/remote-auth/converge-merge.ts) keeps BOTH versions in the file inside
- * standard git conflict markers, and keeps both copies of an uncombinable file
- * as a `name.online.ext` sibling. That is deliberate — sync never blocks — but
- * until this check the only signal was a transient toast: the marker lines are
- * valid markdown (`=======` is setext-heading syntax), so the preview quietly
- * renders the writer's paragraph as a chapter-sized heading, the Problems
- * panel says nothing, and a build/export completes and PRINTS the garbage.
+ * Up to 0.11.31 a sync that found a passage edited both here and online wrote
+ * BOTH versions into the file inside standard git conflict markers. It asks the
+ * author now, but books still hold such passages, and the marker lines are
+ * valid markdown (`=======` is setext-heading syntax): without this check the
+ * preview quietly renders the writer's paragraph as a chapter-sized heading,
+ * the Problems panel says nothing, and a build/export completes and PRINTS the
+ * garbage. An author who keeps both copies of a file that can't be combined
+ * gets a `name.online.ext` sibling, reported here until one of them goes.
  *
  * Running the detection AS A CHECK is what closes that gap, exactly like
  * layout-markers.ts: no new IPC, no new UI — the desktop's `/api/lint/project`

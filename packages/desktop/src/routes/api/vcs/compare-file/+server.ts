@@ -1,6 +1,7 @@
 import { error } from '@sveltejs/kit';
 import { friendlyVcsError } from '../../../../../electron/server-bridge/friendly-errors';
 import { defineRoute, loadLib, requireProjectDir } from '../../_lib/route';
+import { requireBookFile } from '../../_lib/review';
 import type { CompareBase } from '#lib/platform/shared-types.ts';
 import type { RequestHandler } from './$types';
 
@@ -17,11 +18,7 @@ export const POST: RequestHandler = defineRoute<{ projectDir: string; id: string
     if (typeof id !== 'string' || !/^[0-9a-f]{40}$/i.test(id)) {
       error(400, 'vcs/compare-file requires a valid snapshot id');
     }
-    const path = body.path;
-    // Repo-relative, inside the book: the lib refuses anything else too.
-    if (typeof path !== 'string' || path.trim() === '' || path.startsWith('/') || /^[a-zA-Z]:/.test(path) || path.split(/[\\/]/).includes('..')) {
-      error(400, 'vcs/compare-file requires a file path inside the book');
-    }
+    const path = requireBookFile(body.path, 'vcs/compare-file');
     const base = body.base ?? 'previous';
     if (base !== 'previous' && base !== 'current') error(400, 'vcs/compare-file requires base "previous" or "current"');
     return { projectDir, id, path, base };

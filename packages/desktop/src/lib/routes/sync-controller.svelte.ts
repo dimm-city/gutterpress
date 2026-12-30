@@ -1,23 +1,21 @@
 /**
  * SyncController — the single owner of the online copy's outcome routing.
  *
- * Backing up ALWAYS converges (no conflict outcome, no choices dialog, no
- * chooser), so this controller is the manual passes — Sync and Back up now
- * (`handleForceSync`: get the latest, then back up) and Get latest
- * (`handleGetLatest`: get the latest, send nothing) — the per-project remote
- * diagnosis refresh (`refreshSyncDiag`), what the host's status stream last
- * said about the open book (`applyStatus`, read by the status control and
- * Book setup → Online copy), and the toasts that name whatever the merge had
- * to keep two takes of.
+ * It is the manual passes — Send now (`handleForceSync`: get the latest, then
+ * send) and Get latest (`handleGetLatest`: get the latest, send nothing) — the
+ * per-project remote diagnosis refresh (`refreshSyncDiag`), what the host's
+ * status stream last said about the open book (`applyStatus`, read by the
+ * status control and Book setup → Online), and the toasts that say what is
+ * new and what waits for the author's choice (made in Book setup → Online).
  *
  * Host coupling is injected so this stays testable with fakes and PWA-clean
- * (§8). `SyncOutcome` / `ProjectRemoteDiagnosis` / `KeptBothFile`
- * are type-only imports — ZERO `node:*` / lib value imports.
+ * (§8). `SyncOutcome` / `ProjectRemoteDiagnosis` / `FileChoice` are type-only
+ * imports — ZERO `node:*` / lib value imports.
  */
 
 import type { SyncOutcome } from "../api";
 import type { LastBackup } from "../backup-state";
-import type { KeptBothFile, ProjectRemoteDiagnosis, SyncState, SyncStatus } from "../platform/contract";
+import type { FileChoice, ProjectRemoteDiagnosis, SyncState, SyncStatus } from "../platform/contract";
 
 /** Minimal toast surface the controller drives. */
 interface SyncToast {
@@ -44,8 +42,10 @@ const OUTCOME_KEY = "sync-outcome";
 const NEW_ONLINE_KEY = "new-online";
 /** The prompt for the Main draft's new work, on another draft (#524). */
 const NEW_MAIN_KEY = "new-main-draft";
-/** The host's own passes (the status stream) report their two takes under this key. */
-const CONVERGE_AMBIENT_KEY = "converge-ambient";
+/** The prompt for files that wait for the author's choice, whichever pass found them. */
+const CHOOSE_KEY = "choose-files";
+/** Prompts that say what the Online tab shows: opening it answers them. */
+export const ONLINE_PROMPTS = [NEW_ONLINE_KEY, NEW_MAIN_KEY, CHOOSE_KEY];
 
 /** A host `syncing` this soon after the instant local answer is the pass that confirms it, not news. */
 export const LOCAL_ANSWER_QUIET_MS = 3000;
@@ -54,10 +54,10 @@ export const LOCAL_ANSWER_QUIET_MS = 3000;
 export const UPDATE_CHECK_INTERVAL_MS = 5 * 60_000;
 
 export interface SyncControllerDeps {
-  /** Host round-trip: a full pass (get the latest, then back up) for the given project dir. */
-  syncChanges: (dir: string) => Promise<SyncOutcome>;
-  /** Host round-trip: "Get latest", the same pass with `push: false`: fetch and merge, never send; `bringInMainDraft` also combines the online Main draft (#524). */
-  getLatest: (dir: string, options?: { bringInMainDraft?: boolean }) => Promise<SyncOutcome>;
+  /** Host round-trip: a full pass (get the latest, then send) for the given project dir, with what the author chose. */
+  syncChanges: (dir: string, choices?: FileChoice[]) => Promise<SyncOutcome>;
+  /** Host round-trip: "Get latest", the same pass with `push: false`: fetch and merge, never send. */
+  getLatest: (dir: string, choices?: FileChoice[]) => Promise<SyncOutcome>;
   /** Host round-trip: has the book's open revision moved online? (reads refs only; never throws) */
   checkUpdates: (dir: string) => Promise<{ available: boolean; mainDraftMoved?: boolean; reason?: string; host?: string }>;
   /** Host round-trip: how many versions the online Main draft has that the open draft has not, after an online check (#524). */
@@ -82,12 +82,10 @@ export interface SyncControllerDeps {
   getStatus?: (dir: string) => Promise<SyncStatus | null>;
   /** Readers only get the latest, on their own and without a word. Defaults to an author. */
   isReader?: () => boolean;
-  /**
-   * Where the combined-files toast's Review button goes (the Problems list,
-   * which names every passage with two takes). When absent the toast
-   * has no button and the message stands alone, as before.
-   */
-  onReviewCombined?: () => void;
+  /** Open the Online tab, where the author chooses what to keep. */
+  onChoose?: () => void;
+  /** Open what the online Main draft has that this draft has not, to bring it in (#524). */
+  onReviewMainDraft?: () => void;
 }
 
 /**
@@ -102,12 +100,12 @@ export interface ManualBackup {
   at: string;
   /** `github` when the online copy is on GitHub (kept so the "Sign in again" secondary still shows). */
   host?: string;
+  /** Files waiting for the author's choice. */
+  decide?: number;
 }
 
 /** A state that is a problem to fix, not an answer: a later good check or a sign-in clears it. */
 const FAILURE_STATES: ReadonlySet<string> = new Set(["offline", "auth", "not-found"]);
-
-const baseName = (p: string): string => p.split("/").pop() ?? p;
 
 /** The newest status event the host sent for a book, and when it arrived. */
 interface StreamedStatus extends LastBackup {
@@ -123,30 +121,9 @@ function outcomeState(outcome: SyncOutcome): SyncState | "not-found" {
     // A Get latest pass leaves this computer's own versions unsent.
     return outcome.status === "up-to-date" && outcome.pushDeferred ? "unsent" : "synced";
   }
+  // Nothing was combined or sent: this computer's versions still wait.
+  if (outcome.status === "needs-choice") return "unsent";
   return outcome.status === "auth" || outcome.status === "offline" ? outcome.status : "error";
-}
-
-/**
- * Author-language toast for a pass that combined overlapping text edits. No
- * file names: the status bar says how many passages are waiting, and Review
- * opens the list that names them.
- */
-export function combinedFilesMessage(_files: string[]): string {
-  return "New changes came in. Some passages were changed in both places. Choose which to keep.";
-}
-
-/**
- * Author-language toast for files the merge could not combine in place (a
- * picture, or anything else that can't hold review marks). Both files are
- * on disk — this names the pair so the writer can pick one by hand.
- */
-export function keptBothMessage(files: KeptBothFile[]): string {
-  const shown = files
-    .slice(0, 3)
-    .map((f) => `${baseName(f.path)} (also saved as ${baseName(f.onlinePath)})`)
-    .join(", ");
-  const more = files.length > 3 ? ` and ${files.length - 3} more` : "";
-  return `${shown}${more} changed in two places — nothing is lost: your file stayed put and the online copy's file is saved beside it.`;
 }
 
 const NOT_SIGNED_IN = "Not signed in to the online copy. Sign in to keep sending changes.";
@@ -198,7 +175,7 @@ export class SyncController {
     const dir = this.deps.currentDir();
     const s = this.streamed?.dir === dir ? this.streamed : null;
     const m = this.lastManual?.dir === dir ? this.lastManual : null;
-    if (m && (!s || Date.parse(m.at) >= s.seenAt)) return { state: m.state, lastSyncAt: m.at, ...(m.host ? { host: m.host } : {}) };
+    if (m && (!s || Date.parse(m.at) >= s.seenAt)) return { state: m.state, lastSyncAt: m.at, ...(m.host ? { host: m.host } : {}), ...(m.decide ? { decide: m.decide } : {}) };
     // The host's status may not carry a time (none has run in its session): a manual pass that backed up can
     // (a failed one has no backup time to lend).
     if (s && !s.lastSyncAt && m?.state === "synced") return { ...s, lastSyncAt: m.at };
@@ -259,8 +236,11 @@ export class SyncController {
     // The host knows the online copy has moved on (or has not): keep the status's cue in step.
     if (typeof extra.behind === "boolean") this.updatesAvailable = extra.behind;
     if (typeof extra.fromMain === "number") this.noteMainDraft(extra.fromMain);
-    // A finished pass makes a version first, so it also proves the automatic versions work again.
-    if ((status.state === "synced" || status.state === "unsent") && status.source !== "local") this.versionsProblemOf = null;
+    if ((status.state === "synced" || status.state === "unsent") && status.source !== "local") {
+      // A finished pass makes a version first, so it also proves the automatic versions work again.
+      this.versionsProblemOf = null;
+      this.noteChoices(extra.decide ?? 0);
+    }
   }
 
   /** The stream has no replay: read what the host kept for a book that just opened, unless a live event beat it. */
@@ -272,6 +252,7 @@ export class SyncController {
   async refreshSyncDiag(dir: string): Promise<void> {
     this.updatesAvailable = false;
     if (this.checkedDir !== dir) this.checkedDir = null;
+    if (this.streamed?.dir !== dir) this.choicesNoted = 0;
     if (this.streamed?.dir !== dir) void this.seedStatus(dir);
     // A sign-in that was just saved answers a "didn't accept the saved sign-in".
     else if (this.streamed.state === "auth" || this.streamed.state === "connect") this.streamed = null;
@@ -347,7 +328,26 @@ export class SyncController {
     }
     if (!discovered || this.deps.isReader?.()) return;
     const message = `The Main draft has ${count} ${count === 1 ? "change" : "changes"} this draft doesn't have yet.`;
-    if (t?.show) t.show(message, "info", 0, { label: "Bring them in", onClick: () => void this.handleGetLatest(true) }, NEW_MAIN_KEY);
+    if (t?.show) t.show(message, "info", 0, this.deps.onReviewMainDraft && { label: "Bring them in", onClick: this.deps.onReviewMainDraft }, NEW_MAIN_KEY);
+    else t?.info?.(message);
+  }
+
+  /** The files the prompt on screen is about, for `noteChoices`. */
+  private choicesNoted = 0;
+
+  /**
+   * Files changed in the same place here and online: nothing is combined or
+   * sent until the author chooses. Said once, and again only when more join
+   * them (every automatic pass finds them anew); taken away once none wait.
+   */
+  private noteChoices(count: number): void {
+    const more = count > this.choicesNoted;
+    this.choicesNoted = count;
+    const t = this.deps.toast();
+    if (count === 0) t?.dismissKey?.(CHOOSE_KEY);
+    if (!more || this.deps.isReader?.()) return;
+    const message = `${count === 1 ? "1 file" : `${count} files`} changed in the same place here and online. Choose what to keep.`;
+    if (t?.show) t.show(message, "info", 0, this.deps.onChoose && { label: "Choose", onClick: this.deps.onChoose }, CHOOSE_KEY);
     else t?.info?.(message);
   }
 
@@ -388,40 +388,28 @@ export class SyncController {
    * "Get latest": bring in the online changes without sending anything back.
    * The lib's own pass with `push: false` (the one PDF export uses): edits not
    * in a version yet are kept (it saves a version first when it has something
-   * to combine), and overlaps are combined as in any backing up.
-   *
-   * `fromMainDraft` is the Online tab's "Bring them in" (#524): the same pass,
-   * which also combines the online Main draft into the open draft.
+   * to combine). `choices`: what the author picked on the Online tab.
    */
-  async handleGetLatest(fromMainDraft = false): Promise<void> {
+  async handleGetLatest(choices?: FileChoice[]): Promise<void> {
     const dir = this.deps.currentDir();
     if (!dir || this.gettingLatest || this.forceSyncing) return;
     this.gettingLatest = true;
-    const failed = fromMainDraft
-      ? "Couldn't bring in the Main draft's changes. Your work is saved on this computer — try again when you're ready."
-      : "Couldn't get the latest changes. Your work is saved on this computer — try again when you're ready.";
+    const failed = "Couldn't get the latest changes. Your work is saved on this computer — try again when you're ready.";
     try {
-      const outcome = await this.deps.getLatest(dir, fromMainDraft ? { bringInMainDraft: true } : undefined);
+      const outcome = await this.deps.getLatest(dir, choices);
       if (this.deps.currentDir() !== dir) return;
+      if (outcome.filesChanged) this.filesChanged();
       if (outcome.status === "synced" || outcome.status === "up-to-date") {
-        this.updatesAvailable = false;
-        this.clearNewOnline();
-        if (fromMainDraft) this.noteMainDraft(0);
-        this.recordManual(dir, outcomeState(outcome));
-        if (outcome.filesChanged) {
-          this.filesChanged();
-          if (!this.applyConvergeReport(outcome.combinedFiles, outcome.keptBothFiles)) {
-            this.notify("success", fromMainDraft ? "Brought in the Main draft's changes." : "Got the changes from the online copy.");
-          }
-        } else {
-          this.notify("info", fromMainDraft ? "Nothing new from the Main draft." : "Already up to date — nothing new online.");
-        }
+        this.arrived(dir, outcome);
+        if (outcome.filesChanged) this.notify("success", "Got the changes from the online copy.");
+        else this.notify("info", "Already up to date — nothing new online.");
+      } else if (outcome.status === "needs-choice") {
+        this.waitForChoices(dir, outcome.files.length);
       } else if (outcome.status === "auth") {
         this.notify("error", NOT_SIGNED_IN);
       } else if (outcome.status === "offline") {
         this.notify("info", OFFLINE);
       } else {
-        if (outcome.filesChanged) this.filesChanged();
         this.notify("error", outcome.message || failed);
       }
     } catch {
@@ -431,45 +419,30 @@ export class SyncController {
     }
   }
 
-  /**
-   * Surface the converge-report from a completed pass (called both from
-   * handleForceSync below and from the ambient status subscription in
-   * the component): one toast for marker-combined text files, one for files
-   * kept as a side-by-side pair. Returns whether it showed anything, so a manual
-   * pass can fold its own "done" line into this one instead of adding a second toast.
-   */
-  applyConvergeReport(combinedFiles?: string[], keptBothFiles?: KeptBothFile[], ambient = false): boolean {
-    const t = this.deps.toast();
-    // The host's own passes get their own keys, so a manual Send now or Get latest error is never replaced by them.
-    const outcomeKey = ambient ? CONVERGE_AMBIENT_KEY : OUTCOME_KEY;
-    let shown = false;
-    if (combinedFiles && combinedFiles.length > 0) {
-      const message = combinedFilesMessage(combinedFiles);
-      const review = this.deps.onReviewCombined;
-      // Sticky (duration 0) when it carries the way in: the author decides when they have seen it.
-      // For a manual pass it replaces the pass's own outcome toast (same key), so one action
-      // leaves one message; the status bar's "to decide" stays until they have.
-      if (review && t?.show) t.show(message, "info", 0, { label: "Review", onClick: review }, outcomeKey);
-      else if (t?.show) t.show(message, "info", undefined, undefined, outcomeKey);
-      else t?.info?.(message);
-      shown = true;
-    }
-    if (keptBothFiles && keptBothFiles.length > 0) {
-      if (t?.show) t.show(keptBothMessage(keptBothFiles), "info", undefined, undefined, shown ? `${outcomeKey}-kept-both` : outcomeKey);
-      else t?.info?.(keptBothMessage(keptBothFiles));
-      shown = true;
-    }
-    return shown;
+  /** A pass brought in everything that is online: nothing is new there, and nothing waits for a choice. */
+  private arrived(dir: string, outcome: SyncOutcome): void {
+    this.updatesAvailable = false;
+    this.clearNewOnline();
+    this.noteChoices(0);
+    this.recordManual(dir, outcomeState(outcome));
+  }
+
+  /** A pass found files only the author can settle: the status says so until they do. */
+  private waitForChoices(dir: string, files: number): void {
+    this.recordManual(dir, "unsent", undefined, files);
+    // They asked for this pass, so they are told even when the prompt was up before.
+    this.choicesNoted = 0;
+    this.noteChoices(files);
   }
 
   /**
-   * Sync / Back up now: get the latest changes from the online copy, then back
-   * up this computer's. One full pass, the same syncChanges() path the
-   * auto-orchestrator uses, whatever "Back up online automatically" says.
+   * Send now: get the latest changes from the online copy, then send this
+   * computer's. One full pass, the same syncChanges() path the
+   * auto-orchestrator uses, whatever "Send changes automatically" says.
    * Only offered when the project canSync (StatusBar's showManualSync, the
-   * Online copy tab's ready state).
+   * Online tab's ready state). `choices`: as in {@link handleGetLatest}.
    */
-  async handleForceSync(): Promise<void> {
+  async handleForceSync(choices?: FileChoice[]): Promise<void> {
     const dir = this.deps.currentDir();
     if (!dir || this.forceSyncing || this.gettingLatest) return;
     this.forceSyncing = true;
@@ -478,32 +451,27 @@ export class SyncController {
       : "try again when you're ready.";
     const failed = `Couldn't finish sending. Your work is saved on this computer — ${retry}`;
     try {
-      const outcome = await this.deps.syncChanges(dir);
+      const outcome = await this.deps.syncChanges(dir, choices);
       if (this.deps.currentDir() !== dir) return; // Project switched mid-sync.
-      this.recordManual(dir, outcomeState(outcome));
-      if (outcome.status === "synced" || outcome.status === "up-to-date") {
-        this.updatesAvailable = false;
-        this.clearNewOnline();
-      }
-      // Two takes (or a kept pair) get the one outcome toast; "backed up" folds into it.
-      const converged = outcome.status === "synced" || outcome.status === "up-to-date"
-        ? (outcome.combinedFiles?.length ?? 0) > 0 || (outcome.keptBothFiles?.length ?? 0) > 0
-        : false;
       if (outcome.status === "synced") {
-        this.completed(outcome.mergedRemoteChanges, outcome.filesChanged === true, converged);
-        this.applyConvergeReport(outcome.combinedFiles, outcome.keptBothFiles);
-      } else if (outcome.status === "up-to-date") {
-        if (outcome.filesChanged) this.completed(false, true, converged);
+        this.arrived(dir, outcome);
+        this.completed(outcome.mergedRemoteChanges, outcome.filesChanged === true, false);
+        return;
+      }
+      if (outcome.status === "up-to-date") {
+        this.arrived(dir, outcome);
+        if (outcome.filesChanged) this.completed(false, true, false);
         else this.notify("info", "Already up to date — nothing new to send.");
-        if (converged) this.applyConvergeReport(outcome.combinedFiles, outcome.keptBothFiles);
-      } else if (outcome.status === "auth") {
-        if (outcome.filesChanged) this.filesChanged();
+        return;
+      }
+      if (outcome.filesChanged) this.filesChanged();
+      if (outcome.status === "needs-choice") return this.waitForChoices(dir, outcome.files.length);
+      this.recordManual(dir, outcomeState(outcome));
+      if (outcome.status === "auth") {
         this.notify("error", NOT_SIGNED_IN);
       } else if (outcome.status === "offline") {
-        if (outcome.filesChanged) this.filesChanged();
         this.notify("info", OFFLINE);
       } else {
-        if (outcome.filesChanged) this.filesChanged();
         // Error state. The lib's error-arm messages are ALL authored writer
         // copy (the MSG_* constants or an authored generic — transport.ts
         // failureOutcome; never raw git text), and some carry the actual fix
@@ -530,8 +498,8 @@ export class SyncController {
     this.deps.onSyncCompleted(merged, filesChanged, quiet);
   }
 
-  private recordManual(dir: string, state: SyncState | "not-found", host?: string): void {
-    this.lastManual = { dir, state, at: new Date().toISOString(), ...(host ? { host } : {}) };
+  private recordManual(dir: string, state: SyncState | "not-found", host?: string, decide?: number): void {
+    this.lastManual = { dir, state, at: new Date().toISOString(), ...(host ? { host } : {}), ...(decide ? { decide } : {}) };
   }
 
   /**
