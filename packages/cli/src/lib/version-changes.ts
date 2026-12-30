@@ -1,5 +1,5 @@
 /**
- * version-changes.ts — the Versions view's three questions (#408), answered
+ * version-changes.ts — the questions the Versions view and Book setup ask (#408), answered
  * from the book's own history with isomorphic-git (CLAUDE.md §7: nothing
  * shells out, nothing needs installing):
  *
@@ -20,6 +20,10 @@
  *      is now; or the whole tree written to a folder for the preview to
  *      render read-only.
  *
+ *   4. How does the book stand beside its online copy, or beside another
+ *      draft? Every file that differs, what each side did to it, and which
+ *      ones the author has to choose between.
+ *
  * Shared by the desktop's vcs routes. Nothing here writes to the project.
  */
 import path from "node:path";
@@ -30,7 +34,8 @@ import { gitFs as fs } from "./git-fs.ts";
 import { gitReadCache } from "./git-read-cache.ts";
 import { detectProjectSource, syncRemoteFor } from "./project-source.ts";
 import { EXTENSIONS_DIR, LEGACY_PLUGINS_DIR, VENDORED_NPM_DIR } from "./plugin-vendor.ts";
-import { DEFAULT_BRANCH, gitScopeFor, nextInHistory, startHistoryWalk, type SnapshotEntry } from "./source-provider.ts";
+import { DEFAULT_BRANCH, gitScopeFor, isContained, nextInHistory, readRevisionRefs, startHistoryWalk, type SnapshotEntry } from "./source-provider.ts";
+import { combineFiles, sharedTree } from "./remote-auth/converge-merge.ts";
 import { currentBranchOrThrow, repoDirFor, resolveTransport } from "./remote-auth/transport.ts";
 import { defaultGitHttp } from "./remote-auth/git-http.ts";
 import { mainDraftVersionsMissing, refreshRemoteCopies } from "./remote-auth/sync.ts";
@@ -431,23 +436,40 @@ async function mainDraftAhead(dir: string, remote: string, branch: string, local
     : undefined;
 }
 
-/** A file changed on one side of the online copy; online, who changed it there last, when, and that version's note. */
-export interface ComparedFile extends VersionFileChange {
-  author?: string;
-  at?: number;
-  message?: string;
+/** What the open draft is set beside: its own online copy, or another draft (`online`: as the online copy has it). */
+export interface OtherSide {
+  draft?: string;
+  online?: boolean;
+}
+
+/** What one side did to a file since both sides had the same one. */
+export interface SideChange {
+  kind: VersionFileChange["kind"];
+  hint: string;
+}
+
+/** A file that differs between this computer and the other side. */
+export interface ReviewFile {
+  path: string;
+  /** What changed here, versions and unsaved work together; absent when nothing did. */
+  mine?: SideChange;
+  /** What changed on the other side, and who did it last, when, and that version's note. */
+  theirs?: SideChange & { author?: string; at?: number; message?: string };
+  /**
+   * Both sides changed it in the same place, so the author has to choose: how
+   * many passages, or 0 when the file can only be taken whole (a picture).
+   */
+  clash?: number;
+  /** Both sides are text, so the compare view can show them. */
+  text: boolean;
+  /** The file's content on each side as compared, for a `FileChoice`; null where that side has none. */
+  ids: { mine: string | null; theirs: string | null };
 }
 
 /** This computer beside the online copy, by file. */
-export interface OnlineComparison {
-  /**
-   * Files changed on this computer since the last version it shares with the
-   * online copy: versions not sent yet and edits not in a version, together.
-   * null when this draft has never been sent, so all of it goes.
-   */
-  here: ComparedFile[] | null;
-  /** Files changed online since that version, newest change's author first-hand. */
-  online: ComparedFile[];
+export interface OnlineReview {
+  /** null when this draft has never been sent, so all of it goes. */
+  files: ReviewFile[] | null;
   /** On a draft other than the Main draft: what the online Main draft has that this draft has not. */
   mainDraft?: MainDraftAhead;
   reason?: "no-remote" | "auth" | "not-found" | "offline";
@@ -455,19 +477,19 @@ export interface OnlineComparison {
 }
 
 /**
- * What would be sent and what would come in, file by file: check the online
- * copy (the same check `listOnlineVersions` makes, shared within `maxAgeMs`),
- * find the last version both sides share, and compare the book's files there
- * with the files on disk now and with the online tip. Writes remote-tracking
- * refs only. Quiet on every failure, reporting why.
+ * What would be sent, what would come in and what the author has to choose,
+ * file by file: check the online copy (the same check `listOnlineVersions`
+ * makes, shared within `maxAgeMs`), then compare the files on disk now and the
+ * online tip, each with the last version both have. Writes remote-tracking refs
+ * only. Quiet on every failure, reporting why.
  */
-export async function compareWithOnline(options: {
+export async function reviewOnline(options: {
   projectDir: string;
   credential?: HostCredential;
   tokenStore?: TokenStore;
   httpClient?: typeof defaultGitHttp;
   maxAgeMs?: number;
-}): Promise<OnlineComparison> {
+}): Promise<OnlineReview> {
   const checked = await refreshRemoteCopies({
     projectDir: options.projectDir,
     ...(options.credential ? { credential: options.credential } : {}),
@@ -475,43 +497,111 @@ export async function compareWithOnline(options: {
     ...(options.httpClient ? { httpClient: options.httpClient } : {}),
     ...(options.maxAgeMs ? { maxAgeMs: options.maxAgeMs } : {}),
   });
-  const empty = { here: [], online: [], checkedAt: checked.checkedAt };
+  const empty = { files: [], checkedAt: checked.checkedAt };
   if (!checked.refreshed) return { ...empty, ...(checked.reason ? { reason: checked.reason } : {}) };
   try {
     const dir = await repoDirFor(options.projectDir);
-    const transport = await resolveTransport(dir, {
+    const { remote } = await resolveTransport(dir, {
       ...(options.credential ? { credential: options.credential } : {}),
       ...(options.tokenStore ? { tokenStore: options.tokenStore } : {}),
     });
     const branch = await currentBranchOrThrow(dir);
-    const cache = await gitReadCache(dir);
-    const tip = await resolveOrNull(dir, `refs/remotes/${transport.remote}/${branch}`);
     const local = await resolveOrNull(dir, branch);
     if (!local) return empty;
-    const mainDraft = await mainDraftAhead(dir, transport.remote, branch, local, cache);
-    const withMain = mainDraft ? { mainDraft } : {};
-    const base = tip ? ((await git.findMergeBase({ fs, dir, cache, oids: [local, tip] })) as string[])[0] : undefined;
-    if (!tip || !base) return { ...empty, here: null, ...withMain };
-    const book = await bookScope(options.projectDir);
-    const here = await changedFiles(dir, cache, base, null, book);
-    const online = base === tip ? [] : await changedFiles(dir, cache, base, tip, book);
-    // Who changed each online file last: the newest version not here that changed it.
-    const changedBy = new Map<string, SnapshotEntry>();
-    for (const entry of await commitsAhead(dir, tip, local, cache)) {
-      for (const f of (await changesOf(dir, cache, entry.id)).files) if (!changedBy.has(f.path)) changedBy.set(f.path, entry);
-    }
+    const mainDraft = await mainDraftAhead(dir, remote, branch, local, await gitReadCache(dir));
+    const tip = await otherTip(dir, {});
     return {
-      here,
-      online: online.map((f) => {
-        const by = changedBy.get(f.path);
-        return by ? { ...f, ...(by.author ? { author: by.author } : {}), at: by.timestamp, message: by.message } : f;
-      }),
-      ...withMain,
+      files: tip ? await reviewWith(options.projectDir, dir, local, tip) : null,
+      ...(mainDraft ? { mainDraft } : {}),
       checkedAt: checked.checkedAt,
     };
   } catch {
     return { ...empty, reason: "offline" };
   }
+}
+
+/** What bringing another draft into the open one would do, file by file. Reads this computer only. */
+export async function reviewDraft(projectDir: string, other: { draft: string; online?: boolean }): Promise<ReviewFile[]> {
+  const dir = await repoDirFor(projectDir);
+  const tip = await otherTip(dir, other);
+  if (!tip) throw new Error(`Couldn't find a draft named "${other.draft}". It may have been renamed or deleted.`);
+  const here = await git.resolveRef({ fs, dir, ref: "HEAD" });
+  return ((await reviewWith(projectDir, dir, here, tip)) ?? []).filter((f) => f.theirs);
+}
+
+/**
+ * The other side's version. A draft kept both here and online is taken from
+ * online when that has everything here, else from here.
+ */
+export async function otherTip(dir: string, other: OtherSide): Promise<string | null> {
+  if (!other.draft) return trackingTip(dir);
+  const refs = await readRevisionRefs(dir);
+  const online = refs.online.get(other.draft) ?? null;
+  const here = refs.local.get(other.draft);
+  if (!here || other.online) return online;
+  return online && (await isContained(dir, here, online, await gitReadCache(dir))) ? online : here;
+}
+
+/** The book's files that differ between disk and version `theirs`, given the open draft's version; null when the two share none. */
+async function reviewWith(projectDir: string, dir: string, mine: string, theirs: string): Promise<ReviewFile[] | null> {
+  const cache = await gitReadCache(dir);
+  const shared = await sharedTree(dir, cache, mine, theirs);
+  if (!shared) return null;
+  const book = await bookScope(projectDir);
+  const found: ReviewFile[] = [];
+  await git.walk({
+    fs,
+    dir,
+    cache,
+    trees: [git.TREE({ ref: shared }), git.WORKDIR(), git.TREE({ ref: theirs })],
+    map: async (filepath: string, [was, here, there]: Array<WalkerEntry | null>) => {
+      if (filepath === ".") return true;
+      if (filepath === ".git") return null;
+      if (!was && !there && (await git.isIgnored({ fs, dir, filepath }))) return null;
+      const types = await Promise.all([was, here, there].map((e) => (e ? e.type() : Promise.resolve(undefined))));
+      if (types.some((t) => t === "tree")) return true;
+      if (types.some((t) => t !== undefined && t !== "blob")) return null;
+      const [before, now, then] = await Promise.all([was?.oid(), here?.oid(), there?.oid()]);
+      const both = now !== before && then !== before;
+      if (now === then || (now === before && then === before)) return null;
+      // Outside the open book, or written by the app: shown only when it holds a decision everything waits for.
+      const inBook = filepath.startsWith(book.prefix) && !book.skip.some((p) => filepath.startsWith(p));
+      if (!inBook && !both) return null;
+      const [beforeBytes, mineBytes, theirBytes] = await Promise.all([was?.content(), here?.content(), there?.content()]);
+      let clash: number | undefined;
+      if (both && mineBytes && theirBytes) {
+        const combined = combineFiles(filepath, mineBytes, beforeBytes || null, theirBytes);
+        if (!combined) clash = 0;
+        else if (combined.clashes > 0) clash = combined.clashes;
+      }
+      if (!inBook && clash === undefined) return null;
+      const side = (bytes: Uint8Array | void | undefined) => {
+        const { kind, hint } = describeChange(filepath, beforeBytes || undefined, bytes || undefined);
+        return { kind, hint };
+      };
+      found.push({
+        path: filepath,
+        ...(now !== before ? { mine: side(mineBytes) } : {}),
+        ...(then !== before ? { theirs: side(theirBytes) } : {}),
+        ...(clash === undefined ? {} : { clash }),
+        text: [mineBytes, theirBytes].every((b) => !b || !looksBinary(b)),
+        ids: { mine: now ?? null, theirs: then ?? null },
+      });
+      return null;
+    },
+  });
+  // Who changed each file last over there: the newest version not here that changed it.
+  const changedBy = new Map<string, SnapshotEntry>();
+  if (found.some((f) => f.theirs)) {
+    for (const entry of await commitsAhead(dir, theirs, mine, cache)) {
+      for (const f of (await changesOf(dir, cache, entry.id)).files) if (!changedBy.has(f.path)) changedBy.set(f.path, entry);
+    }
+  }
+  for (const f of found) {
+    const by = f.theirs && changedBy.get(f.path);
+    if (by) Object.assign(f.theirs!, { ...(by.author ? { author: by.author } : {}), at: by.timestamp, message: by.message });
+  }
+  return found.sort((a, b) => a.path.localeCompare(b.path));
 }
 
 /** The open book's folder inside the repository (its prefix) and the app-written folders in it. */
@@ -523,61 +613,50 @@ async function bookScope(projectDir: string): Promise<{ prefix: string; skip: st
 }
 
 /**
- * The book's files that differ between commit `from` and `to` (a commit, or
- * null for the files on disk now, ignored files left out), sorted by path.
+ * One file as each side has it, and `before`: as it was when both had the same
+ * one (each empty where there is no such file). When both changed the same
+ * passages, `combined` is one text with everything that combines by itself in
+ * place and each of those passages as two takes between markers, for the
+ * author to settle.
  */
-async function changedFiles(
-  dir: string,
-  cache: Record<string, unknown>,
-  from: string,
-  to: string | null,
-  book: { prefix: string; skip: string[] },
-): Promise<ComparedFile[]> {
-  const found: ComparedFile[] = [];
-  await git.walk({
-    fs,
-    dir,
-    cache,
-    trees: [git.TREE({ ref: from }), to ? git.TREE({ ref: to }) : git.WORKDIR()],
-    map: async (filepath: string, [before, now]: Array<WalkerEntry | null>) => {
-      if (filepath === ".") return true;
-      const inBook = filepath.startsWith(book.prefix) || book.prefix.startsWith(`${filepath}/`);
-      if (!inBook || book.skip.some((p) => `${filepath}/`.startsWith(p)) || filepath === ".git") return null;
-      if (!to && !before && (await git.isIgnored({ fs, dir, filepath }))) return null;
-      const types = await Promise.all([before, now].map((e) => (e ? e.type() : Promise.resolve(undefined))));
-      if (types.some((t) => t === "tree")) return true;
-      if (types.some((t) => t !== undefined && t !== "blob")) return null;
-      const [beforeOid, nowOid] = await Promise.all([before?.oid(), now?.oid()]);
-      if (beforeOid === nowOid) return null;
-      const [beforeBytes, nowBytes] = await Promise.all([before?.content(), now?.content()]);
-      found.push(describeChange(filepath, beforeBytes || undefined, nowBytes || undefined));
-      return null;
-    },
-  });
-  return found.sort((a, b) => a.path.localeCompare(b.path));
-}
-
-/**
- * One file's two texts for comparing this computer with the online copy: the
- * file at the online tip beside the file on disk now. A side with no such
- * file is empty. `binary` when either side is not text.
- */
-export async function compareWithOnlineFile(
+export async function reviewFile(
   projectDir: string,
   filepath: string,
-): Promise<{ binary: true } | { binary: false; online: string; here: string }> {
+  other: OtherSide = {},
+): Promise<{ binary: true } | { binary: false; before: string; mine: string; theirs: string; combined?: string }> {
   assertRepoRelative(filepath);
   const dir = await repoDirFor(projectDir);
-  const tip = await trackingTip(dir);
-  const online = tip ? await blobOrNull(dir, tip, filepath) : null;
-  let here: Uint8Array | null = null;
+  const tip = await otherTip(dir, other);
+  const shared = tip && (await sharedTree(dir, await gitReadCache(dir), await git.resolveRef({ fs, dir, ref: "HEAD" }), tip));
+  const [before, mine, theirs] = await Promise.all([
+    shared ? blobOrNull(dir, shared, filepath) : null,
+    fileOnDisk(dir, filepath),
+    tip ? blobOrNull(dir, tip, filepath) : null,
+  ]);
+  if ([before, mine, theirs].some((b) => b && looksBinary(b))) return { binary: true };
+  const text = (b: Uint8Array | null) => (b ? decoder.decode(b) : "");
+  const texts = { binary: false as const, before: text(before), mine: text(mine), theirs: text(theirs) };
+  if (!mine || !theirs || texts.before === texts.mine || texts.before === texts.theirs) return texts;
+  const combined = combineFiles(filepath, mine, before, theirs);
+  return combined?.clashes ? { ...texts, combined: combined.text } : texts;
+}
+
+/** A file's bytes on this computer (`mine`) or on the other side, or null where there is no such file: a picture to look at. */
+export async function readReviewFile(projectDir: string, filepath: string, side: "mine" | "theirs", other: OtherSide = {}): Promise<Uint8Array | null> {
+  assertRepoRelative(filepath);
+  const dir = await repoDirFor(projectDir);
+  if (side === "mine") return fileOnDisk(dir, filepath);
+  const tip = await otherTip(dir, other);
+  return tip ? blobOrNull(dir, tip, filepath) : null;
+}
+
+async function fileOnDisk(dir: string, filepath: string): Promise<Uint8Array | null> {
   try {
-    here = new Uint8Array(await readFile(path.join(dir, filepath)));
+    return new Uint8Array(await readFile(path.join(dir, filepath)));
   } catch (e) {
     if ((e as NodeJS.ErrnoException)?.code !== "ENOENT") throw e;
+    return null;
   }
-  if ((online && looksBinary(online)) || (here && looksBinary(here))) return { binary: true };
-  return { binary: false, online: online ? decoder.decode(online) : "", here: here ? decoder.decode(here) : "" };
 }
 
 function assertRepoRelative(filepath: string): void {
@@ -620,12 +699,7 @@ export async function compareVersionFile(
   let afterBytes: Uint8Array | null;
   if (base === "current") {
     beforeBytes = atVersion;
-    afterBytes = null;
-    try {
-      afterBytes = new Uint8Array(await readFile(path.join(dir, filepath)));
-    } catch (e) {
-      if ((e as NodeJS.ErrnoException)?.code !== "ENOENT") throw e;
-    }
+    afterBytes = await fileOnDisk(dir, filepath);
   } else {
     const parent = (await git.readCommit({ fs, dir, cache: await gitReadCache(dir), oid: id })).commit.parent[0];
     beforeBytes = parent ? await blobOrNull(dir, parent, filepath) : null;

@@ -325,12 +325,15 @@ export {
   listVersionChanges,
   listOnlineVersions,
   compareVersionFile,
-  compareWithOnline,
-  compareWithOnlineFile,
   exportVersionTree,
   VERSION_CHANGES_SHOWN,
+  readReviewFile,
+  reviewDraft,
+  reviewFile,
+  reviewOnline,
 } from "../lib/version-changes.ts";
-export type { VersionEntry, OnlineVersionEntry, MainDraftAhead, VersionChanges, VersionFileChange, CompareBase, ComparedFile, OnlineComparison } from "../lib/version-changes.ts";
+export { bringInDraft, putFilesBack } from "../lib/draft-changes.ts";
+export type { VersionEntry, OnlineVersionEntry, MainDraftAhead, VersionChanges, VersionFileChange, CompareBase, OnlineReview, OtherSide, ReviewFile } from "../lib/version-changes.ts";
 
 // ── Host-timer cadence policy (auto-snapshot / auto-sync delays) ──────────────
 export {
@@ -485,7 +488,7 @@ export {
   checkRemoteUpdates,
   SYNC_SNAPSHOT_MESSAGE,
 } from "../lib/remote-auth/sync.ts";
-export { renameRevision, deleteRevision } from "../lib/remote-auth/revisions.ts";
+export { renameRevision, deleteRevision, versionsLostByDeleting } from "../lib/remote-auth/revisions.ts";
 export type { RenameRevisionOptions, DeleteRevisionOptions } from "../lib/remote-auth/revisions.ts";
 export {
   repairOnlineBackup,
@@ -504,7 +507,7 @@ export {
 export type {
   SyncOutcome,
   SyncProjectOptions,
-  KeptBothFile,
+  FileChoice,
 } from "../lib/remote-auth/sync.ts";
 
 export type {

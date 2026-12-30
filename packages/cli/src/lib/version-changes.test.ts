@@ -16,16 +16,19 @@ import {
   changeHint,
   commitsAhead,
   compareVersionFile,
-  compareWithOnline,
-  compareWithOnlineFile,
   describeVersions,
   exportVersionTree,
   listOnlineVersions,
   listVersionChanges,
+  readReviewFile,
+  reviewDraft,
+  reviewFile,
+  reviewOnline,
   VERSION_CHANGES_SHOWN,
 } from "./version-changes";
 import { detectProjectSource } from "./project-source";
-import { providerFor } from "./source-provider";
+import { createRevision, providerFor, switchBranch } from "./source-provider";
+import { syncProject } from "./remote-auth/sync";
 import { serverCommit, setupClone } from "./remote-auth/test-support/sync-harness";
 
 const author = { name: "Test Writer", email: "writer@example.test" };
@@ -458,53 +461,75 @@ describe("listOnlineVersions", () => {
   });
 });
 
-describe("compareWithOnline", () => {
-  test("lists by file what would be sent and what would come in, with who changed it online", async () => {
+describe("reviewOnline", () => {
+  test("lists by file what changed here, what changed online and by whom, and what needs the author's choice", async () => {
     const h = await setupClone();
     try {
       const d = h.projectDir;
-      expect(await compareWithOnline({ projectDir: d })).toMatchObject({ here: [], online: [] });
+      expect(await reviewOnline({ projectDir: d })).toMatchObject({ files: [] });
       // Here: a version not sent yet, and edits not in a version (an ignored file left out).
-      await writeFile(path.join(d, "chapter-01.md"), "# One\n\nMy draft.\n");
+      const mine = "# One\n\nMy draft.\n";
+      const theirs = "# One\n\nTheir draft.\n";
+      await writeFile(path.join(d, "chapter-01.md"), mine);
       await git.add({ fs, dir: d, filepath: "chapter-01.md" });
       await git.commit({ fs, dir: d, message: "mine", author });
       await writeFile(path.join(d, "notes.md"), "Notes\n");
+      await writeFile(path.join(d, "cover.png"), PNG_A);
       await writeFile(path.join(d, ".gitignore"), "scratch.md\n");
       await writeFile(path.join(d, "scratch.md"), "ignored\n");
       // Online: two versions, chapter one changed in the newer.
       await serverCommit(h.serverDir, { "chapter-02.md": "# Two\n" }, "Added chapter two");
-      await serverCommit(h.serverDir, { "chapter-01.md": "# One\n\nTheir draft.\n" }, "Tightened chapter one");
-      const { here, online, reason } = await compareWithOnline({ projectDir: d });
+      await serverCommit(h.serverDir, { "chapter-01.md": theirs }, "Tightened chapter one");
+      const { files, reason } = await reviewOnline({ projectDir: d });
       expect(reason).toBeUndefined();
-      expect(here!.map((f) => [f.path, f.hint])).toEqual([
-        [".gitignore", "added"],
-        ["chapter-01.md", "1 paragraph changed"],
-        ["notes.md", "added"],
+      const by = { author: "Server", message: "Tightened chapter one" };
+      expect(files).toMatchObject([
+        { path: ".gitignore", mine: { hint: "added" } },
+        { path: "chapter-01.md", mine: { hint: "1 paragraph changed" }, theirs: { hint: "1 paragraph changed", ...by }, clash: 1, text: true },
+        { path: "chapter-02.md", theirs: { hint: "added", author: "Server", message: "Added chapter two" }, ids: { mine: null } },
+        { path: "cover.png", mine: { hint: "added" }, text: false },
+        { path: "notes.md", mine: { hint: "added" }, ids: { theirs: null } },
       ]);
-      expect(online.map((f) => [f.path, f.hint, f.author, f.message])).toEqual([
-        ["chapter-01.md", "1 paragraph changed", "Server", "Tightened chapter one"],
-        ["chapter-02.md", "added", "Server", "Added chapter two"],
-      ]);
-      expect(await compareWithOnlineFile(d, "chapter-01.md")).toEqual({
+      expect(files!.filter((f) => f.mine && f.theirs).map((f) => f.path)).toEqual(["chapter-01.md"]);
+      expect(await reviewFile(d, "chapter-01.md")).toEqual({
         binary: false,
-        online: "# One\n\nTheir draft.\n",
-        here: "# One\n\nMy draft.\n",
+        before: "# One\n\nSecond draft.\n",
+        mine,
+        theirs,
+        combined: "# One\n\n<<<<<<< your version\nMy draft.\n=======\nTheir draft.\n>>>>>>> online version\n",
       });
-      expect(await compareWithOnlineFile(d, "notes.md")).toEqual({ binary: false, online: "", here: "Notes\n" });
+      // Changed on one side only: nothing to settle.
+      expect(await reviewFile(d, "notes.md")).toEqual({ binary: false, before: "", mine: "Notes\n", theirs: "" });
+      expect(await reviewFile(d, "chapter-02.md")).toEqual({ binary: false, before: "", mine: "", theirs: "# Two\n" });
+      expect(await reviewFile(d, "cover.png")).toEqual({ binary: true });
+      expect(await readReviewFile(d, "cover.png", "mine")).toEqual(PNG_A);
+      expect(await readReviewFile(d, "cover.png", "theirs")).toBeNull();
     } finally {
       await h.cleanup();
     }
   });
 
-  test("a draft never sent: all of it goes (here is null), and what the Main draft has", async () => {
+  test("both changed one file in different passages: listed from both sides, nothing to choose", async () => {
+    const h = await setupClone();
+    try {
+      await writeFile(path.join(h.projectDir, "chapter-01.md"), "# One, mine\n\nSecond draft.\n");
+      await serverCommit(h.serverDir, { "chapter-01.md": "# One\n\nTheir draft.\n" }, "theirs");
+      const [file] = (await reviewOnline({ projectDir: h.projectDir })).files!;
+      expect(file).toMatchObject({ path: "chapter-01.md", mine: {}, theirs: {} });
+      expect(file!.clash).toBeUndefined();
+      expect(await reviewFile(h.projectDir, "chapter-01.md")).not.toHaveProperty("combined");
+    } finally {
+      await h.cleanup();
+    }
+  });
+
+  test("a draft never sent: all of it goes (files is null), and what the Main draft has", async () => {
     const h = await setupClone();
     try {
       await git.branch({ fs, dir: h.projectDir, ref: "drafts/new", checkout: true });
       await serverCommit(h.serverDir, { "chapter-02.md": "# Two\n" }, "Added chapter two");
-      // And what the online Main draft has that this draft has not.
-      expect(await compareWithOnline({ projectDir: h.projectDir })).toMatchObject({
-        here: null,
-        online: [],
+      expect(await reviewOnline({ projectDir: h.projectDir })).toMatchObject({
+        files: null,
         mainDraft: { count: 1, authors: ["Server"] },
       });
     } finally {
@@ -516,9 +541,53 @@ describe("compareWithOnline", () => {
     const h = await setupClone();
     try {
       await h.server.close();
-      expect(await compareWithOnline({ projectDir: h.projectDir })).toMatchObject({ here: [], online: [], reason: "offline" });
+      expect(await reviewOnline({ projectDir: h.projectDir })).toMatchObject({ files: [], reason: "offline" });
     } finally {
       await h.cleanup().catch(() => {});
+    }
+  });
+
+  test("only the open book's folder is listed, except a file outside it that waits for a choice", async () => {
+    const h = await setupClone();
+    try {
+      const book = path.join(h.projectDir, "books/two");
+      await mkdir(path.join(h.serverDir, "books/two"), { recursive: true });
+      await serverCommit(h.serverDir, { "books/two/manifest.yaml": "title: Two\n" }, "book two");
+      await syncProject({ projectDir: h.projectDir });
+      await writeFile(path.join(h.projectDir, "chapter-01.md"), "# One\n\nMine.\n");
+      await writeFile(path.join(h.projectDir, "elsewhere.md"), "x\n");
+      await writeFile(path.join(book, "a.md"), "a\n");
+      await serverCommit(h.serverDir, { "chapter-01.md": "# One\n\nTheirs.\n", "other.md": "o\n" }, "theirs");
+      expect((await reviewOnline({ projectDir: book })).files!.map((f) => f.path)).toEqual(["books/two/a.md", "chapter-01.md"]);
+    } finally {
+      await h.cleanup();
+    }
+  });
+});
+
+describe("reviewDraft", () => {
+  test("what another draft has that the open one has not, and where both changed the same passage", async () => {
+    const h = await setupClone();
+    try {
+      const d = h.projectDir;
+      await createRevision({ projectDir: d, name: "second-edition" });
+      await writeFile(path.join(d, "chapter-01.md"), "# One\n\nThe draft's take.\n");
+      await writeFile(path.join(d, "chapter-02.md"), "# Two\n");
+      await switchBranch({ projectDir: d, branch: "main" });
+      await writeFile(path.join(d, "chapter-01.md"), "# One\n\nMain's take.\n");
+      await writeFile(path.join(d, "only-here.md"), "x\n");
+      const files = await reviewDraft(d, { draft: "second-edition" });
+      expect(files).toMatchObject([
+        { path: "chapter-01.md", clash: 1 },
+        { path: "chapter-02.md", theirs: { hint: "added" } },
+      ]);
+      expect(files).toHaveLength(2);
+      expect((await reviewFile(d, "chapter-01.md", { draft: "second-edition" })) as { combined: string }).toMatchObject({
+        combined: expect.stringContaining("The draft's take."),
+      });
+      await expect(reviewDraft(d, { draft: "gone" })).rejects.toThrow('Couldn\'t find a draft named "gone"');
+    } finally {
+      await h.cleanup();
     }
   });
 });

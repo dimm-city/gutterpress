@@ -19,7 +19,7 @@ import {
   providerFor,
   switchBranch,
 } from "../source-provider.ts";
-import { deleteRevision, renameRevision } from "./revisions.ts";
+import { deleteRevision, renameRevision, versionsLostByDeleting } from "./revisions.ts";
 import { refreshRemoteCopies, syncProject } from "./sync.ts";
 import { FLUSH, pkt } from "./test-support/git-http-server.ts";
 import { serverCommit, setupClone, type Harness } from "./test-support/sync-harness.ts";
@@ -470,6 +470,7 @@ describe("deleteRevision", () => {
       await syncProject({ projectDir: h.projectDir });
       await switchBranch({ projectDir: h.projectDir, branch: "main" });
       // …but deleting it everywhere would lose the versions only it holds.
+      expect(await versionsLostByDeleting(h.projectDir, "Second-edition")).toEqual({ here: 0, everywhere: 2 });
       expect(
         await deleteRevision({ projectDir: h.projectDir, name: "Second-edition", everywhere: true }),
       ).toEqual({ deleted: false, versionsOnlyHere: 2 });
@@ -519,6 +520,7 @@ describe("deleteRevision", () => {
       const h = await setupClone();
       try {
         await onlineOnlyRevision(h, "Elsewhere", ["First online", "Second online"]);
+        expect(await versionsLostByDeleting(h.projectDir, "Elsewhere")).toEqual({ here: 2, everywhere: 2 });
 
         expect(await deleteRevision({ projectDir: h.projectDir, name: "Elsewhere" })).toEqual({
           deleted: false,

@@ -27,6 +27,8 @@ export const MSG_NOT_FOUND_GITHUB =
 // the message. Say "https", never "https://".
 export const MSG_INSECURE_TRANSPORT =
   "This book's online copy is at an address that isn't secure, so the saved sign-in wasn't sent — sign-ins are never sent over an insecure address. Switch the address to a secure one (starting with https), or to a local loopback address for a server on this computer, to back up.";
+export const MSG_NEEDS_CHOICE =
+  "The same passage or picture was changed here and online. Nothing was combined or sent. Choose what to keep in Book setup.";
 export const MSG_BUSY =
   "The online copy is changing very quickly right now. Your work is saved on this computer — try again in a moment.";
 /**

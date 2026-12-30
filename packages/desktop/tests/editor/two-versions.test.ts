@@ -20,7 +20,7 @@ const THEIRS = "# One\n\nThe vault door swung open at Mika's touch.\n\nMika step
 
 async function realMerge(base = BASE, ours = OURS, theirs = THEIRS): Promise<string> {
   const { mergeWithMarkers } = await import("../../../cli/src/lib/remote-auth/converge-merge");
-  return mergeWithMarkers(base, ours, theirs);
+  return mergeWithMarkers(base, ours, theirs).text;
 }
 
 describe("findTwoVersions", () => {

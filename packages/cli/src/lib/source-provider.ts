@@ -198,7 +198,21 @@ function repoLockKey(projectDir: string): string {
  * the SAME queue as snapshot/restore — one per-repo lock.
  */
 export function withRepoLock<T>(projectDir: string, fn: () => Promise<T>): Promise<T> {
-  const key = repoLockKey(projectDir);
+  return inQueue(repoLockKey(projectDir), fn);
+}
+
+/**
+ * One conversation with a book's online copy at a time: sync, repair, start
+ * over, and renaming or deleting a draft online. Separate from the repo lock,
+ * so that a slow upload or download never holds up work on this computer (a
+ * new draft, a saved version); a sync takes the repo lock only for its steps
+ * on disk. Always take this one first, then the repo lock.
+ */
+export function withOnlineLock<T>(projectDir: string, fn: () => Promise<T>): Promise<T> {
+  return inQueue(`${repoLockKey(projectDir)}\0online`, fn);
+}
+
+function inQueue<T>(key: string, fn: () => Promise<T>): Promise<T> {
   const prev = repoQueues.get(key) ?? Promise.resolve();
   // Chain regardless of the previous op's outcome; a failure must not jam the queue.
   const run = prev.then(fn, fn);
@@ -401,6 +415,9 @@ export async function listWorkdirChanges(
   return { adds, removes };
 }
 
+/** New and changed files are read into memory about this much at a time. */
+const STAGE_GROUP_BYTES = 100 * 1024 * 1024;
+
 /**
  * Apply a {@link WorkdirChanges} diff to the index (`git add -A` semantics).
  * Exported so callers that already computed a `WorkdirChanges` via
@@ -413,8 +430,17 @@ export async function stageChanges(
   changes: WorkdirChanges,
   cache: GitCache,
 ): Promise<void> {
-  if (changes.adds.length > 0) {
-    await git.add({ fs, dir, cache, filepath: changes.adds });
+  // A few files at a time: isomorphic-git reads every path it is given at once,
+  // so a folder of new artwork would sit in memory whole.
+  let group: string[] = [];
+  let bytes = 0;
+  for (const [i, filepath] of changes.adds.entries()) {
+    group.push(filepath);
+    bytes += fs.lstatSync(path.join(dir, filepath), { throwIfNoEntry: false })?.size ?? 0;
+    if (bytes < STAGE_GROUP_BYTES && i < changes.adds.length - 1) continue;
+    await git.add({ fs, dir, cache, filepath: group });
+    group = [];
+    bytes = 0;
   }
   for (const filepath of changes.removes) {
     await git.remove({ fs, dir, cache, filepath });
@@ -979,7 +1005,7 @@ const SWITCH_NOTICE = "gutterpress-switch-notice.json";
 export const BEFORE_REPAIR_REF_PREFIX = "refs/gutterpress/before-repair-";
 
 interface SwitchJournal {
-  kind: "switch" | "restore";
+  kind: "switch" | "restore" | "combine";
   /** The version the book was on (it holds everything: saved before the journal). */
   from: string;
   /** The revision the book was on, when it was on one. */
@@ -1079,7 +1105,8 @@ function pruneNewEmptyDirs(dir: string, file: string, keep: Set<string>): void {
 /**
  * Keep a copy of the whole tree (tracked and untracked, not ignored) as a commit
  * on a side ref, so a forced rollback can never lose what was written after the
- * journal. Returns the ref, or `undefined` when the tree already equals `from`.
+ * journal. Returns the ref, or `undefined` when the tree is exactly the version
+ * before the move or the one it was moving to, so holds nothing of its own.
  */
 async function keepTreeBeforeRepair(
   dir: string,
@@ -1104,11 +1131,12 @@ async function keepTreeBeforeRepair(
     message: `Kept before repairing an interrupted switch${fromBranch ? `\n\nRevision: ${fromBranch}` : ""}`,
     author,
   });
-  const [kept, saved] = await Promise.all([
+  const [kept, saved, target] = await Promise.all([
     git.readCommit({ fs, dir, cache, oid: id }),
     git.readCommit({ fs, dir, cache, oid: from }),
+    git.readCommit({ fs, dir, cache, oid: to }),
   ]);
-  if (kept.commit.tree === saved.commit.tree) {
+  if (kept.commit.tree === saved.commit.tree || kept.commit.tree === target.commit.tree) {
     await git.deleteRef({ fs, dir, ref });
     return undefined;
   }
@@ -1162,9 +1190,14 @@ export async function repairInterruptedSwitchUnlocked(dir: string): Promise<stri
       fromBranch: (await git.currentBranch({ fs, dir }).catch(() => undefined)) || undefined,
     };
   }
-  const what = journal.kind === "restore" ? "Restoring a version" : "Switching revisions";
+  const what = { restore: "Restoring a version", combine: "Combining changes", switch: "Switching revisions" }[journal.kind];
   const open = await git.currentBranch({ fs, dir }).catch(() => undefined);
   let message: string;
+  if (!unreadable && journal.kind !== "switch" && (await git.resolveRef({ fs, dir, ref: "HEAD" })) === journal.to) {
+    // The draft moves last, so everything was already in place.
+    endSwitchJournal(dir);
+    return null;
+  }
   if (!unreadable && journal.kind === "switch" && journal.branch && open === journal.branch) {
     message = `Switching to "${journal.branch}" was interrupted after it had finished, so nothing needed fixing.`;
   } else {
@@ -1222,6 +1255,63 @@ export async function repairInterruptedSwitchUnlocked(dir: string): Promise<stri
   writeAtomically(switchNoticePath(dir), JSON.stringify({ message }));
   endSwitchJournal(dir);
   return message;
+}
+
+/**
+ * Put version `to` in place on the open draft (caller holds the repo lock and
+ * has saved unsaved work): the files first, under the journal, and the draft
+ * itself last. An app that dies part-way therefore leaves a draft that still
+ * names the old version, and the next look puts its files back; a half-written
+ * tree is never taken for the author's own changes. A file that changed on
+ * disk since it was saved is refused (`CheckoutConflictError`) before anything
+ * moves, unless `force`.
+ */
+export async function moveDraftToVersion(
+  dir: string,
+  cache: GitCache,
+  to: string,
+  kind: "restore" | "combine",
+  force = false,
+): Promise<void> {
+  // Detached (an interrupted repair): only HEAD itself says which version is open.
+  const ref = (await git.currentBranch({ fs, dir, fullname: true })) || "HEAD";
+  await beginSwitchJournal(dir, { kind, to });
+  try {
+    await git.checkout({ fs, dir, cache, ref: to, force, noUpdateHead: true });
+    await git.writeRef({ fs, dir, ref, value: to, force: true });
+  } catch (e) {
+    if (isCheckoutConflictError(e)) endSwitchJournal(dir); // refused before any file moved
+    else await repairInterruptedSwitchUnlocked(dir).catch(() => undefined);
+    throw e;
+  }
+  endSwitchJournal(dir);
+}
+
+/**
+ * Make `tree` the open draft's newest version and put its files in place
+ * (caller holds the repo lock and has saved unsaved work). Returns the draft's
+ * version: the one it had when its files are already exactly these.
+ */
+export async function saveTreeUnlocked(
+  dir: string,
+  cache: GitCache,
+  tree: string,
+  options: { message: string; authorName?: string; authorEmail?: string; force?: boolean },
+): Promise<string> {
+  const head = await git.resolveRef({ fs, dir, ref: "HEAD" });
+  if ((await git.readCommit({ fs, dir, cache, oid: head })).commit.tree === tree) return head;
+  const oid = await git.commit({
+    fs,
+    dir,
+    cache,
+    tree,
+    parent: [head],
+    message: options.message,
+    author: await resolveGitAuthor(dir, options.authorName, options.authorEmail),
+    noUpdateBranch: true,
+  });
+  await moveDraftToVersion(dir, cache, oid, "restore", options.force);
+  return oid;
 }
 
 /** Repair an interrupted switch or restore, queued behind the repo lock. */
@@ -1559,6 +1649,8 @@ export interface RestoreVersionResult {
 
 /** Message recorded on the automatic pre-restore safety snapshot. */
 export const RESTORE_BACKUP_MESSAGE = "Automatic version before restoring";
+/** Message recorded on the version that going back to an earlier one makes. */
+export const RESTORED_VERSION_MESSAGE = "Went back to an earlier version";
 
 // ── Automatic snapshots (RC1-3) ───────────────────────────────────────────────
 
@@ -1608,11 +1700,12 @@ export async function restoreVersionWithBackup(
       backupId = backup.id;
     }
     try {
-      await beginSwitchJournal(repoDir, { kind: "restore", to: id });
-      await provider.restoreUnlocked({ projectDir, id });
-      endSwitchJournal(repoDir);
+      // The version's files become the draft's newest version, so going back is
+      // saved and sent like any other change, and every version since stays.
+      const cache: GitCache = {};
+      const { tree } = (await git.readCommit({ fs, dir: repoDir, cache, oid: id })).commit;
+      await saveTreeUnlocked(repoDir, cache, tree, { message: RESTORED_VERSION_MESSAGE, authorName, authorEmail, force: true });
     } catch (cause) {
-      await repairInterruptedSwitchUnlocked(repoDir).catch(() => undefined);
       // The restore itself failed AFTER any safety snapshot was committed.
       // Tell the author their work is safe — the backup is already in their
       // version history — and keep the underlying failure on `cause`.
@@ -1905,10 +1998,8 @@ async function resolveRevision(
 
 /**
  * True when isomorphic-git's checkout refused to overwrite a working-tree
- * file whose content moved after the pre-switch snapshot below. Same
- * predicate as remote-auth/converge-merge.ts's `isCheckoutConflict` —
- * duplicated rather than imported to avoid a source-provider ⇄ remote-auth
- * import cycle for a one-line `.code` check.
+ * file whose content moved after it was saved. It checks every file before it
+ * writes one, so a refusal has changed nothing.
  */
 function isCheckoutConflictError(e: unknown): boolean {
   return (e as { code?: string })?.code === "CheckoutConflictError";

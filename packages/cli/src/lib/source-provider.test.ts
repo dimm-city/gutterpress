@@ -13,6 +13,7 @@ import {
   gitDirFor,
   listWorkdirChanges,
   RESTORE_BACKUP_MESSAGE,
+  RESTORED_VERSION_MESSAGE,
   AUTO_SNAPSHOT_MESSAGE,
   isNoChangesError,
   listUnversionedChanges,
@@ -145,9 +146,11 @@ test("restoreVersionWithBackup snapshots dirty state before restoring", async ()
     expect(content).toContain("First draft.");
 
     // …and the pre-restore state stays reachable via the backup entry.
+    // Going back is itself a version, so it is saved and sent like any change.
     const history = await provider.listHistory(dir);
-    expect(history[0]!.id).toBe(result.backupId!);
-    expect(history[0]!.message).toBe(RESTORE_BACKUP_MESSAGE);
+    expect(history[0]!.message).toBe(RESTORED_VERSION_MESSAGE);
+    expect(history[1]!.id).toBe(result.backupId!);
+    expect(history[1]!.message).toBe(RESTORE_BACKUP_MESSAGE);
     await provider.restore({ projectDir: dir, id: result.backupId! });
     const recovered = await readFile(path.join(dir, "chapter-01.md"), "utf8");
     expect(recovered).toContain("Unsaved work");
@@ -167,7 +170,11 @@ test("restoreVersionWithBackup skips the backup when the tree is clean", async (
 
     const result = await restoreVersionWithBackup({ projectDir: dir, id: first.id });
     expect(result.backupId).toBeUndefined();
-    expect((await provider.listHistory(dir)).length).toBe(2);
+    const after = (await provider.listHistory(dir)).map((e) => e.message);
+    expect(after).toEqual([RESTORED_VERSION_MESSAGE, "Rewrite", history[1]!.message]);
+    // Going back to what the book already is makes no version.
+    await restoreVersionWithBackup({ projectDir: dir, id: first.id });
+    expect((await provider.listHistory(dir)).length).toBe(3);
     const content = await readFile(path.join(dir, "chapter-01.md"), "utf8");
     expect(content).toContain("First draft.");
   } finally {

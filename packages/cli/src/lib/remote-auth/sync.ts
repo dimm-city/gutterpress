@@ -1,10 +1,12 @@
 /**
- * Snapshot-first, ALWAYS-CONVERGING sync (#15; converge ruling
- * 2026-08-14 — see converge-merge.ts).
+ * Snapshot-first sync (#15; docs/adr/0010, amended 2026-12-30; the merge is
+ * converge-merge.ts).
  *
- * ONE operation: `syncProject` = snapshot-if-needed → `git.fetch` +
- * converge-merge + `git.checkout` → `pushRef` (push.ts), all inside a single repo
- * lock. (Fetch and merge stay separate calls — NOT `git.pull` — because
+ * ONE operation: `syncProject` = snapshot-if-needed → `git.fetch` → merge →
+ * `pushRef` (push.ts), one at a time per book (`withOnlineLock`). The repo lock
+ * is held only for the steps on disk, never while the network is awaited, so a
+ * long upload never keeps the author from starting a draft or saving a version.
+ * (Fetch and merge stay separate calls — NOT `git.pull` — because
  * `git.pull` negotiates the fetch with the LOCAL branch tip as the `have`,
  * which on a snapshot-heavy repo makes the server send the entire
  * repository; see `fetchRemoteTip` for the hard-won fix.)
@@ -12,23 +14,17 @@
  * There is no separate pull or push entry point: nothing in the product ever
  * called one. The CLI has no sync surface at all and the desktop has exactly
  * one Sync button, so "get theirs" and "send mine" were never separately
- * reachable — splitting them only bought two extra `withRepoLock` +
- * transport-resolution + tree-walk rounds per ~2-minute auto-sync, and a
- * window in which the lock was RELEASED between
- * the two halves. The push CADENCE is instead a flag on the one operation
+ * reachable. The push CADENCE is instead a flag on the one operation
  * (`push: false` = pull-merge-only pass; owner decision 2026-08-23), so the
  * desktop's frequent ticks keep pulling while pushes batch up quietly.
  *
  * Snapshot-first invariant: sync commits any unsaved work
  * BEFORE any network or merge step can touch it.
  *
- * There is NO conflict outcome and NO interactive resolution. The merge
- * always lands (converge-merge.ts): overlapping text edits are kept together
- * in the file inside standard git conflict markers; a clashing binary keeps
- * BOTH versions as two files (ours, plus theirs as a `.online` sibling,
- * reported so the host can name the pair); an edit always survives a
- * deletion. Every version is reachable in history — "Version history" IS
- * the safety net.
+ * Changes that don't touch each other combine by themselves. The same passage
+ * or picture changed in both places is the author's to decide: the sync stops
+ * there with `needs-choice`, nothing combined and nothing sent, and runs again
+ * with the author's `choices`. Every version is reachable in history.
  *
  * Failure model: offline → friendly retry-later (the snapshot
  * already saved the work locally); 401/403 → `{ status: "auth" }` for the
@@ -44,13 +40,14 @@ import { randomUUID } from "node:crypto";
 import pkg from "../../../package.json" with { type: "json" };
 import { defaultGitHttp } from "./git-http.ts";
 
-import { listUnversionedChanges, DEFAULT_BRANCH, isContained, readRevisionRefs, resolveGitAuthor, withRepoLock } from "../source-provider.ts";
+import { listUnversionedChanges, DEFAULT_BRANCH, isContained, readRevisionRefs, resolveGitAuthor, withOnlineLock, withRepoLock } from "../source-provider.ts";
 import { errorLogData, type LogData, resolveLogger } from "./operation-log.ts";
 import { convergeMerge } from "./converge-merge.ts";
 import { pushRef } from "./push.ts";
 import { gitReadCache } from "../git-read-cache.ts";
 import {
   MSG_BUSY,
+  MSG_NEEDS_CHOICE,
   SYNC_LATE_EDIT_MESSAGE,
   MSG_NO_REMOTE,
   MSG_NOT_FOUND_GITHUB,
@@ -83,7 +80,6 @@ import {
 } from "./transport.ts";
 import type {
   GitCache,
-  KeptBothFile,
   SyncOutcome,
   SyncProjectOptions,
   SyncRetryOptions,
@@ -94,7 +90,7 @@ import type { HostCredential, TokenStore } from "./token-store.ts";
 export { onAuthFor };
 export { SYNC_SNAPSHOT_MESSAGE } from "./sync-messages.ts";
 export type {
-  KeptBothFile,
+  FileChoice,
   SyncOutcome,
   SyncProjectOptions,
 } from "./sync-types.ts";
@@ -205,8 +201,8 @@ function defaultSleep(ms: number): Promise<void> {
 }
 
 /**
- * Snapshot-first sync. Serialized on the per-repo lock; one
- * function-scoped object cache, released on return.
+ * Snapshot-first sync, one at a time per book; one function-scoped object
+ * cache, released on return.
  *
  * If someone pushes between our fetch and our push, the push is rejected and
  * the fetch→merge→push pass re-runs (their commits converge in on the next
@@ -272,33 +268,35 @@ export async function syncProject(
     // A fetch already in flight must not mark its refs fresh across this pass.
     forgetOnlineCheck(dir);
     step("lock");
-    return withRepoLock(dir, async (): Promise<SyncOutcome> => {
+    return withOnlineLock(dir, async (): Promise<SyncOutcome> => {
       // One object cache for this sync only — released with it.
       const cache: GitCache = {};
       let snapshotId: string | undefined;
-      // Accumulated across passes: a pass that converged files keeps its report
-      // even if a later pass merges more.
+      // Accumulated across passes.
       let pulled = false;
       let filesChanged = false;
-      const combinedFiles = new Set<string>();
-      const keptBothFiles: KeptBothFile[] = [];
+      let choices = options.choices;
       const base = () => ({
         ...(filesChanged ? { filesChanged: true } : {}),
         ...(snapshotId ? { snapshotId } : {}),
       });
-      // The converge report rides on every arm that can have combined something:
-      // the "synced" arm, the exhausted-retries error, and a pull-merge-only
-      // pass's deferred-push return (it can merge overlapping edits and then
-      // hold the push). The plain `tip === remoteTip` up-to-date return cannot —
-      // reaching it means the merge fast-forwarded or no-op'd, combining nothing.
-      const convergeExtras = () => ({
-        ...(combinedFiles.size > 0 ? { combinedFiles: [...combinedFiles].sort() } : {}),
-        ...(keptBothFiles.length > 0 ? { keptBothFiles } : {}),
-      });
+      // Caller holds the repo lock.
+      const save = async (message: string | undefined) => {
+        const saved = await snapshotBeforeAction({
+          projectDir: options.projectDir,
+          dir,
+          message,
+          authorName: options.authorName,
+          authorEmail: options.authorEmail,
+          cache,
+        });
+        if (saved) snapshotId = saved;
+        return saved;
+      };
 
       try {
         step("branch");
-        const branch = await currentBranchOrThrow(dir);
+        let branch = await currentBranchOrThrow(dir);
         step("transport");
         const transport = await resolveTransport(dir, options);
         remoteHost = transport.host.toLowerCase();
@@ -320,78 +318,17 @@ export async function syncProject(
         // types, instead of a snapshot per tick (the F4 "commit wall").
         if (push) {
           step("snapshot");
-          snapshotId = await snapshotBeforeAction({
-            projectDir: options.projectDir,
-            dir,
-            message: options.message,
-            authorName: options.authorName,
-            authorEmail: options.authorEmail,
-            cache,
-          });
+          await withRepoLock(dir, () => save(options.message));
         }
 
         // On any other draft the Main draft is fetched too, as often as the draft
         // itself, so what it has that this draft lacks is known on the same
         // schedule (#524). Quiet when it fails: that never fails the pass.
-        let mainTip: string | null = null;
         if (branch !== DEFAULT_BRANCH) {
           step("fetch-main", { remote: transport.remote });
-          try {
-            mainTip = await fetchRemoteTip(dir, DEFAULT_BRANCH, transport, http, cache);
-          } catch (e) {
-            if (options.bringInMainDraft) throw e;
+          await fetchRemoteTip(dir, DEFAULT_BRANCH, transport, http, cache).catch((e) => {
             logger.warn("fetch-main", "couldn't read the Main draft", errorLogData(e));
-          }
-        }
-        // "Bring them in" (#524): the online Main draft's work, combined into this
-        // draft before the usual pass, by the one converge-merge every sync uses.
-        // The pass below then sends the result, or (pull-only) keeps it here.
-        if (options.bringInMainDraft && mainTip) {
-          // Whatever is on disk is committed first, so it is combined, not overwritten.
-          step("snapshot-before-main");
-          const saved = await snapshotBeforeAction({
-            projectDir: options.projectDir,
-            dir,
-            message: options.message,
-            authorName: options.authorName,
-            authorEmail: options.authorEmail,
-            cache,
           });
-          if (saved) snapshotId = saved;
-          const before = await git.resolveRef({ fs, dir, ref: branch });
-          step("author");
-          const author = await resolveGitAuthor(dir, options.authorName, options.authorEmail);
-          let converge;
-          try {
-            step("merge-main", { local: before, main: mainTip });
-            converge = await convergeMerge({
-              dir,
-              cache,
-              branch,
-              theirs: mainTip,
-              author,
-              onStep: step,
-              logger,
-              authorName: options.authorName,
-              authorEmail: options.authorEmail,
-            });
-          } catch (e) {
-            if (isUnrelatedHistories(e)) {
-              logger.warn(stage, "unrelated histories — refusing to combine the Main draft", errorLogData(e));
-              return { status: "error", message: MSG_UNRELATED, ...base() };
-            }
-            throw e;
-          }
-          if (converge.oid !== before) {
-            pulled = true;
-            const [was, now] = await Promise.all([
-              git.readCommit({ fs, dir, cache, oid: before }),
-              git.readCommit({ fs, dir, cache, oid: converge.oid }),
-            ]);
-            filesChanged = filesChanged || was.commit.tree !== now.commit.tree;
-            for (const f of converge.combinedFiles) combinedFiles.add(f);
-            keptBothFiles.push(...converge.keptBothFiles);
-          }
         }
 
         for (let attempt = 0; attempt < attempts; attempt++) {
@@ -400,77 +337,42 @@ export async function syncProject(
           const remoteTip = await fetchRemoteTip(dir, branch, transport, http, cache);
 
           step("local-ref", { fetched: remoteTip ?? "none" });
-          let localTip = await git.resolveRef({ fs, dir, ref: branch });
-          // …AND SNAPSHOT AGAIN, because the fetch above is a network round-trip
-          // and the author never stopped typing: the desktop editor's autosave
-          // fires 500 ms after the last keystroke, so an edit routinely reaches
-          // disk between the snapshot and the merge. It is in NO commit, and the
-          // merge ends in a checkout — leave it uncommitted and it is what the
-          // author just wrote AND the version that disappears. Committing it
-          // here makes it ordinary local work: the merge below combines it
-          // (markers if an online edit overlaps) instead of overwriting it, and
-          // the "did anything change?" reporting below is computed from a tip
-          // that already includes it, so a solo author's racing sync still
-          // reports plainly up-to-date. Reported as THE snapshot for this sync —
-          // it holds strictly more of the author's work than the earlier one.
-          // On a pull-merge-only pass this is the ONLY snapshot, taken exactly
-          // when it is needed: a merge (which ends in a checkout) is coming.
-          if (push || (remoteTip !== null && remoteTip !== localTip)) {
-            step("snapshot-after-fetch");
-            const lateSnapshot = await snapshotBeforeAction({
-              projectDir: options.projectDir,
-              dir,
-              message: SYNC_LATE_EDIT_MESSAGE,
-              authorName: options.authorName,
-              authorEmail: options.authorEmail,
-              cache,
-            });
-            if (lateSnapshot) {
-              snapshotId = lateSnapshot;
-              localTip = await git.resolveRef({ fs, dir, ref: branch });
+          const combined = await withRepoLock(dir, async (): Promise<{ tip: string } | { undecided: string[] } | { opened: string }> => {
+            // The fetch held nothing up, so another draft may be open by now: go round for that one.
+            const open = await currentBranchOrThrow(dir);
+            if (open !== branch) return { opened: open };
+            let localTip = await git.resolveRef({ fs, dir, ref: branch });
+            // …AND SNAPSHOT AGAIN, because the fetch above is a network round-trip
+            // and the author never stopped typing: the desktop editor's autosave
+            // fires 500 ms after the last keystroke, so an edit routinely reaches
+            // disk between the snapshot and the merge. It is in NO commit, and the
+            // merge ends in a checkout. Committing it here makes it ordinary local
+            // work, and the "did anything change?" reporting below is computed from
+            // a tip that already includes it, so a solo author's racing sync still
+            // reports plainly up-to-date. Reported as THE snapshot for this sync —
+            // it holds strictly more of the author's work than the earlier one.
+            // On a pull-merge-only pass this is the ONLY snapshot, taken exactly
+            // when it is needed: a merge (which ends in a checkout) is coming.
+            if (push || (remoteTip !== null && remoteTip !== localTip)) {
+              step("snapshot-after-fetch");
+              if (await save(SYNC_LATE_EDIT_MESSAGE)) localTip = await git.resolveRef({ fs, dir, ref: branch });
             }
-          }
-          logger.info(
-            "sync",
-            `branch=${branch} local=${short(localTip)} fetched=${short(remoteTip)} snapshot=${snapshotId ? short(snapshotId) : "none"}`,
-          );
+            logger.info(
+              "sync",
+              `branch=${branch} local=${short(localTip)} fetched=${short(remoteTip)} snapshot=${snapshotId ? short(snapshotId) : "none"}`,
+            );
+            if (!remoteTip || remoteTip === localTip) return { tip: localTip };
 
-          // The converge-merge ALWAYS lands: fast-forward when local is behind,
-          // no-op when already ahead, and a fixed-policy combine when both sides
-          // moved (markers for text, keep-both for binary, edit-beats-delete).
-          let tip = localTip;
-          if (remoteTip && remoteTip !== localTip) {
-            let converge;
             step("author");
             const author = await resolveGitAuthor(dir, options.authorName, options.authorEmail);
-            try {
-              step("merge", { local: localTip, fetched: remoteTip });
-              converge = await convergeMerge({
-                dir,
-                cache,
-                branch,
-                theirs: remoteTip,
-                author,
-                onStep: step,
-                logger,
-                authorName: options.authorName,
-                authorEmail: options.authorEmail,
-              });
-            } catch (e) {
-              // Two unrelated projects must never be silently spliced together.
-              // NOTE the message names both causes: a destroyed ref store also
-              // lands here (sync's snapshot restarts the branch from nothing, so
-              // by this point the repo reads fine — it is simply unrelated now).
-              if (isUnrelatedHistories(e)) {
-                logger.warn(stage, "unrelated histories — refusing to combine", errorLogData(e));
-                return { status: "error", message: MSG_UNRELATED, ...base() };
-              }
-              throw e;
-            }
-            tip = converge.oid;
-            // `tip === localTip` is the no-op (`alreadyMerged`) case: we were
-            // already ahead of the online tip, so nothing came DOWN.
-            if (tip !== localTip) {
+            step("merge", { local: localTip, fetched: remoteTip });
+            const converge = await convergeMerge({ dir, cache, theirs: remoteTip, author, choices, onStep: step });
+            if (converge.undecided.length > 0) return { undecided: converge.undecided };
+            // The choices are in that version now; a later pass meets newer work.
+            choices = undefined;
+            // `oid === localTip` is the no-op case: we were already ahead of the
+            // online tip, so nothing came DOWN.
+            if (converge.oid !== localTip) {
               pulled = true;
               // "Did the content change?" — compare the commits' tree ids
               // (cheap, commit objects only). A merge that nets out to the same
@@ -479,17 +381,23 @@ export async function syncProject(
               step("compare-trees");
               const [before, after] = await Promise.all([
                 git.readCommit({ fs, dir, cache, oid: localTip }),
-                git.readCommit({ fs, dir, cache, oid: tip }),
+                git.readCommit({ fs, dir, cache, oid: converge.oid }),
               ]);
               filesChanged = filesChanged || before.commit.tree !== after.commit.tree;
-              for (const f of converge.combinedFiles) combinedFiles.add(f);
-              keptBothFiles.push(...converge.keptBothFiles);
-              if (converge.combinedFiles.length > 0) {
-                logger.info("sync", `combined with markers`, { files: converge.combinedFiles });
-              }
             }
-          }
+            return { tip: converge.oid };
+          });
 
+          if ("opened" in combined) {
+            logger.info("sync", "another draft was opened meanwhile", { branch: combined.opened });
+            branch = combined.opened;
+            continue;
+          }
+          if ("undecided" in combined) {
+            logger.info("sync", "the author has to choose", { files: combined.undecided });
+            return { status: "needs-choice", message: MSG_NEEDS_CHOICE, files: combined.undecided, ...base() };
+          }
+          const { tip } = combined;
           if (tip === remoteTip) {
             logger.info("sync", `up-to-date`, { pulled });
             return {
@@ -502,17 +410,15 @@ export async function syncProject(
           // Pull-merge-only pass: local commits the remote lacks stay local —
           // the next push-enabled pass sends them. Everything this pass was
           // asked to do is done (remote work merged in, local work committed
-          // and safe), so it reports through the up-to-date arm; the converge
-          // report rides along because a pull-only merge CAN combine files, and
-          // `pushDeferred` says versions are waiting (the merge made the local
-          // tip contain the online one, so reaching here means it has more).
+          // and safe), so it reports through the up-to-date arm; `pushDeferred`
+          // says versions are waiting (the merge made the local tip contain the
+          // online one, so reaching here means it has more).
           if (!push) {
             logger.info("sync", `pull-only pass complete — push deferred`, { pulled });
             return {
               status: "up-to-date",
               message: pulled ? MSG_UP_TO_DATE_PULLED : MSG_UP_TO_DATE,
               pushDeferred: true,
-              ...convergeExtras(),
               ...base(),
             };
           }
@@ -522,10 +428,11 @@ export async function syncProject(
           // packfiles (gigabytes of RSS). The push rejection below is the
           // authoritative guard — pushRef refuses a non-fast-forward
           // client-side against the fresh ref advertisement, and the server
-          // rejects any race after that.
+          // rejects any race after that. The exact version goes, not the draft's
+          // name: the author may save or switch drafts while it is on its way.
           step("push", { branch, local: tip, fetched: remoteTip ?? "none" });
           try {
-            const sent = await pushRef({ dir, http, transport, cache, ref: branch, remoteRef: `refs/heads/${branch}` });
+            const sent = await pushRef({ dir, http, transport, cache, ref: tip, remoteRef: `refs/heads/${branch}` });
             logger.info("push", "sent", { ...sent });
           } catch (e) {
             // Someone pushed between our fetch and our push. Re-run the pass:
@@ -544,14 +451,21 @@ export async function syncProject(
             status: "synced",
             message: pulled ? MSG_SYNCED_MERGED : MSG_SYNCED,
             mergedRemoteChanges: pulled,
-            ...convergeExtras(),
             ...base(),
           };
         }
 
         logger.error("sync", `exhausted ${attempts} retry attempts (race)`);
-        return { status: "error", message: MSG_BUSY, ...convergeExtras(), ...base() };
+        return { status: "error", message: MSG_BUSY, ...base() };
       } catch (e) {
+        // Two unrelated projects must never be silently spliced together.
+        // NOTE the message names both causes: a destroyed ref store also
+        // lands here (sync's snapshot restarts the branch from nothing, so
+        // by this point the repo reads fine — it is simply unrelated now).
+        if (isUnrelatedHistories(e)) {
+          logger.warn(stage, "unrelated histories — refusing to combine", errorLogData(e));
+          return { status: "error", message: MSG_UNRELATED, ...base() };
+        }
         logger.warn(stage, `${stage} failed`, errorLogData(e));
         const setupMsg = setupErrorMessage(e);
         if (setupMsg) return { status: "error", message: setupMsg, ...base() };

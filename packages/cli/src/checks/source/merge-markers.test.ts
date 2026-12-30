@@ -40,7 +40,7 @@ describe("source.sync.merge-markers", () => {
     // Lockstep guard: generate the conflicted content with the actual merge
     // function, not a hand-typed copy, so a label change in converge-merge.ts
     // cannot silently strand this check matching stale sentinels.
-    const combined = mergeWithMarkers(
+    const { text: combined } = mergeWithMarkers(
       "# One\n\nThe vault door opened.\n",
       "# One\n\nThe vault door groaned open after Mika picked the lock.\n",
       "# One\n\nThe vault door swung open at Mika's touch.\n",
@@ -66,7 +66,7 @@ describe("source.sync.merge-markers", () => {
     // Without the merge ending each side with a line break, the last words
     // ran into the separator ("…as I left it=======") and no reader — this
     // check, the editor, the renderer — could find the block.
-    const combined = mergeWithMarkers(
+    const { text: combined } = mergeWithMarkers(
       "# One\n\nThe final sentence",
       "# One\n\nThe final sentence, as I left it",
       "# One\n\nThe final sentence, as it was online",

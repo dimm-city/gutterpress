@@ -35,12 +35,13 @@ import {
   refreshRemoteCopies,
   syncProject,
   SYNC_SNAPSHOT_MESSAGE,
+  type FileChoice,
 } from "./sync.ts";
-import { listRevisions, providerFor } from "../source-provider.ts";
+import { createRevision, listRevisions, providerFor, switchBranch } from "../source-provider.ts";
 import { detectProjectSource } from "../project-source.ts";
 import { mergeWithMarkers } from "./converge-merge.ts";
-import { listOnlineVersions } from "../version-changes.ts";
-import { MSG_HISTORY_UNREADABLE, MSG_NOT_FOUND, MSG_NOT_FOUND_GITHUB } from "./sync-messages.ts";
+import { listOnlineVersions, reviewOnline } from "../version-changes.ts";
+import { MSG_HISTORY_UNREADABLE, MSG_NEEDS_CHOICE, MSG_NOT_FOUND, MSG_NOT_FOUND_GITHUB } from "./sync-messages.ts";
 import type { HostCredential } from "./token-store.ts";
 import {
   createFixtureRepo,
@@ -303,40 +304,39 @@ describe("syncProject", () => {
     }
   });
 
-  test("both edited the same passage → sync CONVERGES: both versions in the ONE file", async () => {
+  test("both edited the same passage → nothing is combined or sent until the author chooses, then it all goes", async () => {
     const h = await setupClone();
     try {
-      await serverCommit(
+      const online = await serverCommit(
         h.serverDir,
-        { "chapter-01.md": "# One\n\nOnline rewrite.\n" },
+        { "chapter-01.md": "# One\n\nOnline rewrite.\n", "chapter-02.md": "# Two\n" },
         "online edit",
       );
-      await writeFile(
-        path.join(h.projectDir, "chapter-01.md"),
-        "# One\n\nLocal rewrite.\n",
-      );
+      const mine = "# One\n\nLocal rewrite.\n";
+      await writeFile(path.join(h.projectDir, "chapter-01.md"), mine);
 
       const outcome = await syncProject({ projectDir: h.projectDir });
-      // No conflict outcome exists: sync lands, both versions in the file.
-      expect(outcome.status).toBe("synced");
-      if (outcome.status !== "synced") throw new Error("unreachable");
-      expect(outcome.mergedRemoteChanges).toBe(true);
-      expect(outcome.combinedFiles).toEqual(["chapter-01.md"]);
-
-      const content = await readFile(
-        path.join(h.projectDir, "chapter-01.md"),
-        "utf8",
-      );
-      expect(content).toContain("<<<<<<< your version");
-      expect(content).toContain("Local rewrite.");
-      expect(content).toContain("Online rewrite.");
-      expect(content).toContain(">>>>>>> online version");
-      // The server received the SAME combined content — one file, no copies.
-      expect(await serverFile(h.serverDir, "chapter-01.md")).toBe(content);
+      expect(outcome).toMatchObject({ status: "needs-choice", files: ["chapter-01.md"], message: MSG_NEEDS_CHOICE });
+      // The author's own work is saved as a version, and that is all that happened.
+      expect(outcome.snapshotId).toBeDefined();
+      expect(outcome.filesChanged).toBeUndefined();
+      expect(await readFile(path.join(h.projectDir, "chapter-01.md"), "utf8")).toBe(mine);
+      expect(fs.existsSync(path.join(h.projectDir, "chapter-02.md"))).toBe(false);
+      expect(await serverHead(h.serverDir)).toBe(online);
       expect(await isClean(h.projectDir)).toBe(true);
-      // The merge commit is honest: two parents (both histories intact).
-      const head = await serverHead(h.serverDir);
-      const { commit } = await git.readCommit({ fs, dir: h.projectDir, oid: head });
+
+      const id = async (text: string) => (await git.hashBlob({ object: new TextEncoder().encode(text) })).oid;
+      const text = "# One\n\nLocal rewrite, with the best of the online one.\n";
+      const chosen = await syncProject({
+        projectDir: h.projectDir,
+        choices: [{ path: "chapter-01.md", mine: await id(mine), online: await id("# One\n\nOnline rewrite.\n"), use: { text } }],
+      });
+      expect(chosen).toMatchObject({ status: "synced", mergedRemoteChanges: true, filesChanged: true });
+      expect(await readFile(path.join(h.projectDir, "chapter-01.md"), "utf8")).toBe(text);
+      expect(await serverFile(h.serverDir, "chapter-01.md")).toBe(text);
+      expect(await readFile(path.join(h.projectDir, "chapter-02.md"), "utf8")).toBe("# Two\n");
+      // The merge is honest: two parents (both histories intact).
+      const { commit } = await git.readCommit({ fs, dir: h.projectDir, oid: await serverHead(h.serverDir) });
       expect(commit.parent).toHaveLength(2);
     } finally {
       await h.cleanup();
@@ -608,7 +608,7 @@ describe("an edit that lands on disk mid-sync is never discarded", () => {
     }
   });
 
-  test("late edit vs an overlapping online edit: BOTH versions land, in markers", async () => {
+  test("late edit vs an overlapping online edit: the late edit is saved and the author is asked", async () => {
     const h = await setupClone();
     try {
       const file = path.join(h.projectDir, "chapter-01.md");
@@ -623,12 +623,9 @@ describe("an edit that lands on disk mid-sync is never discarded", () => {
         httpClient: writeDuringFetch(() => writeFile(file, LATE_EDIT)),
       });
 
-      expect(outcome.status).toBe("synced");
-      const content = await readFile(file, "utf8");
-      // Converged, not chosen between — the documented policy.
-      expect(content).toContain("The sentence the author typed while syncing.");
-      expect(content).toContain("Online rewrite.");
-      expect(content).toContain("<<<<<<< your version");
+      expect(outcome).toMatchObject({ status: "needs-choice", files: ["chapter-01.md"] });
+      expect(await readFile(file, "utf8")).toBe(LATE_EDIT);
+      expect(await reachableInHistory(h.projectDir, "chapter-01.md", LATE_EDIT)).toBe(true);
       expect(await isClean(h.projectDir)).toBe(true);
     } finally {
       await h.cleanup();
@@ -640,36 +637,33 @@ describe("an edit that lands on disk mid-sync is never discarded", () => {
     const logFile = path.join(path.dirname(h.projectDir), "checkout.log");
     try {
       const file = path.join(h.projectDir, "chapter-01.md");
-      // Both sides edit the same file, so the merge genuinely has to write it
-      // — the only shape in which the checkout can collide with a late write.
+      // Both sides edit the same file (different passages), so the merge
+      // genuinely has to write it — the only shape in which the checkout can collide with a late write.
       await serverCommit(
         h.serverDir,
-        { "chapter-01.md": "# One\n\nOnline rewrite.\n" },
+        { "chapter-01.md": "# One, retitled online\n\nSecond draft.\n" },
         "online edit",
       );
       await writeFile(file, "# One\n\nLocal rewrite.\n");
 
-      // The narrowest window there is: a write that lands after the merge
-      // commit exists and before the working tree is synced to it. No network
-      // hook reaches in there, so patch the merge call itself.
-      const realMerge = git.merge;
-      let merged = 0;
-      (git as unknown as { merge: typeof git.merge }).merge = async (args) => {
-        const result = await realMerge(args);
-        merged++;
-        await writeFile(file, LATE_EDIT);
-        return result;
+      // The narrowest window there is: a write that lands after the merge is
+      // worked out and before its files are put in place. No network hook
+      // reaches in there, so patch the checkout itself.
+      const realCheckout = git.checkout;
+      let written = 0;
+      (git as unknown as { checkout: typeof git.checkout }).checkout = async (args) => {
+        if (written++ === 0) await writeFile(file, LATE_EDIT);
+        return realCheckout(args);
       };
       let outcome;
       try {
         outcome = await syncProject({ projectDir: h.projectDir, logFile });
       } finally {
-        (git as unknown as { merge: typeof git.merge }).merge = realMerge;
+        (git as unknown as { checkout: typeof git.checkout }).checkout = realCheckout;
       }
-      expect(merged).toBeGreaterThan(0);
+      expect(written).toBeGreaterThan(0);
       const log = await readFile(logFile, "utf8");
       expect(log).toContain("code=CheckoutConflictError");
-      expect(log).toContain("step=rollback");
       expect(log).toContain("stage=checkout");
       expect(log).toContain("chapter-01.md");
 
@@ -678,7 +672,7 @@ describe("an edit that lands on disk mid-sync is never discarded", () => {
       expect(outcome.status).toBe("error");
       expect(outcome.message).toContain("Your work is saved on this computer");
 
-      // The branch was rolled back off the merge it could not check out, so
+      // The branch never moved to the merge that could not be put in place, so
       // HEAD, the index and the working tree still agree — no half-applied
       // merge for the next sync to trip over.
       const tip = await git.resolveRef({ fs, dir: h.projectDir, ref: "main" });
@@ -691,7 +685,7 @@ describe("an edit that lands on disk mid-sync is never discarded", () => {
       expect(retry.status).toBe("synced");
       const content = await readFile(file, "utf8");
       expect(content).toContain("The sentence the author typed while syncing.");
-      expect(content).toContain("Online rewrite.");
+      expect(content).toContain("retitled online");
       expect(await isClean(h.projectDir)).toBe(true);
     } finally {
       await h.cleanup();
@@ -773,28 +767,15 @@ describe("sync convergence policy", () => {
     }
   });
 
-  test("both add the same NEW text file differently → both versions in the one file", async () => {
+  test("both add the same NEW text file differently → the author is asked", async () => {
     const h = await setupClone();
     try {
-      const onlineText = "# Nine\n\nAdded online.\n";
-      await serverCommit(h.serverDir, { "chapter-09.md": onlineText }, "online add");
+      await serverCommit(h.serverDir, { "chapter-09.md": "# Nine\n\nAdded online.\n" }, "online add");
       const myText = "# Nine\n\nAdded on this computer.\n";
       await writeFile(path.join(h.projectDir, "chapter-09.md"), myText);
 
-      const outcome = await syncProject({ projectDir: h.projectDir });
-      expect(outcome.status).toBe("synced");
-      if (outcome.status !== "synced") throw new Error("unreachable");
-      // Same convergence as any both-edited text: markers, one file.
-      expect(outcome.combinedFiles).toEqual(["chapter-09.md"]);
-      const content = await readFile(
-        path.join(h.projectDir, "chapter-09.md"),
-        "utf8",
-      );
-      expect(content).toContain("Added on this computer.");
-      expect(content).toContain("Added online.");
-      expect(content).toContain("<<<<<<< your version");
-      expect(await serverFile(h.serverDir, "chapter-09.md")).toBe(content);
-      expect(await isClean(h.projectDir)).toBe(true);
+      expect(await syncProject({ projectDir: h.projectDir })).toMatchObject({ status: "needs-choice", files: ["chapter-09.md"] });
+      expect(await readFile(path.join(h.projectDir, "chapter-09.md"), "utf8")).toBe(myText);
     } finally {
       await h.cleanup();
     }
@@ -849,7 +830,8 @@ describe("mergeWithMarkers", () => {
     const ours = "intro\nMY middle\nend\n";
     const theirs = "intro\nTHEIR middle\nend\n";
     const merged = mergeWithMarkers(base, ours, theirs);
-    expect(merged).toBe(
+    expect(merged.clashes).toBe(1);
+    expect(merged.text).toBe(
       "intro\n" +
         "<<<<<<< your version\n" +
         "MY middle\n" +
@@ -863,8 +845,7 @@ describe("mergeWithMarkers", () => {
   test("non-overlapping edits merge with NO markers", () => {
     const base = "one\ntwo\nthree\n";
     const merged = mergeWithMarkers(base, "ONE\ntwo\nthree\n", "one\ntwo\nTHREE\n");
-    expect(merged).toBe("ONE\ntwo\nTHREE\n");
-    expect(merged).not.toContain("<<<<<<<");
+    expect(merged).toEqual({ text: "ONE\ntwo\nTHREE\n", clashes: 0 });
   });
 });
 
@@ -1136,124 +1117,49 @@ describe("binary convergence (keep BOTH, byte-exact)", () => {
     return { h, onlinePng };
   }
 
-  test("both versions survive: mine at the path, theirs as the .online sibling", async () => {
+  test("a picture changed in both places waits for the author; \"both\" keeps mine at the path and theirs beside it", async () => {
     const myPng = new Uint8Array(PNG_BYTES);
     myPng[44] = 0x03; // a THIRD distinct variant — the author's bytes
-    const { h, onlinePng } = await setupBinaryClash(myPng);
-    try {
-      const outcome = await syncProject({ projectDir: h.projectDir });
-      expect(outcome.status).toBe("synced");
-      if (outcome.status !== "synced") throw new Error("unreachable");
-
-      // The text file converged with markers…
-      expect(outcome.combinedFiles).toEqual(["chapter-01.md"]);
-      const text = await readFile(path.join(h.projectDir, "chapter-01.md"), "utf8");
-      expect(text).toContain("<<<<<<< your version");
-
-      // …and the binary kept MY bytes where they were, byte-identical — never
-      // routed through the string merge driver.
-      const mine = new Uint8Array(await readFile(path.join(h.projectDir, "cover.png")));
-      expect(mine).toEqual(myPng);
-      const raw = await readFile(path.join(h.projectDir, "cover.png"));
-      expect(raw.includes(Buffer.from([0xef, 0xbf, 0xbd]))).toBe(false);
-
-      // …with THEIR bytes alongside it, also byte-identical.
-      const theirs = new Uint8Array(
-        await readFile(path.join(h.projectDir, "cover.online.png")),
-      );
-      expect(theirs).toEqual(new Uint8Array(onlinePng));
-
-      // The pair is reported so the host can name it.
-      expect(outcome.keptBothFiles).toEqual([
-        { path: "cover.png", onlinePath: "cover.online.png" },
-      ]);
-
-      // Pushed: the server has BOTH files with the same bytes.
-      expect(await isClean(h.projectDir)).toBe(true);
-      const serverOid = await serverHead(h.serverDir);
-      const readServer = async (filepath: string) =>
-        new Uint8Array(
-          (await git.readBlob({ fs, dir: h.serverDir, oid: serverOid, filepath })).blob,
-        );
-      expect(await readServer("cover.png")).toEqual(myPng);
-      expect(await readServer("cover.online.png")).toEqual(new Uint8Array(onlinePng));
-    } finally {
-      await h.cleanup();
-    }
-  });
-
-  test("an OLDER local commit still keeps my bytes at the path (no newer-wins)", async () => {
-    const myPng = new Uint8Array(PNG_BYTES);
-    myPng[44] = 0x07;
-    // Local commit stamped 10 minutes in the past — under the old newer-wins
-    // policy the online bytes would have replaced mine at cover.png.
-    const past = Math.floor(Date.now() / 1000) - 600;
-    const { h, onlinePng } = await setupBinaryClash(myPng, past);
-    try {
-      const outcome = await syncProject({ projectDir: h.projectDir });
-      expect(outcome.status).toBe("synced");
-      if (outcome.status !== "synced") throw new Error("unreachable");
-
-      const mine = new Uint8Array(await readFile(path.join(h.projectDir, "cover.png")));
-      expect(mine).toEqual(myPng);
-      const theirs = new Uint8Array(
-        await readFile(path.join(h.projectDir, "cover.online.png")),
-      );
-      expect(theirs).toEqual(new Uint8Array(onlinePng));
-      expect(outcome.keptBothFiles).toEqual([
-        { path: "cover.png", onlinePath: "cover.online.png" },
-      ]);
-      expect(await isClean(h.projectDir)).toBe(true);
-    } finally {
-      await h.cleanup();
-    }
-  });
-
-  // isomorphic-git hands the merge driver only a file's BASENAME, so a
-  // picture anywhere but the repo root was never recognized as binary, never
-  // kept-both, and EVERY sync failed with "please try again".
-  test("a picture inside a folder keeps both versions too", async () => {
-    const myPng = new Uint8Array(PNG_BYTES);
-    myPng[44] = 0x05;
     const { h, onlinePng } = await setupBinaryClash(myPng, undefined, "art/");
     try {
-      const outcome = await syncProject({ projectDir: h.projectDir });
-      expect(outcome.status).toBe("synced");
-      if (outcome.status !== "synced") throw new Error("unreachable");
+      const bytes = async (name: string) => new Uint8Array(await readFile(path.join(h.projectDir, name)));
+      expect(await syncProject({ projectDir: h.projectDir })).toMatchObject({
+        status: "needs-choice",
+        files: ["art/chapter-01.md", "art/cover.png"],
+      });
+      expect(await bytes("art/cover.png")).toEqual(myPng);
 
-      expect(outcome.keptBothFiles).toEqual([
-        { path: "art/cover.png", onlinePath: "art/cover.online.png" },
-      ]);
-      const mine = new Uint8Array(await readFile(path.join(h.projectDir, "art/cover.png")));
-      expect(mine).toEqual(myPng);
-      const theirs = new Uint8Array(
-        await readFile(path.join(h.projectDir, "art/cover.online.png")),
-      );
-      expect(theirs).toEqual(new Uint8Array(onlinePng));
+      const { files } = await reviewOnline({ projectDir: h.projectDir });
+      const choices = files!.filter((f) => f.clash !== undefined).map((f): FileChoice => ({
+        path: f.path,
+        mine: f.ids.mine,
+        online: f.ids.theirs,
+        use: f.text ? "mine" : "both",
+      }));
+      expect((await syncProject({ projectDir: h.projectDir, choices })).status).toBe("synced");
+
+      // Byte-identical, never routed through the text merge.
+      expect(await bytes("art/cover.png")).toEqual(myPng);
+      expect(await bytes("art/cover.online.png")).toEqual(new Uint8Array(onlinePng));
       expect(await isClean(h.projectDir)).toBe(true);
-
-      // Pushed: the server has both versions too.
-      const serverOid = await serverHead(h.serverDir);
-      const readServer = async (filepath: string) =>
-        new Uint8Array(
-          (await git.readBlob({ fs, dir: h.serverDir, oid: serverOid, filepath })).blob,
-        );
-      expect(await readServer("art/cover.png")).toEqual(myPng);
-      expect(await readServer("art/cover.online.png")).toEqual(new Uint8Array(onlinePng));
+      const oid = await serverHead(h.serverDir);
+      const onServer = async (filepath: string) => new Uint8Array((await git.readBlob({ fs, dir: h.serverDir, oid, filepath })).blob);
+      expect(await onServer("art/cover.png")).toEqual(myPng);
+      expect(await onServer("art/cover.online.png")).toEqual(new Uint8Array(onlinePng));
     } finally {
       await h.cleanup();
     }
   });
+
   test("an unreadable conflict blob retains its original error and leaves the draft intact", async () => {
     const mine = new Uint8Array(PNG_BYTES);
     mine[44] = 0x05;
     const { h } = await setupBinaryClash(mine, undefined, "art/");
     const logFile = path.join(path.dirname(h.projectDir), "blob.log");
     const realRead = git.readBlob;
+    const { oid: cover } = await git.hashBlob({ object: mine });
     const readSpy = spyOn(git, "readBlob").mockImplementation(async args => {
-      if (args.filepath === "art/cover.png") throw Object.assign(new Error("object cannot be read"), {
-        code: "EIO", data: { filepath: args.filepath, oid: args.oid },
-      });
+      if (args.oid === cover) throw Object.assign(new Error("object cannot be read"), { code: "EIO" });
       return realRead(args);
     });
     try {
@@ -1267,7 +1173,6 @@ describe("binary convergence (keep BOTH, byte-exact)", () => {
       expect(log).not.toContain("step=push");
     } finally { readSpy.mockRestore(); await h.cleanup(); }
   });
-
 });
 
 // ── BUG 6: configurable, bounded retry with backoff (no false race) ────────────
@@ -1573,32 +1478,74 @@ describe("pull-merge-only pass (push: false)", () => {
     }
   });
 
-  test("overlapping edits still converge on a pull-only pass, reported via combinedFiles", async () => {
+  test("overlapping edits stop a pull-only pass for the author's choice, and get combined with it", async () => {
     const h = await setupClone();
     try {
-      const remoteCommit = await serverCommit(
-        h.serverDir,
-        { "chapter-01.md": "# One\n\nThe online rewrite.\n" },
-        "online rewrite",
-      );
-      await writeFile(
-        path.join(h.projectDir, "chapter-01.md"),
-        "# One\n\nThe local rewrite.\n",
-      );
+      const online = await serverCommit(h.serverDir, { "chapter-01.md": "# One\n\nThe online rewrite.\n" }, "online rewrite");
+      await writeFile(path.join(h.projectDir, "chapter-01.md"), "# One\n\nThe local rewrite.\n");
 
-      const outcome = await syncProject({ projectDir: h.projectDir, push: false });
+      expect(await syncProject({ projectDir: h.projectDir, push: false })).toMatchObject({ status: "needs-choice", files: ["chapter-01.md"] });
 
+      const [file] = (await reviewOnline({ projectDir: h.projectDir })).files!;
+      const choices: FileChoice[] = [{ path: file!.path, mine: file!.ids.mine, online: file!.ids.theirs, use: "online" }];
+      expect((await syncProject({ projectDir: h.projectDir, push: false, choices })).status).toBe("up-to-date");
+      expect(await readFile(path.join(h.projectDir, "chapter-01.md"), "utf8")).toBe("# One\n\nThe online rewrite.\n");
+      // Nothing is sent until a push-enabled pass.
+      expect(await serverHead(h.serverDir)).toBe(online);
+    } finally {
+      await h.cleanup();
+    }
+  });
+
+  test("a new draft can be started while a send is still uploading (New draft used to wait for the upload)", async () => {
+    const h = await setupClone();
+    try {
+      await writeFile(path.join(h.projectDir, "chapter-01.md"), "# One\n\nLocal edit.\n");
+      let startedDuringUpload = false;
+      const httpClient = {
+        async request(config: Parameters<typeof httpNode.request>[0]) {
+          if (config.url.endsWith("/git-receive-pack")) {
+            // The upload goes on only once the draft exists: if New draft waited for it, this would never end.
+            await createRevision({ projectDir: h.projectDir, name: "second-edition" });
+            startedDuringUpload = true;
+          }
+          return httpNode.request(config);
+        },
+      } as typeof httpNode;
+      expect((await syncProject({ projectDir: h.projectDir, httpClient })).status).toBe("synced");
+      expect(startedDuringUpload).toBe(true);
+      expect(await git.currentBranch({ fs, dir: h.projectDir })).toBe("second-edition");
+      // What was being sent is what arrived.
+      expect(await serverFile(h.serverDir, "chapter-01.md")).toBe("# One\n\nLocal edit.\n");
+    } finally {
+      await h.cleanup();
+    }
+  });
+
+  test("another draft opened while the online copy is being read: the pass goes on with that one", async () => {
+    const h = await setupClone();
+    try {
+      await createRevision({ projectDir: h.projectDir, name: "second-edition" });
+      await writeFile(path.join(h.projectDir, "notes.md"), "Draft notes.\n");
+      await syncProject({ projectDir: h.projectDir });
+      await serverCommit(h.serverDir, { "chapter-02.md": "# Two\n" }, "Added chapter two");
+      let switched = false;
+      const httpClient = {
+        async request(config: Parameters<typeof httpNode.request>[0]) {
+          if (!switched && config.url.endsWith("/git-upload-pack")) {
+            switched = true;
+            await switchBranch({ projectDir: h.projectDir, branch: "main" });
+          }
+          return httpNode.request(config);
+        },
+      } as typeof httpNode;
+      const outcome = await syncProject({ projectDir: h.projectDir, httpClient });
+      expect(switched).toBe(true);
       expect(outcome.status).toBe("up-to-date");
-      if (outcome.status !== "up-to-date") throw new Error("unreachable");
-      // The converge report rides on the pull-only outcome so the host can
-      // still show the "both versions are in the file" surface.
-      expect(outcome.combinedFiles).toEqual(["chapter-01.md"]);
-      const merged = await readFile(path.join(h.projectDir, "chapter-01.md"), "utf8");
-      expect(merged).toContain("<<<<<<<");
-      expect(merged).toContain("The online rewrite.");
-      expect(merged).toContain("The local rewrite.");
-      // The combined result exists ONLY locally until a push-enabled pass.
-      expect(await serverHead(h.serverDir)).toBe(remoteCommit);
+      expect(await git.currentBranch({ fs, dir: h.projectDir })).toBe("main");
+      // The Main draft got its own news, and nothing of the other draft's.
+      expect(await readFile(path.join(h.projectDir, "chapter-02.md"), "utf8")).toBe("# Two\n");
+      expect(fs.existsSync(path.join(h.projectDir, "notes.md"))).toBe(false);
     } finally {
       await h.cleanup();
     }
@@ -1964,9 +1911,9 @@ describe("sync diagnostics", () => {
     try {
       await serverCommit(h.serverDir, { "chapter-01.md": "online rewrite" }, "remote edit");
       await writeFile(path.join(h.projectDir, "local.md"), "local draft");
-      mergeSpy = spyOn(git, "merge").mockRejectedValue(Object.assign(
+      mergeSpy = spyOn(git, "writeTree").mockRejectedValue(Object.assign(
         new Error("merge failed", { cause }),
-        { code: "InternalError", caller: "git.merge", data: { filepaths: ["field-guide/chapter-02 7 Technosorcerer.md"] } },
+        { code: "InternalError", caller: "git.writeTree", data: { filepaths: ["field-guide/chapter-02 7 Technosorcerer.md"] } },
       ));
       for (let i = 0; i < 2; i++) {
         expect((await syncProject({ projectDir: h.projectDir, logFile })).status).toBe("error");
@@ -2044,19 +1991,6 @@ describe("sync diagnostics", () => {
       expect(results[1]).toContain("push=false");
       expect(results[2]).toContain("stage=transport");
     } finally { await h.cleanup(); }
-  });
-
-  test("an unsupported related merge does not claim the remote is unrelated", async () => {
-    const h = await setupClone();
-    let mergeSpy: ReturnType<typeof spyOn> | undefined;
-    try {
-      await serverCommit(h.serverDir, { "chapter-01.md": "remote edit" }, "remote edit");
-      mergeSpy = spyOn(git, "merge").mockRejectedValue(Object.assign(new Error("unsupported file type conflict"), { code: "MergeNotSupportedError" }));
-      const result = await syncProject({ projectDir: h.projectDir });
-      expect(result.status).toBe("error");
-      expect(result.message).not.toContain("different");
-      expect(result.message).toContain("Backing up didn't finish");
-    } finally { mergeSpy?.mockRestore(); await h.cleanup(); }
   });
 
   test.each([Infinity, NaN, -1, 1.5, 100])("retry budget %s always terminates", async (attempts) => {
@@ -2418,48 +2352,6 @@ describe("bringing the Main draft's work into another draft (#524)", () => {
     }
   });
 
-  test("Bring them in combines the Main draft's work into the draft and keeps the draft's own", async () => {
-    const h = await setupClone();
-    try {
-      await startDraft(h, "second-edition", { "notes.md": "Draft notes.\n" });
-      await serverCommit(h.serverDir, { "chapter-02.md": "# Two\n" }, "Added chapter two");
-      await writeFile(path.join(h.projectDir, "notes.md"), "Draft notes, not in a version yet.\n");
-
-      const outcome = await syncProject({ projectDir: h.projectDir, push: false, bringInMainDraft: true });
-
-      expect(outcome.status).toBe("up-to-date");
-      expect(outcome.filesChanged).toBe(true);
-      expect(await git.currentBranch({ fs, dir: h.projectDir })).toBe("second-edition");
-      expect(await readFile(path.join(h.projectDir, "chapter-02.md"), "utf8")).toBe("# Two\n");
-      expect(await readFile(path.join(h.projectDir, "notes.md"), "utf8")).toBe("Draft notes, not in a version yet.\n");
-      // Nothing is waiting from the Main draft any more, and nothing was sent.
-      expect((await listOnlineVersions({ projectDir: h.projectDir })).mainDraft).toBeUndefined();
-      const online = await git.listBranches({ fs, dir: h.serverDir });
-      expect(online).not.toContain("second-edition");
-    } finally {
-      await h.cleanup();
-    }
-  });
-
-  test("a passage changed on both drafts becomes two takes, as in any sync", async () => {
-    const h = await setupClone();
-    try {
-      await startDraft(h, "second-edition", { "chapter-01.md": "# One\n\nThe draft's take.\n" });
-      await serverCommit(h.serverDir, { "chapter-01.md": "# One\n\nThe Main draft's take.\n" }, "Reworded chapter one");
-
-      const outcome = await syncProject({ projectDir: h.projectDir, push: false, bringInMainDraft: true });
-
-      expect(outcome.status).toBe("up-to-date");
-      if (outcome.status !== "up-to-date") throw new Error("unreachable");
-      expect(outcome.combinedFiles).toEqual(["chapter-01.md"]);
-      const text = await readFile(path.join(h.projectDir, "chapter-01.md"), "utf8");
-      expect(text).toContain("The draft's take.");
-      expect(text).toContain("The Main draft's take.");
-    } finally {
-      await h.cleanup();
-    }
-  });
-
   /** The draft, sent, then merged into the Main draft online with a merge version (a pull request's merge). */
   async function mergeDraftIntoMainOnline(h: Harness, name: string): Promise<void> {
     await syncProject({ projectDir: h.projectDir, push: true });
@@ -2521,18 +2413,6 @@ describe("bringing the Main draft's work into another draft (#524)", () => {
       // Once the Main draft is fetched (any pass on the draft does it), it has not moved since.
       await syncProject({ projectDir: h.projectDir, push: false });
       expect(await checkRemoteUpdates({ projectDir: h.projectDir })).toEqual({ available: false });
-    } finally {
-      await h.cleanup();
-    }
-  });
-
-  test("on the Main draft, Bring them in is an ordinary pass", async () => {
-    const h = await setupClone();
-    try {
-      await serverCommit(h.serverDir, { "chapter-02.md": "# Two\n" }, "Added chapter two");
-      const outcome = await syncProject({ projectDir: h.projectDir, push: false, bringInMainDraft: true });
-      expect(outcome.status).toBe("up-to-date");
-      expect(await readFile(path.join(h.projectDir, "chapter-02.md"), "utf8")).toBe("# Two\n");
     } finally {
       await h.cleanup();
     }

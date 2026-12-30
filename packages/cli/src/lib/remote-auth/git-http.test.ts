@@ -202,3 +202,24 @@ describe("withIdleTimeout", () => {
     ]);
   });
 });
+
+describe("defaultGitHttp", () => {
+  it("waits out a server that is quiet for more than five seconds, as the app's own runtime would not by itself", async () => {
+    // Node (and so Electron) drops a connection after five quiet seconds; Bun
+    // does not, so this one runs in Node.
+    const script = `
+      import http from "node:http";
+      import { defaultGitHttp } from ${JSON.stringify(new URL("./git-http.ts", import.meta.url).href)};
+      const server = http.createServer((_req, res) => setTimeout(() => res.end("ready"), 6000));
+      server.listen(0, "127.0.0.1", async () => {
+        try {
+          const res = await defaultGitHttp.request({ url: "http://127.0.0.1:" + server.address().port + "/" });
+          for await (const chunk of res.body) process.stdout.write(chunk);
+        } catch (e) { process.stdout.write(e.message); }
+        process.exit(0);
+      });`;
+    const node = Bun.spawn(["node", "--experimental-strip-types", "--no-warnings", "--input-type=module", "-e", script], { stdout: "pipe", stderr: "pipe" });
+    const [out, err] = await Promise.all([new Response(node.stdout).text(), new Response(node.stderr).text()]);
+    expect({ out, err }).toEqual({ out: "ready", err: "" });
+  }, 20_000);
+});

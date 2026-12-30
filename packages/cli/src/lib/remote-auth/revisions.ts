@@ -23,6 +23,7 @@ import {
   NO_VERSION_HISTORY,
   readRevisionRefs,
   revisionNameFrom,
+  withOnlineLock,
   withRepoLock,
   type RevisionRefs,
 } from "../source-provider.ts";
@@ -34,6 +35,7 @@ import type { HostCredential, TokenStore } from "./token-store.ts";
 import {
   classifyTransportFailure,
   forgetOnlineCheck,
+  repoDirFor,
   resolveTransport,
   serverTip,
   setupErrorMessage,
@@ -181,7 +183,7 @@ export async function renameRevision(
   const dir = gitScopeFor(source);
   const { from } = options;
   const to = revisionNameFrom(options.to);
-  return withRepoLock(dir, async () => {
+  return withOnlineLock(dir, () => withRepoLock(dir, async () => {
     const refs = await readRevisionRefs(dir);
     const onlineOnly = !refs.local.has(from) && refs.online.has(from);
     const tip = onlineOnly ? refs.online.get(from)! : localTip(refs, from);
@@ -227,7 +229,7 @@ export async function renameRevision(
     }
     if (!onlineOnly) await git.renameBranch({ fs, dir, ref: to, oldref: from });
     return { current, name: to };
-  });
+  }));
 }
 
 /**
@@ -277,6 +279,28 @@ async function countVersionsOnlyIn(
   return onlyHere;
 }
 
+/** Versions in `name` that no other draft has, and (unless it goes from there too) the online copy hasn't either. */
+function versionsLost(dir: string, refs: RevisionRefs, name: string, everywhere: boolean): Promise<number> {
+  const others = [
+    ...[...refs.local].filter(([n]) => n !== name),
+    ...[...refs.online].filter(([n]) => !(everywhere && n === name)),
+  ].map(([, tip]) => tip);
+  return countVersionsOnlyIn(dir, refs.local.get(name) ?? refs.online.get(name)!, others);
+}
+
+/**
+ * What deleting a draft would lose for good, asked before the author is: how
+ * many versions exist nowhere else once it is gone from this computer, and
+ * once it is gone from the online copy too. Reads this computer only.
+ */
+export async function versionsLostByDeleting(projectDir: string, name: string): Promise<{ here: number; everywhere: number }> {
+  const dir = await repoDirFor(projectDir);
+  const refs = await readRevisionRefs(dir);
+  if (!refs.local.has(name) && !refs.online.has(name)) localTip(refs, name); // says it isn't there
+  const [here, everywhere] = await Promise.all([versionsLost(dir, refs, name, !refs.local.has(name)), versionsLost(dir, refs, name, true)]);
+  return { here, everywhere };
+}
+
 /**
  * Delete a revision. Never the open one. By default only on this computer
  * (a copy in the online copy stays, and shows as online-only); `everywhere`
@@ -286,10 +310,10 @@ async function countVersionsOnlyIn(
  * here to remove: it is deleted from the online copy, as `everywhere` does, with
  * the tracking ref (what this computer last heard) standing in for its tip.
  *
- * Nothing found only in the revision is deleted without a second look: when it
- * holds versions found in no other revision (and, unless deleted everywhere, not
- * in the online copy), the first call returns how many and deletes nothing; the
- * caller asks and calls again with `discard: true`.
+ * Nothing found only in the revision is deleted without the author knowing: when
+ * it holds versions found in no other revision (and, unless deleted everywhere,
+ * not in the online copy), the call deletes nothing and returns how many, unless
+ * `discard: true` says the author was told (see {@link versionsLostByDeleting}).
  */
 export async function deleteRevision(
   options: DeleteRevisionOptions,
@@ -298,7 +322,7 @@ export async function deleteRevision(
   if (source.type !== "local-git-folder") throw new Error(NO_VERSION_HISTORY);
   const dir = gitScopeFor(source);
   const { name } = options;
-  return withRepoLock(dir, async () => {
+  return withOnlineLock(dir, () => withRepoLock(dir, async () => {
     const refs = await readRevisionRefs(dir);
     if (name === refs.current) {
       throw new Error(
@@ -315,11 +339,7 @@ export async function deleteRevision(
     const online = everywhere ? await reachOnline(dir, name, tip, catchUp, options, unchanged) : null;
 
     if (!options.discard) {
-      const others = [
-        ...[...refs.local].filter(([n]) => n !== name),
-        ...[...refs.online].filter(([n]) => !(everywhere && n === name)),
-      ].map(([, otherTip]) => otherTip);
-      const versionsOnlyHere = await countVersionsOnlyIn(dir, tip, others);
+      const versionsOnlyHere = await versionsLost(dir, refs, name, everywhere);
       if (versionsOnlyHere > 0) return { deleted: false, versionsOnlyHere };
     }
 
@@ -333,5 +353,5 @@ export async function deleteRevision(
     }
     if (!onlineOnly) await git.deleteBranch({ fs, dir, ref: name });
     return { deleted: true };
-  });
+  }));
 }

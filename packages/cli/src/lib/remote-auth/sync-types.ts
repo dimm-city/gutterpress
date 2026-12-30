@@ -22,23 +22,30 @@ export type GitCache = Record<string, unknown>;
 // ── Result types ──────────────────────────────────────────────────────────────
 
 /**
- * One file that changed on both sides and cannot carry conflict markers (a
- * binary, or an SVG whose XML markers would break). Both versions are on
- * disk and committed: ours stayed at `path`, the online one was written
- * beside it. The host names the pair so the writer can fix it by hand.
+ * What the author chose to keep for one file that differs between the two
+ * sides being combined. `mine` and `online` are the file's content ids as the
+ * author saw them (null where that side has no such file): if either side has
+ * changed since, the choice no longer applies and the author is asked again,
+ * so an older decision never drops newer work.
  */
-export interface KeptBothFile {
-  /** Repo-relative path holding OUR version (unchanged). */
+export interface FileChoice {
+  /** Repo-relative path. */
   path: string;
-  /** Repo-relative path holding the ONLINE version (`name.online.ext`). */
-  onlinePath: string;
+  mine: string | null;
+  online: string | null;
+  /**
+   * One side: its take of the passages both changed, else its whole file (or
+   * none, where it has none). Or both as two files, or the author's own text.
+   */
+  use: "mine" | "online" | "both" | { text: string };
 }
 
-/** Outcome of a sync attempt. Sync always converges — there is no "conflict"
- *  arm: overlapping text edits land in the file inside standard git conflict
- *  markers (`combinedFiles`), clashing binaries keep BOTH versions as two
- *  files (`keptBothFiles`), and every version is always reachable in
- *  history. Owner ruling 2026-08-14. */
+/**
+ * Outcome of a sync attempt. Changes that don't touch each other always
+ * combine. The same passage or picture changed in both places is the author's
+ * to decide: `needs-choice`, with nothing combined and nothing sent, and
+ * `files` naming them. The author's own work is saved as a version either way.
+ */
 export type SyncOutcome =
   | {
       status: "synced";
@@ -49,24 +56,17 @@ export type SyncOutcome =
       mergedRemoteChanges: boolean;
       /** True when pulling online changes changed the local working tree. */
       filesChanged?: boolean;
-      /** Files whose text now holds BOTH versions inside git conflict markers. */
-      combinedFiles?: string[];
-      /** Files kept as a pair (ours at `path`, theirs at `onlinePath`). */
-      keptBothFiles?: KeptBothFile[];
     }
   | {
       status: "up-to-date";
       message: string;
       snapshotId?: string;
       filesChanged?: boolean;
-      /** A pull-merge-only pass (`push: false`) can combine overlapping edits
-       *  and then hold the push — the converge report still surfaces here. */
-      combinedFiles?: string[];
-      keptBothFiles?: KeptBothFile[];
       /** A pull-merge-only pass that held the push: this computer has versions
        *  the online copy lacks. Never set when the tips already matched. */
       pushDeferred?: true;
     }
+  | { status: "needs-choice"; message: string; files: string[]; snapshotId?: string; filesChanged?: boolean }
   | { status: "auth"; message: string; snapshotId?: string; filesChanged?: boolean }
   // The online copy's address answered "not found" (404), which is not a sign-in failure.
   | { status: "not-found"; message: string; host?: "github"; snapshotId?: string; filesChanged?: boolean }
@@ -96,13 +96,8 @@ export interface SyncProjectOptions {
    * and enables the push only every ~15 minutes and on app exit.
    */
   push?: boolean;
-  /**
-   * Also combine the online Main draft into the open draft (#524), once, with
-   * the same converge-merge as the rest of the pass: overlapping passages
-   * become two takes. Ignored on the Main draft itself, and when the online
-   * copy has no Main draft.
-   */
-  bringInMainDraft?: boolean;
+  /** What the author chose for files changed in both places, or decided not to take. */
+  choices?: FileChoice[];
   /** Injectable git HTTP transport for tests. */
   httpClient?: typeof httpNode;
   /**

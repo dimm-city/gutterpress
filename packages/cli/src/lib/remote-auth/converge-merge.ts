@@ -1,479 +1,316 @@
 /**
- * converge-merge.ts — the ONE merge Gutterpress performs. It always succeeds.
+ * converge-merge.ts — the ONE merge Gutterpress performs: the online copy into
+ * the open draft on every sync, and one draft into another.
  *
- * Owner ruling (2026-08-14): sync never asks and never blocks. When the local
- * copy and the online copy both changed, the merge CONVERGES with a fixed
- * policy instead of surfacing a chooser:
+ * Changes that don't touch each other combine by themselves:
  *
- *   - Text passage edited on both sides → BOTH versions land in the one file,
- *     wrapped in standard git conflict markers (`<<<<<<< your version` /
- *     `=======` / `>>>>>>> online version`) — the format every tool
- *     understands, visible in the editor and loud in the preview until the
- *     writer blends them. This is exactly what `git merge` produces; we just
- *     don't stop the world over it.
- *   - Binary file changed on both sides (NUL-byte sniff — git's own test —
- *     plus `.svg`, which is text but whose XML markers would corrupt) → BOTH
- *     versions are kept, byte-exact, as two files: ours stays at `path`, the
- *     online one lands beside it at `path.online.<ext>`. Reported as
- *     {@link ConvergeResult.keptBothFiles} so the host can name the pair.
- *     Owner ruling: "we are fine with keeping both changes on a merge and
- *     calling them out for manual fixing."
- *   - Deleted on one side, edited on the other → the EDIT survives (a
- *     deletion is trivially re-doable; a lost edit is not).
- *   - Added on both sides with different content (isomorphic-git throws
- *     MergeNotSupportedError for this — no merge base to diff against) →
- *     same policy as binary: both versions kept, theirs as the `.online`
- *     sibling.
+ *   - Different files, and different passages of one text file: both land.
+ *   - Deleted on one side, edited on the other: the EDIT survives (a deletion
+ *     is trivially re-doable; a lost edit is not).
+ *   - A file on one side where the other has a folder: both are kept, theirs
+ *     beside ours (`onlineSiblingPath`).
  *
- * WHY the two-phase shape (attempt → equalize → re-attempt) instead of
- * isomorphic-git's `abortOnConflict: false`: that mode writes the ENTIRE
- * merged tree to the working dir through a UTF-8 TextDecoder
- * (isomorphic-git 1.38.4 index.js:7981), corrupting every binary file in the
- * tree — committing from that state would commit the corruption. With
- * `abortOnConflict: true` (the default) a conflicted merge leaves the tree
- * and index COMPLETELY untouched, so we equalize the handful of
- * driver-unreachable cases (deletes, binaries, both-adds) with an ordinary
- * commit and re-run the merge, which is then clean by construction.
+ * The same passage, or the same picture, changed on both sides is the author's
+ * to decide (docs/adr/0010, amended 2026-12-30). Then nothing at all is changed
+ * and the result names the files (`undecided`); the author chooses in Book
+ * setup, and the merge runs again with the choices ({@link FileChoice}).
  *
- * THE WORKING TREE MOVES WHILE WE RUN. An author is typing into the same files
- * a background sync is merging, and the desktop editor's autosave lands 500 ms
- * after the last keystroke — so a write can arrive at any point between the
- * caller's snapshot-first commit and the checkout that ends this function.
- * Two rules keep that from costing a paragraph: commit anything already on
- * disk right before merging (so it merges rather than being overwritten), and
- * check out WITHOUT `force` (so a write that arrives later is left alone or
- * loudly refused, never silently replaced). Both are marked in the body.
+ * The merge is worked out version against version: git trees in, one merge
+ * version out. No file in the book is touched until that version is complete,
+ * and `moveDraftToVersion` then writes the files first and moves the draft
+ * last. So a merge that stops part-way (the app is killed, the disk fills up)
+ * leaves a draft that says nothing it did not finish: the next sync can never
+ * mistake a half-written merge for the author's own edits and send it.
  *
- * Used by `syncProject` — every sync.
+ * THE WORKING TREE MOVES WHILE WE RUN: the editor's autosave lands 500 ms after
+ * the last keystroke. The caller saves a version right before merging, and
+ * `moveDraftToVersion` checks out without `force`, so a write that arrives
+ * later is left alone or loudly refused, never replaced.
  */
 // Atomic writes for git metadata — see git-fs.ts. Drop-in for node:fs.
 import { gitFs as fs } from "../git-fs.ts";
-import { mkdir, unlink, writeFile } from "node:fs/promises";
-import path from "node:path";
 
-import git from "isomorphic-git";
-// WHY diff3: the SAME tiny (~100-line, zero-dependency) module
-// isomorphic-git's own default merge driver uses, so clean hunks merge
-// byte-identically to a plain `git.merge`. Pinned exact in package.json.
+import git, { type TreeEntry } from "isomorphic-git";
+// WHY diff3: the SAME tiny (~100-line, zero-dependency) module isomorphic-git's
+// own merge driver uses. Pinned exact in package.json.
 import diff3Merge from "diff3";
 
-// The keep-both sibling contract lives in the zero-import leaf so the
-// markdown resolver and the merge-marker check can share it without
-// pulling isomorphic-git in.
+// Zero-import leaves, shared with the markdown resolver, the merge-marker check
+// and the markdown rule that renders a passage with two takes.
 import { onlineSiblingPath } from "./sync-messages.ts";
-// The marker labels live in their own zero-import leaf for the same reason:
-// the merge-marker check and the markdown rule that renders a combined
-// passage read them back, and all three must agree byte for byte.
 import { ONLINE_VERSION_LABEL, YOUR_VERSION_LABEL } from "../two-versions-markers.ts";
 
-import {
-  hasPendingChanges,
-  snapshotWorkingTreeUnlocked,
-} from "../source-provider.ts";
-import type { GitCache, KeptBothFile } from "./sync-types.ts";
-import { errorLogData, resolveLogger, type LogData, type OperationLogger } from "./operation-log.ts";
+import { moveDraftToVersion } from "../source-provider.ts";
+import type { FileChoice, GitCache } from "./sync-types.ts";
+import type { LogData } from "./operation-log.ts";
 
-export type { KeptBothFile };
-
-/** Type guard exposing MergeConflictError's per-file payload. */
-export function isMergeConflictError(
-  e: unknown,
-): e is {
-  data: {
-    filepaths: string[];
-    bothModified: string[];
-    deleteByUs: string[];
-    deleteByTheirs: string[];
-  };
-} {
-  return (e as { code?: string })?.code === "MergeConflictError";
-}
-
-/**
- * A non-forced `git.checkout` refused to overwrite working-tree files whose
- * content moved after we committed them. isomorphic-git detects this in its
- * analysis pass and throws BEFORE touching the tree, so the refusal is
- * atomic: nothing on disk has been written.
- */
-export function isCheckoutConflict(e: unknown): boolean {
-  return (e as { code?: string })?.code === "CheckoutConflictError";
-}
+export type { FileChoice };
 
 export interface ConvergeResult {
-  /** The branch tip after the merge (the merge commit, or the ff/no-op tip). */
+  /** The draft's version afterwards: the merge, the other side's version, or the one it already had. */
   oid: string;
   /**
-   * Files whose text now contains BOTH versions inside git conflict markers —
-   * the writer should blend these. Empty when everything merged cleanly.
+   * Files that need the author's choice first, by repo-relative path: changed
+   * in the same place on both sides, or changed again since the author chose.
+   * When there are any, nothing was changed.
    */
-  combinedFiles: string[];
-  /** Files kept as a pair: ours at `path`, theirs at `onlinePath`. */
-  keptBothFiles: KeptBothFile[];
+  undecided: string[];
 }
-
-// The three messages below are recorded VERBATIM in the book's history, so a
-// writer sees them raw on github.com; the desktop's Version history timeline
-// matches them as literal strings, every superseded spelling included (older
-// history says "...with the online version" and "Kept both versions ...").
-// Rename only with a matching timeline entry (docs/ux-design-contract.md,
-// Vocabulary).
-/** Snapshot message for the equalization commit (driver-unreachable cases). */
-export const CONVERGE_PREPARE_MESSAGE =
-  "Getting your changes ready to combine with the online copy's changes";
-/** Snapshot message for the post-merge restore commit (kept-both/edits). */
-export const CONVERGE_RESTORE_MESSAGE =
-  "Kept both takes of the files that can't be combined";
-/** The merge commit message. */
-export const CONVERGE_MERGE_MESSAGE =
-  "Combined your changes with the online copy's";
 
 /**
- * Extensions the NUL-byte sniff below cannot catch but that conflict markers
- * would still destroy: SVG is plain text, so no NUL appears, yet `<<<<<<<`
- * lines make the XML unparseable. Every raster format carries NULs in its
- * header and is caught by the sniff, so this list stays at the one exception.
+ * The merge's version message. Recorded VERBATIM in the book's history, so a
+ * writer sees it raw on github.com, and the desktop's Version history matches it
+ * (version-timeline.ts). Rename only with a matching entry there
+ * (docs/ux-design-contract.md, Vocabulary).
  */
-const MARKER_UNSAFE_EXT = /\.svg$/i;
-
-/** Marker labels — author language, never git jargon (two-versions-markers.ts). */
-const OUR_LABEL = YOUR_VERSION_LABEL;
-const THEIR_LABEL = ONLINE_VERSION_LABEL;
-
-/** NUL in a decoded string ⇒ the underlying bytes are binary (git's test). */
-function stringLooksBinary(s: string): boolean {
-  return s.includes("\u0000");
-}
-
+export const CONVERGE_MERGE_MESSAGE =
+  "Combined your changes with the online copy's";
 
 const LINEBREAKS = /^.*(\r?\n|$)/gm;
 
 /**
- * diff3 merge that NEVER reports a conflict: clean hunks merge exactly like
- * git's default driver; clashing hunks keep BOTH versions inside standard
- * git conflict markers. Exported for tests.
+ * One text from two: passages only one side changed merge as git's own driver
+ * does. A passage both changed keeps BOTH takes between markers, for the review
+ * that lets the author pick; `clashes` counts those, and a text with any is
+ * never written into the book. With `keep` those passages are one side's.
  */
-export function mergeWithMarkers(
-  baseContent: string,
-  ourContent: string,
-  theirContent: string,
-): string {
-  const result = diff3Merge(
-    ourContent.match(LINEBREAKS) ?? [],
-    baseContent.match(LINEBREAKS) ?? [],
-    theirContent.match(LINEBREAKS) ?? [],
-  );
+export function mergeWithMarkers(base: string, ours: string, theirs: string, keep?: "mine" | "online"): { text: string; clashes: number } {
+  const lines = (s: string) => s.match(LINEBREAKS) ?? [];
   // A side that ends the file without a line break would run into the
   // separator ("…last words=======") and leave a family nothing can read
   // back; every marker line stands on its own line.
-  const onItsOwnLine = (lines: string[]): string => {
-    const text = lines.join("");
+  const onItsOwnLine = (taken: string[]): string => {
+    const text = taken.join("");
     return text === "" || text.endsWith("\n") ? text : `${text}\n`;
   };
-  let merged = "";
-  for (const item of result) {
-    if (item.ok) merged += item.ok.join("");
+  let text = "";
+  let clashes = 0;
+  for (const item of diff3Merge(lines(ours), lines(base), lines(theirs))) {
+    if (item.ok) text += item.ok.join("");
     if (item.conflict) {
-      merged += `<<<<<<< ${OUR_LABEL}\n`;
-      merged += onItsOwnLine(item.conflict.a);
-      merged += `=======\n`;
-      merged += onItsOwnLine(item.conflict.b);
-      merged += `>>>>>>> ${THEIR_LABEL}\n`;
+      clashes++;
+      if (keep) text += (keep === "mine" ? item.conflict.a : item.conflict.b).join("");
+      else text +=
+        `<<<<<<< ${YOUR_VERSION_LABEL}\n${onItsOwnLine(item.conflict.a)}=======\n` +
+        `${onItsOwnLine(item.conflict.b)}>>>>>>> ${ONLINE_VERSION_LABEL}\n`;
     }
   }
-  return merged;
+  return { text, clashes };
 }
 
-/** Conflict lists name blobs that must exist. Preserve read errors instead of
- * silently skipping a file and reporting another conflict on the next attempt. */
-async function readBlob(dir: string, cache: GitCache, oid: string, filepath: string) {
-  return git.readBlob({ fs, dir, cache, oid, filepath });
+const utf8 = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true });
+
+/** The file as text that can be combined passage by passage, or null: binary (a NUL, git's own test), not UTF-8, or an SVG (a picture). */
+export function mergeableText(filepath: string, bytes: Uint8Array): string | null {
+  if (/\.svg$/i.test(filepath) || bytes.includes(0)) return null;
+  try {
+    return utf8.decode(bytes);
+  } catch {
+    return null;
+  }
 }
 
-async function writeTreeFile(dir: string, filepath: string, content: Uint8Array): Promise<void> {
-  const abs = path.join(dir, filepath);
-  await mkdir(path.dirname(abs), { recursive: true });
-  await writeFile(abs, content);
+/** A file or folder in a version; undefined where it has none. */
+type Entry = TreeEntry | undefined;
+const same = (a: Entry, b: Entry): boolean => a?.oid === b?.oid && a?.mode === b?.mode;
+const folderOrNothing = (e: Entry): boolean => !e || e.type === "tree";
+const isPlainFile = (e: TreeEntry): boolean => e.type === "blob" && e.mode !== "120000";
+
+interface MergeRun {
+  dir: string;
+  cache: GitCache;
+  /** Files with a decision: the merge looks at each, even in folders it could take whole. */
+  chosen: string[];
+  /** The decision for one of them; undefined when it no longer applies. */
+  use: (filepath: string, ours: Entry, theirs: Entry) => FileChoice["use"] | undefined;
+  undecided: string[];
+  onStep: (stage: string, data?: LogData) => void;
+}
+
+/** Merge one folder; the merged tree's id, or undefined when nothing is left in it. */
+async function mergeFolder(run: MergeRun, folder: string, ours: Entry, base: Entry, theirs: Entry): Promise<string | undefined> {
+  const { dir, cache } = run;
+  const list = async (e: Entry): Promise<Map<string, TreeEntry>> =>
+    new Map(e?.type === "tree" ? (await git.readTree({ fs, dir, cache, oid: e.oid })).tree.map((t) => [t.path, t]) : []);
+  const [a, o, b] = await Promise.all([list(ours), list(base), list(theirs)]);
+  const merged = new Map<string, TreeEntry>();
+  const besides: TreeEntry[] = [];
+  for (const name of new Set([...a.keys(), ...b.keys()])) {
+    const { entry, online } = await mergeEntry(run, folder + name, a.get(name), o.get(name), b.get(name));
+    if (entry) merged.set(name, { ...entry, path: name });
+    if (online) besides.push({ ...online, path: onlineSiblingPath(name) });
+  }
+  for (const e of besides) merged.set(e.path, e);
+  return merged.size > 0 ? git.writeTree({ fs, dir, tree: [...merged.values()] }) : undefined;
+}
+
+/** What one file or folder becomes; `online` is the other side's, to go beside it. */
+async function mergeEntry(run: MergeRun, filepath: string, ours: Entry, base: Entry, theirs: Entry): Promise<{ entry: Entry; online?: Entry }> {
+  if (run.chosen.includes(filepath)) {
+    const use = run.use(filepath, ours, theirs);
+    if (use === undefined) {
+      run.undecided.push(filepath);
+      return { entry: ours };
+    }
+    if (use === "both") return { entry: ours, online: theirs };
+    if (use === "mine" || use === "online") {
+      // Where a text clashes, the choice is about those passages, and what doesn't clash still lands.
+      const both = !same(base, ours) && !same(base, theirs) ? await combineEntries(run, filepath, ours, base, theirs, use) : null;
+      return { entry: both?.clashes ? both.entry : use === "mine" ? ours : theirs };
+    }
+    const oid = await git.writeBlob({ fs, dir: run.dir, blob: new TextEncoder().encode(use.text) });
+    return { entry: { mode: "100644", type: "blob", path: "", ...(ours ?? theirs), oid } };
+  }
+  const folders = folderOrNothing(ours) && folderOrNothing(theirs);
+  const chosenInside = folders && run.chosen.some((p) => p.startsWith(`${filepath}/`));
+  if (!chosenInside) {
+    if (same(ours, theirs) || same(base, theirs)) return { entry: ours };
+    if (same(base, ours)) return { entry: theirs };
+  }
+  if (folders) {
+    const oid = await mergeFolder(run, `${filepath}/`, ours, base, theirs);
+    return { entry: oid ? { mode: "040000", type: "tree", path: "", oid } : undefined };
+  }
+  // Changed on both sides, and a file on at least one of them. An edit survives a deletion.
+  if (!ours || !theirs) return { entry: ours ?? theirs };
+  if (!isPlainFile(ours) || !isPlainFile(theirs)) return { entry: ours, online: theirs };
+  const combined = await combineEntries(run, filepath, ours, base, theirs);
+  if (combined?.clashes === 0) return { entry: combined.entry };
+  run.undecided.push(filepath);
+  return { entry: ours };
+}
+
+/** Two versions of a file as one text ({@link combineFiles}), saved; null when they can't be combined. */
+async function combineEntries(run: MergeRun, filepath: string, ours: Entry, base: Entry, theirs: Entry, keep?: "mine" | "online"): Promise<{ entry: TreeEntry; clashes: number } | null> {
+  if (!ours || !theirs || !isPlainFile(ours) || !isPlainFile(theirs)) return null;
+  const { dir, cache } = run;
+  run.onStep("read-conflict-blobs", { filepath });
+  // A side that can't be read fails the merge: it is never treated as empty.
+  const read = async (e: TreeEntry) => (await git.readBlob({ fs, dir, cache, oid: e.oid })).blob;
+  const combined = combineFiles(filepath, await read(ours), base && isPlainFile(base) ? await read(base) : null, await read(theirs), keep);
+  if (!combined) return null;
+  const oid = await git.writeBlob({ fs, dir, blob: new TextEncoder().encode(combined.text) });
+  return { entry: { ...ours, oid, mode: base?.mode === ours.mode ? theirs.mode : ours.mode }, clashes: combined.clashes };
 }
 
 /**
- * Paths ADDED (relative to the merge base) on BOTH sides with different
- * content — the case isomorphic-git's mergeTree cannot represent
- * (MergeNotSupportedError). Walks the two tip trees against the merge base.
- *
- * Returns null when the tips share NO merge base at all: that is the
- * unrelated-histories case (a wrong online address), and the caller must
- * rethrow rather than equalize — equalizing first would commit another
- * project's file contents into this book before the error surfaced.
+ * A file changed on both sides as one text (see {@link mergeWithMarkers}), or
+ * null when it can only be kept or replaced whole. Added on both sides
+ * (`base` null): nothing shared to compare with, so all of it differs.
  */
-async function bothAddedPaths(
-  dir: string,
-  cache: GitCache,
-  ourTip: string,
-  theirTip: string,
-  allowUnrelated: boolean,
-): Promise<string[] | null> {
-  const bases = await git.findMergeBase({ fs, dir, cache, oids: [ourTip, theirTip] });
-  const base = bases[0] as string | undefined;
-  if (!base && !allowUnrelated) return null;
-  const out: string[] = [];
-  await git.walk({
-    fs,
-    dir,
-    cache,
-    trees: [
-      git.TREE({ ref: ourTip }),
-      git.TREE({ ref: theirTip }),
-      ...(base ? [git.TREE({ ref: base })] : []),
-    ],
-    map: async (filepath, entries) => {
-      if (filepath === ".") return true;
-      const [ours, theirs, inBase] = entries;
-      const types = await Promise.all(
-        [ours, theirs, inBase].map((e) => (e ? e.type() : Promise.resolve(undefined))),
-      );
-      // Recurse into directories.
-      if (types.some((t) => t === "tree")) return true;
-      if (!ours || !theirs || inBase) return null;
-      const [a, b] = await Promise.all([ours.oid(), theirs.oid()]);
-      if (a !== b) out.push(filepath);
-      return null;
-    },
-  });
-  return out;
+export function combineFiles(filepath: string, mine: Uint8Array, base: Uint8Array | null, online: Uint8Array, keep?: "mine" | "online"): { text: string; clashes: number } | null {
+  const [ours, was, theirs] = [mine, base ?? new Uint8Array(), online].map((bytes) => mergeableText(filepath, bytes));
+  return ours == null || was == null || theirs == null ? null : mergeWithMarkers(was, ours, theirs, keep);
+}
+
+const treeOf = async (dir: string, cache: GitCache, oid: string): Promise<TreeEntry> => ({
+  mode: "040000",
+  path: "",
+  type: "tree",
+  oid: (await git.readCommit({ fs, dir, cache, oid })).commit.tree,
+});
+
+/**
+ * The version both sides started from. Two drafts merged into each other
+ * have several; those are merged into one first, as git does (where they
+ * clash the first one stands in: both sides then differ from it, or agree).
+ */
+async function sharedStart(run: MergeRun, bases: string[]): Promise<Entry> {
+  const { dir, cache } = run;
+  let start = await treeOf(dir, cache, bases[0]!);
+  for (const next of bases.slice(1)) {
+    const older = (await git.findMergeBase({ fs, dir, cache, oids: [bases[0]!, next] })) as string[];
+    const oid = await mergeFolder(
+      { ...run, chosen: [], undecided: [] },
+      "",
+      start,
+      older.length > 0 ? await sharedStart(run, older) : undefined,
+      await treeOf(dir, cache, next),
+    );
+    start = { ...start, oid: oid ?? (await git.writeTree({ fs, dir, tree: [] })) };
+  }
+  return start;
+}
+
+/** The files both versions started from, as a tree; null when they share no history. */
+export async function sharedTree(dir: string, cache: GitCache, ours: string, theirs: string): Promise<string | null> {
+  const bases = (await git.findMergeBase({ fs, dir, cache, oids: [ours, theirs] })) as string[];
+  if (bases.length === 0) return null;
+  const run: MergeRun = { dir, cache, chosen: [], use: () => undefined, undecided: [], onStep: () => {} };
+  return (await sharedStart(run, bases))!.oid;
 }
 
 /**
- * Merge `theirs` into `branch` so that the merge ALWAYS lands, applying the
- * fixed converge policy documented in the module header. The working tree is
- * synced to the result. Caller holds the repo lock and passes its
- * function-scoped object cache.
+ * Merge version `theirs` into the open draft, per the module header, and put
+ * the result on disk. Caller holds the repo lock, has saved unsaved work, and
+ * passes its function-scoped object cache.
  *
- * Throws only for genuinely unmergeable situations that the caller maps to a
- * plain error outcome (e.g. unrelated histories when `allowUnrelated` is
- * false — a wrong online address must not silently splice two books).
+ * Throws, with nothing in the book changed, when the two share no history (a
+ * wrong online address must not splice two books: code `UnrelatedHistoriesError`),
+ * when an object can't be read, and when a file changed on disk right as the
+ * result was being written (code `CheckoutConflictError`).
  */
 export async function convergeMerge(params: {
   dir: string;
   cache: GitCache;
-  branch: string;
   theirs: string;
   author: { name: string; email: string };
-  authorName?: string;
-  authorEmail?: string;
+  /** What the author chose, file by file. */
+  choices?: FileChoice[];
+  message?: string;
   onStep?: (stage: string, data?: LogData) => void;
-  logger?: OperationLogger;
 }): Promise<ConvergeResult> {
-  const { dir, cache, branch, theirs, author } = params;
+  const { dir, cache, theirs, author } = params;
   const step = params.onStep ?? (() => {});
-  const logger = params.logger ?? resolveLogger(undefined, "sync");
+  const ours = await git.resolveRef({ fs, dir, ref: "HEAD" });
 
-  const snapshot = (message: string) =>
-    snapshotWorkingTreeUnlocked({
-      projectDir: dir,
-      repoRoot: dir,
-      message,
-      authorName: params.authorName,
-      authorEmail: params.authorEmail,
-      // Share the merge's cache so the checkout below reads the index these
-      // equalization commits wrote — see SnapshotOptions.cache.
-      cache,
-    });
+  step("merge-base", { local: ours, fetched: theirs });
+  const bases = (await git.findMergeBase({ fs, dir, cache, oids: [ours, theirs] })) as string[];
+  if (bases.length === 0) {
+    throw Object.assign(new Error("No common commits between local and online histories"), { code: "UnrelatedHistoriesError" });
+  }
+  if (bases.includes(theirs)) return { oid: ours, undecided: [] }; // the draft already has it
 
-  const ourTip = await git.resolveRef({ fs, dir, ref: branch });
-
-  const combined = new Set<string>();
-  const keptBothFiles: KeptBothFile[] = [];
-
-  // The branch tip each merge attempt started from — the point the rollback
-  // below returns to when the working tree moves under us mid-merge.
-  let tipBeforeMerge = ourTip;
-  const attempt = async () => {
-    tipBeforeMerge = await git.resolveRef({ fs, dir, ref: branch });
-    step("merge", { local: tipBeforeMerge, fetched: theirs });
-    return git.merge({
-      fs,
+  const choices = new Map((params.choices ?? []).map((c) => [c.path, c]));
+  let oid = theirs;
+  // Nothing new here and nothing chosen: the draft simply moves up to it.
+  if (choices.size > 0 || !bases.includes(ours)) {
+    step("merge", { local: ours, fetched: theirs });
+    const run: MergeRun = {
       dir,
       cache,
-      ours: branch,
-      theirs,
-      author,
-      message: CONVERGE_MERGE_MESSAGE,
-      // Always false: syncProject merges two views of ONE history.
-      allowUnrelatedHistories: false,
-      // `path` is only the file's BASENAME (isomorphic-git never passes the
-      // repo-relative path), so it can't be matched against the conflict
-      // lists below, which carry full paths.
-      mergeDriver: ({ contents, path: filepath }) => {
-        const [base, ours, theirsContent] = contents as [string, string, string];
-        if (
-          MARKER_UNSAFE_EXT.test(filepath) ||
-          stringLooksBinary(ours) ||
-          stringLooksBinary(theirsContent) ||
-          stringLooksBinary(base)
-        ) {
-          // Binary/image: markers would corrupt it and the driver's
-          // string round-trip would garble the bytes — flag it unclean so
-          // the merge aborts UNTOUCHED and the equalization pass below
-          // settles it byte-exactly. The returned text is never committed.
-          return { cleanMerge: false, mergedText: ours };
-        }
-        combined.add(filepath);
-        return {
-          cleanMerge: true,
-          mergedText: mergeWithMarkers(base, ours, theirsContent),
-        };
+      chosen: [...choices.keys()],
+      use: (filepath, mine, online) => {
+        const choice = choices.get(filepath)!;
+        return (mine?.oid ?? null) === choice.mine && (online?.oid ?? null) === choice.online ? choice.use : undefined;
       },
-    });
-  };
-
-  /**
-   * Equalize the driver-unreachable clashes with an ordinary commit on OUR
-   * side so the re-merge is clean, remembering what to restore afterwards
-   * when the surviving content is not what the equalization wrote.
-   */
-  const postRestore: Array<{ path: string; bytes: Uint8Array }> = [];
-  const equalize = async (paths: {
-    binary: string[];
-    deleteByUs: string[];
-    deleteByTheirs: string[];
-  }): Promise<void> => {
-    step("equalize", { binary: paths.binary, deleteByUs: paths.deleteByUs, deleteByTheirs: paths.deleteByTheirs });
-    for (const p of paths.binary) {
-      step("read-conflict-blobs", { filepath: p });
-      const [ourBlob, theirBlob] = await Promise.all([
-        readBlob(dir, cache, ourTip, p),
-        readBlob(dir, cache, theirs, p),
-      ]);
-      // Equalize to THEIR bytes (makes both sides identical → clean merge),
-      // then after the merge put OUR bytes back at `p` and drop THEIR bytes
-      // beside it as the `.online` sibling: a file that can't carry conflict
-      // markers keeps both versions as two files instead. Never route binary
-      // bytes through the string driver.
-      step("write-conflict-file", { filepath: p });
-      await writeTreeFile(dir, p, theirBlob.blob);
-      const onlinePath = onlineSiblingPath(p);
-      postRestore.push({ path: p, bytes: ourBlob.blob });
-      postRestore.push({ path: onlinePath, bytes: theirBlob.blob });
-      keptBothFiles.push({ path: p, onlinePath });
-    }
-    for (const p of paths.deleteByUs) {
-      // We deleted it; the online copy edited it → the EDIT survives.
-      step("read-conflict-blobs", { filepath: p });
-      const theirBlob = await readBlob(dir, cache, theirs, p);
-      step("write-conflict-file", { filepath: p });
-      await writeTreeFile(dir, p, theirBlob.blob);
-    }
-    for (const p of paths.deleteByTheirs) {
-      // We edited it; the online copy deleted it → agree to the deletion so
-      // the merge is clean, then restore our EDIT right after it.
-      step("read-conflict-blobs", { filepath: p });
-      const ourBlob = await readBlob(dir, cache, ourTip, p);
-      step("delete-conflict-file", { filepath: p });
-      await unlink(path.join(dir, p)).catch((e: unknown) => {
-        if ((e as NodeJS.ErrnoException)?.code !== "ENOENT") throw e;
-      });
-      postRestore.push({ path: p, bytes: ourBlob.blob });
-    }
-    step("snapshot-equalized");
-    if (await hasPendingChanges(dir)) await snapshot(CONVERGE_PREPARE_MESSAGE);
-  };
-
-  try {
-    await attempt();
-  } catch (e) {
-    if (isMergeConflictError(e)) {
-      logger.info("merge", "resolving conflicts", errorLogData(e));
-      // Text clashes were already converged by the driver (cleanMerge:true),
-      // so ONLY binaries and delete-vs-edit remain in the lists —
-      // `bothModified` is exactly the binaries, by repo-relative path.
-      await equalize({
-        binary: e.data.bothModified ?? [],
-        deleteByUs: e.data.deleteByUs ?? [],
-        deleteByTheirs: e.data.deleteByTheirs ?? [],
-      });
-      await attempt();
-    } else if ((e as { code?: string })?.code === "MergeNotSupportedError") {
-      // Added on both sides with different content — no merge base for the
-      // driver to work from. Keep BOTH: ours stays at the path, theirs lands
-      // at the `.online` sibling, same as any file markers would corrupt.
-      // (null = truly unrelated histories → rethrow untouched.)
-      step("merge-base");
-      const added = await bothAddedPaths(
-        dir,
-        cache,
-        ourTip,
-        theirs,
-        false,
-      );
-      if (added === null) {
-        throw Object.assign(new Error("No common commits between local and online histories", { cause: e }), {
-          code: "UnrelatedHistoriesError",
-        });
-      }
-      if (added.length === 0) throw e; // unsupported merge, not unrelated histories
-      await equalize({ binary: added, deleteByUs: [], deleteByTheirs: [] });
-      await attempt();
-    } else {
-      throw e;
-    }
-  }
-
-  // merge() moves the ref only — sync the working tree to the result.
-  //
-  // NOT `force: true`. A forced checkout rewrites every tracked file from the
-  // merge result, including one an editor wrote to disk after we committed the
-  // tree — and those bytes are in no commit, so forcing DESTROYS them (0.10.0
-  // regression: the pre-0.10.0 pull returned early on an already-merged no-op
-  // and never reached this line, so a solo author's every-2-minute auto-sync
-  // never touched the tree; converging made the checkout unconditional).
-  // Plain checkout instead: it leaves alone any file the merge did not change
-  // (so a late edit simply survives, and the next snapshot commits it) and
-  // REFUSES — before writing anything — on a file the merge changed that also
-  // moved on disk. That refusal is handled below; it is never a silent
-  // overwrite.
-  step("checkout");
-  try {
-    await git.checkout({ fs, dir, cache, ref: branch, force: false });
-  } catch (e) {
-    if (!isCheckoutConflict(e)) throw e;
-    // Something wrote to a merge-affected file in the few milliseconds between
-    // the merge and this checkout. Put the branch back where the merge started
-    // (the merge commit becomes unreferenced) so HEAD, the index and the
-    // working tree stay consistent and the late edit stays on disk,
-    // uncommitted. The caller reports a plain "try again"; the next sync
-    // snapshots that edit first and converges it properly. Never force here —
-    // "try again in two minutes" is always better than a lost paragraph.
-    // `writeRef` does NOT expand a short name (it would create `.git/main`),
-    // so expand it the way `git.merge` did when it moved the ref.
-    logger.warn("checkout", "checkout refused; restoring branch", errorLogData(e));
-    step("rollback", { local: tipBeforeMerge });
-    await git.writeRef({
+      undecided: [],
+      onStep: step,
+    };
+    const [mine, start, online] = await Promise.all([treeOf(dir, cache, ours), sharedStart(run, bases), treeOf(dir, cache, theirs)]);
+    const tree = (await mergeFolder(run, "", mine, start, online)) ?? (await git.writeTree({ fs, dir, tree: [] }));
+    if (run.undecided.length > 0) return { oid: ours, undecided: run.undecided.sort() };
+    oid = await git.commit({
       fs,
       dir,
-      ref: await git.expandRef({ fs, dir, ref: branch }),
-      value: tipBeforeMerge,
-      force: true,
+      cache,
+      tree,
+      parent: [ours, theirs],
+      message: params.message ?? CONVERGE_MERGE_MESSAGE,
+      author,
+      noUpdateBranch: true,
     });
-    step("checkout");
-    throw e;
   }
-
-  // Write the surviving content for the equalized-the-other-way files (our
-  // binaries plus their `.online` siblings, edits that beat a deletion) as a
-  // visible, honestly-labeled snapshot on top of the merge.
-  if (postRestore.length > 0) {
-    for (const r of postRestore) {
-      step("restore-conflict-file", { filepath: r.path });
-      await writeTreeFile(dir, r.path, r.bytes);
-    }
-    step("snapshot-restored");
-    if (await hasPendingChanges(dir)) await snapshot(CONVERGE_RESTORE_MESSAGE);
-  }
-
+  step("checkout", { version: oid });
+  await moveDraftToVersion(dir, cache, oid, "combine");
   step("merged-ref");
-  return {
-    oid: await git.resolveRef({ fs, dir, ref: branch }),
-    combinedFiles: [...combined].sort(),
-    keptBothFiles,
-  };
+  return { oid, undecided: [] };
+}
+
+/** The files of version `into`, with each of `files` as version `from` has it (gone where it has none): a tree, for `saveTreeUnlocked`. */
+export async function treeWithFilesFrom(dir: string, cache: GitCache, into: string, from: string, files: string[]): Promise<string> {
+  const [ours, theirs] = await Promise.all([treeOf(dir, cache, into), treeOf(dir, cache, from)]);
+  const run: MergeRun = { dir, cache, chosen: files, use: () => "online", undecided: [], onStep: () => {} };
+  // `from` as the shared start: every file not named stays as `into` has it.
+  return (await mergeFolder(run, "", ours, theirs, theirs)) ?? git.writeTree({ fs, dir, tree: [] });
 }

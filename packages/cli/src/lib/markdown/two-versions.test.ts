@@ -15,7 +15,7 @@ const render = (src: string): string => createMarkdownRenderer([]).render(src, {
 
 describe("two_versions block rule", () => {
   test("renders the real merge output as two labelled versions, each parsed as markdown", () => {
-    const combined = mergeWithMarkers(
+    const { text: combined } = mergeWithMarkers(
       "# One\n\nThe vault door opened.\n\nAfter.\n",
       "# One\n\nThe vault door **groaned** open.\n\nAfter.\n",
       "# One\n\nThe vault door swung open.\n\nAfter.\n",
