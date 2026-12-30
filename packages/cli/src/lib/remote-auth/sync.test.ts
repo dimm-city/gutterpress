@@ -36,7 +36,7 @@ import {
   syncProject,
   SYNC_SNAPSHOT_MESSAGE,
 } from "./sync.ts";
-import { listRevisions, providerFor } from "../source-provider.ts";
+import { createRevision, listRevisions, providerFor, switchBranch } from "../source-provider.ts";
 import { detectProjectSource } from "../project-source.ts";
 import { mergeWithMarkers } from "./converge-merge.ts";
 import { listOnlineVersions } from "../version-changes.ts";
@@ -603,6 +603,60 @@ describe("an edit that lands on disk mid-sync is never discarded", () => {
       const snap = await git.readCommit({ fs, dir: h.projectDir, oid: snapshotId! });
       expect(snap.commit.message.trim()).toBe("Saved the edit you made while backing up");
       expect(outcome.status).toBe("synced");
+    } finally {
+      await h.cleanup();
+    }
+  });
+
+  test("a new draft can be started while a send is still uploading (New draft used to wait for the upload)", async () => {
+    const h = await setupClone();
+    try {
+      await writeFile(path.join(h.projectDir, "chapter-01.md"), "# One\n\nLocal edit.\n");
+      let startedDuringUpload = false;
+      const httpClient = {
+        async request(config: Parameters<typeof httpNode.request>[0]) {
+          if (config.url.endsWith("/git-receive-pack")) {
+            // The upload goes on only once the draft exists: if New draft waited for it, this would never end.
+            await createRevision({ projectDir: h.projectDir, name: "second-edition" });
+            startedDuringUpload = true;
+          }
+          return httpNode.request(config);
+        },
+      } as typeof httpNode;
+      expect((await syncProject({ projectDir: h.projectDir, httpClient })).status).toBe("synced");
+      expect(startedDuringUpload).toBe(true);
+      expect(await git.currentBranch({ fs, dir: h.projectDir })).toBe("second-edition");
+      // What was being sent is what arrived.
+      expect(await serverFile(h.serverDir, "chapter-01.md")).toBe("# One\n\nLocal edit.\n");
+    } finally {
+      await h.cleanup();
+    }
+  });
+
+  test("another draft opened while the online copy is being read: the pass goes on with that one", async () => {
+    const h = await setupClone();
+    try {
+      await createRevision({ projectDir: h.projectDir, name: "second-edition" });
+      await writeFile(path.join(h.projectDir, "notes.md"), "Draft notes.\n");
+      await syncProject({ projectDir: h.projectDir });
+      await serverCommit(h.serverDir, { "chapter-02.md": "# Two\n" }, "Added chapter two");
+      let switched = false;
+      const httpClient = {
+        async request(config: Parameters<typeof httpNode.request>[0]) {
+          if (!switched && config.url.endsWith("/git-upload-pack")) {
+            switched = true;
+            await switchBranch({ projectDir: h.projectDir, branch: "main" });
+          }
+          return httpNode.request(config);
+        },
+      } as typeof httpNode;
+      const outcome = await syncProject({ projectDir: h.projectDir, httpClient });
+      expect(switched).toBe(true);
+      expect(outcome.status).toBe("up-to-date");
+      expect(await git.currentBranch({ fs, dir: h.projectDir })).toBe("main");
+      // The Main draft got its own news, and nothing of the other draft's.
+      expect(await readFile(path.join(h.projectDir, "chapter-02.md"), "utf8")).toBe("# Two\n");
+      expect(fs.existsSync(path.join(h.projectDir, "notes.md"))).toBe(false);
     } finally {
       await h.cleanup();
     }
