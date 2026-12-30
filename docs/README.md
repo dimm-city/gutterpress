@@ -164,6 +164,7 @@ docs/
 ├── sync-diagnostics.md                    # Diagnosing a failed backup
 ├── remaining-work.md                      # Engine/tooling work tracker (living)
 ├── ux-design-contract.md                  # Desktop app UX contract
+├── product/                               # Per-feature problem maps, user stories, mock-ups
 ├── adr/                                   # Architecture decision records
 ├── engine/                                # Engine design rules and internals
 └── fixtures/                              # Public parity/regression fixture books

@@ -1,0 +1,903 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>20 Command palette: sync and drafts mock-ups</title>
+<link rel="stylesheet" href="../../../../../packages/desktop/src/lib/theme.css">
+<style>
+/* ── Page that holds the frames ───────────────────────────────────── */
+html, body { margin: 0; }
+body { background: #8d8d94; padding: 40px; display: flex; flex-direction: column; gap: 48px; align-items: flex-start; }
+
+/* ── Frame ─────────────────────────────────────────────────────────── */
+.frame {
+  width: 1280px; height: 800px; position: relative; overflow: hidden;
+  background: var(--app-bg); color: var(--app-text);
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Arial, sans-serif;
+  font-size: 13px; line-height: 1.4;
+  -webkit-font-smoothing: antialiased;
+}
+.frame[data-name="s10-narrow"] { width: 390px; height: 844px; }
+.frame * { box-sizing: border-box; }
+
+/* Icons: Lucide style, 1.5px stroke */
+.i { width: 16px; height: 16px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
+.i.sm { width: 14px; height: 14px; }
+.i.lg { width: 18px; height: 18px; }
+.gh { width: 16px; height: 16px; fill: currentColor; flex: none; }
+
+/* ── App shell ─────────────────────────────────────────────────────── */
+.app { display: grid; grid-template-rows: 52px 1fr 30px; height: 100%; }
+
+.tb { display: flex; align-items: center; gap: 8px; padding: 0 10px; background: var(--app-surface); border-bottom: 1px solid var(--app-border); min-width: 0; }
+.tb .grow { flex: 1; }
+.ib { width: 32px; height: 32px; display: inline-flex; align-items: center; justify-content: center; border-radius: 6px; color: var(--app-text-secondary); border: 1px solid transparent; background: transparent; flex: none; }
+.ib.boxed { border-color: var(--app-control-border); background: var(--app-control-bg); }
+
+/* The command field: the book's title doubles as the way into every action */
+.cmd { display: flex; align-items: center; gap: 8px; height: 32px; width: 320px; padding: 0 6px 0 10px; border: 1px solid var(--app-border); border-radius: 6px; background: var(--app-surface-sunken); color: var(--app-text-muted); }
+.cmd b { color: var(--app-text); font-weight: 500; font-size: 14px; flex: 1; }
+kbd { font: 500 11px/1 -apple-system, BlinkMacSystemFont, "Segoe UI", Arial, sans-serif; color: var(--app-text-muted); border: 1px solid var(--app-border); border-radius: 4px; padding: 3px 5px; background: var(--app-surface); white-space: nowrap; }
+
+.btn { height: 32px; padding: 0 12px; font-size: 13px; font-weight: 500; border-radius: 6px; border: 1px solid var(--app-control-border); background: var(--app-control-bg); color: var(--app-control-text); display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; flex: none; font-family: inherit; }
+.btn.primary { background: var(--app-accent); color: var(--app-accent-text); border-color: var(--app-accent-border); font-weight: 600; }
+.btn.quiet { background: transparent; border-color: transparent; color: var(--app-link); padding: 0 8px; }
+.btn.sm { height: 28px; padding: 0 10px; font-size: 12.5px; }
+.seg { display: inline-flex; border: 1px solid var(--app-control-border); border-radius: 7px; padding: 2px; gap: 2px; background: var(--app-control-bg); }
+.seg .btn { height: 26px; border: 1px solid transparent; background: transparent; padding: 0 9px; }
+.seg .btn.on { background: var(--app-accent-subtle); color: var(--app-link); border-color: var(--app-focus-ring); }
+.vr { width: 1px; height: 20px; background: var(--app-border); margin: 0 2px; }
+
+/* Focused view: the toolbar becomes the view's own header */
+.tb.focus { gap: 10px; padding: 0 12px 0 10px; }
+.tb.focus .ttl { font-size: 15px; font-weight: 600; white-space: nowrap; }
+.tb.focus .sub { color: var(--app-text-muted); font-size: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+/* ── Writing view: contents, editor, preview ───────────────────────── */
+.body { display: grid; grid-template-columns: 260px 1fr 1fr; min-height: 0; }
+.side { background: var(--app-surface); border-right: 1px solid var(--app-border); display: flex; flex-direction: column; min-height: 0; }
+.tabs { display: grid; grid-template-columns: repeat(3, 1fr); border-bottom: 1px solid var(--app-border-subtle); height: 44px; }
+.tab { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; font-size: 11.5px; color: var(--app-text-muted); border-bottom: 2px solid transparent; }
+.tab.on { color: var(--app-text); border-bottom-color: var(--app-accent); }
+.toc { list-style: none; margin: 8px 0; padding: 0 8px; }
+.toc li { height: 30px; display: flex; align-items: center; padding: 0 12px; border-radius: 6px; color: var(--app-text-secondary); font-size: 13px; }
+.toc li.on { background: var(--app-accent-subtle); color: var(--app-link); }
+
+.ed { background: var(--app-surface); border-right: 1px solid var(--app-border); display: flex; flex-direction: column; min-width: 0; }
+.edbar, .pvbar { height: 34px; display: flex; align-items: center; gap: 2px; padding: 0 8px; border-bottom: 1px solid var(--app-border-subtle); color: var(--app-text-secondary); background: var(--app-surface); flex: none; }
+.edbar .ib, .pvbar .ib { width: 28px; height: 28px; }
+.code { flex: 1; padding: 10px 0; font-family: var(--app-font-mono); font-size: 13px; line-height: 21px; color: var(--app-text); background: var(--app-surface); }
+.ln { display: grid; grid-template-columns: 40px 1fr; }
+.ln .n { text-align: right; padding-right: 12px; color: var(--app-text-muted); opacity: .8; }
+.ln .t { white-space: pre-wrap; padding-right: 18px; }
+.ln .h { color: light-dark(#6b3fc0, #b99cff); font-weight: 700; }
+.ln .h i { font-style: normal; color: var(--app-text-muted); font-weight: 400; }
+.caret { display: inline-block; width: 1.5px; height: 17px; background: var(--app-text); vertical-align: -3px; }
+
+.pv { display: flex; flex-direction: column; min-width: 0; }
+.pvbar .pg { margin: 0 6px; border: 1px solid var(--app-control-border); border-radius: 6px; padding: 3px 10px; font-size: 12px; }
+.canvas { flex: 1; background: #5c5c5c; padding: 18px 22px 0; overflow: hidden; }
+.page { background: #fff; color: #222; height: 100%; padding: 56px 52px; font-family: Charter, "Bitstream Charter", Georgia, serif; }
+.page h2 { color: #7a3a1a; font-size: 21px; margin: 0 0 14px; font-weight: 600; }
+.page p { font-size: 10.5px; line-height: 1.55; margin: 0 0 7px; }
+
+/* ── Status bar ────────────────────────────────────────────────────── */
+.sb { display: flex; align-items: center; gap: 2px; padding: 0 6px; background: var(--app-surface); border-top: 1px solid var(--app-border); color: var(--app-text-secondary); position: relative; }
+.sb .grow { flex: 1; }
+.si { height: 24px; display: inline-flex; align-items: center; gap: 6px; padding: 0 8px; border-radius: 5px; font-size: 12.5px; white-space: nowrap; }
+.si.icon { width: 26px; padding: 0; justify-content: center; }
+.si.on { background: var(--app-surface-hover); color: var(--app-text); }
+.si.warn { color: var(--app-warning-text); }
+.si.err { color: var(--app-error-text); }
+.si.draft-alt { background: var(--app-accent-subtle); color: var(--app-link); }
+
+/* Menus and popovers from the status bar */
+.pop { position: absolute; background: var(--app-surface-raised); border: 1px solid var(--app-border); border-radius: 8px; box-shadow: 0 10px 28px var(--app-shadow-md); z-index: 5; }
+.pop.msg { width: 340px; padding: 16px; }
+.pop.msg h3 { margin: 0 0 6px; font-size: 14px; font-weight: 600; }
+.pop.msg p { margin: 0 0 14px; color: var(--app-text-secondary); font-size: 13px; line-height: 1.45; }
+.pop .row { display: flex; align-items: center; gap: 8px; }
+.menu { padding: 6px; width: 260px; }
+.menu .mi { height: 30px; display: flex; align-items: center; gap: 10px; padding: 0 10px; border-radius: 5px; font-size: 13px; color: var(--app-text); }
+.menu .mi .i { color: var(--app-text-muted); }
+.menu .mi .end { margin-left: auto; color: var(--app-text-muted); font-size: 12px; }
+.menu .mi.on { background: var(--app-surface-hover); }
+.menu .hd { padding: 8px 10px 6px; font-size: 12.5px; color: var(--app-text-muted); }
+.menu .hd b { display: block; color: var(--app-text); font-size: 13px; font-weight: 600; margin-bottom: 1px; }
+.menu hr { border: 0; border-top: 1px solid var(--app-border-subtle); margin: 6px 4px; }
+.menu input[role="switch"] { margin-left: auto; transform: scale(.85); transform-origin: right center; }
+
+.tip { position: absolute; background: var(--app-text); color: var(--app-surface); font-size: 12px; padding: 6px 9px; border-radius: 5px; white-space: nowrap; z-index: 6; }
+
+/* ── Command palette ───────────────────────────────────────────────── */
+.scrim { position: absolute; inset: 0; background: var(--app-scrim-strong); z-index: 4; }
+.pal { position: absolute; left: 46px; top: 7px; width: 640px; background: var(--app-surface-raised); border: 1px solid var(--app-border); border-radius: 10px; box-shadow: 0 18px 48px var(--app-shadow-lg); z-index: 5; overflow: hidden; }
+.pal .q { height: 50px; display: flex; align-items: center; gap: 10px; padding: 0 16px; border-bottom: 1px solid var(--app-border-subtle); font-size: 16px; }
+.pal .q .i { color: var(--app-text-muted); width: 18px; height: 18px; }
+.pal .q .typed { flex: 1; }
+.pal .grp { padding: 6px; }
+.pal .grp + .grp { border-top: 1px solid var(--app-border-subtle); }
+.pal .gl { padding: 6px 10px 4px; font-size: 12px; color: var(--app-text-muted); }
+.pal .r { display: flex; align-items: center; gap: 12px; padding: 8px 10px; border-radius: 6px; min-height: 40px; }
+.pal .r .i { color: var(--app-text-muted); }
+.pal .r .lbl { flex: 1; min-width: 0; font-size: 13.5px; }
+.pal .r .lbl small { display: block; color: var(--app-text-muted); font-size: 12px; margin-top: 1px; }
+.pal .r .end { color: var(--app-text-muted); font-size: 12px; display: flex; align-items: center; gap: 6px; white-space: nowrap; }
+.pal .r.on { background: var(--app-accent-subtle); }
+.pal .r.on .i { color: var(--app-link); }
+.pal mark { background: color-mix(in srgb, var(--app-warning-border) 70%, transparent); color: inherit; border-radius: 2px; padding: 0 1px; }
+.snip { font-family: Charter, "Bitstream Charter", Georgia, serif; font-size: 14.5px; line-height: 1.45; }
+
+/* ── Focused views: choose and go back ─────────────────────────────── */
+.fv { display: grid; grid-template-columns: 1fr; min-height: 0; background: var(--app-surface); }
+.fv.rail { grid-template-columns: 232px 1fr; }
+.rl { border-right: 1px solid var(--app-border-subtle); padding: 12px 8px; overflow: hidden; }
+.rl .it { height: 32px; display: flex; align-items: center; gap: 8px; padding: 0 10px 0 12px; border-radius: 6px; font-size: 13px; color: var(--app-text-secondary); }
+.rl .it .c { margin-left: auto; color: var(--app-text-muted); font-variant-numeric: tabular-nums; font-size: 12.5px; }
+.rl .it.on { background: var(--app-accent-subtle); color: var(--app-link); }
+.rl .it.on .c { color: var(--app-link); }
+.rl .it .i { color: var(--app-success-text); margin-left: auto; }
+.main { overflow: hidden; min-width: 0; }
+
+.prose { width: 760px; margin: 0 auto; padding: 30px 0 40px; font-family: Charter, "Bitstream Charter", "Iowan Old Style", Georgia, serif; font-size: 17px; line-height: 1.62; }
+.prose p { margin: 0 0 14px; padding-left: 104px; padding-right: 40px; color: var(--app-text-secondary); }
+.prose .chh { display: flex; align-items: baseline; padding-left: 104px; padding-right: 40px; margin: 6px 0 14px; }
+.prose .chh h2 { font-size: 22px; font-weight: 600; margin: 0; color: var(--app-text); flex: 1; }
+.prose .chh .acts { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Arial, sans-serif; display: flex; gap: 2px; }
+
+/* One place to choose: two lines of the book, pick one */
+.pick { margin: 0 0 14px; }
+.opt { position: relative; padding: 5px 44px 5px 104px; border-radius: 6px; color: var(--app-text-muted); }
+.opt + .opt { margin-top: 2px; }
+.opt .who { position: absolute; left: 12px; top: 10px; width: 62px; font: 500 12.5px/1.3 -apple-system, BlinkMacSystemFont, "Segoe UI", Arial, sans-serif; color: var(--app-text-muted); }
+.opt .rd { position: absolute; left: 78px; top: 11px; width: 16px; height: 16px; border-radius: 50%; border: 1.5px solid var(--app-field-border); background: var(--app-surface); }
+.opt.on { background: var(--app-accent-subtle); color: var(--app-text); }
+.opt.on .who { color: var(--app-link); }
+.opt.on .rd { border: 5px solid var(--app-accent); }
+.opt u { text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 4px; text-decoration-color: var(--app-text-muted); }
+.opt .ed-b { position: absolute; right: 8px; top: 5px; width: 28px; height: 28px; border-radius: 6px; display: flex; align-items: center; justify-content: center; color: var(--app-link); }
+.wide .opt { padding-left: 150px; }
+.wide .opt .who { width: 110px; }
+.wide .opt .rd { left: 124px; }
+.wide p, .wide .chh { padding-left: 150px; }
+
+.pics { display: flex; gap: 20px; padding-left: 104px; margin: 4px 0 14px; }
+.pic { display: flex; flex-direction: column; gap: 8px; }
+.pic svg.map { width: 260px; height: 170px; border-radius: 6px; display: block; outline: 1px solid var(--app-border-subtle); }
+.pic.on svg.map { outline: 2px solid var(--app-accent); outline-offset: 2px; }
+.pic .lab { display: flex; align-items: center; gap: 8px; font: 500 12.5px -apple-system, BlinkMacSystemFont, "Segoe UI", Arial, sans-serif; color: var(--app-text-muted); }
+.pic .rd { width: 16px; height: 16px; border-radius: 50%; border: 1.5px solid var(--app-field-border); }
+.pic.on .rd { border: 5px solid var(--app-accent); }
+.pic.on .lab { color: var(--app-link); }
+.fname { padding-left: 104px; font: 12.5px -apple-system, BlinkMacSystemFont, "Segoe UI", Arial, sans-serif; color: var(--app-text-muted); margin: 18px 0 4px; }
+
+/* Editor's edits shown in the text */
+.del { background: var(--app-diff-removed-word); text-decoration: line-through; text-decoration-color: var(--app-diff-removed-mark); color: var(--app-text); border-radius: 2px; }
+.ins { background: var(--app-diff-added-word); color: var(--app-text); border-radius: 2px; text-decoration: none; }
+.prose p.cur { color: var(--app-text); }
+.inl { display: inline-flex; gap: 4px; vertical-align: 2px; margin-left: 6px; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Arial, sans-serif; }
+.prose p.mk { position: relative; }
+.prose p .m { position: absolute; left: 76px; top: 5px; color: var(--app-text-muted); }
+
+/* Go back: the passage that is gone today */
+.gone { position: relative; background: var(--app-accent-subtle); border-radius: 6px; padding: 8px 40px 8px 104px; margin: 0 0 14px; color: var(--app-text); }
+.gone .acts { display: flex; align-items: center; gap: 10px; margin-top: 8px; font: 12.5px -apple-system, BlinkMacSystemFont, "Segoe UI", Arial, sans-serif; color: var(--app-text-muted); }
+.when { display: flex; align-items: center; gap: 4px; }
+.when .t { min-width: 150px; text-align: center; font-size: 13.5px; font-weight: 500; }
+
+/* Annotations around a frame (not part of the app) */
+.note { position: absolute; z-index: 8; }
+.note .nl { display: inline-block; font: 600 11.5px -apple-system, BlinkMacSystemFont, "Segoe UI", Arial, sans-serif; color: #fff; background: #3d3d45; padding: 3px 8px; border-radius: 4px; margin-bottom: 8px; }
+.cursor { position: absolute; width: 14px; height: 20px; z-index: 9; }
+
+/* Dialog (quit) */
+.dlg { width: 360px; background: var(--app-surface-raised); border: 1px solid var(--app-border); border-radius: 10px; box-shadow: 0 18px 48px var(--app-shadow-lg); padding: 18px; }
+.dlg h3 { margin: 0 0 6px; font-size: 15px; font-weight: 600; }
+.dlg p { margin: 0 0 16px; color: var(--app-text-secondary); font-size: 13px; }
+.dlg .row { display: flex; justify-content: flex-end; gap: 8px; }
+
+/* ── Narrow (390) ──────────────────────────────────────────────────── */
+.nar { display: grid; grid-template-rows: 52px 1fr auto 30px; height: 100%; background: var(--app-surface); }
+.nar .tb { padding: 0 8px; gap: 6px; }
+.nar .ttl { font-size: 15px; font-weight: 600; }
+.nar .sub { font-size: 12.5px; color: var(--app-text-muted); }
+.nar .scroll { overflow: hidden; padding: 14px 16px 0; font-family: Charter, "Bitstream Charter", Georgia, serif; font-size: 16px; line-height: 1.55; }
+.nar .scroll p { margin: 0 0 12px; color: var(--app-text-secondary); }
+.nar .opt { padding: 8px 40px 8px 12px; }
+.nar .opt .who { position: static; display: flex; align-items: center; gap: 8px; width: auto; margin-bottom: 3px; }
+.nar .opt .rd { position: static; flex: none; }
+.nar .opt .ed-b { top: 4px; right: 4px; }
+.nar .pics { padding-left: 0; gap: 12px; }
+.nar .pic svg.map { width: 165px; height: 108px; }
+.nar .fname { padding-left: 0; }
+.nar .bar { display: flex; gap: 8px; padding: 10px 12px; border-top: 1px solid var(--app-border); background: var(--app-surface); }
+.nar .bar .btn { height: 40px; flex: 1; justify-content: center; font-size: 14px; }
+</style>
+</head>
+<body>
+
+<!-- ═══ Icon sprite (Lucide paths, stroke set by .i) ═══ -->
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="panel" viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M9 3v18"/></symbol>
+  <symbol id="search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></symbol>
+  <symbol id="pencil" viewBox="0 0 24 24"><path d="M21.174 6.812a1 1 0 0 0-3.986-3.987L3.842 16.174a2 2 0 0 0-.5.83l-1.321 4.352a.5.5 0 0 0 .623.622l4.353-1.32a2 2 0 0 0 .83-.497z"/><path d="m15 5 4 4"/></symbol>
+  <symbol id="book" viewBox="0 0 24 24"><path d="M12 7v14"/><path d="M3 18a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1h5a4 4 0 0 1 4 4 4 4 0 0 1 4-4h5a1 1 0 0 1 1 1v13a1 1 0 0 1-1 1h-6a3 3 0 0 0-3 3 3 3 0 0 0-3-3z"/></symbol>
+  <symbol id="focus" viewBox="0 0 24 24"><path d="M3 7V5a2 2 0 0 1 2-2h2"/><path d="M17 3h2a2 2 0 0 1 2 2v2"/><path d="M21 17v2a2 2 0 0 1-2 2h-2"/><path d="M7 21H5a2 2 0 0 1-2-2v-2"/></symbol>
+  <symbol id="wrench" viewBox="0 0 24 24"><path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z"/></symbol>
+  <symbol id="cloud-up" viewBox="0 0 24 24"><path d="M12 13v8"/><path d="M4 14.899A7 7 0 1 1 15.71 8h1.79a4.5 4.5 0 0 1 2.5 8.242"/><path d="m8 17 4-4 4 4"/></symbol>
+  <symbol id="cloud-check" viewBox="0 0 24 24"><path d="m17 15-5.5 5.5L9 18"/><path d="M5 17.743A7 7 0 1 1 15.71 10h1.79a4.5 4.5 0 0 1 1.5 8.742"/></symbol>
+  <symbol id="cloud-off" viewBox="0 0 24 24"><path d="m2 2 20 20"/><path d="M5.782 5.782A7 7 0 0 0 9 19h8.5a4.5 4.5 0 0 0 1.307-.193"/><path d="M21.532 16.5A4.5 4.5 0 0 0 17.5 10h-1.79A7.008 7.008 0 0 0 10 5.07"/></symbol>
+  <symbol id="folder" viewBox="0 0 24 24"><path d="M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z"/></symbol>
+  <symbol id="files" viewBox="0 0 24 24"><rect width="14" height="14" x="8" y="8" rx="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/></symbol>
+  <symbol id="layers" viewBox="0 0 24 24"><path d="M12.83 2.18a2 2 0 0 0-1.66 0L2.6 6.08a1 1 0 0 0 0 1.83l8.58 3.91a2 2 0 0 0 1.66 0l8.58-3.9a1 1 0 0 0 0-1.83z"/><path d="M2 12a1 1 0 0 0 .58.91l8.6 3.91a2 2 0 0 0 1.65 0l8.58-3.9A1 1 0 0 0 22 12"/><path d="M2 17a1 1 0 0 0 .58.91l8.6 3.91a2 2 0 0 0 1.65 0l8.58-3.9A1 1 0 0 0 22 17"/></symbol>
+  <symbol id="cdown" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></symbol>
+  <symbol id="cleft" viewBox="0 0 24 24"><path d="m15 18-6-6 6-6"/></symbol>
+  <symbol id="cright" viewBox="0 0 24 24"><path d="m9 18 6-6-6-6"/></symbol>
+  <symbol id="cfirst" viewBox="0 0 24 24"><path d="m11 17-5-5 5-5"/><path d="m18 17-5-5 5-5"/></symbol>
+  <symbol id="clast" viewBox="0 0 24 24"><path d="m6 17 5-5-5-5"/><path d="m13 17 5-5-5-5"/></symbol>
+  <symbol id="gear" viewBox="0 0 24 24"><path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"/><circle cx="12" cy="12" r="3"/></symbol>
+  <symbol id="user" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><circle cx="12" cy="10" r="3"/><path d="M7 20.662V19a2 2 0 0 1 2-2h6a2 2 0 0 1 2 2v1.662"/></symbol>
+  <symbol id="help" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3"/><path d="M12 17h.01"/></symbol>
+  <symbol id="x" viewBox="0 0 24 24"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></symbol>
+  <symbol id="check" viewBox="0 0 24 24"><path d="M20 6 9 17l-5-5"/></symbol>
+  <symbol id="alert" viewBox="0 0 24 24"><path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3"/><path d="M12 9v4"/><path d="M12 17h.01"/></symbol>
+  <symbol id="split" viewBox="0 0 24 24"><path d="M16 3h5v5"/><path d="M8 3H3v5"/><path d="M12 22v-8.3a4 4 0 0 0-1.172-2.872L3 3"/><path d="m15 9 6-6"/></symbol>
+  <symbol id="printer" viewBox="0 0 24 24"><path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"/><path d="M6 9V3a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v6"/><rect x="6" y="14" width="12" height="8" rx="1"/></symbol>
+  <symbol id="history" viewBox="0 0 24 24"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/><path d="M12 7v5l4 2"/></symbol>
+  <symbol id="undo" viewBox="0 0 24 24"><path d="M9 14 4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 5.5 5.5a5.5 5.5 0 0 1-5.5 5.5H11"/></symbol>
+  <symbol id="file" viewBox="0 0 24 24"><path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z"/><path d="M14 2v4a2 2 0 0 0 2 2h4"/><path d="M16 13H8"/><path d="M16 17H8"/><path d="M10 9H8"/></symbol>
+  <symbol id="list" viewBox="0 0 24 24"><path d="M3 12h.01"/><path d="M3 18h.01"/><path d="M3 6h.01"/><path d="M8 12h13"/><path d="M8 18h13"/><path d="M8 6h13"/></symbol>
+  <symbol id="image" viewBox="0 0 24 24"><rect width="18" height="18" x="3" y="3" rx="2"/><circle cx="9" cy="9" r="2"/><path d="m21 15-3.086-3.086a2 2 0 0 0-2.828 0L6 21"/></symbol>
+  <symbol id="dots" viewBox="0 0 24 24"><circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/><circle cx="5" cy="12" r="1"/></symbol>
+  <symbol id="back" viewBox="0 0 24 24"><path d="m12 19-7-7 7-7"/><path d="M19 12H5"/></symbol>
+  <symbol id="enter" viewBox="0 0 24 24"><path d="M9 10 4 15l5 5"/><path d="M20 4v7a4 4 0 0 1-4 4H4"/></symbol>
+  <symbol id="get" viewBox="0 0 24 24"><path d="M12 17V3"/><path d="m6 11 6 6 6-6"/><path d="M19 21H5"/></symbol>
+  <symbol id="send" viewBox="0 0 24 24"><path d="m18 9-6-6-6 6"/><path d="M12 3v14"/><path d="M5 21h14"/></symbol>
+  <symbol id="plus" viewBox="0 0 24 24"><path d="M5 12h14"/><path d="M12 5v14"/></symbol>
+  <symbol id="bold" viewBox="0 0 24 24"><path d="M6 12h9a4 4 0 0 1 0 8H7a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1h7a4 4 0 0 1 0 8"/></symbol>
+  <symbol id="italic" viewBox="0 0 24 24"><path d="M19 4h-9"/><path d="M14 20H5"/><path d="M15 4 9 20"/></symbol>
+  <symbol id="strike" viewBox="0 0 24 24"><path d="M16 4H9a3 3 0 0 0-2.83 4"/><path d="M14 12a4 4 0 0 1 0 8H6"/><path d="M4 12h16"/></symbol>
+  <symbol id="link" viewBox="0 0 24 24"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/></symbol>
+  <symbol id="quote" viewBox="0 0 24 24"><path d="M16 3a2 2 0 0 0-2 2v6a2 2 0 0 0 2 2 1 1 0 0 1 1 1v1a2 2 0 0 1-2 2 1 1 0 0 0-1 1v2a1 1 0 0 0 1 1 6 6 0 0 0 6-6V5a2 2 0 0 0-2-2z"/><path d="M5 3a2 2 0 0 0-2 2v6a2 2 0 0 0 2 2 1 1 0 0 1 1 1v1a2 2 0 0 1-2 2 1 1 0 0 0-1 1v2a1 1 0 0 0 1 1 6 6 0 0 0 6-6V5a2 2 0 0 0-2-2z"/></symbol>
+  <symbol id="ul" viewBox="0 0 24 24"><path d="M3 12h.01"/><path d="M3 18h.01"/><path d="M3 6h.01"/><path d="M8 12h13"/><path d="M8 18h13"/><path d="M8 6h13"/></symbol>
+  <symbol id="heading" viewBox="0 0 24 24"><path d="M6 12h12"/><path d="M6 20V4"/><path d="M18 20V4"/></symbol>
+  <symbol id="zoom" viewBox="0 0 24 24"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/><path d="M11 8v6"/><path d="M8 11h6"/></symbol>
+
+  <!-- Brand mark: GitHub (filled) -->
+  <symbol id="github" viewBox="0 0 16 16"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0016 8c0-4.42-3.58-8-8-8z"/></symbol>
+
+  <!-- The picture map.png: your version (road north to the hills) -->
+  <symbol id="map-you" viewBox="0 0 260 170">
+    <rect width="260" height="170" fill="#efe6d1"/>
+    <path d="M0 128 C38 118 64 150 104 146 S170 160 206 170 L0 170Z" fill="#a8c6dc"/>
+    <path d="M118 52 l13 -21 l13 21 M136 52 l17 -27 l17 27 M161 52 l12 -18 l12 18" fill="none" stroke="#6b5a45" stroke-width="1.6" stroke-linejoin="round"/>
+    <text x="134" y="70" font-family="Charter, Georgia, serif" font-size="11" fill="#6b5a45">high hills</text>
+    <path d="M28 152 C58 136 84 124 108 114 C124 104 136 88 146 74" fill="none" stroke="#8a4b2a" stroke-width="1.8" stroke-dasharray="4 4"/>
+    <path d="M101 117 h15 v-11 l-7.5 -6.5 l-7.5 6.5z" fill="#8a4b2a"/>
+    <text x="121" y="124" font-family="Charter, Georgia, serif" font-size="11" fill="#6b5a45">Toll House</text>
+    <text x="18" y="164" font-family="Charter, Georgia, serif" font-size="10" font-style="italic" fill="#4f6f88">river</text>
+  </symbol>
+  <!-- Grace's version (road east to the marsh, with a lake) -->
+  <symbol id="map-grace" viewBox="0 0 260 170">
+    <rect width="260" height="170" fill="#efe6d1"/>
+    <path d="M0 128 C38 118 64 150 104 146 S170 160 206 170 L0 170Z" fill="#a8c6dc"/>
+    <path d="M118 52 l13 -21 l13 21 M136 52 l17 -27 l17 27" fill="none" stroke="#6b5a45" stroke-width="1.6" stroke-linejoin="round" opacity=".55"/>
+    <ellipse cx="208" cy="92" rx="36" ry="18" fill="#a8c6dc"/>
+    <path d="M176 70 v-7 M180 70 v-9 M184 70 v-6 M226 120 v-7 M230 120 v-9 M234 120 v-6" stroke="#6f8a4f" stroke-width="1.4"/>
+    <text x="186" y="64" font-family="Charter, Georgia, serif" font-size="11" fill="#6b5a45">the marsh</text>
+    <path d="M28 152 C58 136 84 124 108 114 C132 106 152 100 170 95" fill="none" stroke="#8a4b2a" stroke-width="1.8" stroke-dasharray="4 4"/>
+    <path d="M101 117 h15 v-11 l-7.5 -6.5 l-7.5 6.5z" fill="#8a4b2a"/>
+    <text x="92" y="134" font-family="Charter, Georgia, serif" font-size="11" fill="#6b5a45">Toll House</text>
+    <text x="18" y="164" font-family="Charter, Georgia, serif" font-size="10" font-style="italic" fill="#4f6f88">river</text>
+  </symbol>
+  <symbol id="pointer" viewBox="0 0 14 20"><path d="M1 1 L1 16 L5 12.5 L7.6 18.6 L10 17.6 L7.5 11.6 L12.6 11.6 Z" fill="#111" stroke="#fff" stroke-width="1.2" stroke-linejoin="round"/></symbol>
+</svg>
+
+<!-- ═══════════════════════════════════════════════════════════════════
+     S1  A normal day. Grace's change to Low Water arrives; nothing shows.
+     ═══════════════════════════════════════════════════════════════════ -->
+<section class="frame" data-name="s1-normal-day">
+  <div class="app">
+    <header class="tb">
+      <span class="ib boxed"><svg class="i"><use href="#panel"/></svg></span>
+      <span class="cmd"><svg class="i sm"><use href="#search"/></svg><b>The Toll Road</b><kbd>Ctrl K</kbd></span>
+      <span class="grow"></span>
+      <span class="seg"><span class="btn on"><svg class="i sm"><use href="#pencil"/></svg>Edit</span><span class="btn"><svg class="i sm"><use href="#book"/></svg>Read</span></span>
+      <span class="btn"><svg class="i sm"><use href="#focus"/></svg>Focus</span>
+      <span class="vr"></span>
+      <span class="btn"><svg class="i sm"><use href="#wrench"/></svg>Setup</span>
+      <span class="btn primary"><svg class="i sm"><use href="#printer"/></svg>Publish</span>
+    </header>
+    <div class="body">
+      <aside class="side">
+        <div class="tabs"><div class="tab on"><svg class="i"><use href="#list"/></svg>Contents</div><div class="tab"><svg class="i"><use href="#files"/></svg>Files</div><div class="tab"><svg class="i"><use href="#image"/></svg>Pictures</div></div>
+        <ul class="toc"><li>The Ferry</li><li>The Toll House</li><li class="on">Hollow Hill</li><li>Low Water</li><li>The Second Lantern</li><li>Chapter Six</li></ul>
+      </aside>
+      <div class="ed">
+        <div class="edbar"><span class="ib"><svg class="i"><use href="#bold"/></svg></span><span class="ib"><svg class="i"><use href="#italic"/></svg></span><span class="ib"><svg class="i"><use href="#strike"/></svg></span><span class="ib"><svg class="i"><use href="#link"/></svg></span><span class="ib"><svg class="i"><use href="#quote"/></svg></span><span class="ib"><svg class="i"><use href="#ul"/></svg></span><span class="ib"><svg class="i"><use href="#heading"/></svg></span><span class="ib"><svg class="i"><use href="#plus"/></svg></span></div>
+        <div class="code">
+          <div class="ln"><span class="n">1</span><span class="t h"><i>#</i> Hollow Hill</span></div>
+          <div class="ln"><span class="n">2</span><span class="t"></span></div>
+          <div class="ln"><span class="n">3</span><span class="t">The hill was hollow, which everyone knew, and occupied, which nobody liked to mention.</span></div>
+          <div class="ln"><span class="n">4</span><span class="t"></span></div>
+          <div class="ln"><span class="n">5</span><span class="t">A door had been cut into its side, low and round like a mouth. Mara knocked twice.</span></div>
+          <div class="ln"><span class="n">6</span><span class="t"></span></div>
+          <div class="ln"><span class="n">7</span><span class="t">Something inside answered, though not with a knock. The voice was old and patient and smelled faintly of rain.</span></div>
+          <div class="ln"><span class="n">8</span><span class="t"></span></div>
+          <div class="ln"><span class="n">9</span><span class="t">"You came by the ferry," it said. "Nobody comes by the ferry any more."</span></div>
+          <div class="ln"><span class="n">10</span><span class="t"></span></div>
+          <div class="ln"><span class="n">11</span><span class="t">Mara said that the bridge was out, which was true, and that she had paid the toll, which was not.<span class="caret"></span></span></div>
+        </div>
+      </div>
+      <div class="pv">
+        <div class="pvbar"><span class="ib"><svg class="i"><use href="#cfirst"/></svg></span><span class="ib"><svg class="i"><use href="#cleft"/></svg></span><span class="pg">3 / 9</span><span class="ib"><svg class="i"><use href="#cright"/></svg></span><span class="ib"><svg class="i"><use href="#clast"/></svg></span><span class="grow" style="flex:1"></span><span class="ib"><svg class="i"><use href="#zoom"/></svg></span></div>
+        <div class="canvas"><div class="page">
+          <h2>Hollow Hill</h2>
+          <p>The hill was hollow, which everyone knew, and occupied, which nobody liked to mention.</p>
+          <p>A door had been cut into its side, low and round like a mouth. Mara knocked twice.</p>
+          <p>Something inside answered, though not with a knock. The voice was old and patient and smelled faintly of rain.</p>
+          <p>“You came by the ferry,” it said. “Nobody comes by the ferry any more.”</p>
+          <p>Mara said that the bridge was out, which was true, and that she had paid the toll, which was not.</p>
+        </div></div>
+      </div>
+    </div>
+    <footer class="sb">
+      <span class="si icon"><svg class="i"><use href="#folder"/></svg></span>
+      <span class="si"><svg class="i sm"><use href="#layers"/></svg>Main draft<svg class="i sm"><use href="#cdown"/></svg></span>
+      <span class="si icon on"><svg class="i"><use href="#cloud-check"/></svg></span>
+      <span class="grow"></span>
+      <span class="si icon"><svg class="i"><use href="#gear"/></svg></span>
+      <span class="si icon"><svg class="i"><use href="#user"/></svg></span>
+      <span class="si icon"><svg class="i"><use href="#help"/></svg></span>
+    </footer>
+  </div>
+  <div class="tip" style="left:118px; bottom:36px">Up to date. Grace changed Low Water at 10:42.</div>
+  <svg class="cursor" style="left:177px; bottom:0px"><use href="#pointer"/></svg>
+</section>
+
+<!-- ═══════════════════════════════════════════════════════════════════
+     S2  A new book, only on this computer.
+     ═══════════════════════════════════════════════════════════════════ -->
+<section class="frame" data-name="s2-new-book">
+  <div class="app">
+    <header class="tb">
+      <span class="ib boxed"><svg class="i"><use href="#panel"/></svg></span>
+      <span class="cmd"><svg class="i sm"><use href="#search"/></svg><b>The Toll Road</b><kbd>Ctrl K</kbd></span>
+      <span class="grow"></span>
+      <span class="seg"><span class="btn on"><svg class="i sm"><use href="#pencil"/></svg>Edit</span><span class="btn"><svg class="i sm"><use href="#book"/></svg>Read</span></span>
+      <span class="btn"><svg class="i sm"><use href="#focus"/></svg>Focus</span>
+      <span class="vr"></span>
+      <span class="btn"><svg class="i sm"><use href="#wrench"/></svg>Setup</span>
+      <span class="btn"><svg class="i sm"><use href="#printer"/></svg>Publish</span>
+    </header>
+    <div class="body">
+      <aside class="side">
+        <div class="tabs"><div class="tab on"><svg class="i"><use href="#list"/></svg>Contents</div><div class="tab"><svg class="i"><use href="#files"/></svg>Files</div><div class="tab"><svg class="i"><use href="#image"/></svg>Pictures</div></div>
+        <ul class="toc"><li class="on">The Ferry</li></ul>
+      </aside>
+      <div class="ed">
+        <div class="edbar"><span class="ib"><svg class="i"><use href="#bold"/></svg></span><span class="ib"><svg class="i"><use href="#italic"/></svg></span><span class="ib"><svg class="i"><use href="#strike"/></svg></span><span class="ib"><svg class="i"><use href="#link"/></svg></span><span class="ib"><svg class="i"><use href="#quote"/></svg></span><span class="ib"><svg class="i"><use href="#ul"/></svg></span><span class="ib"><svg class="i"><use href="#heading"/></svg></span><span class="ib"><svg class="i"><use href="#plus"/></svg></span></div>
+        <div class="code">
+          <div class="ln"><span class="n">1</span><span class="t h"><i>#</i> The Ferry</span></div>
+          <div class="ln"><span class="n">2</span><span class="t"></span></div>
+          <div class="ln"><span class="n">3</span><span class="t">The ferry left an hour before dawn, and nobody on it spoke.</span></div>
+          <div class="ln"><span class="n">4</span><span class="t"></span></div>
+          <div class="ln"><span class="n">5</span><span class="t">Mara kept her lantern under her coat. The ferryman poled without looking up.<span class="caret"></span></span></div>
+        </div>
+      </div>
+      <div class="pv">
+        <div class="pvbar"><span class="ib"><svg class="i"><use href="#cfirst"/></svg></span><span class="ib"><svg class="i"><use href="#cleft"/></svg></span><span class="pg">1 / 1</span><span class="ib"><svg class="i"><use href="#cright"/></svg></span><span class="ib"><svg class="i"><use href="#clast"/></svg></span><span style="flex:1"></span><span class="ib"><svg class="i"><use href="#zoom"/></svg></span></div>
+        <div class="canvas"><div class="page">
+          <h2>The Ferry</h2>
+          <p>The ferry left an hour before dawn, and nobody on it spoke.</p>
+          <p>Mara kept her lantern under her coat. The ferryman poled without looking up.</p>
+        </div></div>
+      </div>
+    </div>
+    <footer class="sb">
+      <span class="si icon"><svg class="i"><use href="#folder"/></svg></span>
+      <span class="si"><svg class="i sm"><use href="#layers"/></svg>Main draft<svg class="i sm"><use href="#cdown"/></svg></span>
+      <span class="si warn on"><svg class="i"><use href="#cloud-off"/></svg>Only on this computer</span>
+      <span class="grow"></span>
+      <span class="si icon"><svg class="i"><use href="#gear"/></svg></span>
+      <span class="si icon"><svg class="i"><use href="#user"/></svg></span>
+      <span class="si icon"><svg class="i"><use href="#help"/></svg></span>
+    </footer>
+  </div>
+  <div class="pop msg" style="left:118px; bottom:36px; width:400px">
+    <h3>This book is only on this computer</h3>
+    <p>If the computer is lost or breaks, the book goes with it.</p>
+    <div class="row"><span class="btn primary"><svg class="gh"><use href="#github"/></svg>Keep a copy on GitHub</span><span style="flex:1"></span><span class="btn quiet">Other places</span><span class="btn quiet" style="color:var(--app-text-muted)">Not now</span></div>
+  </div>
+  <!-- After: the same spot, once a copy exists -->
+  <div class="note" style="right:40px; bottom:48px">
+    <span class="nl">After: the icon is all that stays, and its menu</span>
+    <div style="position:relative; width:300px; height:258px">
+      <div class="pop menu" style="left:0; bottom:38px">
+        <div class="hd"><b>Copy on GitHub</b>Sent just now</div>
+        <hr>
+        <div class="mi"><svg class="i"><use href="#send"/></svg>Send now</div>
+        <div class="mi"><svg class="i"><use href="#get"/></svg>Get latest</div>
+        <div class="mi">Send automatically<input type="checkbox" role="switch" checked></div>
+        <hr>
+        <div class="mi"><svg class="gh" style="color:var(--app-text-muted)"><use href="#github"/></svg>Open on GitHub</div>
+      </div>
+      <footer class="sb" style="position:absolute; left:0; right:0; bottom:0; height:30px; border:1px solid var(--app-border); border-radius:6px">
+        <span class="si icon"><svg class="i"><use href="#folder"/></svg></span>
+        <span class="si"><svg class="i sm"><use href="#layers"/></svg>Main draft<svg class="i sm"><use href="#cdown"/></svg></span>
+        <span class="si icon on"><svg class="i"><use href="#cloud-check"/></svg></span>
+      </footer>
+    </div>
+  </div>
+</section>
+
+<!-- ═══════════════════════════════════════════════════════════════════
+     S3  Two sentences and a picture changed by you and Grace.
+     ═══════════════════════════════════════════════════════════════════ -->
+<section class="frame" data-name="s3-same-sentence">
+  <div class="app">
+    <header class="tb focus">
+      <span class="ib"><svg class="i lg"><use href="#x"/></svg></span>
+      <span class="ttl">The Toll House</span>
+      <span class="sub">You and Grace changed the same 3 places. Grace gets what you keep.</span>
+      <span class="grow"></span>
+      <span class="btn quiet">All mine</span>
+      <span class="btn quiet">All Grace’s</span>
+      <span class="btn primary">Keep my choices</span>
+    </header>
+    <div class="fv"><div class="main"><div class="prose">
+      <p>The bridge was out, so the ferry was the only way across.</p>
+      <div class="pick">
+        <div class="opt"><span class="who">You</span><span class="rd"></span>The toll keeper asked for <u>three silver coins and a story</u>.</div>
+        <div class="opt on"><span class="who">Grace</span><span class="rd"></span>The toll keeper asked for <u>two coins and a secret</u>.<span class="ed-b"><svg class="i"><use href="#pencil"/></svg></span></div>
+      </div>
+      <p>Nobody had ever paid it.</p>
+      <p>Mara counted what she had left and said nothing. The keeper watched her fingers move over the coins the way a cat watches a door.</p>
+      <div class="pick">
+        <div class="opt on"><span class="who">You</span><span class="rd"></span>Outside, the road bent <u>north toward the high hills</u>.<span class="ed-b"><svg class="i"><use href="#pencil"/></svg></span></div>
+        <div class="opt"><span class="who">Grace</span><span class="rd"></span>Outside, the road bent <u>east toward the marsh</u>.</div>
+      </div>
+      <p>By noon the rain had started again, harder.</p>
+      <div class="fname">map.png</div>
+      <div class="pics">
+        <div class="pic"><svg class="map"><use href="#map-you"/></svg><span class="lab"><span class="rd"></span>You</span></div>
+        <div class="pic on"><svg class="map"><use href="#map-grace"/></svg><span class="lab"><span class="rd"></span>Grace</span></div>
+      </div>
+    </div></div></div>
+    <footer class="sb">
+      <span class="si icon"><svg class="i"><use href="#folder"/></svg></span>
+      <span class="si"><svg class="i sm"><use href="#layers"/></svg>Main draft<svg class="i sm"><use href="#cdown"/></svg></span>
+      <span class="si warn on"><svg class="i"><use href="#split"/></svg>3 places to choose</span>
+      <span class="grow"></span>
+      <span class="si icon"><svg class="i"><use href="#gear"/></svg></span>
+      <span class="si icon"><svg class="i"><use href="#user"/></svg></span>
+      <span class="si icon"><svg class="i"><use href="#help"/></svg></span>
+    </footer>
+  </div>
+</section>
+
+<!-- ═══════════════════════════════════════════════════════════════════
+     S4  Forty places in five chapters.
+     ═══════════════════════════════════════════════════════════════════ -->
+<section class="frame" data-name="s4-forty">
+  <div class="app">
+    <header class="tb focus">
+      <span class="ib"><svg class="i lg"><use href="#x"/></svg></span>
+      <span class="ttl">40 places to choose</span>
+      <span class="sub">You and Grace changed the same places in 5 chapters. Grace gets what you keep.</span>
+      <span class="grow"></span>
+      <span class="btn primary">Keep my choices</span>
+    </header>
+    <div class="fv rail">
+      <nav class="rl">
+        <div class="it">The Toll House<svg class="i sm"><use href="#check"/></svg></div>
+        <div class="it on">Hollow Hill<span class="c">14</span></div>
+        <div class="it">Low Water<span class="c">9</span></div>
+        <div class="it">The Second Lantern<span class="c">10</span></div>
+        <div class="it">Chapter Six<span class="c">4</span></div>
+      </nav>
+      <div class="main"><div class="prose">
+        <div class="chh"><h2>Hollow Hill</h2><span class="acts"><span class="btn quiet sm">All mine</span><span class="btn quiet sm">All Grace’s</span></span></div>
+        <p>The hill was hollow, which everyone knew, and occupied, which nobody liked to mention.</p>
+        <div class="pick">
+          <div class="opt on"><span class="who">You</span><span class="rd"></span>A door had been cut into its <u>side, low and round like a mouth</u>.<span class="ed-b"><svg class="i"><use href="#pencil"/></svg></span></div>
+          <div class="opt"><span class="who">Grace</span><span class="rd"></span>A door had been cut into its <u>flank, low and round, and painted green a long time ago</u>.</div>
+        </div>
+        <div class="pick">
+          <div class="opt"><span class="who">You</span><span class="rd"></span>Mara knocked <u>twice</u>.</div>
+          <div class="opt on"><span class="who">Grace</span><span class="rd"></span>Mara knocked <u>three times, the way her mother had taught her</u>.<span class="ed-b"><svg class="i"><use href="#pencil"/></svg></span></div>
+        </div>
+        <p>Something inside answered, though not with a knock.</p>
+        <div class="pick">
+          <div class="opt on"><span class="who">You</span><span class="rd"></span>The voice was old <u>and patient and smelled faintly of rain</u>.<span class="ed-b"><svg class="i"><use href="#pencil"/></svg></span></div>
+          <div class="opt"><span class="who">Grace</span><span class="rd"></span>The voice was old<u>, and it did not sound surprised to hear her</u>.</div>
+        </div>
+        <p>“You came by the ferry,” it said. “Nobody comes by the ferry any more.”</p>
+        <div class="pick">
+          <div class="opt on"><span class="who">You</span><span class="rd"></span>Mara said that the bridge was out, <u>which was true</u>.<span class="ed-b"><svg class="i"><use href="#pencil"/></svg></span></div>
+          <div class="opt"><span class="who">Grace</span><span class="rd"></span>Mara <u>told it about the bridge, and said nothing at all about the toll</u>.</div>
+        </div>
+      </div></div>
+    </div>
+    <footer class="sb">
+      <span class="si icon"><svg class="i"><use href="#folder"/></svg></span>
+      <span class="si"><svg class="i sm"><use href="#layers"/></svg>Main draft<svg class="i sm"><use href="#cdown"/></svg></span>
+      <span class="si warn on"><svg class="i"><use href="#split"/></svg>40 places to choose</span>
+      <span class="grow"></span>
+      <span class="si icon"><svg class="i"><use href="#gear"/></svg></span>
+      <span class="si icon"><svg class="i"><use href="#user"/></svg></span>
+      <span class="si icon"><svg class="i"><use href="#help"/></svg></span>
+    </footer>
+  </div>
+</section>
+
+<!-- ═══════════════════════════════════════════════════════════════════
+     S5  Bringing part of a draft into Main draft.
+     ═══════════════════════════════════════════════════════════════════ -->
+<section class="frame" data-name="s5-drafts">
+  <div class="app">
+    <header class="tb focus">
+      <span class="ib"><svg class="i lg"><use href="#x"/></svg></span>
+      <span class="ttl">Bring into Main draft</span>
+      <span class="sub">From Alternate ending. What you leave stays in the draft.</span>
+      <span class="grow"></span>
+      <span class="btn primary">Bring 2 into Main draft</span>
+    </header>
+    <div class="fv rail">
+      <nav class="rl">
+        <div class="it">The Second Lantern<span class="c">2</span></div>
+        <div class="it on">Chapter Six<span class="c">3</span></div>
+      </nav>
+      <div class="main"><div class="prose wide">
+        <div class="chh"><h2>Chapter Six</h2></div>
+        <p>Mara did not go back for the coins.</p>
+        <div class="pick">
+          <div class="opt"><span class="who">Main draft</span><span class="rd"></span>She left them on the ferry rail, <u>where the toll keeper would find them in the morning</u>.</div>
+          <div class="opt on"><span class="who">Alternate ending</span><span class="rd"></span>She left them on the ferry rail, <u>and by morning the river had taken them, and the keeper with them</u>.<span class="ed-b"><svg class="i"><use href="#pencil"/></svg></span></div>
+        </div>
+        <p>The second lantern went out at the landing.</p>
+        <div class="pick">
+          <div class="opt"><span class="who">Main draft</span><span class="rd"></span>Tobin <u>watched her go from the toll house window and did not call after her</u>.</div>
+          <div class="opt on"><span class="who">Alternate ending</span><span class="rd"></span>Tobin <u>ran down to the landing with the first lantern, and for a while there were two lights on the water again</u>.<span class="ed-b"><svg class="i"><use href="#pencil"/></svg></span></div>
+        </div>
+        <div class="pick">
+          <div class="opt on"><span class="who">Main draft</span><span class="rd"></span><u>That was the last anyone in the valley saw of her.</u><span class="ed-b"><svg class="i"><use href="#pencil"/></svg></span></div>
+          <div class="opt"><span class="who">Alternate ending</span><span class="rd"></span><u>In the spring a letter came, with no name on it and three silver coins inside.</u></div>
+        </div>
+      </div></div>
+    </div>
+    <footer class="sb">
+      <span class="si icon"><svg class="i"><use href="#folder"/></svg></span>
+      <span class="si draft-alt on"><svg class="i sm"><use href="#layers"/></svg>Alternate ending<svg class="i sm"><use href="#cdown"/></svg></span>
+      <span class="si icon"><svg class="i"><use href="#cloud-check"/></svg></span>
+      <span class="grow"></span>
+      <span class="si icon"><svg class="i"><use href="#gear"/></svg></span>
+      <span class="si icon"><svg class="i"><use href="#user"/></svg></span>
+      <span class="si icon"><svg class="i"><use href="#help"/></svg></span>
+    </footer>
+  </div>
+  <div class="note" style="left:14px; bottom:40px">
+    <span class="nl">How it opened: the draft menu</span>
+    <div class="pop menu" style="position:relative">
+      <div class="mi"><svg class="i"><use href="#check" style="visibility:hidden"/></svg>Main draft</div>
+      <div class="mi"><svg class="i"><use href="#check"/></svg>Alternate ending</div>
+      <div class="mi"><svg class="i"><use href="#check" style="visibility:hidden"/></svg>Second edition</div>
+      <hr>
+      <div class="mi on"><svg class="i"><use href="#split"/></svg>Bring into Main draft…</div>
+      <div class="mi"><svg class="i"><use href="#plus"/></svg>New draft…</div>
+      <div class="mi"><svg class="i"><use href="#dots"/></svg>Rename or delete…</div>
+    </div>
+  </div>
+</section>
+
+<!-- ═══════════════════════════════════════════════════════════════════
+     S6  Sam Reyes's edits, taken back one by one.
+     ═══════════════════════════════════════════════════════════════════ -->
+<section class="frame" data-name="s6-editor-pass">
+  <div class="app">
+    <header class="tb focus">
+      <span class="ib"><svg class="i lg"><use href="#x"/></svg></span>
+      <span class="ttl">Sam Reyes’s edits</span>
+      <span class="sub">83 edits in 12 chapters. Edits you skip wait for later.</span>
+      <span class="grow"></span>
+      <span class="btn primary">Keep 1 edit</span>
+    </header>
+    <div class="fv rail">
+      <nav class="rl">
+        <div class="it on">The Ferry<span class="c">5</span></div>
+        <div class="it">The Toll House<span class="c">9</span></div>
+        <div class="it">Hollow Hill<span class="c">11</span></div>
+        <div class="it">Low Water<span class="c">4</span></div>
+        <div class="it">The Second Lantern<span class="c">8</span></div>
+        <div class="it">Chapter Six<span class="c">7</span></div>
+        <div class="it">Chapter Seven<span class="c">5</span></div>
+        <div class="it">Chapter Eight<span class="c">10</span></div>
+        <div class="it">Chapter Nine<span class="c">6</span></div>
+        <div class="it">Chapter Ten<span class="c">3</span></div>
+        <div class="it">Chapter Eleven<span class="c">9</span></div>
+        <div class="it">Chapter Twelve<span class="c">6</span></div>
+      </nav>
+      <div class="main"><div class="prose">
+        <div class="chh"><h2>The Ferry</h2><span class="acts"><span class="btn quiet sm">Keep all 5</span></span></div>
+        <p class="mk"><span class="m"><svg class="i sm" style="color:var(--app-success-text)"><use href="#check"/></svg></span>The ferry left an hour before dawn. Nobody on it spoke.</p>
+        <p class="cur">The ferryman poled without looking up. His hat had lost its brim years ago, and he had <span class="del">never</span><span class="ins">not</span> replaced it.<span class="inl"><span class="btn sm">Keep</span><span class="btn sm">Leave</span></span></p>
+        <p>Mara kept her lantern under her coat<span class="del"> where nobody could see it</span>.</p>
+        <p>On the far bank a single light was burning<span class="ins"> in the toll house</span>.</p>
+        <p class="mk"><span class="m"><svg class="i sm"><use href="#x"/></svg></span>Nobody met them at the landing. There was no one there at all.</p>
+        <p>The ferryman tied off the boat and held out his hand<span class="del">, palm up,</span> for the fare. Mara gave him a coin<span class="ins"> and</span><span class="del">. She</span> did not look at his face.</p>
+      </div></div>
+    </div>
+    <footer class="sb">
+      <span class="si icon"><svg class="i"><use href="#folder"/></svg></span>
+      <span class="si"><svg class="i sm"><use href="#layers"/></svg>Main draft<svg class="i sm"><use href="#cdown"/></svg></span>
+      <span class="si icon"><svg class="i"><use href="#cloud-check"/></svg></span>
+      <span class="grow"></span>
+      <span class="si icon"><svg class="i"><use href="#gear"/></svg></span>
+      <span class="si icon"><svg class="i"><use href="#user"/></svg></span>
+      <span class="si icon"><svg class="i"><use href="#help"/></svg></span>
+    </footer>
+  </div>
+</section>
+
+<!-- ═══════════════════════════════════════════════════════════════════
+     S7  Getting a deleted paragraph back.
+     ═══════════════════════════════════════════════════════════════════ -->
+<section class="frame" data-name="s7-go-back">
+  <div class="app">
+    <header class="tb focus">
+      <span class="ib"><svg class="i lg"><use href="#x"/></svg></span>
+      <span class="ttl">The Ferry</span>
+      <span class="grow"></span>
+      <span class="when"><span class="ib"><svg class="i"><use href="#cleft"/></svg></span><span class="t">Saturday, 14:20</span><span class="ib"><svg class="i"><use href="#cright"/></svg></span></span>
+      <span class="grow"></span>
+      <span class="btn">Bring back the whole chapter</span>
+      <span class="ib"><svg class="i"><use href="#dots"/></svg></span>
+    </header>
+    <div class="fv"><div class="main"><div class="prose">
+      <p>The ferry left an hour before dawn, and nobody on it spoke.</p>
+      <p>Mara kept her lantern under her coat. The ferryman poled without looking up. His hat had lost its brim years ago, and he had never replaced it.</p>
+      <div class="gone">
+        The ferryman had a daughter once. She crossed on a winter morning and paid the toll, and nobody on this side of the river had seen her since.
+        <div class="acts"><span class="btn primary sm"><svg class="i sm"><use href="#undo"/></svg>Put it back</span>You removed this on Sunday.</div>
+      </div>
+      <p>The water was black and very still, and the far bank was only a rumour of trees.</p>
+      <p>When they reached the middle, the ferryman stopped poling and let the current turn them, slowly, until Mara was facing the way they had come.</p>
+      <p>“There’s no going back from here,” he said, which was not quite true.</p>
+    </div></div></div>
+    <footer class="sb">
+      <span class="si icon"><svg class="i"><use href="#folder"/></svg></span>
+      <span class="si"><svg class="i sm"><use href="#layers"/></svg>Main draft<svg class="i sm"><use href="#cdown"/></svg></span>
+      <span class="si icon"><svg class="i"><use href="#cloud-check"/></svg></span>
+      <span class="grow"></span>
+      <span class="si icon"><svg class="i"><use href="#gear"/></svg></span>
+      <span class="si icon"><svg class="i"><use href="#user"/></svg></span>
+      <span class="si icon"><svg class="i"><use href="#help"/></svg></span>
+    </footer>
+  </div>
+  <div class="note" style="left:28px; bottom:46px">
+    <span class="nl">How it opened: Ctrl K, then a word you remember</span>
+    <div class="pal" style="position:relative; left:auto; top:auto; width:470px; box-shadow:0 10px 30px var(--app-shadow-md)">
+      <div class="q" style="height:44px; font-size:15px"><svg class="i"><use href="#search"/></svg><span class="typed">daughter<span class="caret"></span></span></div>
+      <div class="grp">
+        <div class="r on"><svg class="i"><use href="#history"/></svg><span class="lbl"><span class="snip">The ferryman had a <mark>daughter</mark> once. She crossed on a…</span><small>Removed from The Ferry on Sunday</small></span><span class="end"><svg class="i sm"><use href="#enter"/></svg></span></div>
+        <div class="r"><svg class="i"><use href="#file"/></svg><span class="lbl">The Ferry as it was on Saturday</span></div>
+        <div class="r"><svg class="i"><use href="#book"/></svg><span class="lbl">The whole book as it was on Saturday</span></div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ═══════════════════════════════════════════════════════════════════
+     S8  Sign-in ended; nothing has gone online for four days.
+     ═══════════════════════════════════════════════════════════════════ -->
+<section class="frame" data-name="s8-broken">
+  <div class="app">
+    <header class="tb">
+      <span class="ib boxed"><svg class="i"><use href="#panel"/></svg></span>
+      <span class="cmd"><svg class="i sm"><use href="#search"/></svg><b>The Toll Road</b><kbd>Ctrl K</kbd></span>
+      <span class="grow"></span>
+      <span class="seg"><span class="btn on"><svg class="i sm"><use href="#pencil"/></svg>Edit</span><span class="btn"><svg class="i sm"><use href="#book"/></svg>Read</span></span>
+      <span class="btn"><svg class="i sm"><use href="#focus"/></svg>Focus</span>
+      <span class="vr"></span>
+      <span class="btn"><svg class="i sm"><use href="#wrench"/></svg>Setup</span>
+      <span class="btn"><svg class="i sm"><use href="#printer"/></svg>Publish</span>
+    </header>
+    <div class="body">
+      <aside class="side">
+        <div class="tabs"><div class="tab on"><svg class="i"><use href="#list"/></svg>Contents</div><div class="tab"><svg class="i"><use href="#files"/></svg>Files</div><div class="tab"><svg class="i"><use href="#image"/></svg>Pictures</div></div>
+        <ul class="toc"><li>The Ferry</li><li>The Toll House</li><li>Hollow Hill</li><li class="on">Low Water</li><li>The Second Lantern</li><li>Chapter Six</li></ul>
+      </aside>
+      <div class="ed">
+        <div class="edbar"><span class="ib"><svg class="i"><use href="#bold"/></svg></span><span class="ib"><svg class="i"><use href="#italic"/></svg></span><span class="ib"><svg class="i"><use href="#strike"/></svg></span><span class="ib"><svg class="i"><use href="#link"/></svg></span><span class="ib"><svg class="i"><use href="#quote"/></svg></span><span class="ib"><svg class="i"><use href="#ul"/></svg></span><span class="ib"><svg class="i"><use href="#heading"/></svg></span><span class="ib"><svg class="i"><use href="#plus"/></svg></span></div>
+        <div class="code">
+          <div class="ln"><span class="n">1</span><span class="t h"><i>#</i> Low Water</span></div>
+          <div class="ln"><span class="n">2</span><span class="t"></span></div>
+          <div class="ln"><span class="n">3</span><span class="t">The river had gone down in the night.</span></div>
+          <div class="ln"><span class="n">4</span><span class="t"></span></div>
+          <div class="ln"><span class="n">5</span><span class="t">By morning the ferry sat on the mud like a dropped shoe, and the ferryman sat beside it, smoking.</span></div>
+          <div class="ln"><span class="n">6</span><span class="t"></span></div>
+          <div class="ln"><span class="n">7</span><span class="t">Mara walked out across the riverbed. Things the water had kept for years lay in the open now: a cart wheel, a bell, a boot with no partner.<span class="caret"></span></span></div>
+        </div>
+      </div>
+      <div class="pv">
+        <div class="pvbar"><span class="ib"><svg class="i"><use href="#cfirst"/></svg></span><span class="ib"><svg class="i"><use href="#cleft"/></svg></span><span class="pg">4 / 9</span><span class="ib"><svg class="i"><use href="#cright"/></svg></span><span class="ib"><svg class="i"><use href="#clast"/></svg></span><span style="flex:1"></span><span class="ib"><svg class="i"><use href="#zoom"/></svg></span></div>
+        <div class="canvas"><div class="page">
+          <h2>Low Water</h2>
+          <p>The river had gone down in the night.</p>
+          <p>By morning the ferry sat on the mud like a dropped shoe, and the ferryman sat beside it, smoking.</p>
+          <p>Mara walked out across the riverbed. Things the water had kept for years lay in the open now: a cart wheel, a bell, a boot with no partner.</p>
+        </div></div>
+      </div>
+    </div>
+    <footer class="sb">
+      <span class="si icon"><svg class="i"><use href="#folder"/></svg></span>
+      <span class="si"><svg class="i sm"><use href="#layers"/></svg>Main draft<svg class="i sm"><use href="#cdown"/></svg></span>
+      <span class="si err on"><svg class="i"><use href="#alert"/></svg>Not sent for 4 days</span>
+      <span class="grow"></span>
+      <span class="si icon"><svg class="i"><use href="#gear"/></svg></span>
+      <span class="si icon"><svg class="i"><use href="#user"/></svg></span>
+      <span class="si icon"><svg class="i"><use href="#help"/></svg></span>
+    </footer>
+  </div>
+  <div class="pop msg" style="left:118px; bottom:36px; width:360px">
+    <h3>Your GitHub sign-in ended on Monday</h3>
+    <p>Work from the last 4 days is only on this computer: Low Water, The Second Lantern and Chapter Six.</p>
+    <div class="row"><span class="btn primary"><svg class="gh"><use href="#github"/></svg>Sign in to GitHub</span></div>
+  </div>
+  <div class="note" style="right:40px; bottom:48px">
+    <span class="nl">The other case: on your laptop, when you quit</span>
+    <div class="dlg">
+      <h3>Hollow Hill isn’t sent yet</h3>
+      <p>2 hours of work are only on this laptop. Your desktop won’t have them.</p>
+      <div class="row"><span class="btn">Quit anyway</span><span class="btn primary">Send and quit</span></div>
+    </div>
+  </div>
+</section>
+
+<!-- ═══════════════════════════════════════════════════════════════════
+     S9  Printing: which draft, and what went to the printer.
+     ═══════════════════════════════════════════════════════════════════ -->
+<section class="frame" data-name="s9-printing">
+  <div class="app">
+    <header class="tb">
+      <span class="ib boxed"><svg class="i"><use href="#panel"/></svg></span>
+      <span class="cmd"><svg class="i sm"><use href="#search"/></svg><b>The Toll Road</b><kbd>Ctrl K</kbd></span>
+      <span class="grow"></span>
+      <span class="seg"><span class="btn on"><svg class="i sm"><use href="#pencil"/></svg>Edit</span><span class="btn"><svg class="i sm"><use href="#book"/></svg>Read</span></span>
+      <span class="btn"><svg class="i sm"><use href="#focus"/></svg>Focus</span>
+      <span class="vr"></span>
+      <span class="btn"><svg class="i sm"><use href="#wrench"/></svg>Setup</span>
+      <span class="btn"><svg class="i sm"><use href="#printer"/></svg>Publish</span>
+    </header>
+    <div class="body">
+      <aside class="side">
+        <div class="tabs"><div class="tab on"><svg class="i"><use href="#list"/></svg>Contents</div><div class="tab"><svg class="i"><use href="#files"/></svg>Files</div><div class="tab"><svg class="i"><use href="#image"/></svg>Pictures</div></div>
+        <ul class="toc"><li>The Ferry</li><li>The Toll House</li><li>Hollow Hill</li><li>Low Water</li><li>The Second Lantern</li><li class="on">Chapter Six</li></ul>
+      </aside>
+      <div class="ed">
+        <div class="edbar"><span class="ib"><svg class="i"><use href="#bold"/></svg></span><span class="ib"><svg class="i"><use href="#italic"/></svg></span><span class="ib"><svg class="i"><use href="#strike"/></svg></span><span class="ib"><svg class="i"><use href="#link"/></svg></span><span class="ib"><svg class="i"><use href="#quote"/></svg></span><span class="ib"><svg class="i"><use href="#ul"/></svg></span><span class="ib"><svg class="i"><use href="#heading"/></svg></span><span class="ib"><svg class="i"><use href="#plus"/></svg></span></div>
+        <div class="code">
+          <div class="ln"><span class="n">1</span><span class="t h"><i>#</i> Chapter Six</span></div>
+          <div class="ln"><span class="n">2</span><span class="t"></span></div>
+          <div class="ln"><span class="n">3</span><span class="t">Mara did not go back for the coins. She left them on the ferry rail, and by morning the river had taken them, and the keeper with them.</span></div>
+          <div class="ln"><span class="n">4</span><span class="t"></span></div>
+          <div class="ln"><span class="n">5</span><span class="t">The second lantern went out at the landing.</span></div>
+        </div>
+      </div>
+      <div class="pv">
+        <div class="pvbar"><span class="ib"><svg class="i"><use href="#cfirst"/></svg></span><span class="ib"><svg class="i"><use href="#cleft"/></svg></span><span class="pg">9 / 9</span><span class="ib"><svg class="i"><use href="#cright"/></svg></span><span class="ib"><svg class="i"><use href="#clast"/></svg></span><span style="flex:1"></span><span class="ib"><svg class="i"><use href="#zoom"/></svg></span></div>
+        <div class="canvas"><div class="page">
+          <h2>Chapter Six</h2>
+          <p>Mara did not go back for the coins. She left them on the ferry rail, and by morning the river had taken them, and the keeper with them.</p>
+          <p>The second lantern went out at the landing.</p>
+        </div></div>
+      </div>
+    </div>
+    <footer class="sb">
+      <span class="si icon"><svg class="i"><use href="#folder"/></svg></span>
+      <span class="si draft-alt"><svg class="i sm"><use href="#layers"/></svg>Alternate ending<svg class="i sm"><use href="#cdown"/></svg></span>
+      <span class="si icon"><svg class="i"><use href="#cloud-check"/></svg></span>
+      <span class="grow"></span>
+      <span class="si icon"><svg class="i"><use href="#gear"/></svg></span>
+      <span class="si icon"><svg class="i"><use href="#user"/></svg></span>
+      <span class="si icon"><svg class="i"><use href="#help"/></svg></span>
+    </footer>
+  </div>
+  <div class="scrim"></div>
+  <div class="pal">
+    <div class="q"><svg class="i"><use href="#search"/></svg><span class="typed">print<span class="caret"></span></span><kbd>Esc</kbd></div>
+    <div class="grp">
+      <div class="r on"><svg class="i"><use href="#printer"/></svg><span class="lbl">Make a PDF of Main draft<small>Saved as Proof 3</small></span><span class="end"><svg class="i sm"><use href="#enter"/></svg></span></div>
+      <div class="r"><svg class="i"><use href="#printer"/></svg><span class="lbl">Make a PDF of Alternate ending</span></div>
+    </div>
+    <div class="grp">
+      <div class="gl">Sent to the printer</div>
+      <div class="r"><svg class="i"><use href="#file"/></svg><span class="lbl">Proof 2<small>Main draft, 12 December</small></span><span class="end">14 changes since</span></div>
+      <div class="r"><svg class="i"><use href="#file"/></svg><span class="lbl">Proof 1<small>Main draft, 3 November</small></span></div>
+    </div>
+  </div>
+</section>
+
+<!-- ═══════════════════════════════════════════════════════════════════
+     S10  S3 at 390 × 844.
+     ═══════════════════════════════════════════════════════════════════ -->
+<section class="frame" data-name="s10-narrow">
+  <div class="nar">
+    <header class="tb focus">
+      <span class="ib"><svg class="i lg"><use href="#x"/></svg></span>
+      <span style="display:flex; flex-direction:column; min-width:0"><span class="ttl">The Toll House</span><span class="sub">3 places. Grace gets what you keep.</span></span>
+    </header>
+    <div class="scroll">
+      <p>The bridge was out, so the ferry was the only way across.</p>
+      <div class="pick">
+        <div class="opt"><span class="who"><span class="rd"></span>You</span>The toll keeper asked for <u>three silver coins and a story</u>.</div>
+        <div class="opt on"><span class="who"><span class="rd"></span>Grace</span>The toll keeper asked for <u>two coins and a secret</u>.<span class="ed-b"><svg class="i"><use href="#pencil"/></svg></span></div>
+      </div>
+      <p>Nobody had ever paid it.</p>
+      <div class="pick">
+        <div class="opt on"><span class="who"><span class="rd"></span>You</span>Outside, the road bent <u>north toward the high hills</u>.<span class="ed-b"><svg class="i"><use href="#pencil"/></svg></span></div>
+        <div class="opt"><span class="who"><span class="rd"></span>Grace</span>Outside, the road bent <u>east toward the marsh</u>.</div>
+      </div>
+      <p>By noon the rain had started again, harder.</p>
+      <div class="fname">map.png</div>
+      <div class="pics">
+        <div class="pic"><svg class="map"><use href="#map-you"/></svg><span class="lab"><span class="rd"></span>You</span></div>
+        <div class="pic on"><svg class="map"><use href="#map-grace"/></svg><span class="lab"><span class="rd"></span>Grace</span></div>
+      </div>
+    </div>
+    <div class="bar"><span class="btn">All mine</span><span class="btn primary">Keep my choices</span></div>
+    <footer class="sb">
+      <span class="si icon"><svg class="i"><use href="#folder"/></svg></span>
+      <span class="si"><svg class="i sm"><use href="#layers"/></svg>Main draft</span>
+      <span class="si warn on"><svg class="i"><use href="#split"/></svg>3 places to choose</span>
+    </footer>
+  </div>
+</section>
+
+<!-- ═══════════════════════════════════════════════════════════════════
+     S11  S3 in the dark palette.
+     ═══════════════════════════════════════════════════════════════════ -->
+<section class="frame" data-name="s11-dark" data-theme="dark">
+  <div class="app">
+    <header class="tb focus">
+      <span class="ib"><svg class="i lg"><use href="#x"/></svg></span>
+      <span class="ttl">The Toll House</span>
+      <span class="sub">You and Grace changed the same 3 places. Grace gets what you keep.</span>
+      <span class="grow"></span>
+      <span class="btn quiet">All mine</span>
+      <span class="btn quiet">All Grace’s</span>
+      <span class="btn primary">Keep my choices</span>
+    </header>
+    <div class="fv"><div class="main"><div class="prose">
+      <p>The bridge was out, so the ferry was the only way across.</p>
+      <div class="pick">
+        <div class="opt"><span class="who">You</span><span class="rd"></span>The toll keeper asked for <u>three silver coins and a story</u>.</div>
+        <div class="opt on"><span class="who">Grace</span><span class="rd"></span>The toll keeper asked for <u>two coins and a secret</u>.<span class="ed-b"><svg class="i"><use href="#pencil"/></svg></span></div>
+      </div>
+      <p>Nobody had ever paid it.</p>
+      <p>Mara counted what she had left and said nothing. The keeper watched her fingers move over the coins the way a cat watches a door.</p>
+      <div class="pick">
+        <div class="opt on"><span class="who">You</span><span class="rd"></span>Outside, the road bent <u>north toward the high hills</u>.<span class="ed-b"><svg class="i"><use href="#pencil"/></svg></span></div>
+        <div class="opt"><span class="who">Grace</span><span class="rd"></span>Outside, the road bent <u>east toward the marsh</u>.</div>
+      </div>
+      <p>By noon the rain had started again, harder.</p>
+      <div class="fname">map.png</div>
+      <div class="pics">
+        <div class="pic"><svg class="map"><use href="#map-you"/></svg><span class="lab"><span class="rd"></span>You</span></div>
+        <div class="pic on"><svg class="map"><use href="#map-grace"/></svg><span class="lab"><span class="rd"></span>Grace</span></div>
+      </div>
+    </div></div></div>
+    <footer class="sb">
+      <span class="si icon"><svg class="i"><use href="#folder"/></svg></span>
+      <span class="si"><svg class="i sm"><use href="#layers"/></svg>Main draft<svg class="i sm"><use href="#cdown"/></svg></span>
+      <span class="si warn on"><svg class="i"><use href="#split"/></svg>3 places to choose</span>
+      <span class="grow"></span>
+      <span class="si icon"><svg class="i"><use href="#gear"/></svg></span>
+      <span class="si icon"><svg class="i"><use href="#user"/></svg></span>
+      <span class="si icon"><svg class="i"><use href="#help"/></svg></span>
+    </footer>
+  </div>
+</section>
+
+</body>
+</html>

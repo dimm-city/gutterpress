@@ -1,0 +1,1099 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>08 Needs you inbox</title>
+<link rel="stylesheet" href="../../../../../packages/desktop/src/lib/theme.css">
+<style>
+*{box-sizing:border-box}
+body{margin:0;padding:40px;background:#8e8e93;display:flex;flex-direction:column;align-items:center;gap:40px;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Arial,sans-serif}
+p,h1,h2,h3,ul{margin:0}
+.frame{position:relative;width:1280px;height:800px;overflow:hidden;background:var(--app-bg);color:var(--app-text);font-size:13px;line-height:1.4;display:flex;flex-direction:column;-webkit-font-smoothing:antialiased;flex:none}
+.frame.tall{height:1048px}
+.frame.phone{width:390px;height:844px}
+svg.i{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:1.5;stroke-linecap:round;stroke-linejoin:round;flex:none}
+svg.i.s14{width:14px;height:14px}
+svg.i.s20{width:20px;height:20px}
+.app{flex:1 1 auto;display:flex;flex-direction:column;min-height:0;position:relative}
+.app.crop{flex:none}
+
+/* toolbar */
+.tb{height:56px;flex:none;display:flex;align-items:center;gap:8px;padding:0 12px;background:var(--app-surface);border-bottom:1px solid var(--app-border)}
+.tb .title{font-size:14px;font-weight:600;margin-left:4px}
+.tb .draft{font-size:13px;color:var(--app-warning-text);background:var(--app-warning-bg);padding:3px 8px;border-radius:5px;display:inline-flex;gap:6px;align-items:center}
+.sp{flex:1}
+.btn{display:inline-flex;align-items:center;gap:6px;height:30px;padding:0 12px;border:1px solid var(--app-control-border);background:var(--app-control-bg);color:var(--app-control-text);border-radius:6px;font-size:13px;font-weight:500;white-space:nowrap}
+.btn.icon{width:32px;padding:0;justify-content:center}
+.btn.on{background:var(--app-accent-subtle);border-color:var(--app-focus-ring);color:var(--app-link)}
+.btn.primary{background:var(--app-accent);border-color:var(--app-accent-border);color:var(--app-accent-text);font-weight:600}
+.btn.quiet{border-color:transparent;background:transparent;color:var(--app-text-secondary)}
+.btn.big{height:36px;padding:0 16px;font-size:14px}
+.seg{display:inline-flex;border:1px solid var(--app-control-border);border-radius:7px;padding:2px;gap:2px;background:var(--app-control-bg)}
+.seg .btn{border-color:transparent;height:26px;background:transparent}
+.seg .btn.on{border-color:var(--app-focus-ring);background:var(--app-accent-subtle)}
+.vsep{width:1px;height:22px;background:var(--app-border);margin:0 2px}
+
+/* main + side panel */
+.main{flex:1;display:flex;min-height:0}
+.side{width:300px;flex:none;background:var(--app-surface);border-right:1px solid var(--app-border);display:flex;flex-direction:column;min-height:0}
+.tabs{display:flex;height:46px;flex:none;border-bottom:1px solid var(--app-border);padding:0 2px}
+.tab{width:74px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;font-size:11px;color:var(--app-text-muted);position:relative}
+.tab.on{color:var(--app-link)}
+.tab.on::after{content:"";position:absolute;left:6px;right:6px;bottom:-1px;height:2px;background:var(--app-accent);border-radius:1px}
+.tab .ic{position:relative;display:flex}
+.tab .count{position:absolute;left:11px;top:-6px;min-width:16px;height:16px;padding:0 4px;border-radius:8px;background:var(--app-accent);color:var(--app-accent-text);font-size:10px;font-weight:700;line-height:16px;text-align:center;border:2px solid var(--app-surface);box-sizing:content-box}
+.toc{padding:6px 6px}
+.row{display:flex;align-items:center;height:28px;padding:0 10px 0 30px;border-radius:4px;font-size:13px;color:var(--app-text);position:relative}
+.row.sel{background:var(--app-accent-subtle);color:var(--app-link)}
+.inbox{padding:8px 6px;display:flex;flex-direction:column;gap:2px}
+.item{display:grid;grid-template-columns:18px 1fr auto;column-gap:10px;padding:8px 10px;border-radius:6px;align-items:start}
+.item .ico{margin-top:1px;color:var(--app-text-secondary)}
+.item .t{font-size:13px;font-weight:500;color:var(--app-text)}
+.item .s{font-size:12px;color:var(--app-text-muted);margin-top:1px}
+.item.sel{background:var(--app-accent-subtle)}
+.item.sel .t{color:var(--app-link)}
+.item .n,.srow .n{font-size:12px;color:var(--app-text-muted);font-variant-numeric:tabular-nums}
+.ghead{display:grid;grid-template-columns:18px 1fr auto;column-gap:10px;padding:8px 10px 4px;align-items:center}
+.ghead .t{font-size:13px;font-weight:500}
+.ghead .ico{color:var(--app-text-secondary)}
+.srow{display:flex;align-items:center;justify-content:space-between;height:28px;padding:0 10px 0 38px;border-radius:4px;font-size:13px}
+.srow.sel{background:var(--app-accent-subtle);color:var(--app-link)}
+.srow.sel .n{color:var(--app-link)}
+.ico.warn{color:var(--app-warning-text)!important}
+
+/* editor + preview */
+.work{flex:1;display:flex;min-width:0;background:var(--app-surface)}
+.ed{width:412px;flex:none;display:flex;flex-direction:column;border-right:1px solid var(--app-border)}
+.edtb{height:32px;flex:none;display:flex;align-items:center;gap:2px;padding:0 8px;border-bottom:1px solid var(--app-border-subtle);color:var(--app-text-secondary);background:var(--app-surface)}
+.edtb .b{width:26px;height:24px;display:flex;align-items:center;justify-content:center;border-radius:4px}
+.edtb .b.on{background:var(--app-accent-subtle);color:var(--app-link)}
+.edtb .vs{width:1px;height:16px;background:var(--app-border);margin:0 4px}
+.edbody{flex:1;display:flex;font-family:var(--app-font-mono);font-size:13px;line-height:21px;min-height:0}
+.gut{width:38px;flex:none;text-align:right;padding:6px 10px 0 0;color:var(--app-text-muted);background:var(--app-surface)}
+.code{flex:1;padding:6px 8px 0;background:var(--app-bg);color:var(--app-text);white-space:pre-wrap}
+.code .h{color:#6f42c1;font-weight:700}
+.code .hm{color:var(--app-text-muted)}
+.caret{display:inline-block;width:1.5px;height:17px;background:var(--app-text);vertical-align:-3px;margin-left:1px}
+.pv{flex:1;display:flex;flex-direction:column;min-width:0}
+.pvtb{height:32px;flex:none;display:flex;align-items:center;gap:10px;padding:0 12px;border-bottom:1px solid var(--app-border-subtle);color:var(--app-text-secondary);font-size:12px;background:var(--app-surface)}
+.pvtb .pg{border:1px solid var(--app-control-border);border-radius:5px;padding:2px 14px;color:var(--app-text)}
+.pvbg{flex:1;background:#5a5a5c;padding:18px 20px;overflow:hidden}
+.page{background:#fff;color:#222;width:100%;height:760px;padding:64px 58px;font-family:Charter,"Bitstream Charter",Georgia,serif;font-size:10.5px;line-height:1.6}
+.page h2{color:#7a3418;font-size:19px;font-weight:700;margin:0 0 10px}
+.page p{margin:0 0 7px}
+
+/* status bar */
+.sb{height:28px;flex:none;display:flex;align-items:center;background:var(--app-surface);border-top:1px solid var(--app-border);font-size:12px;color:var(--app-text-secondary)}
+.sb .it{display:flex;align-items:center;gap:6px;padding:0 12px;height:100%;border-right:1px solid var(--app-border-subtle);white-space:nowrap}
+.sb .it.first{padding:0 10px}
+.sb .r{margin-left:auto;display:flex;gap:14px;padding:0 12px;color:var(--app-text-secondary)}
+.sb .warn{color:var(--app-warning-text)}
+
+/* tooltip */
+.tip{position:absolute;background:#26262a;color:#f4f4f5;font-size:12px;padding:5px 9px;border-radius:5px;white-space:nowrap;box-shadow:0 4px 12px rgba(0,0,0,.2);z-index:5}
+.cursor{position:absolute;width:14px;height:20px;z-index:6}
+
+/* the resolution view */
+.view{flex:1;display:flex;flex-direction:column;background:var(--app-surface);min-width:0;position:relative}
+.vh{height:60px;flex:none;display:flex;align-items:center;gap:12px;padding:0 20px 0 12px;border-bottom:1px solid var(--app-border-subtle)}
+.vh .hd{display:flex;flex-direction:column;gap:1px;min-width:0}
+.vh h1{font-size:15px;font-weight:600}
+.vh .sub{font-size:12px;color:var(--app-text-muted)}
+.vh .nav{display:flex;align-items:center;gap:2px;font-size:12px;color:var(--app-text-secondary);font-variant-numeric:tabular-nums}
+.vh .nav .btn{height:26px;width:26px}
+.vb{flex:1;overflow:hidden;padding:28px 0 0;position:relative}
+
+.read{width:800px;margin:0 auto;display:grid;grid-template-columns:132px 640px;column-gap:16px;font-family:Charter,"Bitstream Charter",Georgia,serif;font-size:16px;line-height:1.62;color:var(--app-text)}
+.read > *{grid-column:2}
+.read p{margin:0 0 14px}
+.read p.tight{margin-bottom:6px}
+.place{grid-column:1/3;display:grid;grid-template-columns:132px 640px;column-gap:16px;margin:0 0 14px;row-gap:2px}
+.o{display:contents}
+.who{grid-column:1;display:flex;justify-content:flex-end;align-items:center;gap:8px;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Arial,sans-serif;font-size:12px;color:var(--app-text-muted);padding-top:5px;align-self:start;height:31px;padding-top:0}
+.who .r{width:16px;height:16px;flex:none}
+.txt{grid-column:2;padding:3px 12px;margin-left:-12px;border-radius:6px}
+.o.pick .txt{background:var(--app-accent-subtle)}
+.o.pick .who{color:var(--app-text)}
+.o.pick .who .r{color:var(--app-link)}
+.o.drop .txt{color:var(--app-text-muted);text-decoration:line-through;text-decoration-color:color-mix(in srgb,var(--app-text-muted) 60%,transparent)}
+.o.open .who .r{color:var(--app-link)}
+.o.cur .txt{background:var(--app-surface-sunken)}
+.txt.none{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Arial,sans-serif;font-size:13px;font-style:italic;color:var(--app-text-muted)}
+.o.drop .txt.none{text-decoration:none}
+.txt .edit{float:right;color:var(--app-text-muted);margin-top:4px}
+.figs{display:flex;gap:20px}
+.fig{display:flex;flex-direction:column;gap:8px;width:250px}
+.fig svg.map{width:250px;height:156px;border-radius:6px;display:block}
+.fig.pick svg.map{outline:2px solid var(--app-accent);outline-offset:3px}
+.fig.drop svg.map{opacity:.45}
+.fig .lab{display:flex;align-items:center;gap:8px;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Arial,sans-serif;font-size:12px;color:var(--app-text-muted)}
+.fig.pick .lab{color:var(--app-text)}
+.fig.pick .lab .r{color:var(--app-link)}
+.fade{position:absolute;left:0;right:0;bottom:0;height:40px;background:linear-gradient(transparent,var(--app-surface))}
+
+/* overview rail (S4, S6) */
+.rail{position:absolute;right:14px;top:16px;bottom:16px;width:6px;border-radius:3px;background:var(--app-surface-sunken)}
+.rail i{position:absolute;left:0;width:6px;height:3px;border-radius:1px;background:var(--app-text-muted)}
+.rail i.open{background:var(--app-accent);}
+.rail i.cur{height:6px;left:-2px;width:10px;background:var(--app-accent)}
+.rail .vp{position:absolute;left:-3px;right:-3px;border:1px solid var(--app-border-strong);border-radius:3px}
+
+/* menu */
+.menu{position:absolute;background:var(--app-surface-raised);border:1px solid var(--app-border);border-radius:8px;box-shadow:0 10px 28px var(--app-shadow-md);padding:4px;z-index:8;font-size:13px}
+.menu .mi{display:flex;justify-content:space-between;gap:24px;height:30px;align-items:center;padding:0 10px;border-radius:5px;white-space:nowrap}
+.menu .mi.hov{background:var(--app-surface-hover)}
+.menu .mi .n{color:var(--app-text-muted);font-variant-numeric:tabular-nums}
+.menu .hr{height:1px;background:var(--app-border-subtle);margin:4px 2px}
+
+/* inline editor marks (S6) */
+.read del{background:var(--app-diff-removed-word);text-decoration:line-through;text-decoration-color:var(--app-diff-removed-mark);border-radius:3px;padding:0 2px;color:inherit}
+.read ins{background:var(--app-diff-added-word);text-decoration:none;border-radius:3px;padding:0 2px}
+.read .kept{text-decoration:underline dotted var(--app-text-muted);text-underline-offset:4px}
+.para{grid-column:1/3;display:grid;grid-template-columns:132px 640px;column-gap:16px;margin:0 0 16px}
+.para .who{height:auto;padding-top:5px}
+.para .txt{padding:0}
+.para.done .who{color:var(--app-text-muted)}
+.para.open .who .r{color:var(--app-link)}
+.mini{display:inline-flex;vertical-align:-5px;margin-left:6px;border:1px solid var(--app-control-border);border-radius:6px;background:var(--app-control-bg);overflow:hidden;box-shadow:0 1px 3px var(--app-scrim-strong)}
+.mini span{width:28px;height:24px;display:flex;align-items:center;justify-content:center;color:var(--app-text-secondary)}
+.mini span+span{border-left:1px solid var(--app-control-border)}
+.mini span.yes{color:var(--app-success-text)}
+.hilite{box-shadow:0 0 0 1.5px var(--app-focus-ring);border-radius:3px}
+
+/* simple statement views (S2, S8) */
+.state{position:relative;padding:22px 0 0 56px;max-width:760px}
+.state .back{position:absolute;left:12px;top:17px}
+.state .lead{display:flex;gap:14px;align-items:flex-start}
+.state h2{font-size:22px;font-weight:600;line-height:1.3}
+.state .say{font-size:14px;color:var(--app-text-secondary);margin-top:8px;line-height:1.5;max-width:540px}
+.state .acts{display:flex;gap:10px;margin-top:24px;align-items:center}
+.choices{margin-top:22px;display:flex;flex-direction:column;gap:2px;width:520px}
+.ch{display:grid;grid-template-columns:20px 1fr;column-gap:12px;padding:10px 12px;border-radius:8px;margin-left:-12px}
+.ch.pick{background:var(--app-accent-subtle)}
+.ch .r{width:18px;height:18px;margin-top:1px;color:var(--app-text-muted)}
+.ch.pick .r{color:var(--app-link)}
+.ch .t{font-size:14px;font-weight:500}
+.ch .s{font-size:13px;color:var(--app-text-muted);margin-top:2px}
+.names{margin-top:28px}
+.names .lab{font-size:12px;color:var(--app-text-muted);margin-bottom:6px}
+.names .nm{display:flex;align-items:center;gap:10px;height:28px;font-size:13px;color:var(--app-text)}
+.names .nm svg{color:var(--app-text-muted)}
+
+/* annotation strip (outside the app) */
+.strip{flex:none;height:248px;background:#d9d9de;padding:14px 24px 0;display:flex;flex-direction:column;gap:10px;color:#3f3f46;border-top:1px solid #b8b8bf}
+.strip .cap{font-size:12px;font-weight:600;color:#3f3f46}
+.strip .crops{display:flex;gap:20px}
+.crop{border-radius:8px;overflow:hidden;box-shadow:0 2px 10px rgba(0,0,0,.18);position:relative;background:var(--app-bg)}
+.toast{position:absolute;right:16px;bottom:40px;background:#26262a;color:#f4f4f5;font-size:13px;padding:9px 12px 9px 12px;border-radius:8px;display:flex;align-items:center;gap:10px;box-shadow:0 8px 24px rgba(0,0,0,.25)}
+.toast .u{color:#9cc3f5;font-weight:600}
+
+/* dialog (S8 second state) */
+.dim{position:absolute;inset:0;background:var(--app-backdrop)}
+.dlg{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);width:420px;background:var(--app-surface-raised);border-radius:10px;box-shadow:0 18px 40px var(--app-shadow-lg);padding:20px 20px 16px}
+.dlg h3{font-size:15px;font-weight:600}
+.dlg p{font-size:13px;color:var(--app-text-secondary);margin-top:6px;line-height:1.5}
+.dlg .acts{display:flex;justify-content:flex-end;gap:8px;margin-top:18px}
+
+/* publish (S9) */
+.pub{display:grid;grid-template-columns:380px 1fr;column-gap:56px;padding:28px 40px 0 56px}
+.f{display:grid;grid-template-columns:120px 1fr;row-gap:14px;column-gap:16px;align-items:center}
+.f label{font-size:13px;color:var(--app-text-secondary)}
+.field,.inp{height:32px;border:1px solid var(--app-field-border);background:var(--app-surface-sunken);border-radius:6px;display:flex;align-items:center;justify-content:space-between;padding:0 10px;font-size:13px;color:var(--app-text)}
+.f .hint{grid-column:2;font-size:12px;color:var(--app-text-muted);margin-top:-8px}
+.note{display:flex;gap:10px;margin-top:24px;font-size:13px;color:var(--app-text-secondary);line-height:1.5;align-items:flex-start}
+.note a{color:var(--app-link);text-decoration:none;font-weight:500}
+.hist h3{font-size:13px;font-weight:600;margin-bottom:8px;color:var(--app-text)}
+.hrow{display:grid;grid-template-columns:1fr 112px 48px 100px;align-items:center;height:40px;border-bottom:1px solid var(--app-border-subtle);font-size:13px;column-gap:12px;padding:0 8px;margin:0 -8px}
+.hrow .m{color:var(--app-text-muted)}
+.hrow .d{color:var(--app-text-muted);font-variant-numeric:tabular-nums;text-align:right}
+.hrow.hov{background:var(--app-surface-hover);border-radius:6px;border-color:transparent}
+.hrow .act{justify-self:end}
+.hrow .act .btn{height:26px;padding:0 10px;font-size:12px}
+
+/* timeline (S7) */
+.tl{height:48px;flex:none;display:flex;align-items:center;gap:4px;padding:0 20px 0 20px;border-bottom:1px solid var(--app-border-subtle);font-size:12px;color:var(--app-text-secondary)}
+.tl .pt{height:28px;padding:0 10px;display:flex;align-items:center;border-radius:6px;white-space:nowrap}
+.tl .pt.on{background:var(--app-accent-subtle);color:var(--app-link);font-weight:500;box-shadow:inset 0 0 0 1px var(--app-focus-ring)}
+.search{height:30px;width:230px;border:1px solid var(--app-field-border);background:var(--app-surface-sunken);border-radius:6px;display:flex;align-items:center;gap:8px;padding:0 10px;font-size:13px;color:var(--app-text-muted)}
+
+/* phone (S10) */
+.ph{flex:1;display:flex;flex-direction:column;background:var(--app-surface);min-height:0}
+.phh{height:56px;flex:none;display:flex;align-items:center;gap:6px;padding:0 8px 0 4px;border-bottom:1px solid var(--app-border-subtle)}
+.phh .hd{flex:1;min-width:0}
+.phh h1{font-size:15px;font-weight:600}
+.phh .sub{font-size:12px;color:var(--app-text-muted)}
+.phb{flex:1;overflow:hidden;padding:18px 20px 0;font-family:Charter,"Bitstream Charter",Georgia,serif;font-size:16px;line-height:1.6;position:relative}
+.phb p{margin:0 0 12px}
+.pp{margin:0 0 12px;display:flex;flex-direction:column;gap:4px}
+.pp .po{display:flex;flex-direction:column}
+.pp .pw{display:flex;align-items:center;gap:8px;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Arial,sans-serif;font-size:12px;color:var(--app-text-muted);height:22px}
+.pp .pw .r{width:16px;height:16px}
+.pp .pt{padding:6px 12px;margin:0 -12px;border-radius:6px}
+.pp .po.pick .pt{background:var(--app-accent-subtle)}
+.pp .po.pick .pw{color:var(--app-text)}
+.pp .po.pick .pw .r{color:var(--app-link)}
+.pp .po.drop .pt{color:var(--app-text-muted);text-decoration:line-through;text-decoration-color:color-mix(in srgb,var(--app-text-muted) 60%,transparent)}
+.phf{height:72px;flex:none;padding:14px 16px;border-top:1px solid var(--app-border-subtle);background:var(--app-surface)}
+.phf .btn{width:100%;height:44px;justify-content:center;font-size:15px;border-radius:8px}
+.pfigs{display:flex;gap:12px}
+.pfig{flex:1;display:flex;flex-direction:column;gap:6px}
+.pfig svg.map{width:100%;height:auto;aspect-ratio:250/156;border-radius:6px;display:block}
+.pfig.pick svg.map{outline:2px solid var(--app-accent);outline-offset:2px}
+.pfig.drop svg.map{opacity:.45}
+.pfig .lab{display:flex;align-items:center;gap:6px;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Arial,sans-serif;font-size:12px;color:var(--app-text-muted)}
+.pfig.pick .lab{color:var(--app-text)}
+.pfig.pick .lab .r{color:var(--app-link)}
+</style>
+</head>
+<body>
+
+<!-- Icons (Lucide, 1.5px stroke) -->
+<svg width="0" height="0" style="position:absolute">
+  <symbol id="i-panel" viewBox="0 0 24 24"><rect width="18" height="18" x="3" y="3" rx="2"/><path d="M9 3v18"/></symbol>
+  <symbol id="i-pencil" viewBox="0 0 24 24"><path d="M21.174 6.812a1 1 0 0 0-3.986-3.987L3.842 16.174a2 2 0 0 0-.5.83l-1.321 4.352a.5.5 0 0 0 .623.622l4.353-1.32a2 2 0 0 0 .83-.497z"/><path d="m15 5 4 4"/></symbol>
+  <symbol id="i-book" viewBox="0 0 24 24"><path d="M12 7v14"/><path d="M3 18a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1h5a4 4 0 0 1 4 4 4 4 0 0 1 4-4h5a1 1 0 0 1 1 1v13a1 1 0 0 1-1 1h-6a3 3 0 0 0-3 3 3 3 0 0 0-3-3z"/></symbol>
+  <symbol id="i-focus" viewBox="0 0 24 24"><path d="M3 7V5a2 2 0 0 1 2-2h2"/><path d="M17 3h2a2 2 0 0 1 2 2v2"/><path d="M21 17v2a2 2 0 0 1-2 2h-2"/><path d="M7 21H5a2 2 0 0 1-2-2v-2"/></symbol>
+  <symbol id="i-wrench" viewBox="0 0 24 24"><path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z"/></symbol>
+  <symbol id="i-printer" viewBox="0 0 24 24"><path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"/><path d="M6 9V3a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v6"/><rect x="6" y="14" width="12" height="8" rx="1"/></symbol>
+  <symbol id="i-list" viewBox="0 0 24 24"><path d="M3 12h.01"/><path d="M3 18h.01"/><path d="M3 6h.01"/><path d="M8 12h13"/><path d="M8 18h13"/><path d="M8 6h13"/></symbol>
+  <symbol id="i-files" viewBox="0 0 24 24"><path d="M20 7h-3a2 2 0 0 1-2-2V2"/><path d="M9 18a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h7l4 4v10a2 2 0 0 1-2 2Z"/><path d="M3 7.6v12.8A1.6 1.6 0 0 0 4.6 22h9.8"/></symbol>
+  <symbol id="i-image" viewBox="0 0 24 24"><rect width="18" height="18" x="3" y="3" rx="2" ry="2"/><circle cx="9" cy="9" r="2"/><path d="m21 15-3.086-3.086a2 2 0 0 0-2.828 0L6 21"/></symbol>
+  <symbol id="i-inbox" viewBox="0 0 24 24"><polyline points="22 12 16 12 14 15 10 15 8 12 2 12"/><path d="M5.45 5.11 2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.45-6.89A2 2 0 0 0 16.76 4H7.24a2 2 0 0 0-1.79 1.11z"/></symbol>
+  <symbol id="i-check" viewBox="0 0 24 24"><path d="M20 6 9 17l-5-5"/></symbol>
+  <symbol id="i-x" viewBox="0 0 24 24"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></symbol>
+  <symbol id="i-cdown" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></symbol>
+  <symbol id="i-cup" viewBox="0 0 24 24"><path d="m18 15-6-6-6 6"/></symbol>
+  <symbol id="i-cleft" viewBox="0 0 24 24"><path d="m15 18-6-6 6-6"/></symbol>
+  <symbol id="i-cright" viewBox="0 0 24 24"><path d="m9 18 6-6-6-6"/></symbol>
+  <symbol id="i-cfirst" viewBox="0 0 24 24"><path d="m11 17-5-5 5-5"/><path d="m18 17-5-5 5-5"/></symbol>
+  <symbol id="i-clast" viewBox="0 0 24 24"><path d="m6 17 5-5-5-5"/><path d="m13 17 5-5-5-5"/></symbol>
+  <symbol id="i-back" viewBox="0 0 24 24"><path d="m12 19-7-7 7-7"/><path d="M19 12H5"/></symbol>
+  <symbol id="i-folder" viewBox="0 0 24 24"><path d="M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z"/></symbol>
+  <symbol id="i-cog" viewBox="0 0 24 24"><path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"/><circle cx="12" cy="12" r="3"/></symbol>
+  <symbol id="i-user" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><circle cx="12" cy="10" r="3"/><path d="M7 20.662V19a2 2 0 0 1 2-2h6a2 2 0 0 1 2 2v1.662"/></symbol>
+  <symbol id="i-help" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3"/><path d="M12 17h.01"/></symbol>
+  <symbol id="i-copy" viewBox="0 0 24 24"><rect width="14" height="14" x="8" y="8" rx="2" ry="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/></symbol>
+  <symbol id="i-cloudoff" viewBox="0 0 24 24"><path d="m2 2 20 20"/><path d="M5.782 5.782A7 7 0 0 0 9 19h8.5a4.5 4.5 0 0 0 1.307-.193"/><path d="M21.532 16.5A4.5 4.5 0 0 0 17.5 10h-1.79A7.008 7.008 0 0 0 10 5.07"/></symbol>
+  <symbol id="i-cloudok" viewBox="0 0 24 24"><path d="m17 15-5.5 5.5L9 18"/><path d="M5 17.743A7 7 0 1 1 15.71 10h1.79a4.5 4.5 0 0 1 1.5 8.742"/></symbol>
+  <symbol id="i-key" viewBox="0 0 24 24"><path d="M2.586 17.414A2 2 0 0 0 2 18.828V21a1 1 0 0 0 1 1h3a1 1 0 0 0 1-1v-1a1 1 0 0 1 1-1h1a1 1 0 0 0 1-1v-1a1 1 0 0 1 1-1h.172a2 2 0 0 0 1.414-.586l.814-.814a6.5 6.5 0 1 0-4-4z"/><circle cx="16.5" cy="7.5" r=".5"/></symbol>
+  <symbol id="i-drive" viewBox="0 0 24 24"><line x1="22" x2="2" y1="12" y2="12"/><path d="M5.45 5.11 2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.45-6.89A2 2 0 0 0 16.76 4H7.24a2 2 0 0 0-1.79 1.11z"/><line x1="6" x2="6.01" y1="16" y2="16"/><line x1="10" x2="10.01" y1="16" y2="16"/></symbol>
+  <symbol id="i-history" viewBox="0 0 24 24"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/><path d="M12 7v5l4 2"/></symbol>
+  <symbol id="i-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></symbol>
+  <symbol id="i-file" viewBox="0 0 24 24"><path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z"/><path d="M14 2v4a2 2 0 0 0 2 2h4"/><path d="M10 9H8"/><path d="M16 13H8"/><path d="M16 17H8"/></symbol>
+  <symbol id="i-split" viewBox="0 0 24 24"><path d="M16 3h5v5"/><path d="M8 3H3v5"/><path d="M12 22v-8.3a4 4 0 0 0-1.172-2.872L3 3"/><path d="m15 9 6-6"/></symbol>
+  <symbol id="i-penline" viewBox="0 0 24 24"><path d="M13 21h8"/><path d="M21.174 6.812a1 1 0 0 0-3.986-3.987L3.842 16.174a2 2 0 0 0-.5.83l-1.321 4.352a.5.5 0 0 0 .623.622l4.353-1.32a2 2 0 0 0 .83-.497z"/></symbol>
+  <symbol id="i-laptop" viewBox="0 0 24 24"><path d="M18 5a2 2 0 0 1 2 2v8.526a2 2 0 0 0 .212.897l1.068 2.127a1 1 0 0 1-.9 1.45H3.62a1 1 0 0 1-.9-1.45l1.068-2.127A2 2 0 0 0 4 15.526V7a2 2 0 0 1 2-2z"/><path d="M20.054 15.987H3.946"/></symbol>
+  <symbol id="i-send" viewBox="0 0 24 24"><path d="M12 3v12"/><path d="m17 8-5-5-5 5"/><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/></symbol>
+  <symbol id="i-get" viewBox="0 0 24 24"><path d="M12 15V3"/><path d="m7 10 5 5 5-5"/><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/></symbol>
+  <symbol id="i-bold" viewBox="0 0 24 24"><path d="M6 12h9a4 4 0 0 1 0 8H7a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1h7a4 4 0 0 1 0 8"/></symbol>
+  <symbol id="i-italic" viewBox="0 0 24 24"><line x1="19" x2="10" y1="4" y2="4"/><line x1="14" x2="5" y1="20" y2="20"/><line x1="15" x2="9" y1="4" y2="20"/></symbol>
+  <symbol id="i-strike" viewBox="0 0 24 24"><path d="M16 4H9a3 3 0 0 0-2.83 4"/><path d="M14 12a4 4 0 0 1 0 8H6"/><line x1="4" x2="20" y1="12" y2="12"/></symbol>
+  <symbol id="i-link" viewBox="0 0 24 24"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/></symbol>
+  <symbol id="i-quote" viewBox="0 0 24 24"><path d="M16 3a2 2 0 0 0-2 2v6a2 2 0 0 0 2 2 1 1 0 0 1 1 1v1a2 2 0 0 1-2 2 1 1 0 0 0-1 1v2a1 1 0 0 0 1 1 6 6 0 0 0 6-6V5a2 2 0 0 0-2-2z"/><path d="M5 3a2 2 0 0 0-2 2v6a2 2 0 0 0 2 2 1 1 0 0 1 1 1v1a2 2 0 0 1-2 2 1 1 0 0 0-1 1v2a1 1 0 0 0 1 1 6 6 0 0 0 6-6V5a2 2 0 0 0-2-2z"/></symbol>
+  <symbol id="i-ul" viewBox="0 0 24 24"><path d="M3 12h.01"/><path d="M3 18h.01"/><path d="M3 6h.01"/><path d="M8 12h13"/><path d="M8 18h13"/><path d="M8 6h13"/></symbol>
+  <symbol id="i-heading" viewBox="0 0 24 24"><path d="M6 12h12"/><path d="M6 20V4"/><path d="M18 20V4"/></symbol>
+  <symbol id="i-plus" viewBox="0 0 24 24"><path d="M5 12h14"/><path d="M12 5v14"/></symbol>
+  <symbol id="i-zoom" viewBox="0 0 24 24"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/><path d="M11 8v6"/><path d="M8 11h6"/></symbol>
+  <!-- choice markers -->
+  <symbol id="r-on" viewBox="0 0 16 16"><circle cx="8" cy="8" r="7.25" fill="currentColor" stroke="none"/><path d="m4.8 8.2 2.2 2.2 4.2-4.4" fill="none" stroke="var(--app-accent-text)" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+  <symbol id="r-off" viewBox="0 0 16 16"><circle cx="8" cy="8" r="6.75" fill="none" stroke="currentColor" stroke-width="1.5"/></symbol>
+  <symbol id="gh" viewBox="0 0 24 24"><path fill="currentColor" stroke="none" d="M12 .297c-6.63 0-12 5.373-12 12 0 5.303 3.438 9.8 8.205 11.385.6.113.82-.258.82-.577 0-.285-.01-1.04-.015-2.04-3.338.724-4.042-1.61-4.042-1.61C4.422 18.07 3.633 17.7 3.633 17.7c-1.087-.744.084-.729.084-.729 1.205.084 1.838 1.236 1.838 1.236 1.07 1.835 2.809 1.305 3.495.998.108-.776.417-1.305.76-1.605-2.665-.3-5.466-1.332-5.466-5.93 0-1.31.465-2.38 1.235-3.22-.135-.303-.54-1.523.105-3.176 0 0 1.005-.322 3.3 1.23.96-.267 1.98-.399 3-.405 1.02.006 2.04.138 3 .405 2.28-1.552 3.285-1.23 3.285-1.23.645 1.653.24 2.873.12 3.176.765.84 1.23 1.91 1.23 3.22 0 4.61-2.805 5.625-5.475 5.92.42.36.81 1.096.81 2.22 0 1.606-.015 2.896-.015 3.286 0 .315.21.69.825.57C20.565 22.092 24 17.592 24 12.297c0-6.627-5.373-12-12-12"/></symbol>
+  <!-- the two map.png pictures -->
+  <symbol id="map-you" viewBox="0 0 250 156">
+    <rect width="250" height="156" fill="#f1e8d4"/>
+    <path d="M0 104 C40 92 72 118 112 106 S188 76 250 86" fill="none" stroke="#86acc9" stroke-width="7"/>
+    <path d="M28 150 C62 132 92 128 118 108 S146 60 136 18" fill="none" stroke="#8a6d45" stroke-width="2" stroke-dasharray="5 4"/>
+    <path d="M100 42 l14 -22 l14 22 M124 44 l13 -20 l13 20 M150 46 l11 -16 l11 16 M78 46 l10 -14 l10 14" fill="none" stroke="#6b5a3e" stroke-width="1.5" stroke-linejoin="round"/>
+    <rect x="112" y="96" width="12" height="10" fill="#6b5a3e"/>
+    <g fill="#7d9a6a"><circle cx="40" cy="60" r="5"/><circle cx="52" cy="66" r="4"/><circle cx="34" cy="72" r="4"/><circle cx="200" cy="130" r="5"/><circle cx="214" cy="124" r="4"/></g>
+    <path d="M226 14 l5 14 l-5 -4 l-5 4 z" fill="#6b5a3e"/>
+    <text x="128" y="124" font-family="Charter,Georgia,serif" font-size="9" fill="#5a4a32">The Toll House</text>
+    <text x="104" y="14" font-family="Charter,Georgia,serif" font-size="9" fill="#5a4a32">High Hills</text>
+  </symbol>
+  <symbol id="map-grace" viewBox="0 0 250 156">
+    <rect width="250" height="156" fill="#f1e8d4"/>
+    <path d="M0 104 C40 92 72 118 112 106 S188 76 250 86" fill="none" stroke="#86acc9" stroke-width="7"/>
+    <ellipse cx="196" cy="44" rx="36" ry="20" fill="#a9c8de" stroke="#86acc9" stroke-width="1.5"/>
+    <path d="M28 150 C62 132 92 128 118 108 S160 64 168 52" fill="none" stroke="#8a6d45" stroke-width="2" stroke-dasharray="5 4"/>
+    <path d="M60 44 l12 -18 l12 18 M84 46 l10 -14 l10 14" fill="none" stroke="#6b5a3e" stroke-width="1.5" stroke-linejoin="round"/>
+    <rect x="112" y="96" width="12" height="10" fill="#6b5a3e"/>
+    <g stroke="#7d9a6a" stroke-width="1.4" fill="none" stroke-linecap="round"><path d="M200 120 v-6 M204 121 v-8 M208 120 v-5"/><path d="M222 132 v-6 M226 133 v-8 M230 132 v-5"/><path d="M178 136 v-6 M182 137 v-8"/></g>
+    <path d="M226 128 l0 0" />
+    <text x="128" y="124" font-family="Charter,Georgia,serif" font-size="9" fill="#5a4a32">The Toll House</text>
+    <text x="178" y="76" font-family="Charter,Georgia,serif" font-size="9" fill="#5a4a32">Lake Asher</text>
+    <text x="190" y="148" font-family="Charter,Georgia,serif" font-size="9" fill="#5a4a32">The Marsh</text>
+  </symbol>
+</svg>
+
+<!-- ============================================================ S1 -->
+<section class="frame" data-name="s1-normal-day">
+  <div class="app">
+    <header class="tb">
+      <span class="btn icon on"><svg class="i"><use href="#i-panel"/></svg></span>
+      <span class="title">The Toll Road</span>
+      <span class="sp"></span>
+      <span class="seg"><span class="btn on"><svg class="i"><use href="#i-pencil"/></svg>Edit</span><span class="btn"><svg class="i"><use href="#i-book"/></svg>Read</span></span>
+      <span class="btn"><svg class="i"><use href="#i-focus"/></svg>Focus</span>
+      <span class="vsep"></span>
+      <span class="btn"><svg class="i"><use href="#i-wrench"/></svg>Setup</span>
+      <span class="btn"><svg class="i"><use href="#i-printer"/></svg>Publish</span>
+    </header>
+    <div class="main">
+      <aside class="side">
+        <div class="tabs">
+          <div class="tab on"><span class="ic"><svg class="i"><use href="#i-list"/></svg></span>Contents</div>
+          <div class="tab"><span class="ic"><svg class="i"><use href="#i-files"/></svg></span>Files</div>
+          <div class="tab"><span class="ic"><svg class="i"><use href="#i-image"/></svg></span>Media</div>
+        </div>
+        <div class="toc">
+          <div class="row sel">The Ferry</div>
+          <div class="row">The Toll House</div>
+          <div class="row">Hollow Hill</div>
+          <div class="row">Low Water</div>
+          <div class="row">The Second Lantern</div>
+          <div class="row">Chapter Six</div>
+        </div>
+      </aside>
+      <div class="work">
+        <div class="ed">
+          <div class="edtb">
+            <span class="b"><svg class="i s14"><use href="#i-bold"/></svg></span><span class="b"><svg class="i s14"><use href="#i-italic"/></svg></span><span class="b"><svg class="i s14"><use href="#i-strike"/></svg></span><span class="b"><svg class="i s14"><use href="#i-link"/></svg></span><span class="vs"></span><span class="b"><svg class="i s14"><use href="#i-quote"/></svg></span><span class="b"><svg class="i s14"><use href="#i-ul"/></svg></span><span class="b"><svg class="i s14"><use href="#i-heading"/></svg></span><span class="vs"></span><span class="b"><svg class="i s14"><use href="#i-plus"/></svg></span><span class="b"><svg class="i s14"><use href="#i-history"/></svg></span>
+          </div>
+          <div class="edbody">
+            <div class="gut">1<br>2<br>3<br><br>4<br>5<br><br><br>6<br>7<br><br>8<br>9<br><br><br></div>
+            <div class="code"><span class="hm"># </span><span class="h">The Ferry</span>
+
+The ferry left an hour before dawn, and nobody on it spoke.
+
+Mara kept her lantern under her coat. Its glass was cracked, and she did not want anyone to see the light come through.
+
+The ferryman took her coin without looking at it.
+
+He looked at the coat instead, for a long time, and then at the river<span class="caret"></span></div>
+          </div>
+        </div>
+        <div class="pv">
+          <div class="pvtb"><svg class="i s14"><use href="#i-cfirst"/></svg><svg class="i s14"><use href="#i-cleft"/></svg><span class="pg">1 / 6</span><svg class="i s14"><use href="#i-cright"/></svg><svg class="i s14"><use href="#i-clast"/></svg><span class="sp"></span><svg class="i s14"><use href="#i-zoom"/></svg>Fit to width<svg class="i s14"><use href="#i-cdown"/></svg></div>
+          <div class="pvbg"><div class="page">
+            <h2>The Ferry</h2>
+            <p>The ferry left an hour before dawn, and nobody on it spoke.</p>
+            <p>Mara kept her lantern under her coat. Its glass was cracked, and she did not want anyone to see the light come through.</p>
+            <p>The ferryman took her coin without looking at it.</p>
+            <p>He looked at the coat instead, for a long time, and then at the river.</p>
+          </div></div>
+        </div>
+      </div>
+    </div>
+    <footer class="sb">
+      <span class="it first"><svg class="i s14"><use href="#i-folder"/></svg></span>
+      <span class="it"><svg class="i s14"><use href="#i-copy"/></svg>Main draft<svg class="i s14"><use href="#i-cdown"/></svg></span>
+      <span class="it"><svg class="i s14"><use href="#i-cloudok"/></svg>Saved</span>
+      <span class="r"><svg class="i s14"><use href="#i-cog"/></svg><svg class="i s14"><use href="#i-user"/></svg><svg class="i s14"><use href="#i-help"/></svg></span>
+    </footer>
+    <div class="tip" style="left:96px;top:196px">Grace changed this 4 minutes ago</div>
+    <svg class="cursor" style="left:110px;top:170px" viewBox="0 0 14 20"><path d="M1 1 L1 16 L5 12.5 L7.5 18.5 L10 17.5 L7.5 11.5 L12.5 11.5 Z" fill="#111" stroke="#fff" stroke-width="1.2" stroke-linejoin="round"/></svg>
+  </div>
+</section>
+
+<!-- ============================================================ S2 -->
+<section class="frame tall" data-name="s2-new-book">
+  <div class="app" style="height:800px;flex:none">
+    <header class="tb">
+      <span class="btn icon on"><svg class="i"><use href="#i-panel"/></svg></span>
+      <span class="title">The Toll Road</span>
+      <span class="sp"></span>
+      <span class="seg"><span class="btn on"><svg class="i"><use href="#i-pencil"/></svg>Edit</span><span class="btn"><svg class="i"><use href="#i-book"/></svg>Read</span></span>
+      <span class="btn"><svg class="i"><use href="#i-focus"/></svg>Focus</span>
+      <span class="vsep"></span>
+      <span class="btn"><svg class="i"><use href="#i-wrench"/></svg>Setup</span>
+      <span class="btn"><svg class="i"><use href="#i-printer"/></svg>Publish</span>
+    </header>
+    <div class="main">
+      <aside class="side">
+        <div class="tabs">
+          <div class="tab"><span class="ic"><svg class="i"><use href="#i-list"/></svg></span>Contents</div>
+          <div class="tab"><span class="ic"><svg class="i"><use href="#i-files"/></svg></span>Files</div>
+          <div class="tab"><span class="ic"><svg class="i"><use href="#i-image"/></svg></span>Media</div>
+          <div class="tab on"><span class="ic"><svg class="i"><use href="#i-inbox"/></svg><span class="count">1</span></span>Needs you</div>
+        </div>
+        <div class="inbox">
+          <div class="item sel"><svg class="i ico"><use href="#i-cloudoff"/></svg><div><div class="t">Only on this computer</div><div class="s">No other copy of the book</div></div></div>
+        </div>
+      </aside>
+      <div class="view">
+        <div class="state">
+          <span class="btn icon quiet back"><svg class="i"><use href="#i-back"/></svg></span>
+          <h2>Keep a copy of The Toll Road off this computer</h2>
+          <p class="say">If this computer is lost or breaks, the copy brings the book back. It updates by itself while you write.</p>
+          <div class="choices">
+            <div class="ch pick"><svg class="r"><use href="#r-on"/></svg><div><div class="t">GitHub</div><div class="s">Free. Your other computers and co-authors can open the book too.</div></div></div>
+            <div class="ch"><svg class="r"><use href="#r-off"/></svg><div><div class="t">A drive or folder</div><div class="s">A USB drive or second disk. Works without the internet.</div></div></div>
+          </div>
+          <div class="acts">
+            <span class="btn primary big"><svg class="i"><use href="#gh"/></svg>Sign in with GitHub</span>
+            <span class="btn quiet big">Not now</span>
+          </div>
+        </div>
+      </div>
+    </div>
+    <footer class="sb">
+      <span class="it first"><svg class="i s14"><use href="#i-folder"/></svg></span>
+      <span class="it"><svg class="i s14"><use href="#i-copy"/></svg>Main draft<svg class="i s14"><use href="#i-cdown"/></svg></span>
+      <span class="it"><svg class="i s14"><use href="#i-cloudoff"/></svg>Only on this computer</span>
+      <span class="r"><svg class="i s14"><use href="#i-cog"/></svg><svg class="i s14"><use href="#i-user"/></svg><svg class="i s14"><use href="#i-help"/></svg></span>
+    </footer>
+  </div>
+  <div class="strip">
+    <div class="cap">After signing in: the tab is gone and the book is back to normal</div>
+    <div class="crops">
+      <div class="crop app" style="width:1232px;height:196px">
+        <div class="main">
+          <aside class="side">
+            <div class="tabs">
+              <div class="tab on"><span class="ic"><svg class="i"><use href="#i-list"/></svg></span>Contents</div>
+              <div class="tab"><span class="ic"><svg class="i"><use href="#i-files"/></svg></span>Files</div>
+              <div class="tab"><span class="ic"><svg class="i"><use href="#i-image"/></svg></span>Media</div>
+            </div>
+            <div class="toc"><div class="row sel">The Ferry</div><div class="row">The Toll House</div><div class="row">Hollow Hill</div><div class="row">Low Water</div></div>
+          </aside>
+          <div class="work" style="background:var(--app-bg)"></div>
+        </div>
+        <footer class="sb">
+          <span class="it first"><svg class="i s14"><use href="#i-folder"/></svg></span>
+          <span class="it"><svg class="i s14"><use href="#i-copy"/></svg>Main draft<svg class="i s14"><use href="#i-cdown"/></svg></span>
+          <span class="it"><svg class="i s14"><use href="#i-cloudok"/></svg>Saved</span>
+          <span class="r"><svg class="i s14"><use href="#i-cog"/></svg><svg class="i s14"><use href="#i-user"/></svg><svg class="i s14"><use href="#i-help"/></svg></span>
+        </footer>
+        <div class="toast"><svg class="i"><use href="#i-cloudok"/></svg>The Toll Road is copied to GitHub</div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ============================================================ S3 -->
+<section class="frame" data-name="s3-same-sentence">
+  <div class="app">
+    <header class="tb">
+      <span class="btn icon on"><svg class="i"><use href="#i-panel"/></svg></span>
+      <span class="title">The Toll Road</span>
+      <span class="sp"></span>
+      <span class="seg"><span class="btn on"><svg class="i"><use href="#i-pencil"/></svg>Edit</span><span class="btn"><svg class="i"><use href="#i-book"/></svg>Read</span></span>
+      <span class="btn"><svg class="i"><use href="#i-focus"/></svg>Focus</span>
+      <span class="vsep"></span>
+      <span class="btn"><svg class="i"><use href="#i-wrench"/></svg>Setup</span>
+      <span class="btn"><svg class="i"><use href="#i-printer"/></svg>Publish</span>
+    </header>
+    <div class="main">
+      <aside class="side">
+        <div class="tabs">
+          <div class="tab"><span class="ic"><svg class="i"><use href="#i-list"/></svg></span>Contents</div>
+          <div class="tab"><span class="ic"><svg class="i"><use href="#i-files"/></svg></span>Files</div>
+          <div class="tab"><span class="ic"><svg class="i"><use href="#i-image"/></svg></span>Media</div>
+          <div class="tab on"><span class="ic"><svg class="i"><use href="#i-inbox"/></svg><span class="count">1</span></span>Needs you</div>
+        </div>
+        <div class="inbox">
+          <div class="item sel"><svg class="i ico"><use href="#i-split"/></svg><div><div class="t">The Toll House</div><div class="s">You and Grace both changed it</div></div></div>
+        </div>
+      </aside>
+      <div class="view">
+        <div class="vh">
+          <span class="btn icon quiet"><svg class="i"><use href="#i-back"/></svg></span>
+          <div class="hd"><h1>The Toll House</h1><span class="sub">Choose which words to keep</span></div>
+          <span class="sp"></span>
+          <span class="btn">Choose all<svg class="i s14"><use href="#i-cdown"/></svg></span>
+          <span class="btn primary">Keep 3 choices</span>
+        </div>
+        <div class="vb">
+          <div class="read">
+            <p>The toll house stood where the old road met the river, a squat stone hut with a lamp that never seemed to go out.</p>
+            <p class="tight">The bridge was out, so the ferry was the only way across.</p>
+            <div class="place">
+              <div class="o drop"><div class="who">You<svg class="r"><use href="#r-off"/></svg></div><div class="txt">The toll keeper asked for three silver coins and a story.</div></div>
+              <div class="o pick"><div class="who">Grace<svg class="r"><use href="#r-on"/></svg></div><div class="txt">The toll keeper asked for two coins and a secret.<svg class="i s14 edit"><use href="#i-pencil"/></svg></div></div>
+            </div>
+            <p>Nobody had ever paid it. Mara turned out her pockets on the counter, and the keeper watched her hands, not the coins.</p>
+            <div class="place">
+              <div class="o pick"><div class="who">You<svg class="r"><use href="#r-on"/></svg></div><div class="txt">Outside, the road bent north toward the high hills.</div></div>
+              <div class="o drop"><div class="who">Grace<svg class="r"><use href="#r-off"/></svg></div><div class="txt">Outside, the road bent east toward the marsh.</div></div>
+            </div>
+            <div class="place" style="margin-top:6px">
+              <div class="figs" style="grid-column:2">
+                <div class="fig drop"><svg class="map"><use href="#map-you"/></svg><div class="lab"><svg class="r" width="16" height="16"><use href="#r-off"/></svg>You</div></div>
+                <div class="fig pick"><svg class="map"><use href="#map-grace"/></svg><div class="lab"><svg class="r" width="16" height="16"><use href="#r-on"/></svg>Grace</div></div>
+              </div>
+            </div>
+            <p>She did not look back at the toll house until the first bend, and by then the lamp was out.</p>
+          </div>
+          <div class="fade"></div>
+        </div>
+      </div>
+    </div>
+    <footer class="sb">
+      <span class="it first"><svg class="i s14"><use href="#i-folder"/></svg></span>
+      <span class="it"><svg class="i s14"><use href="#i-copy"/></svg>Main draft<svg class="i s14"><use href="#i-cdown"/></svg></span>
+      <span class="it"><svg class="i s14"><use href="#i-cloudok"/></svg>Saved</span>
+      <span class="r"><svg class="i s14"><use href="#i-cog"/></svg><svg class="i s14"><use href="#i-user"/></svg><svg class="i s14"><use href="#i-help"/></svg></span>
+    </footer>
+  </div>
+</section>
+
+<!-- ============================================================ S4 -->
+<section class="frame" data-name="s4-forty">
+  <div class="app">
+    <header class="tb">
+      <span class="btn icon on"><svg class="i"><use href="#i-panel"/></svg></span>
+      <span class="title">The Toll Road</span>
+      <span class="sp"></span>
+      <span class="seg"><span class="btn on"><svg class="i"><use href="#i-pencil"/></svg>Edit</span><span class="btn"><svg class="i"><use href="#i-book"/></svg>Read</span></span>
+      <span class="btn"><svg class="i"><use href="#i-focus"/></svg>Focus</span>
+      <span class="vsep"></span>
+      <span class="btn"><svg class="i"><use href="#i-wrench"/></svg>Setup</span>
+      <span class="btn"><svg class="i"><use href="#i-printer"/></svg>Publish</span>
+    </header>
+    <div class="main">
+      <aside class="side">
+        <div class="tabs">
+          <div class="tab"><span class="ic"><svg class="i"><use href="#i-list"/></svg></span>Contents</div>
+          <div class="tab"><span class="ic"><svg class="i"><use href="#i-files"/></svg></span>Files</div>
+          <div class="tab"><span class="ic"><svg class="i"><use href="#i-image"/></svg></span>Media</div>
+          <div class="tab on"><span class="ic"><svg class="i"><use href="#i-inbox"/></svg><span class="count">5</span></span>Needs you</div>
+        </div>
+        <div class="inbox">
+          <div class="ghead"><svg class="i ico"><use href="#i-split"/></svg><span class="t">You and Grace both changed</span><span></span></div>
+          <div class="srow sel">The Toll House<span class="n">12</span></div>
+          <div class="srow">Hollow Hill<span class="n">9</span></div>
+          <div class="srow">Low Water<span class="n">8</span></div>
+          <div class="srow">The Second Lantern<span class="n">6</span></div>
+          <div class="srow">Chapter Six<span class="n">5</span></div>
+        </div>
+      </aside>
+      <div class="view">
+        <div class="vh">
+          <span class="btn icon quiet"><svg class="i"><use href="#i-back"/></svg></span>
+          <div class="hd"><h1>The Toll House</h1><span class="sub">Choose which words to keep</span></div>
+          <span class="sp"></span>
+          <span class="nav"><span class="btn icon quiet"><svg class="i"><use href="#i-cup"/></svg></span>3 of 12<span class="btn icon quiet"><svg class="i"><use href="#i-cdown"/></svg></span></span>
+          <span class="btn on">Choose all<svg class="i s14"><use href="#i-cdown"/></svg></span>
+          <span class="btn primary">Keep 2 choices</span>
+        </div>
+        <div class="menu" style="right:136px;top:50px;width:290px">
+          <div class="mi">Mine in The Toll House<span class="n">12</span></div>
+          <div class="mi">Grace's in The Toll House<span class="n">12</span></div>
+          <div class="hr"></div>
+          <div class="mi hov">Mine in all 5 chapters<span class="n">40</span></div>
+          <div class="mi">Grace's in all 5 chapters<span class="n">40</span></div>
+        </div>
+        <div class="vb">
+          <div class="read" style="font-size:15.5px">
+            <p class="tight">The bridge was out, so the ferry was the only way across.</p>
+            <div class="place">
+              <div class="o drop"><div class="who">You<svg class="r"><use href="#r-off"/></svg></div><div class="txt">The toll keeper asked for three silver coins and a story.</div></div>
+              <div class="o pick"><div class="who">Grace<svg class="r"><use href="#r-on"/></svg></div><div class="txt">The toll keeper asked for two coins and a secret.</div></div>
+            </div>
+            <p>Nobody had ever paid it. Mara turned out her pockets on the counter, and the keeper watched her hands, not the coins.</p>
+            <div class="place">
+              <div class="o pick"><div class="who">You<svg class="r"><use href="#r-on"/></svg></div><div class="txt">Outside, the road bent north toward the high hills.</div></div>
+              <div class="o drop"><div class="who">Grace<svg class="r"><use href="#r-off"/></svg></div><div class="txt">Outside, the road bent east toward the marsh.</div></div>
+            </div>
+            <p class="tight">She asked him whether anyone else had come through that week.</p>
+            <div class="place">
+              <div class="o open cur"><div class="who">You<svg class="r"><use href="#r-off"/></svg></div><div class="txt">“One,” he said. “He paid in coins and kept his story.”</div></div>
+              <div class="o open cur"><div class="who">Grace<svg class="r"><use href="#r-off"/></svg></div><div class="txt">He shook his head and went on polishing the scales.</div></div>
+            </div>
+            <div class="place">
+              <div class="o open"><div class="who">You<svg class="r"><use href="#r-off"/></svg></div><div class="txt">By noon the rain had started again, harder.</div></div>
+              <div class="o open"><div class="who">Grace<svg class="r"><use href="#r-off"/></svg></div><div class="txt">By noon the rain had turned to sleet.</div></div>
+            </div>
+            <p class="tight">The toll house had one window.</p>
+            <div class="place">
+              <div class="o open"><div class="who">You<svg class="r"><use href="#r-off"/></svg></div><div class="txt">Someone had painted it shut from the outside.</div></div>
+              <div class="o open"><div class="who">Grace<svg class="r"><use href="#r-off"/></svg></div><div class="txt">Its glass was so old it had begun to run.</div></div>
+            </div>
+          </div>
+          <div class="rail">
+            <i style="top:2%"></i><i style="top:9%"></i><i class="cur" style="top:17%"></i><i class="open" style="top:25%"></i><i class="open" style="top:33%"></i><i class="open" style="top:45%"></i><i class="open" style="top:52%"></i><i class="open" style="top:61%"></i><i class="open" style="top:70%"></i><i class="open" style="top:78%"></i><i class="open" style="top:86%"></i><i class="open" style="top:95%"></i>
+            <span class="vp" style="top:0;height:34%"></span>
+          </div>
+          <div class="fade"></div>
+        </div>
+      </div>
+    </div>
+    <footer class="sb">
+      <span class="it first"><svg class="i s14"><use href="#i-folder"/></svg></span>
+      <span class="it"><svg class="i s14"><use href="#i-copy"/></svg>Main draft<svg class="i s14"><use href="#i-cdown"/></svg></span>
+      <span class="it"><svg class="i s14"><use href="#i-cloudok"/></svg>Saved</span>
+      <span class="r"><svg class="i s14"><use href="#i-cog"/></svg><svg class="i s14"><use href="#i-user"/></svg><svg class="i s14"><use href="#i-help"/></svg></span>
+    </footer>
+  </div>
+</section>
+
+<!-- ============================================================ S5 -->
+<section class="frame" data-name="s5-drafts">
+  <div class="app">
+    <header class="tb">
+      <span class="btn icon on"><svg class="i"><use href="#i-panel"/></svg></span>
+      <span class="title">The Toll Road</span>
+      <span class="sp"></span>
+      <span class="seg"><span class="btn on"><svg class="i"><use href="#i-pencil"/></svg>Edit</span><span class="btn"><svg class="i"><use href="#i-book"/></svg>Read</span></span>
+      <span class="btn"><svg class="i"><use href="#i-focus"/></svg>Focus</span>
+      <span class="vsep"></span>
+      <span class="btn"><svg class="i"><use href="#i-wrench"/></svg>Setup</span>
+      <span class="btn"><svg class="i"><use href="#i-printer"/></svg>Publish</span>
+    </header>
+    <div class="main">
+      <aside class="side">
+        <div class="tabs">
+          <div class="tab"><span class="ic"><svg class="i"><use href="#i-list"/></svg></span>Contents</div>
+          <div class="tab"><span class="ic"><svg class="i"><use href="#i-files"/></svg></span>Files</div>
+          <div class="tab"><span class="ic"><svg class="i"><use href="#i-image"/></svg></span>Media</div>
+          <div class="tab on"><span class="ic"><svg class="i"><use href="#i-inbox"/></svg><span class="count">2</span></span>Needs you</div>
+        </div>
+        <div class="inbox">
+          <div class="ghead"><svg class="i ico"><use href="#i-copy"/></svg><span class="t">From Alternate ending</span><span></span></div>
+          <div class="srow">Low Water<span class="n">2</span></div>
+          <div class="srow sel">Chapter Six<span class="n">3</span></div>
+        </div>
+      </aside>
+      <div class="view">
+        <div class="vh">
+          <span class="btn icon quiet"><svg class="i"><use href="#i-back"/></svg></span>
+          <div class="hd"><h1>Chapter Six</h1><span class="sub">Bring words from Alternate ending into Main draft</span></div>
+          <span class="sp"></span>
+          <span class="btn">Choose all<svg class="i s14"><use href="#i-cdown"/></svg></span>
+          <span class="btn primary">Bring in 1 change</span>
+        </div>
+        <div class="vb">
+          <div class="read">
+            <p>The second lantern would not light from a match. Mara tried four before she understood, and then she held it up to the first lantern and let the flame walk across.</p>
+            <div class="place">
+              <div class="o drop"><div class="who">Main draft<svg class="r"><use href="#r-off"/></svg></div><div class="txt">Mara left both lanterns on the toll house step and walked home in the dark, and did not tell anyone where she had been.</div></div>
+              <div class="o pick"><div class="who">Alternate ending<svg class="r"><use href="#r-on"/></svg></div><div class="txt">Mara carried both lanterns down to the water, and the road behind her went dark one lamp at a time.</div></div>
+            </div>
+            <div class="place">
+              <div class="o pick"><div class="who">Main draft<svg class="r"><use href="#r-on"/></svg></div><div class="txt none">Not in this draft</div></div>
+              <div class="o drop"><div class="who">Alternate ending<svg class="r"><use href="#r-off"/></svg></div><div class="txt">The toll keeper was waiting at the ferry with his hand out, as if he had always known she would come back this way.</div></div>
+            </div>
+            <div class="place">
+              <div class="o pick"><div class="who">Main draft<svg class="r"><use href="#r-on"/></svg></div><div class="txt">In the morning the river was low again, and the ferry sat on the mud like something that had been thrown away.</div></div>
+              <div class="o drop"><div class="who">Alternate ending<svg class="r"><use href="#r-off"/></svg></div><div class="txt none">Not in this draft</div></div>
+            </div>
+            <p>She went back for the coat a week later. It was folded on the counter, dry, with three silver coins in the pocket that had not been there before.</p>
+            <p>The toll keeper never asked for the story. Mara wrote it down anyway, that winter, and left it on the counter where the coins had been.</p>
+          </div>
+          <div class="fade"></div>
+        </div>
+      </div>
+    </div>
+    <footer class="sb">
+      <span class="it first"><svg class="i s14"><use href="#i-folder"/></svg></span>
+      <span class="it"><svg class="i s14"><use href="#i-copy"/></svg>Main draft<svg class="i s14"><use href="#i-cdown"/></svg></span>
+      <span class="it"><svg class="i s14"><use href="#i-cloudok"/></svg>Saved</span>
+      <span class="r"><svg class="i s14"><use href="#i-cog"/></svg><svg class="i s14"><use href="#i-user"/></svg><svg class="i s14"><use href="#i-help"/></svg></span>
+    </footer>
+  </div>
+</section>
+
+<!-- ============================================================ S6 -->
+<section class="frame" data-name="s6-editor-pass">
+  <div class="app">
+    <header class="tb">
+      <span class="btn icon on"><svg class="i"><use href="#i-panel"/></svg></span>
+      <span class="title">The Toll Road</span>
+      <span class="sp"></span>
+      <span class="seg"><span class="btn on"><svg class="i"><use href="#i-pencil"/></svg>Edit</span><span class="btn"><svg class="i"><use href="#i-book"/></svg>Read</span></span>
+      <span class="btn"><svg class="i"><use href="#i-focus"/></svg>Focus</span>
+      <span class="vsep"></span>
+      <span class="btn"><svg class="i"><use href="#i-wrench"/></svg>Setup</span>
+      <span class="btn"><svg class="i"><use href="#i-printer"/></svg>Publish</span>
+    </header>
+    <div class="main">
+      <aside class="side">
+        <div class="tabs">
+          <div class="tab"><span class="ic"><svg class="i"><use href="#i-list"/></svg></span>Contents</div>
+          <div class="tab"><span class="ic"><svg class="i"><use href="#i-files"/></svg></span>Files</div>
+          <div class="tab"><span class="ic"><svg class="i"><use href="#i-image"/></svg></span>Media</div>
+          <div class="tab on"><span class="ic"><svg class="i"><use href="#i-inbox"/></svg><span class="count">12</span></span>Needs you</div>
+        </div>
+        <div class="inbox">
+          <div class="ghead"><svg class="i ico"><use href="#i-penline"/></svg><span class="t">Sam Reyes's edits</span><span></span></div>
+          <div class="srow">The Ferry<span class="n">14</span></div>
+          <div class="srow sel">The Toll House<span class="n">22</span></div>
+          <div class="srow">Hollow Hill<span class="n">9</span></div>
+          <div class="srow">Low Water<span class="n">17</span></div>
+          <div class="srow">The Second Lantern<span class="n">11</span></div>
+          <div class="srow">Chapter Six<span class="n">8</span></div>
+          <div class="srow">The Weir<span class="n">13</span></div>
+          <div class="srow">Saltmarsh<span class="n">6</span></div>
+          <div class="srow">The Long Field<span class="n">19</span></div>
+          <div class="srow">Night Crossing<span class="n">10</span></div>
+          <div class="srow">The Keeper's Book<span class="n">15</span></div>
+          <div class="srow">Lanterns Out<span class="n">7</span></div>
+        </div>
+      </aside>
+      <div class="view">
+        <div class="vh">
+          <span class="btn icon quiet"><svg class="i"><use href="#i-back"/></svg></span>
+          <div class="hd"><h1>The Toll House</h1><span class="sub">Sam's edits</span></div>
+          <span class="sp"></span>
+          <span class="nav"><span class="btn icon quiet"><svg class="i"><use href="#i-cup"/></svg></span>5 of 22<span class="btn icon quiet"><svg class="i"><use href="#i-cdown"/></svg></span></span>
+          <span class="btn">Choose all<svg class="i s14"><use href="#i-cdown"/></svg></span>
+          <span class="btn primary">Keep 4 choices</span>
+        </div>
+        <div class="vb">
+          <div class="read">
+            <div class="para done"><div class="who"><svg class="r"><use href="#r-on"/></svg></div><div class="txt">The toll house stood where the old road met the river<span class="kept">: a</span> squat stone hut with a lamp that never <span class="kept">went</span> out.</div></div>
+            <div class="para done"><div class="who"><svg class="r"><use href="#r-on"/></svg></div><div class="txt">The bridge was out, so the ferry was the only way across. The toll keeper asked for two coins and a secret. Nobody had ever paid it.</div></div>
+            <div class="para open"><div class="who"><svg class="r"><use href="#r-off"/></svg></div><div class="txt">Mara turned out her pockets on the counter<span class="hilite"><del>, and the keeper</del><ins>. The keeper</ins></span> watched her hands, not the coins.<span class="mini"><span class="yes"><svg class="i s14"><use href="#i-check"/></svg></span><span><svg class="i s14"><use href="#i-x"/></svg></span></span> He had <del>very </del>small eyes and <del>a really</del><ins>an</ins> enormous patience.</div></div>
+            <div class="para open"><div class="who"><svg class="r"><use href="#r-off"/></svg></div><div class="txt">Outside, the road bent north toward the <del>high </del>hills<del>, which</del><ins>. They</ins> were already white at the tops, though it was only <del>october</del><ins>October</ins>.</div></div>
+            <div class="para open"><div class="who"><svg class="r"><use href="#r-off"/></svg></div><div class="txt">She did not look back at the toll house until <ins>she reached </ins>the first bend, and by then the lamp was out.</div></div>
+            <div class="para open"><div class="who"><svg class="r"><use href="#r-off"/></svg></div><div class="txt">The ferry was waiting where she had left it<del>, rocking a little</del>. The ferryman <del>was asleep</del><ins>slept</ins> under his hat with one hand trailing in the water, and she <del>didn’t</del><ins>did not</ins> wake him.</div></div>
+            <div class="para open"><div class="who"><svg class="r"><use href="#r-off"/></svg></div><div class="txt">“Two coins and a secret,” she said to the river<del>, quietly</del>. It did not <del>say anything back</del><ins>answer</ins>, which she <del>took to be</del><ins>took for</ins> a kindness.</div></div>
+            <div class="para open"><div class="who"><svg class="r"><use href="#r-off"/></svg></div><div class="txt">On the far bank the road went on <ins>without her</ins> toward Hollow Hill, pale in the dark, like a <del>piece of string</del><ins>thread</ins> someone had dropped.</div></div>
+          </div>
+          <div class="rail">
+            <i style="top:3%"></i><i style="top:6%"></i><i style="top:10%"></i><i style="top:12%"></i><i class="cur" style="top:17%"></i><i class="open" style="top:20%"></i><i class="open" style="top:25%"></i><i class="open" style="top:30%"></i><i class="open" style="top:31%"></i><i class="open" style="top:38%"></i><i class="open" style="top:44%"></i><i class="open" style="top:47%"></i><i class="open" style="top:53%"></i><i class="open" style="top:58%"></i><i class="open" style="top:63%"></i><i class="open" style="top:67%"></i><i class="open" style="top:72%"></i><i class="open" style="top:77%"></i><i class="open" style="top:83%"></i><i class="open" style="top:88%"></i><i class="open" style="top:92%"></i><i class="open" style="top:97%"></i>
+            <span class="vp" style="top:0;height:36%"></span>
+          </div>
+          <div class="fade"></div>
+        </div>
+      </div>
+    </div>
+    <footer class="sb">
+      <span class="it first"><svg class="i s14"><use href="#i-folder"/></svg></span>
+      <span class="it"><svg class="i s14"><use href="#i-copy"/></svg>Main draft<svg class="i s14"><use href="#i-cdown"/></svg></span>
+      <span class="it"><svg class="i s14"><use href="#i-cloudok"/></svg>Saved</span>
+      <span class="r"><svg class="i s14"><use href="#i-cog"/></svg><svg class="i s14"><use href="#i-user"/></svg><svg class="i s14"><use href="#i-help"/></svg></span>
+    </footer>
+  </div>
+</section>
+
+<!-- ============================================================ S7 -->
+<section class="frame" data-name="s7-go-back">
+  <div class="app">
+    <header class="tb">
+      <span class="btn icon on"><svg class="i"><use href="#i-panel"/></svg></span>
+      <span class="title">The Toll Road</span>
+      <span class="sp"></span>
+      <span class="seg"><span class="btn on"><svg class="i"><use href="#i-pencil"/></svg>Edit</span><span class="btn"><svg class="i"><use href="#i-book"/></svg>Read</span></span>
+      <span class="btn"><svg class="i"><use href="#i-focus"/></svg>Focus</span>
+      <span class="vsep"></span>
+      <span class="btn"><svg class="i"><use href="#i-wrench"/></svg>Setup</span>
+      <span class="btn"><svg class="i"><use href="#i-printer"/></svg>Publish</span>
+    </header>
+    <div class="main">
+      <aside class="side">
+        <div class="tabs">
+          <div class="tab on"><span class="ic"><svg class="i"><use href="#i-list"/></svg></span>Contents</div>
+          <div class="tab"><span class="ic"><svg class="i"><use href="#i-files"/></svg></span>Files</div>
+          <div class="tab"><span class="ic"><svg class="i"><use href="#i-image"/></svg></span>Media</div>
+        </div>
+        <div class="toc">
+          <div class="row">The Ferry</div>
+          <div class="row">The Toll House</div>
+          <div class="row sel">Hollow Hill</div>
+          <div class="row">Low Water</div>
+          <div class="row">The Second Lantern</div>
+          <div class="row">Chapter Six</div>
+        </div>
+      </aside>
+      <div class="view">
+        <div class="vh">
+          <span class="btn icon quiet"><svg class="i"><use href="#i-back"/></svg></span>
+          <div class="hd"><h1>Hollow Hill</h1><span class="sub">Earlier words</span></div>
+          <span class="sp"></span>
+          <span class="search"><svg class="i s14"><use href="#i-search"/></svg>Find words</span>
+          <span class="btn primary">Bring back 1 paragraph</span>
+        </div>
+        <div class="tl">
+          <span class="pt">Today 9:40</span><span class="pt">Yesterday</span><span class="pt">Mon 28 Dec</span><span class="pt on">Sun 27 Dec</span><span class="pt">Sat 26 Dec</span><span class="pt">20 Dec</span><span class="pt">12 Dec</span><span class="pt">30 Nov</span><span class="pt">First printing</span>
+          <span class="sp"></span>
+          <span class="seg"><span class="btn on">Hollow Hill</span><span class="btn">Whole book</span></span>
+        </div>
+        <div class="vb">
+          <div class="read">
+            <p>The hill was hollow, which everyone knew, and occupied, which nobody liked to mention.</p>
+            <p>Mara climbed it in the last of the light, with the unlit lantern knocking against her hip and the toll keeper’s secret going round and round in her head.</p>
+            <div class="place">
+              <div class="o drop"><div class="who">Now<svg class="r"><use href="#r-off"/></svg></div><div class="txt none">Taken out on Monday</div></div>
+              <div class="o pick"><div class="who">Sun 27 Dec<svg class="r"><use href="#r-on"/></svg></div><div class="txt">Halfway up, the miners had left a door in the hillside, painted green, with no handle on the outside. Mara’s grandmother used to say it was for letting things out, not in, and it was the only time anyone in the family laughed about it.</div></div>
+            </div>
+            <p>At the top the wind dropped all at once, as if someone had closed a window.</p>
+            <div class="place">
+              <div class="o pick"><div class="who">Now<svg class="r"><use href="#r-on"/></svg></div><div class="txt">She waited until the stars came out, then a little longer, to be sure they meant it.</div></div>
+              <div class="o drop"><div class="who">Sun 27 Dec<svg class="r"><use href="#r-off"/></svg></div><div class="txt">She waited there for an hour.</div></div>
+            </div>
+            <p>Nothing came out of the green door. Mara told herself that was the good ending, and went down the other side of the hill before she could change her mind.</p>
+            <p>Behind her, very quietly, something turned a handle that was not there.</p>
+          </div>
+          <div class="fade"></div>
+        </div>
+      </div>
+    </div>
+    <footer class="sb">
+      <span class="it first"><svg class="i s14"><use href="#i-folder"/></svg></span>
+      <span class="it"><svg class="i s14"><use href="#i-copy"/></svg>Main draft<svg class="i s14"><use href="#i-cdown"/></svg></span>
+      <span class="it"><svg class="i s14"><use href="#i-cloudok"/></svg>Saved</span>
+      <span class="r"><svg class="i s14"><use href="#i-cog"/></svg><svg class="i s14"><use href="#i-user"/></svg><svg class="i s14"><use href="#i-help"/></svg></span>
+    </footer>
+  </div>
+</section>
+
+<!-- ============================================================ S8 -->
+<section class="frame tall" data-name="s8-broken">
+  <div class="app" style="height:800px;flex:none">
+    <header class="tb">
+      <span class="btn icon on"><svg class="i"><use href="#i-panel"/></svg></span>
+      <span class="title">The Toll Road</span>
+      <span class="sp"></span>
+      <span class="seg"><span class="btn on"><svg class="i"><use href="#i-pencil"/></svg>Edit</span><span class="btn"><svg class="i"><use href="#i-book"/></svg>Read</span></span>
+      <span class="btn"><svg class="i"><use href="#i-focus"/></svg>Focus</span>
+      <span class="vsep"></span>
+      <span class="btn"><svg class="i"><use href="#i-wrench"/></svg>Setup</span>
+      <span class="btn"><svg class="i"><use href="#i-printer"/></svg>Publish</span>
+    </header>
+    <div class="main">
+      <aside class="side">
+        <div class="tabs">
+          <div class="tab"><span class="ic"><svg class="i"><use href="#i-list"/></svg></span>Contents</div>
+          <div class="tab"><span class="ic"><svg class="i"><use href="#i-files"/></svg></span>Files</div>
+          <div class="tab"><span class="ic"><svg class="i"><use href="#i-image"/></svg></span>Media</div>
+          <div class="tab on"><span class="ic"><svg class="i"><use href="#i-inbox"/></svg><span class="count">1</span></span>Needs you</div>
+        </div>
+        <div class="inbox">
+          <div class="item sel"><svg class="i ico warn"><use href="#i-key"/></svg><div><div class="t">Not online since Saturday</div><div class="s">GitHub sign-in expired</div></div></div>
+        </div>
+      </aside>
+      <div class="view">
+        <div class="state">
+          <span class="btn icon quiet back"><svg class="i"><use href="#i-back"/></svg></span>
+          <h2>Sign in to GitHub again</h2>
+          <p class="say">GitHub stopped accepting your sign-in on Saturday. Four days of writing are saved on this computer but nowhere else.</p>
+          <div class="acts">
+            <span class="btn primary big"><svg class="i"><use href="#gh"/></svg>Sign in to GitHub</span>
+            <span class="btn big"><svg class="i"><use href="#i-drive"/></svg>Copy the book to a drive</span>
+          </div>
+          <div class="names">
+            <div class="lab">Changed since Saturday</div>
+            <div class="nm"><svg class="i s14"><use href="#i-file"/></svg>Hollow Hill</div>
+            <div class="nm"><svg class="i s14"><use href="#i-file"/></svg>Low Water</div>
+            <div class="nm"><svg class="i s14"><use href="#i-file"/></svg>Chapter Six</div>
+            <div class="nm"><svg class="i s14"><use href="#i-image"/></svg>map.png</div>
+          </div>
+        </div>
+      </div>
+    </div>
+    <footer class="sb">
+      <span class="it first"><svg class="i s14"><use href="#i-folder"/></svg></span>
+      <span class="it"><svg class="i s14"><use href="#i-copy"/></svg>Main draft<svg class="i s14"><use href="#i-cdown"/></svg></span>
+      <span class="it warn"><svg class="i s14"><use href="#i-cloudoff"/></svg>Only on this computer since Saturday</span>
+      <span class="r"><svg class="i s14"><use href="#i-cog"/></svg><svg class="i s14"><use href="#i-user"/></svg><svg class="i s14"><use href="#i-help"/></svg></span>
+    </footer>
+  </div>
+  <div class="strip">
+    <div class="crops" style="gap:20px">
+      <div class="cap" style="width:606px">The other case: the laptop holds work the desktop lacks</div>
+      <div class="cap" style="width:606px">With automatic sending turned off, sending and getting wait here</div>
+    </div>
+    <div class="crops">
+      <div class="crop app" style="width:606px;height:196px">
+        <div class="main"><aside class="side" style="width:200px"><div class="toc" style="padding-top:12px"><div class="row">The Ferry</div><div class="row">The Toll House</div><div class="row">Hollow Hill</div><div class="row sel">Low Water</div></div></aside><div class="work" style="background:var(--app-bg)"></div></div>
+        <div class="dim"></div>
+        <div class="dlg" style="width:430px">
+          <h3>Quit while 2 hours of writing are only on this laptop?</h3>
+          <p>You're offline. Your other computer won't have today's Low Water until this laptop sends it.</p>
+          <div class="acts"><span class="btn">Quit anyway</span><span class="btn primary">Keep open and send</span></div>
+        </div>
+      </div>
+      <div class="crop app" style="width:606px;height:196px">
+        <div class="main">
+          <aside class="side">
+            <div class="tabs">
+              <div class="tab"><span class="ic"><svg class="i"><use href="#i-list"/></svg></span>Contents</div>
+              <div class="tab"><span class="ic"><svg class="i"><use href="#i-files"/></svg></span>Files</div>
+              <div class="tab"><span class="ic"><svg class="i"><use href="#i-image"/></svg></span>Media</div>
+              <div class="tab on"><span class="ic"><svg class="i"><use href="#i-inbox"/></svg><span class="count">2</span></span>Needs you</div>
+            </div>
+            <div class="inbox">
+              <div class="item sel"><svg class="i ico"><use href="#i-send"/></svg><div><div class="t">Not sent yet</div><div class="s">2 chapters</div></div></div>
+              <div class="item"><svg class="i ico"><use href="#i-get"/></svg><div><div class="t">Grace sent changes</div><div class="s">Hollow Hill</div></div></div>
+            </div>
+          </aside>
+          <div class="view" style="padding:18px 0 0 28px">
+            <div class="names" style="margin-top:0">
+              <div class="nm"><svg class="i s14"><use href="#i-file"/></svg>Low Water</div>
+              <div class="nm"><svg class="i s14"><use href="#i-file"/></svg>Chapter Six</div>
+            </div>
+            <div style="margin-top:12px"><span class="btn primary"><svg class="i"><use href="#i-send"/></svg>Send 2 chapters</span></div>
+            <div style="margin-top:14px;font-size:12px;color:var(--app-text-muted)">Automatic sending is off. <span style="color:var(--app-link);font-weight:500">Turn on</span></div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ============================================================ S9 -->
+<section class="frame" data-name="s9-printing">
+  <div class="app">
+    <header class="tb">
+      <span class="btn icon on"><svg class="i"><use href="#i-panel"/></svg></span>
+      <span class="title">The Toll Road</span>
+      <span class="draft"><svg class="i s14"><use href="#i-copy"/></svg>Alternate ending</span>
+      <span class="sp"></span>
+      <span class="seg"><span class="btn"><svg class="i"><use href="#i-pencil"/></svg>Edit</span><span class="btn"><svg class="i"><use href="#i-book"/></svg>Read</span></span>
+      <span class="btn"><svg class="i"><use href="#i-focus"/></svg>Focus</span>
+      <span class="vsep"></span>
+      <span class="btn"><svg class="i"><use href="#i-wrench"/></svg>Setup</span>
+      <span class="btn on"><svg class="i"><use href="#i-printer"/></svg>Publish</span>
+    </header>
+    <div class="main">
+      <aside class="side">
+        <div class="tabs">
+          <div class="tab on"><span class="ic"><svg class="i"><use href="#i-list"/></svg></span>Contents</div>
+          <div class="tab"><span class="ic"><svg class="i"><use href="#i-files"/></svg></span>Files</div>
+          <div class="tab"><span class="ic"><svg class="i"><use href="#i-image"/></svg></span>Media</div>
+          <div class="tab"><span class="ic"><svg class="i"><use href="#i-inbox"/></svg><span class="count">1</span></span>Needs you</div>
+        </div>
+        <div class="toc">
+          <div class="row">The Ferry</div>
+          <div class="row">The Toll House</div>
+          <div class="row">Hollow Hill</div>
+          <div class="row">Low Water</div>
+          <div class="row">The Second Lantern</div>
+          <div class="row sel">Chapter Six</div>
+        </div>
+      </aside>
+      <div class="view">
+        <div class="vh">
+          <span class="btn icon quiet"><svg class="i"><use href="#i-back"/></svg></span>
+          <div class="hd"><h1>Publish</h1></div>
+        </div>
+        <div class="pub">
+          <div>
+            <div class="f">
+              <label>Print from</label><span class="field">Main draft<svg class="i s14"><use href="#i-cdown"/></svg></span>
+              <span class="hint">You're writing in Alternate ending</span>
+              <label>Name</label><span class="inp" style="justify-content:flex-start">Second proof<span class="caret" style="height:15px;margin-left:1px;vertical-align:-2px"></span></span>
+              <label>Format</label><span class="field">PDF for print (PDF/X)<svg class="i s14"><use href="#i-cdown"/></svg></span>
+              <label>Page size</label><span class="field">6 × 9 in<svg class="i s14"><use href="#i-cdown"/></svg></span>
+            </div>
+            <div class="note"><svg class="i ico" style="margin-top:2px;color:var(--app-text-secondary)"><use href="#i-split"/></svg><div>Grace’s words in The Toll House aren’t settled yet, so this PDF uses yours. <a>Settle them first</a></div></div>
+            <div style="margin-top:28px;display:flex;gap:10px"><span class="btn primary big"><svg class="i"><use href="#i-printer"/></svg>Export PDF</span></div>
+          </div>
+          <div class="hist">
+            <h3>Printed before</h3>
+            <div class="hrow hov"><span>First printing</span><span class="m">Main draft</span><span class="d">2 Dec</span><span class="act"><span class="btn">Export again</span></span></div>
+            <div class="hrow"><span>First proof</span><span class="m">Main draft</span><span class="d">12 Nov</span><span></span></div>
+            <div class="hrow"><span>Beta readers</span><span class="m">Main draft</span><span class="d">30 Sep</span><span></span></div>
+            <div class="hrow"><span>Ending test</span><span class="m">Alternate ending</span><span class="d">21 Sep</span><span></span></div>
+          </div>
+        </div>
+      </div>
+    </div>
+    <footer class="sb">
+      <span class="it first"><svg class="i s14"><use href="#i-folder"/></svg></span>
+      <span class="it"><svg class="i s14"><use href="#i-copy"/></svg>Alternate ending<svg class="i s14"><use href="#i-cdown"/></svg></span>
+      <span class="it"><svg class="i s14"><use href="#i-cloudok"/></svg>Saved</span>
+      <span class="r"><svg class="i s14"><use href="#i-cog"/></svg><svg class="i s14"><use href="#i-user"/></svg><svg class="i s14"><use href="#i-help"/></svg></span>
+    </footer>
+  </div>
+</section>
+
+<!-- ============================================================ S10 -->
+<section class="frame phone" data-name="s10-narrow">
+  <div class="ph">
+    <div class="phh">
+      <span class="btn icon quiet" style="width:40px;height:40px"><svg class="i s20"><use href="#i-back"/></svg></span>
+      <div class="hd"><h1>The Toll House</h1><div class="sub">Choose which words to keep</div></div>
+      <span class="btn quiet" style="padding:0 8px">Choose all<svg class="i s14"><use href="#i-cdown"/></svg></span>
+    </div>
+    <div class="phb">
+      <p>The bridge was out, so the ferry was the only way across.</p>
+      <div class="pp">
+        <div class="po drop"><div class="pw"><svg class="r"><use href="#r-off"/></svg>You</div><div class="pt">The toll keeper asked for three silver coins and a story.</div></div>
+        <div class="po pick"><div class="pw"><svg class="r"><use href="#r-on"/></svg>Grace</div><div class="pt">The toll keeper asked for two coins and a secret.</div></div>
+      </div>
+      <p>Nobody had ever paid it. Mara turned out her pockets on the counter.</p>
+      <div class="pp">
+        <div class="po pick"><div class="pw"><svg class="r"><use href="#r-on"/></svg>You</div><div class="pt">Outside, the road bent north toward the high hills.</div></div>
+        <div class="po drop"><div class="pw"><svg class="r"><use href="#r-off"/></svg>Grace</div><div class="pt">Outside, the road bent east toward the marsh.</div></div>
+      </div>
+      <div class="pfigs">
+        <div class="pfig drop"><svg class="map" viewBox="0 0 250 156"><use href="#map-you"/></svg><div class="lab"><svg class="r" width="16" height="16"><use href="#r-off"/></svg>You</div></div>
+        <div class="pfig pick"><svg class="map" viewBox="0 0 250 156"><use href="#map-grace"/></svg><div class="lab"><svg class="r" width="16" height="16"><use href="#r-on"/></svg>Grace</div></div>
+      </div>
+      <div class="fade"></div>
+    </div>
+    <div class="phf"><span class="btn primary">Keep 3 choices</span></div>
+  </div>
+</section>
+
+<!-- ============================================================ S11 -->
+<section class="frame" data-name="s11-dark" data-theme="dark">
+  <div class="app">
+    <header class="tb">
+      <span class="btn icon on"><svg class="i"><use href="#i-panel"/></svg></span>
+      <span class="title">The Toll Road</span>
+      <span class="sp"></span>
+      <span class="seg"><span class="btn on"><svg class="i"><use href="#i-pencil"/></svg>Edit</span><span class="btn"><svg class="i"><use href="#i-book"/></svg>Read</span></span>
+      <span class="btn"><svg class="i"><use href="#i-focus"/></svg>Focus</span>
+      <span class="vsep"></span>
+      <span class="btn"><svg class="i"><use href="#i-wrench"/></svg>Setup</span>
+      <span class="btn"><svg class="i"><use href="#i-printer"/></svg>Publish</span>
+    </header>
+    <div class="main">
+      <aside class="side">
+        <div class="tabs">
+          <div class="tab"><span class="ic"><svg class="i"><use href="#i-list"/></svg></span>Contents</div>
+          <div class="tab"><span class="ic"><svg class="i"><use href="#i-files"/></svg></span>Files</div>
+          <div class="tab"><span class="ic"><svg class="i"><use href="#i-image"/></svg></span>Media</div>
+          <div class="tab on"><span class="ic"><svg class="i"><use href="#i-inbox"/></svg><span class="count">1</span></span>Needs you</div>
+        </div>
+        <div class="inbox">
+          <div class="item sel"><svg class="i ico"><use href="#i-split"/></svg><div><div class="t">The Toll House</div><div class="s">You and Grace both changed it</div></div></div>
+        </div>
+      </aside>
+      <div class="view">
+        <div class="vh">
+          <span class="btn icon quiet"><svg class="i"><use href="#i-back"/></svg></span>
+          <div class="hd"><h1>The Toll House</h1><span class="sub">Choose which words to keep</span></div>
+          <span class="sp"></span>
+          <span class="btn">Choose all<svg class="i s14"><use href="#i-cdown"/></svg></span>
+          <span class="btn primary">Keep 3 choices</span>
+        </div>
+        <div class="vb">
+          <div class="read">
+            <p>The toll house stood where the old road met the river, a squat stone hut with a lamp that never seemed to go out.</p>
+            <p class="tight">The bridge was out, so the ferry was the only way across.</p>
+            <div class="place">
+              <div class="o drop"><div class="who">You<svg class="r"><use href="#r-off"/></svg></div><div class="txt">The toll keeper asked for three silver coins and a story.</div></div>
+              <div class="o pick"><div class="who">Grace<svg class="r"><use href="#r-on"/></svg></div><div class="txt">The toll keeper asked for two coins and a secret.<svg class="i s14 edit"><use href="#i-pencil"/></svg></div></div>
+            </div>
+            <p>Nobody had ever paid it. Mara turned out her pockets on the counter, and the keeper watched her hands, not the coins.</p>
+            <div class="place">
+              <div class="o pick"><div class="who">You<svg class="r"><use href="#r-on"/></svg></div><div class="txt">Outside, the road bent north toward the high hills.</div></div>
+              <div class="o drop"><div class="who">Grace<svg class="r"><use href="#r-off"/></svg></div><div class="txt">Outside, the road bent east toward the marsh.</div></div>
+            </div>
+            <div class="place" style="margin-top:6px">
+              <div class="figs" style="grid-column:2">
+                <div class="fig drop"><svg class="map"><use href="#map-you"/></svg><div class="lab"><svg class="r" width="16" height="16"><use href="#r-off"/></svg>You</div></div>
+                <div class="fig pick"><svg class="map"><use href="#map-grace"/></svg><div class="lab"><svg class="r" width="16" height="16"><use href="#r-on"/></svg>Grace</div></div>
+              </div>
+            </div>
+            <p>She did not look back at the toll house until the first bend, and by then the lamp was out.</p>
+          </div>
+          <div class="fade"></div>
+        </div>
+      </div>
+    </div>
+    <footer class="sb">
+      <span class="it first"><svg class="i s14"><use href="#i-folder"/></svg></span>
+      <span class="it"><svg class="i s14"><use href="#i-copy"/></svg>Main draft<svg class="i s14"><use href="#i-cdown"/></svg></span>
+      <span class="it"><svg class="i s14"><use href="#i-cloudok"/></svg>Saved</span>
+      <span class="r"><svg class="i s14"><use href="#i-cog"/></svg><svg class="i s14"><use href="#i-user"/></svg><svg class="i s14"><use href="#i-help"/></svg></span>
+    </footer>
+  </div>
+</section>
+
+</body>
+</html>

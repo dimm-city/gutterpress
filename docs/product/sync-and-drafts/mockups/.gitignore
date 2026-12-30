@@ -1,0 +1,2 @@
+# Frame images are rebuilt from each concept's index.html with render.mjs; the sheet is kept.
+*.png

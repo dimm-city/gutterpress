@@ -1,0 +1,824 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>13 Never ask</title>
+<link rel="stylesheet" href="../../../../../packages/desktop/src/lib/theme.css">
+<style>
+*{box-sizing:border-box}
+body{margin:0;padding:40px;background:#8e8e93;display:flex;flex-direction:column;align-items:center;gap:40px;font-family:Inter,-apple-system,BlinkMacSystemFont,"Segoe UI",system-ui,sans-serif}
+p,h1,h2,h3,figure{margin:0}
+button{font:inherit;cursor:default}
+.frame{position:relative;width:1280px;height:800px;overflow:hidden;background:var(--app-bg);color:var(--app-text);font-size:13px;line-height:1.4;display:flex;flex-direction:column;-webkit-font-smoothing:antialiased;flex:none;font-feature-settings:"cv11"}
+.frame.tall{height:980px}
+.frame.tall2{height:1120px}
+.frame.phone{width:390px;height:844px}
+svg.i{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:1.5;stroke-linecap:round;stroke-linejoin:round;flex:none}
+svg.i.s12{width:12px;height:12px}
+svg.i.s14{width:14px;height:14px}
+svg.i.s15{width:15px;height:15px}
+svg.i.s16{width:16px;height:16px}
+svg.i.logo{stroke:none}
+.app{flex:1 1 auto;display:flex;flex-direction:column;min-height:0;position:relative}
+.app.fix{height:800px;flex:none}
+.sp{flex:1}
+.mut{color:var(--app-text-muted)}
+
+/* toolbar */
+.tb{height:56px;flex:none;display:flex;align-items:center;gap:8px;padding:0 12px;background:var(--app-surface);border-bottom:1px solid var(--app-border)}
+.tb .title{font-size:14px;font-weight:600;margin-left:4px}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;height:30px;padding:0 12px;border:1px solid var(--app-control-border);background:var(--app-control-bg);color:var(--app-control-text);border-radius:6px;font-size:13px;font-weight:500;white-space:nowrap}
+.btn.icon{width:32px;padding:0}
+.btn.on{background:var(--app-accent-subtle);border-color:var(--app-focus-ring);color:var(--app-link)}
+.btn.primary{background:var(--app-accent);border-color:var(--app-accent-border);color:var(--app-accent-text);font-weight:600}
+.btn.quiet{border-color:transparent;background:transparent;color:var(--app-text-secondary)}
+.btn.sm{height:28px;padding:0 10px;font-size:12.5px}
+.btn.big{height:34px;padding:0 16px}
+.btn.wide{width:100%;height:34px}
+.seg{display:inline-flex;border:1px solid var(--app-control-border);border-radius:7px;padding:2px;gap:2px;background:var(--app-control-bg)}
+.seg .btn{border-color:transparent;height:26px;background:transparent}
+.seg .btn.on{border-color:var(--app-focus-ring);background:var(--app-accent-subtle)}
+.vsep{width:1px;height:22px;background:var(--app-border);margin:0 2px}
+.lnk{border:0;background:none;padding:0;color:var(--app-link);font-size:12.5px;font-weight:500}
+
+/* side panel */
+.main{flex:1;display:flex;min-height:0}
+.side{width:300px;flex:none;background:var(--app-surface);border-right:1px solid var(--app-border);display:flex;flex-direction:column;min-height:0}
+.tabs{display:flex;height:46px;flex:none;border-bottom:1px solid var(--app-border-subtle)}
+.tab{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;font-size:11px;color:var(--app-text-muted);position:relative}
+.tab.on{color:var(--app-link)}
+.tab.on::after{content:"";position:absolute;left:12px;right:12px;bottom:-1px;height:2px;background:var(--app-accent);border-radius:1px}
+.toc{padding:6px}
+.row{display:flex;align-items:center;height:28px;padding:0 10px 0 30px;border-radius:4px;font-size:13px;color:var(--app-text)}
+.row.sel{background:var(--app-accent-subtle);color:var(--app-link)}
+
+/* editor */
+.work{flex:1;display:flex;min-width:0;background:var(--app-surface)}
+.ed{flex:1;min-width:0;display:flex;flex-direction:column;border-right:1px solid var(--app-border);position:relative}
+.edtb{height:34px;flex:none;display:flex;align-items:center;gap:1px;padding:0 8px;border-bottom:1px solid var(--app-border-subtle);color:var(--app-text-secondary)}
+.eb{display:inline-flex;align-items:center;gap:1px;height:26px;min-width:26px;justify-content:center;border-radius:5px;font-size:13px;font-weight:600}
+.eb.txt{padding:0 4px}
+.eb.on{background:var(--app-accent-subtle);color:var(--app-link);box-shadow:inset 0 0 0 1px var(--app-focus-ring)}
+.esep{width:1px;height:16px;background:var(--app-border);margin:0 5px}
+.code{flex:1;padding:8px 0;font-family:"JetBrains Mono",var(--app-font-mono);font-size:12.5px;line-height:21px;color:var(--app-text);background:linear-gradient(to right,var(--app-surface) 0 46px,color-mix(in srgb,var(--app-surface-sunken) 45%,var(--app-surface)) 46px);overflow:hidden}
+.ln{display:grid;grid-template-columns:46px 1fr;position:relative}
+.ln.cur{background:color-mix(in srgb,var(--app-surface-hover) 55%,transparent)}
+.no{color:var(--app-text-muted);text-align:right;padding-right:10px;font-size:12px;display:flex;justify-content:flex-end;align-items:flex-start;gap:3px;padding-top:0}
+.gm{color:var(--app-link);display:inline-flex;height:21px;align-items:center}
+.tx{padding:0 18px 0 12px;white-space:pre-wrap;word-break:normal;overflow-wrap:anywhere}
+.md{color:var(--app-text-muted)}
+.hd{color:light-dark(#6f42c1,#c9b1ff);font-weight:700}
+.lk{color:var(--app-link)}
+.hl{background:var(--app-accent-subtle);border-radius:3px;-webkit-box-decoration-break:clone;box-decoration-break:clone;padding:2px 0}
+.hl.sel{background:color-mix(in srgb,var(--app-focus-ring) 30%,var(--app-surface))}
+.caret{display:inline-block;width:1.5px;height:16px;background:var(--app-text);vertical-align:-3px;margin-left:1px}
+.ghost{display:block;color:var(--app-text-muted);border:1px dashed var(--app-focus-ring);border-radius:4px;padding:3px 8px;margin:0 -9px;background:var(--app-accent-subtle)}
+
+/* preview */
+.pv{flex:1;min-width:0;display:flex;flex-direction:column;background:#5a5a5a}
+.pvtb{height:34px;flex:none;display:flex;align-items:center;gap:6px;padding:0 10px;border-bottom:1px solid var(--app-border-subtle);color:var(--app-text-secondary);font-size:12px;background:var(--app-surface)}
+.pb{display:inline-flex;align-items:center;gap:5px;min-width:26px;height:26px;justify-content:center;border-radius:5px;color:var(--app-text-secondary);font-size:12px}
+.pgn{display:inline-flex;align-items:center;gap:6px;height:24px;padding:0 8px 0 14px;border:1px solid var(--app-control-border);border-radius:5px;font-size:12px;color:var(--app-text)}
+.pvbody{flex:1;padding:18px 20px 0;overflow:hidden}
+.page{background:#fff;color:#222;height:900px;padding:60px 56px;font-family:Charter,"Bitstream Charter",Georgia,serif;font-size:10.5px;line-height:1.6;box-shadow:0 1px 3px rgba(0,0,0,.3)}
+.page h2{color:#7a3418;font-size:19px;font-weight:700;margin:0 0 10px}
+.page h2+p{margin-top:0}
+.page p{margin:0 0 7px}
+.page p+h2{margin-top:22px}
+
+/* status bar */
+.sb{height:28px;flex:none;display:flex;align-items:stretch;background:var(--app-surface);border-top:1px solid var(--app-border);font-size:12.5px;color:var(--app-text-secondary)}
+.sbi{white-space:nowrap;display:inline-flex;align-items:center;gap:6px;padding:0 10px;border-right:1px solid var(--app-border-subtle)}
+.sbi.lbl{padding:0 12px}
+.sb .sp+.sbi,.sb .sp~.sbi{border-right:0;padding:0 7px}
+.sbi.hov{background:var(--app-surface-hover);color:var(--app-text)}
+.sbi.warn{color:var(--app-warning-text);font-weight:500}
+.sbi.warn.hov{background:var(--app-warning-bg)}
+
+/* Replaced pane */
+.pane{width:500px;flex:none;display:flex;flex-direction:column;min-height:0;background:var(--app-surface)}
+.phead{height:34px;flex:none;display:flex;align-items:center;gap:4px;padding:0 6px 0 16px;border-bottom:1px solid var(--app-border-subtle)}
+.pt{font-weight:600;font-size:13px;margin-right:8px}
+.chip{display:inline-flex;align-items:center;gap:4px;height:24px;padding:0 6px 0 8px;border-radius:5px;color:var(--app-text-secondary);font-size:12.5px;background:var(--app-surface-sunken)}
+.chip.box2{background:var(--app-surface-sunken);color:var(--app-text);border:1px solid var(--app-field-border);height:28px;margin-left:6px}
+.plist{flex:1;overflow:hidden;padding:8px 0 16px}
+.ri{display:grid;grid-template-columns:1fr auto;column-gap:16px;row-gap:3px;padding:10px 12px 12px 16px;margin:0 8px 2px;border-radius:6px}
+.ri.sel{background:var(--app-accent-subtle)}
+.ri .meta{font-size:12px;color:var(--app-text-muted);display:flex;align-items:center;gap:6px;min-height:28px}
+.ri .btn{grid-column:2;grid-row:1;align-self:start;border-color:transparent;background:transparent;color:var(--app-link)}
+.ri.sel .btn{border-color:var(--app-control-border);background:var(--app-control-bg);color:var(--app-control-text)}
+.ri .w{grid-column:1/-1;font-family:Charter,"Bitstream Charter",Georgia,serif;font-size:15px;line-height:1.55;color:var(--app-text);margin-top:-2px}
+.ri.done{padding-bottom:10px}
+.ri.done .meta{color:var(--app-text-secondary)}
+.ri.done .w{color:var(--app-text-secondary);font-size:14px}
+.ok{color:var(--app-success-text);display:inline-flex}
+.ri.hover .btn{background:var(--app-control-hover-bg);border-color:var(--app-control-hover-border)}
+.df{background:color-mix(in srgb,var(--app-text) 10%,transparent);border-radius:3px;padding:1px 2px;-webkit-box-decoration-break:clone;box-decoration-break:clone}
+.pics{grid-column:1/-1;display:flex;align-items:flex-end;gap:16px;margin-top:6px}
+.pics figure{display:flex;flex-direction:column;gap:5px}
+.pics figcaption{font-size:12px;color:var(--app-text-muted)}
+.map{display:block;border-radius:4px;box-shadow:0 0 0 1px var(--app-border-subtle)}
+.more{padding:8px 24px}
+.more.in{padding:2px 24px 6px}
+.gh{display:flex;align-items:baseline;gap:8px;padding:16px 20px 6px 24px;font-size:13px;font-weight:600}
+.gh:first-child{padding-top:8px}
+.gh .n{color:var(--app-text-muted);font-weight:400;font-variant-numeric:tabular-nums}
+.gh .lnk{font-weight:500}
+.sum{padding:6px 24px 4px;color:var(--app-text-secondary);font-size:12.5px}
+.chnav{display:flex;align-items:center;gap:6px;padding:8px 10px 8px 16px;margin-bottom:4px}
+.chnav .cn{font-weight:600}
+.chnav .n{color:var(--app-text-muted);font-size:12px;margin-left:4px}
+.chnav .lnk{margin-right:6px}
+.nextch{padding:10px 24px;display:flex;justify-content:flex-end}
+.sbox{padding:4px 16px 10px}
+.sfield{display:flex;align-items:center;gap:8px;height:30px;padding:0 10px;border:1px solid var(--app-field-border);border-radius:6px;background:var(--app-surface-sunken);color:var(--app-text-muted)}
+.sfield span{color:var(--app-text)}
+.pmark{display:flex;align-items:center;gap:8px;margin:8px 24px;font-size:12px;color:var(--app-text-muted)}
+.pmark::after{content:"";flex:1;height:1px;background:var(--app-border-subtle)}
+.whole{margin:14px 0 0;padding:12px 20px 0 24px;border-top:1px solid var(--app-border-subtle);display:flex;flex-direction:column;gap:8px}
+.wr{display:flex;align-items:center;font-size:12.5px;color:var(--app-text-secondary)}
+
+/* toast, popover, tooltip, menu */
+.toast{position:absolute;z-index:5;display:flex;align-items:center;gap:14px;padding:10px 8px 10px 16px;background:var(--app-surface-raised);border:1px solid var(--app-border);border-radius:8px;box-shadow:0 8px 24px var(--app-shadow-md);font-size:13px}
+.toast .tt{flex:1}
+.toast .ta{display:flex;gap:6px}
+.toast .tx{color:var(--app-text-muted)}
+.pop{position:absolute;z-index:6;background:var(--app-surface-raised);border:1px solid var(--app-border);border-radius:8px;box-shadow:0 10px 30px var(--app-shadow-md);padding:16px;display:flex;flex-direction:column;gap:8px}
+.pop h3{font-size:14px;font-weight:600}
+.pop p.mut{margin:-2px 0 6px}
+.pop .fine{font-size:12px;color:var(--app-text-muted);margin-top:2px}
+.pop.mini{padding:8px 8px 8px 14px}
+.row2{display:flex;align-items:center;gap:6px}
+.tip{position:absolute;z-index:6;background:var(--app-surface-raised);border:1px solid var(--app-border);border-radius:6px;box-shadow:0 6px 18px var(--app-shadow-md);padding:8px 12px;font-size:12.5px;display:flex;flex-direction:column;gap:2px}
+.menu{position:absolute;z-index:6;background:var(--app-surface-raised);border:1px solid var(--app-border);border-radius:8px;box-shadow:0 10px 30px var(--app-shadow-md);padding:4px}
+.mi{display:flex;align-items:center;gap:8px;height:30px;padding:0 10px;border-radius:5px;font-size:13px}
+.mi .ck{width:14px}
+.mi.hot{background:var(--app-accent-subtle);color:var(--app-link)}
+.msep{height:1px;background:var(--app-border-subtle);margin:4px 6px}
+
+/* alert bar (only when something is wrong) */
+.alertbar{display:flex;align-items:center;gap:10px;height:46px;flex:none;padding:0 12px 0 16px;background:var(--app-warning-bg);border-bottom:1px solid var(--app-warning-border);font-size:13px;color:var(--app-text)}
+.alertbar .wt{color:var(--app-warning-text)}
+.alertbar.crop{height:100%;border:0}
+
+/* publish */
+.form{display:grid;grid-template-columns:88px minmax(0,1fr);column-gap:14px;row-gap:12px;align-items:center;padding:14px 24px 22px}
+.form label{color:var(--app-text-secondary);font-size:13px}
+.form input{height:32px;padding:0 10px;font-size:13px;font-family:inherit;width:100%}
+.selectf{display:flex;align-items:center;justify-content:space-between;height:32px;padding:0 10px;border:1px solid var(--app-field-border);border-radius:6px;background:var(--app-surface-sunken);font-size:13px}
+.hint{font-size:12px;color:var(--app-warning-text);margin-top:5px}
+.row3{display:flex;align-items:center;gap:16px;margin-top:6px}
+.form .since{margin-top:-4px}
+.since{display:inline-flex;align-items:center;gap:6px;font-size:12.5px;color:var(--app-text-secondary)}
+.since .lnk{margin-left:2px}
+.printed{border-top:1px solid var(--app-border-subtle);padding:14px 16px 0}
+.ph{font-weight:600;padding:0 8px 6px}
+.pr{display:grid;grid-template-columns:1fr 130px 60px 104px;align-items:center;height:38px;padding:0 4px 0 8px;border-radius:6px;font-size:13px}
+.pr+.pr{box-shadow:0 -1px 0 var(--app-border-subtle)}
+.pr.hot{background:var(--app-surface-hover)}
+.pr.hot+.pr{box-shadow:none}
+.pd,.pt2{color:var(--app-text-muted)}
+.pt2{font-variant-numeric:tabular-nums}
+.pr .btn{justify-self:end}
+
+/* strips below a frame: other states, cropped from the app */
+.strip{flex:1;display:flex;gap:28px;padding:18px 24px;background:var(--app-bg);border-top:1px solid var(--app-border);align-items:flex-start}
+.shot{display:flex;flex-direction:column;gap:8px}
+.shot .cap{font-size:12px;color:var(--app-text-muted)}
+.shot .box{position:relative;background:var(--app-surface);border:1px solid var(--app-border);border-radius:8px;overflow:hidden}
+.sbcrop{position:absolute;left:0;right:0;bottom:0}
+.sbcrop .sb{border-top:1px solid var(--app-border)}
+
+/* phone */
+.app.phone .tb.ph{height:48px;padding:0 8px}
+.app.phone .tb .title{font-size:15px}
+.phhead{height:46px;flex:none;display:flex;align-items:center;gap:6px;padding:0 12px 0 6px;background:var(--app-surface);border-bottom:1px solid var(--app-border-subtle)}
+.phhead .pt{font-size:15px;margin-right:auto}
+.plist.phl{background:var(--app-surface);padding-top:6px}
+.phl .ri{margin:0 4px 2px;padding:10px 12px 14px}
+.phl .ri .w{font-size:16px}
+.phl .phead{display:none}
+.app.phone .sb .sbi.lbl{padding:0 10px}
+
+.phl .more{padding-left:16px}
+.since{white-space:nowrap}
+.whole .btn{border-color:transparent;background:transparent;color:var(--app-link);margin-right:-10px}
+
+</style>
+</head>
+<body>
+
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+ <defs>
+  <symbol id="map-yours" viewBox="0 0 240 150">
+   <rect width="240" height="150" fill="#f4efe2"/>
+   <g fill="none" stroke="#8a7a62" stroke-width="1.4" stroke-linejoin="round">
+    <path d="M70 46 l12-16 10 12 12-18 12 18 9-11 11 15"/>
+    <path d="M150 40 l9-11 8 9 8-10 9 12"/>
+   </g>
+   <text x="104" y="20" font-family="Georgia,serif" font-size="8" fill="#7c6c55" text-anchor="middle">High Hills</text>
+   <path d="M0 102 C40 92 70 110 110 100 S180 86 240 96" fill="none" stroke="#9cc0d8" stroke-width="7"/>
+   <path d="M20 148 C60 128 96 118 112 100 C124 84 118 64 112 48" fill="none" stroke="#9a8462" stroke-width="1.6" stroke-dasharray="4 3"/>
+   <rect x="106" y="94" width="10" height="9" fill="#6b5a44"/>
+   <text x="128" y="122" font-family="Georgia,serif" font-size="8" fill="#7c6c55">The Toll House</text>
+   <g fill="#a9bf9a"><circle cx="40" cy="60" r="5"/><circle cx="52" cy="68" r="4"/><circle cx="190" cy="124" r="5"/><circle cx="202" cy="118" r="4"/></g>
+   <path d="M216 14 l5 12 -5 -3 -5 3z" fill="#8a7a62"/>
+  </symbol>
+  <symbol id="map-grace" viewBox="0 0 240 150">
+   <rect width="240" height="150" fill="#f1ead8"/>
+   <g fill="none" stroke="#8a7a62" stroke-width="1.4" stroke-linejoin="round">
+    <path d="M30 40 l10-13 9 10 10-14 10 15"/>
+   </g>
+   <ellipse cx="182" cy="40" rx="34" ry="18" fill="#a9cbe0" stroke="#7fa9c4" stroke-width="1"/>
+   <text x="182" y="72" font-family="Georgia,serif" font-size="8" fill="#5d6f7c" text-anchor="middle">Lake Asher</text>
+   <path d="M0 104 C40 94 70 112 110 102 S180 88 240 98" fill="none" stroke="#86b0cc" stroke-width="7"/>
+   <path d="M20 148 C60 130 96 118 112 102 C132 84 160 66 174 56" fill="none" stroke="#9a8462" stroke-width="1.6" stroke-dasharray="4 3"/>
+   <rect x="106" y="96" width="10" height="9" fill="#6b5a44"/>
+   <text x="70" y="128" font-family="Georgia,serif" font-size="8" fill="#7c6c55">The Toll House</text>
+   <g stroke="#8aa07a" stroke-width="1.2"><path d="M176 122v-8M179 122v-10M182 122v-7"/><path d="M200 132v-8M203 132v-10M206 132v-7"/><path d="M160 138v-6M163 138v-9"/></g>
+   <text x="190" y="146" font-family="Georgia,serif" font-size="8" fill="#7c6c55" text-anchor="middle">The Marsh</text>
+  </symbol>
+ </defs>
+</svg>
+
+<section class="frame " data-name="s1-normal-day">
+<div class="app">
+  
+<header class="tb">
+  <button class="btn icon on" aria-label="Side panel"><svg class="i " viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M9 3v18"/></svg></button>
+  <span class="title">The Toll Road</span>
+  <span class="sp"></span>
+  <div class="seg"><button class="btn on"><svg class="i " viewBox="0 0 24 24" aria-hidden="true"><path d="M21.174 6.812a1 1 0 0 0-3.986-3.987L3.842 16.174a2 2 0 0 0-.5.83l-1.321 4.352a.5.5 0 0 0 .623.622l4.353-1.32a2 2 0 0 0 .83-.497z"/></svg>Edit</button><button class="btn"><svg class="i " viewBox="0 0 24 24" aria-hidden="true"><path d="M12 7v14"/><path d="M3 18a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1h5a4 4 0 0 1 4 4 4 4 0 0 1 4-4h5a1 1 0 0 1 1 1v13a1 1 0 0 1-1 1h-6a3 3 0 0 0-3 3 3 3 0 0 0-3-3z"/></svg>Read</button></div>
+  <button class="btn"><svg class="i " viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7V5a2 2 0 0 1 2-2h2"/><path d="M17 3h2a2 2 0 0 1 2 2v2"/><path d="M21 17v2a2 2 0 0 1-2 2h-2"/><path d="M7 21H5a2 2 0 0 1-2-2v-2"/></svg>Focus</button>
+  <span class="vsep"></span>
+  <button class="btn"><svg class="i " viewBox="0 0 24 24" aria-hidden="true"><path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z"/></svg>Setup</button>
+  <button class="btn"><svg class="i " viewBox="0 0 24 24" aria-hidden="true"><path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"/><path d="M6 9V3a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v6"/><rect x="6" y="14" width="12" height="8" rx="1"/></svg>Publish</button>
+</header>
+  
+  <div class="main">
+<aside class="side">
+  <nav class="tabs"><span class="tab on"><svg class="i " viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12h.01"/><path d="M3 18h.01"/><path d="M3 6h.01"/><path d="M8 12h13"/><path d="M8 18h13"/><path d="M8 6h13"/></svg>Contents</span><span class="tab"><svg class="i " viewBox="0 0 24 24" aria-hidden="true"><path d="M20 7h-3a2 2 0 0 1-2-2V2"/><path d="M9 18a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h7l4 4v10a2 2 0 0 1-2 2Z"/><path d="M3 7.6v12.8A1.6 1.6 0 0 0 4.6 22h9.8"/></svg>Files</span><span class="tab"><svg class="i " viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="9" cy="9" r="2"/><path d="m21 15-3.086-3.086a2 2 0 0 0-2.828 0L6 21"/></svg>Media</span></nav>
+  <div class="toc"><div class="row sel">The Ferry</div><div class="row">The Toll House</div><div class="row">Hollow Hill</div><div class="row">Low Water</div><div class="row">The Second Lantern</div><div class="row">Chapter Six</div></div>
+</aside><div class="work">
+<div class="ed" style="width:480px;flex:none">
+  
+<div class="edtb">
+  <span class="eb"><svg class="i s15" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="m9 12 2 2 4-4"/></svg></span><span class="esep"></span>
+  <span class="eb"><svg class="i s15" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 12h9a4 4 0 0 1 0 8H7a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1h7a4 4 0 0 1 0 8"/></svg></span><span class="eb"><svg class="i s15" viewBox="0 0 24 24" aria-hidden="true"><line x1="19" x2="10" y1="4" y2="4"/><line x1="14" x2="5" y1="20" y2="20"/><line x1="15" x2="9" y1="4" y2="20"/></svg></span><span class="eb"><svg class="i s15" viewBox="0 0 24 24" aria-hidden="true"><path d="M16 4H9a3 3 0 0 0-2.83 4"/><path d="M14 12a4 4 0 0 1 0 8H6"/><line x1="4" x2="20" y1="12" y2="12"/></svg></span><span class="eb"><svg class="i s15" viewBox="0 0 24 24" aria-hidden="true"><path d="m16 18 6-6-6-6"/><path d="m8 6-6 6 6 6"/></svg></span><span class="eb"><svg class="i s15" viewBox="0 0 24 24" aria-hidden="true"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/></svg></span><span class="esep"></span>
+  <span class="eb"><svg class="i s15" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12h.01"/><path d="M3 18h.01"/><path d="M3 6h.01"/><path d="M8 12h13"/><path d="M8 18h13"/><path d="M8 6h13"/></svg></span><span class="eb txt">H<svg class="i s12" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></span><span class="esep"></span>
+  <span class="eb txt"><svg class="i s15" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14"/><path d="M12 5v14"/></svg><svg class="i s12" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></span>
+  <span class="sp"></span>
+  <span class="eb" title="Replaced"><svg class="i s15" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/><path d="M12 7v5l4 2"/></svg></span>
+</div>
+  <div class="code"><div class="ln"><span class="no">1</span><span class="tx"><span class="md">#</span> <span class="hd">The Ferry</span></span></div><div class="ln"><span class="no">2</span><span class="tx">&nbsp;</span></div><div class="ln"><span class="no">3</span><span class="tx">The ferry left an hour before dawn, and nobody on it spoke. The river was high from three days of rain, brown and quick, and the ferryman kept his eyes on the far bank as if it might leave without him.</span></div><div class="ln"><span class="no">4</span><span class="tx">&nbsp;</span></div><div class="ln"><span class="no">5</span><span class="tx">Mara kept her lantern under her coat. It was not lit; she had promised her mother it would stay that way until the toll house.</span></div><div class="ln"><span class="no">6</span><span class="tx">&nbsp;</span></div><div class="ln"><span class="no">7</span><span class="tx">Halfway across, a man in a grey hat asked where she was going. “North,” she said, which was true, and not an answer.</span></div><div class="ln"><span class="no">8</span><span class="tx">&nbsp;</span></div><div class="ln cur"><span class="no">9</span><span class="tx">The ferryman laughed at that, the only sound anyone made until the hull scraped stone.<span class="caret"></span></span></div></div>
+</div>
+<div class="pv">
+  <div class="pvtb"><span class="pb"><svg class="i s15" viewBox="0 0 24 24" aria-hidden="true"><path d="m11 17-5-5 5-5"/><path d="m18 17-5-5 5-5"/></svg></span><span class="pb"><svg class="i s15" viewBox="0 0 24 24" aria-hidden="true"><path d="m15 18-6-6 6-6"/></svg></span><span class="pgn">1 / 4<svg class="i s12" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></span><span class="pb"><svg class="i s15" viewBox="0 0 24 24" aria-hidden="true"><path d="m9 18 6-6-6-6"/></svg></span><span class="pb"><svg class="i s15" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 17 5-5-5-5"/><path d="m13 17 5-5-5-5"/></svg></span><span class="sp"></span><span class="pb"><svg class="i s15" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>Fit to width<svg class="i s12" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></span></div>
+  <div class="pvbody"><div class="page"><h2>The Ferry</h2>
+<p>The ferry left an hour before dawn, and nobody on it spoke. The river was high from three days of rain, brown and quick, and the ferryman kept his eyes on the far bank as if it might leave without him.</p>
+<p>Mara kept her lantern under her coat. It was not lit; she had promised her mother it would stay that way until the toll house.</p>
+<p>Halfway across, a man in a grey hat asked where she was going. “North,” she said, which was true, and not an answer.</p>
+<p>The ferryman laughed at that, the only sound anyone made until the hull scraped stone.</p>
+<h2>The Toll House</h2>
+<p>The toll house stood where the old road met the river, a squat stone hut with a lamp that never seemed to go out.</p>
+<p>The bridge was out, so the ferry was the only way across. The toll keeper asked for two coins and a secret. Nobody had ever paid it.</p>
+<p>Mara turned out her pockets on the counter. The keeper watched her hands, not the coins.</p>
+<p>Outside, the road bent north toward the high hills.</p></div></div>
+</div></div></div>
+  
+<footer class="sb">
+  <span class="sbi"><svg class="i s14" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z"/></svg></span>
+  <span class="sbi lbl"><svg class="i s14" viewBox="0 0 24 24" aria-hidden="true"><rect x="8" y="8" width="14" height="14" rx="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/></svg>Main draft<svg class="i s12" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></span>
+  <span class="sbi lbl hov"><svg class="i s14" viewBox="0 0 24 24" aria-hidden="true"><path d="m17 15-5.5 5.5L9 18"/><path d="M5 17.743A7 7 0 1 1 15.71 10h1.79a4.5 4.5 0 0 1 1.5 8.742"/></svg>Saved</span>
+  
+  <span class="sp"></span>
+  <span class="sbi"><svg class="i s14" viewBox="0 0 24 24" aria-hidden="true"><path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"/><circle cx="12" cy="12" r="3"/></svg></span><span class="sbi"><svg class="i s14" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="10"/><circle cx="12" cy="10" r="3"/><path d="M7 20.662V19a2 2 0 0 1 2-2h6a2 2 0 0 1 2 2v1.662"/></svg></span><span class="sbi"><svg class="i s14" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3"/><path d="M12 17h.01"/></svg></span>
+</footer>
+  <div class="tip" style="left:178px;bottom:34px">
+  <div>Saved here and online at 10:42</div>
+  <div class="mut">Grace’s changes to Hollow Hill arrived at 10:41</div>
+</div>
+</div></section><section class="frame tall" data-name="s2-new-book"><div class="app fix">
+<div class="app">
+  
+<header class="tb">
+  <button class="btn icon on" aria-label="Side panel"><svg class="i " viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M9 3v18"/></svg></button>
+  <span class="title">The Toll Road</span>
+  <span class="sp"></span>
+  <div class="seg"><button class="btn on"><svg class="i " viewBox="0 0 24 24" aria-hidden="true"><path d="M21.174 6.812a1 1 0 0 0-3.986-3.987L3.842 16.174a2 2 0 0 0-.5.83l-1.321 4.352a.5.5 0 0 0 .623.622l4.353-1.32a2 2 0 0 0 .83-.497z"/></svg>Edit</button><button class="btn"><svg class="i " viewBox="0 0 24 24" aria-hidden="true"><path d="M12 7v14"/><path d="M3 18a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1h5a4 4 0 0 1 4 4 4 4 0 0 1 4-4h5a1 1 0 0 1 1 1v13a1 1 0 0 1-1 1h-6a3 3 0 0 0-3 3 3 3 0 0 0-3-3z"/></svg>Read</button></div>
+  <button class="btn"><svg class="i " viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7V5a2 2 0 0 1 2-2h2"/><path d="M17 3h2a2 2 0 0 1 2 2v2"/><path d="M21 17v2a2 2 0 0 1-2 2h-2"/><path d="M7 21H5a2 2 0 0 1-2-2v-2"/></svg>Focus</button>
+  <span class="vsep"></span>
+  <button class="btn"><svg class="i " viewBox="0 0 24 24" aria-hidden="true"><path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z"/></svg>Setup</button>
+  <button class="btn"><svg class="i " viewBox="0 0 24 24" aria-hidden="true"><path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"/><path d="M6 9V3a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v6"/><rect x="6" y="14" width="12" height="8" rx="1"/></svg>Publish</button>
+</header>
+  
+  <div class="main">
+<aside class="side">
+  <nav class="tabs"><span class="tab on"><svg class="i " viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12h.01"/><path d="M3 18h.01"/><path d="M3 6h.01"/><path d="M8 12h13"/><path d="M8 18h13"/><path d="M8 6h13"/></svg>Contents</span><span class="tab"><svg class="i " viewBox="0 0 24 24" aria-hidden="true"><path d="M20 7h-3a2 2 0 0 1-2-2V2"/><path d="M9 18a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h7l4 4v10a2 2 0 0 1-2 2Z"/><path d="M3 7.6v12.8A1.6 1.6 0 0 0 4.6 22h9.8"/></svg>Files</span><span class="tab"><svg class="i " viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="9" cy="9" r="2"/><path d="m21 15-3.086-3.086a2 2 0 0 0-2.828 0L6 21"/></svg>Media</span></nav>
+  <div class="toc"><div class="row sel">The Ferry</div></div>
+</aside><div class="work">
+<div class="ed" style="width:480px;flex:none">
+  
+<div class="edtb">
+  <span class="eb"><svg class="i s15" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="m9 12 2 2 4-4"/></svg></span><span class="esep"></span>
+  <span class="eb"><svg class="i s15" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 12h9a4 4 0 0 1 0 8H7a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1h7a4 4 0 0 1 0 8"/></svg></span><span class="eb"><svg class="i s15" viewBox="0 0 24 24" aria-hidden="true"><line x1="19" x2="10" y1="4" y2="4"/><line x1="14" x2="5" y1="20" y2="20"/><line x1="15" x2="9" y1="4" y2="20"/></svg></span><span class="eb"><svg class="i s15" viewBox="0 0 24 24" aria-hidden="true"><path d="M16 4H9a3 3 0 0 0-2.83 4"/><path d="M14 12a4 4 0 0 1 0 8H6"/><line x1="4" x2="20" y1="12" y2="12"/></svg></span><span class="eb"><svg class="i s15" viewBox="0 0 24 24" aria-hidden="true"><path d="m16 18 6-6-6-6"/><path d="m8 6-6 6 6 6"/></svg></span><span class="eb"><svg class="i s15" viewBox="0 0 24 24" aria-hidden="true"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/></svg></span><span class="esep"></span>
+  <span class="eb"><svg class="i s15" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12h.01"/><path d="M3 18h.01"/><path d="M3 6h.01"/><path d="M8 12h13"/><path d="M8 18h13"/><path d="M8 6h13"/></svg></span><span class="eb txt">H<svg class="i s12" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></span><span class="esep"></span>
+  <span class="eb txt"><svg class="i s15" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14"/><path d="M12 5v14"/></svg><svg class="i s12" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></span>
+  <span class="sp"></span>
+  <span class="eb" title="Replaced"><svg class="i s15" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/><path d="M12 7v5l4 2"/></svg></span>
+</div>
+  <div class="code"><div class="ln"><span class="no">1</span><span class="tx"><span class="md">#</span> <span class="hd">The Ferry</span></span></div><div class="ln"><span class="no">2</span><span class="tx">&nbsp;</span></div><div class="ln"><span class="no">3</span><span class="tx">The ferry left an hour before dawn, and nobody on it spoke.</span></div><div class="ln"><span class="no">4</span><span class="tx">&nbsp;</span></div><div class="ln cur"><span class="no">5</span><span class="tx">Mara kept her lantern under her coat.<span class="caret"></span></span></div></div>
+</div>
+<div class="pv">
+  <div class="pvtb"><span class="pb"><svg class="i s15" viewBox="0 0 24 24" aria-hidden="true"><path d="m11 17-5-5 5-5"/><path d="m18 17-5-5 5-5"/></svg></span><span class="pb"><svg class="i s15" viewBox="0 0 24 24" aria-hidden="true"><path d="m15 18-6-6 6-6"/></svg></span><span class="pgn">1 / 4<svg class="i s12" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></span><span class="pb"><svg class="i s15" viewBox="0 0 24 24" aria-hidden="true"><path d="m9 18 6-6-6-6"/></svg></span><span class="pb"><svg class="i s15" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 17 5-5-5-5"/><path d="m13 17 5-5-5-5"/></svg></span><span class="sp"></span><span class="pb"><svg class="i s15" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>Fit to width<svg class="i s12" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></span></div>
+  <div class="pvbody"><div class="page"><h2>The Ferry</h2><p>The ferry left an hour before dawn, and nobody on it spoke.</p><p>Mara kept her lantern under her coat.</p></div></div>
+</div></div></div>
+  
+<footer class="sb">
+  <span class="sbi"><svg class="i s14" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z"/></svg></span>
+  <span class="sbi lbl"><svg class="i s14" viewBox="0 0 24 24" aria-hidden="true"><rect x="8" y="8" width="14" height="14" rx="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/></svg>Main draft<svg class="i s12" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></span>
+  <span class="sbi lbl warn hov"><svg class="i s14" viewBox="0 0 24 24" aria-hidden="true"><path d="M18 5a2 2 0 0 1 2 2v8.526a2 2 0 0 0 .212.897l1.068 2.127a1 1 0 0 1-.9 1.45H3.62a1 1 0 0 1-.9-1.45l1.068-2.127A2 2 0 0 0 4 15.526V7a2 2 0 0 1 2-2z"/><path d="M20.054 15.987H3.946"/></svg>Only on this computer</span>
+  
+  <span class="sp"></span>
+  <span class="sbi"><svg class="i s14" viewBox="0 0 24 24" aria-hidden="true"><path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"/><circle cx="12" cy="12" r="3"/></svg></span><span class="sbi"><svg class="i s14" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="10"/><circle cx="12" cy="10" r="3"/><path d="M7 20.662V19a2 2 0 0 1 2-2h6a2 2 0 0 1 2 2v1.662"/></svg></span><span class="sbi"><svg class="i s14" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3"/><path d="M12 17h.01"/></svg></span>
+</footer>
+  <div class="pop" style="left:178px;bottom:34px;width:340px">
+  <h3>Keep a copy online</h3>
+  <p class="mut">The Toll Road is only on this computer.</p>
+  <button class="btn primary wide"><svg class="i logo" viewBox="0 0 24 24" aria-hidden="true"><path style="fill:currentColor;stroke:none" d="M12 .297c-6.63 0-12 5.373-12 12 0 5.303 3.438 9.8 8.205 11.385.6.113.82-.258.82-.577 0-.285-.01-1.04-.015-2.04-3.338.724-4.042-1.61-4.042-1.61C4.422 18.07 3.633 17.7 3.633 17.7c-1.087-.744.084-.729.084-.729 1.205.084 1.838 1.236 1.838 1.236 1.07 1.835 2.809 1.305 3.495.998.108-.776.417-1.305.76-1.605-2.665-.3-5.466-1.332-5.466-5.93 0-1.31.465-2.38 1.235-3.22-.135-.303-.54-1.523.105-3.176 0 0 1.005-.322 3.3 1.23.96-.267 1.98-.399 3-.405 1.02.006 2.04.138 3 .405 2.28-1.552 3.285-1.23 3.285-1.23.645 1.653.24 2.873.12 3.176.765.84 1.23 1.91 1.23 3.22 0 4.61-2.805 5.625-5.475 5.92.42.36.81 1.096.81 2.22 0 1.606-.015 2.896-.015 3.286 0 .315.21.69.825.57C20.565 22.092 24 17.592 24 12.297c0-6.627-5.373-12-12-12"/></svg>Sign in with GitHub</button>
+  <button class="btn quiet wide"><svg class="i s14" viewBox="0 0 24 24" aria-hidden="true"><line x1="22" x2="2" y1="12" y2="12"/><path d="M5.45 5.11 2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.45-6.89A2 2 0 0 0 16.76 4H7.24a2 2 0 0 0-1.79 1.11z"/><line x1="6" x2="6.01" y1="16" y2="16"/><line x1="10" x2="10.01" y1="16" y2="16"/></svg>Use a drive instead</button>
+  <p class="fine">Books you start after this go online by themselves.</p>
+</div>
+</div></div><div class="strip">
+  <div class="shot"><div class="cap">After signing in</div>
+    <div class="box" style="width:560px;height:112px">
+      <div class="toast" style="right:12px;bottom:40px;width:auto"><div class="tt">The Toll Road is kept online, private to you.</div><div class="ta"></div><span class="pb tx"><svg class="i s14" viewBox="0 0 24 24" aria-hidden="true"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg></span></div>
+      <div class="sbcrop">
+<footer class="sb">
+  <span class="sbi"><svg class="i s14" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z"/></svg></span>
+  <span class="sbi lbl"><svg class="i s14" viewBox="0 0 24 24" aria-hidden="true"><rect x="8" y="8" width="14" height="14" rx="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/></svg>Main draft<svg class="i s12" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></span>
+  <span class="sbi lbl "><svg class="i s14" viewBox="0 0 24 24" aria-hidden="true"><path d="m17 15-5.5 5.5L9 18"/><path d="M5 17.743A7 7 0 1 1 15.71 10h1.79a4.5 4.5 0 0 1 1.5 8.742"/></svg>Saved</span>
+  
+  <span class="sp"></span>
+  <span class="sbi"><svg class="i s14" viewBox="0 0 24 24" aria-hidden="true"><path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"/><circle cx="12" cy="12" r="3"/></svg></span><span class="sbi"><svg class="i s14" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="10"/><circle cx="12" cy="10" r="3"/><path d="M7 20.662V19a2 2 0 0 1 2-2h6a2 2 0 0 1 2 2v1.662"/></svg></span><span class="sbi"><svg class="i s14" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3"/><path d="M12 17h.01"/></svg></span>
+</footer></div>
+    </div></div>
+  <div class="shot"><div class="cap">If you turned automatic sending off</div>
+    <div class="box" style="width:560px;height:112px">
+      <div class="pop mini" style="left:122px;bottom:34px;width:360px">
+        <div class="row2"><span>3 chapters not sent</span><span class="sp"></span><button class="btn sm "><svg class="i s14" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15V3"/><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="m7 10 5 5 5-5"/></svg>Get latest</button><button class="btn sm primary"><svg class="i s14" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12"/><path d="m17 8-5-5-5 5"/><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/></svg>Send</button></div>
+      </div>
+      <div class="sbcrop">
+<footer class="sb">
+  <span class="sbi"><svg class="i s14" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z"/></svg></span>
+  <span class="sbi lbl"><svg class="i s14" viewBox="0 0 24 24" aria-hidden="true"><rect x="8" y="8" width="14" height="14" rx="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/></svg>Main draft<svg class="i s12" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></span>
+  <span class="sbi lbl hov"><svg class="i s14" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 13v8"/><path d="M4 14.899A7 7 0 1 1 15.71 8h1.79a4.5 4.5 0 0 1 2.5 8.242"/><path d="m8 17 4-4 4 4"/></svg>3 chapters not sent</span>
+  
+  <span class="sp"></span>
+  <span class="sbi"><svg class="i s14" viewBox="0 0 24 24" aria-hidden="true"><path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"/><circle cx="12" cy="12" r="3"/></svg></span><span class="sbi"><svg class="i s14" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="10"/><circle cx="12" cy="10" r="3"/><path d="M7 20.662V19a2 2 0 0 1 2-2h6a2 2 0 0 1 2 2v1.662"/></svg></span><span class="sbi"><svg class="i s14" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3"/><path d="M12 17h.01"/></svg></span>
+</footer></div>
+    </div></div>
+</div></section><section class="frame tall" data-name="s3-same-sentence"><div class="app fix">
+<div class="app">
+  
+<header class="tb">
+  <button class="btn icon on" aria-label="Side panel"><svg class="i " viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M9 3v18"/></svg></button>
+  <span class="title">The Toll Road</span>
+  <span class="sp"></span>
+  <div class="seg"><button class="btn on"><svg class="i " viewBox="0 0 24 24" aria-hidden="true"><path d="M21.174 6.812a1 1 0 0 0-3.986-3.987L3.842 16.174a2 2 0 0 0-.5.83l-1.321 4.352a.5.5 0 0 0 .623.622l4.353-1.32a2 2 0 0 0 .83-.497z"/></svg>Edit</button><button class="btn"><svg class="i " viewBox="0 0 24 24" aria-hidden="true"><path d="M12 7v14"/><path d="M3 18a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1h5a4 4 0 0 1 4 4 4 4 0 0 1 4-4h5a1 1 0 0 1 1 1v13a1 1 0 0 1-1 1h-6a3 3 0 0 0-3 3 3 3 0 0 0-3-3z"/></svg>Read</button></div>
+  <button class="btn"><svg class="i " viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7V5a2 2 0 0 1 2-2h2"/><path d="M17 3h2a2 2 0 0 1 2 2v2"/><path d="M21 17v2a2 2 0 0 1-2 2h-2"/><path d="M7 21H5a2 2 0 0 1-2-2v-2"/></svg>Focus</button>
+  <span class="vsep"></span>
+  <button class="btn"><svg class="i " viewBox="0 0 24 24" aria-hidden="true"><path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z"/></svg>Setup</button>
+  <button class="btn"><svg class="i " viewBox="0 0 24 24" aria-hidden="true"><path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"/><path d="M6 9V3a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v6"/><rect x="6" y="14" width="12" height="8" rx="1"/></svg>Publish</button>
+</header>
+  
+  <div class="main">
+<aside class="side">
+  <nav class="tabs"><span class="tab on"><svg class="i " viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12h.01"/><path d="M3 18h.01"/><path d="M3 6h.01"/><path d="M8 12h13"/><path d="M8 18h13"/><path d="M8 6h13"/></svg>Contents</span><span class="tab"><svg class="i " viewBox="0 0 24 24" aria-hidden="true"><path d="M20 7h-3a2 2 0 0 1-2-2V2"/><path d="M9 18a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h7l4 4v10a2 2 0 0 1-2 2Z"/><path d="M3 7.6v12.8A1.6 1.6 0 0 0 4.6 22h9.8"/></svg>Files</span><span class="tab"><svg class="i " viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="9" cy="9" r="2"/><path d="m21 15-3.086-3.086a2 2 0 0 0-2.828 0L6 21"/></svg>Media</span></nav>
+  <div class="toc"><div class="row">The Ferry</div><div class="row sel">The Toll House</div><div class="row">Hollow Hill</div><div class="row">Low Water</div><div class="row">The Second Lantern</div><div class="row">Chapter Six</div></div>
+</aside><div class="work">
+<div class="ed">
+  
+<div class="edtb">
+  <span class="eb"><svg class="i s15" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="m9 12 2 2 4-4"/></svg></span><span class="esep"></span>
+  <span class="eb"><svg class="i s15" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 12h9a4 4 0 0 1 0 8H7a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1h7a4 4 0 0 1 0 8"/></svg></span><span class="eb"><svg class="i s15" viewBox="0 0 24 24" aria-hidden="true"><line x1="19" x2="10" y1="4" y2="4"/><line x1="14" x2="5" y1="20" y2="20"/><line x1="15" x2="9" y1="4" y2="20"/></svg></span><span class="eb"><svg class="i s15" viewBox="0 0 24 24" aria-hidden="true"><path d="M16 4H9a3 3 0 0 0-2.83 4"/><path d="M14 12a4 4 0 0 1 0 8H6"/><line x1="4" x2="20" y1="12" y2="12"/></svg></span><span class="eb"><svg class="i s15" viewBox="0 0 24 24" aria-hidden="true"><path d="m16 18 6-6-6-6"/><path d="m8 6-6 6 6 6"/></svg></span><span class="eb"><svg class="i s15" viewBox="0 0 24 24" aria-hidden="true"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/></svg></span><span class="esep"></span>
+  <span class="eb"><svg class="i s15" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12h.01"/><path d="M3 18h.01"/><path d="M3 6h.01"/><path d="M8 12h13"/><path d="M8 18h13"/><path d="M8 6h13"/></svg></span><span class="eb txt">H<svg class="i s12" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></span><span class="esep"></span>
+  <span class="eb txt"><svg class="i s15" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14"/><path d="M12 5v14"/></svg><svg class="i s12" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></span>
+  <span class="sp"></span>
+  <span class="eb on" title="Replaced"><svg class="i s15" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/><path d="M12 7v5l4 2"/></svg></span>
+</div>
+  <div class="code"><div class="ln"><span class="no">1</span><span class="tx"><span class="md">#</span> <span class="hd">The Toll House</span></span></div><div class="ln"><span class="no">2</span><span class="tx">&nbsp;</span></div><div class="ln"><span class="no">3</span><span class="tx">The toll house stood where the old road met the river, a squat stone hut with a lamp that never seemed to go out.</span></div><div class="ln"><span class="no">4</span><span class="tx">&nbsp;</span></div><div class="ln"><span class="no"><span class="gm"><svg class="i s12" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/><path d="M12 7v5l4 2"/></svg></span>5</span><span class="tx">The bridge was out, so the ferry was the only way across. <span class="hl sel">The toll keeper asked for two coins and a secret.</span> Nobody had ever paid it.</span></div><div class="ln"><span class="no">6</span><span class="tx">&nbsp;</span></div><div class="ln"><span class="no">7</span><span class="tx">Mara turned out her pockets on the counter. The keeper watched her hands, not the coins.</span></div><div class="ln"><span class="no">8</span><span class="tx">&nbsp;</span></div><div class="ln"><span class="no"><span class="gm"><svg class="i s12" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/><path d="M12 7v5l4 2"/></svg></span>9</span><span class="tx"><span class="hl">Outside, the road bent north toward the high hills.</span></span></div><div class="ln"><span class="no">10</span><span class="tx">&nbsp;</span></div><div class="ln"><span class="no"><span class="gm"><svg class="i s12" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/><path d="M12 7v5l4 2"/></svg></span>11</span><span class="tx"><span class="hl"><span class="md">![</span>The road from the toll house<span class="md">](</span><span class="lk">map.png</span><span class="md">)</span></span></span></div><div class="ln"><span class="no">12</span><span class="tx">&nbsp;</span></div><div class="ln"><span class="no">13</span><span class="tx">She did not look back at the toll house until the first bend, and by then the lamp was out.</span></div></div>
+</div><div class="pane "><div class="phead"><span class="pt">Replaced</span><span class="chip">The Toll House<svg class="i s12" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></span><span class="chip">Everyone<svg class="i s12" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></span><span class="sp"></span><span class="pb"><svg class="i s15" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg></span><span class="pb" aria-label="Close"><svg class="i s15" viewBox="0 0 24 24" aria-hidden="true"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg></span></div><div class="plist"><div class="ri sel"><div class="meta">Yours, replaced by Grace at 10:12</div><button class="btn sm "><svg class="i s14" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 14 4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 5.5 5.5a5.5 5.5 0 0 1-5.5 5.5H11"/></svg>Switch back</button><div class="w">The toll keeper asked for <span class="df">three silver coins and a story</span>.</div></div><div class="ri"><div class="meta">Grace’s, replaced by yours at 10:20</div><button class="btn sm "><svg class="i s14" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 14 4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 5.5 5.5a5.5 5.5 0 0 1-5.5 5.5H11"/></svg>Switch back</button><div class="w">Outside, the road bent <span class="df">east toward the marsh</span>.</div></div><div class="ri pic"><div class="meta">Your map, replaced by Grace’s at 10:12</div><button class="btn sm "><svg class="i s14" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 14 4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 5.5 5.5a5.5 5.5 0 0 1-5.5 5.5H11"/></svg>Switch back</button><div class="pics">
+      <figure><svg class="map" width="200" height="125" viewBox="0 0 240 150" aria-hidden="true"><use href="#map-yours"/></svg><figcaption>Yours</figcaption></figure>
+      <figure class="now"><svg class="map" width="128" height="80" viewBox="0 0 240 150" aria-hidden="true"><use href="#map-grace"/></svg><figcaption>Now</figcaption></figure>
+    </div></div><div class="more"><button class="lnk">Show 14 earlier</button></div></div></div></div></div>
+  
+<footer class="sb">
+  <span class="sbi"><svg class="i s14" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z"/></svg></span>
+  <span class="sbi lbl"><svg class="i s14" viewBox="0 0 24 24" aria-hidden="true"><rect x="8" y="8" width="14" height="14" rx="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/></svg>Main draft<svg class="i s12" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></span>
+  <span class="sbi lbl "><svg class="i s14" viewBox="0 0 24 24" aria-hidden="true"><path d="m17 15-5.5 5.5L9 18"/><path d="M5 17.743A7 7 0 1 1 15.71 10h1.79a4.5 4.5 0 0 1 1.5 8.742"/></svg>Saved</span>
+  
+  <span class="sp"></span>
+  <span class="sbi"><svg class="i s14" viewBox="0 0 24 24" aria-hidden="true"><path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"/><circle cx="12" cy="12" r="3"/></svg></span><span class="sbi"><svg class="i s14" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="10"/><circle cx="12" cy="10" r="3"/><path d="M7 20.662V19a2 2 0 0 1 2-2h6a2 2 0 0 1 2 2v1.662"/></svg></span><span class="sbi"><svg class="i s14" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3"/><path d="M12 17h.01"/></svg></span>
+</footer>
+  
+</div></div><div class="strip">
+  <div class="shot"><div class="cap">What appeared a moment earlier, over the editor</div>
+    <div class="box" style="width:704px;height:112px">
+      <div class="toast" style="right:12px;bottom:40px;width:680px"><div class="tt">Grace’s newer wording replaced yours in The Toll House.</div><div class="ta"><button class="btn sm ">Show</button><button class="btn sm "><svg class="i s14" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 14 4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 5.5 5.5a5.5 5.5 0 0 1-5.5 5.5H11"/></svg>Switch back</button></div><span class="pb tx"><svg class="i s14" viewBox="0 0 24 24" aria-hidden="true"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg></span></div>
+      <div class="sbcrop">
+<footer class="sb">
+  <span class="sbi"><svg class="i s14" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z"/></svg></span>
+  <span class="sbi lbl"><svg class="i s14" viewBox="0 0 24 24" aria-hidden="true"><rect x="8" y="8" width="14" height="14" rx="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/></svg>Main draft<svg class="i s12" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></span>
+  <span class="sbi lbl "><svg class="i s14" viewBox="0 0 24 24" aria-hidden="true"><path d="m17 15-5.5 5.5L9 18"/><path d="M5 17.743A7 7 0 1 1 15.71 10h1.79a4.5 4.5 0 0 1 1.5 8.742"/></svg>Saved</span>
+  
+  <span class="sp"></span>
+  <span class="sbi"><svg class="i s14" viewBox="0 0 24 24" aria-hidden="true"><path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"/><circle cx="12" cy="12" r="3"/></svg></span><span class="sbi"><svg class="i s14" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="10"/><circle cx="12" cy="10" r="3"/><path d="M7 20.662V19a2 2 0 0 1 2-2h6a2 2 0 0 1 2 2v1.662"/></svg></span><span class="sbi"><svg class="i s14" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3"/><path d="M12 17h.01"/></svg></span>
+</footer></div>
+    </div></div>
+  <div class="shot"><div class="cap">After Switch back on the first one</div>
+    <div class="box" style="width:480px;height:112px;padding:6px 0"><div class="ri done"><div class="meta"><span class="ok"><svg class="i s14" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg></span>Switched back to yours</div><button class="btn sm "><svg class="i s14" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 14 4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 5.5 5.5a5.5 5.5 0 0 1-5.5 5.5H11"/></svg>Undo</button><div class="w">The toll keeper asked for three silver coins and a story.</div></div></div></div>
+</div>
+</div></section><section class="frame " data-name="s4-forty">
+<div class="app">
+  
+<header class="tb">
+  <button class="btn icon on" aria-label="Side panel"><svg class="i " viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M9 3v18"/></svg></button>
+  <span class="title">The Toll Road</span>
+  <span class="sp"></span>
+  <div class="seg"><button class="btn on"><svg class="i " viewBox="0 0 24 24" aria-hidden="true"><path d="M21.174 6.812a1 1 0 0 0-3.986-3.987L3.842 16.174a2 2 0 0 0-.5.83l-1.321 4.352a.5.5 0 0 0 .623.622l4.353-1.32a2 2 0 0 0 .83-.497z"/></svg>Edit</button><button class="btn"><svg class="i " viewBox="0 0 24 24" aria-hidden="true"><path d="M12 7v14"/><path d="M3 18a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1h5a4 4 0 0 1 4 4 4 4 0 0 1 4-4h5a1 1 0 0 1 1 1v13a1 1 0 0 1-1 1h-6a3 3 0 0 0-3 3 3 3 0 0 0-3-3z"/></svg>Read</button></div>
+  <button class="btn"><svg class="i " viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7V5a2 2 0 0 1 2-2h2"/><path d="M17 3h2a2 2 0 0 1 2 2v2"/><path d="M21 17v2a2 2 0 0 1-2 2h-2"/><path d="M7 21H5a2 2 0 0 1-2-2v-2"/></svg>Focus</button>
+  <span class="vsep"></span>
+  <button class="btn"><svg class="i " viewBox="0 0 24 24" aria-hidden="true"><path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z"/></svg>Setup</button>
+  <button class="btn"><svg class="i " viewBox="0 0 24 24" aria-hidden="true"><path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"/><path d="M6 9V3a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v6"/><rect x="6" y="14" width="12" height="8" rx="1"/></svg>Publish</button>
+</header>
+  
+  <div class="main">
+<aside class="side">
+  <nav class="tabs"><span class="tab on"><svg class="i " viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12h.01"/><path d="M3 18h.01"/><path d="M3 6h.01"/><path d="M8 12h13"/><path d="M8 18h13"/><path d="M8 6h13"/></svg>Contents</span><span class="tab"><svg class="i " viewBox="0 0 24 24" aria-hidden="true"><path d="M20 7h-3a2 2 0 0 1-2-2V2"/><path d="M9 18a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h7l4 4v10a2 2 0 0 1-2 2Z"/><path d="M3 7.6v12.8A1.6 1.6 0 0 0 4.6 22h9.8"/></svg>Files</span><span class="tab"><svg class="i " viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="9" cy="9" r="2"/><path d="m21 15-3.086-3.086a2 2 0 0 0-2.828 0L6 21"/></svg>Media</span></nav>
+  <div class="toc"><div class="row">The Ferry</div><div class="row">The Toll House</div><div class="row sel">Hollow Hill</div><div class="row">Low Water</div><div class="row">The Second Lantern</div><div class="row">Chapter Six</div></div>
+</aside><div class="work">
+<div class="ed">
+  
+<div class="edtb">
+  <span class="eb"><svg class="i s15" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="m9 12 2 2 4-4"/></svg></span><span class="esep"></span>
+  <span class="eb"><svg class="i s15" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 12h9a4 4 0 0 1 0 8H7a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1h7a4 4 0 0 1 0 8"/></svg></span><span class="eb"><svg class="i s15" viewBox="0 0 24 24" aria-hidden="true"><line x1="19" x2="10" y1="4" y2="4"/><line x1="14" x2="5" y1="20" y2="20"/><line x1="15" x2="9" y1="4" y2="20"/></svg></span><span class="eb"><svg class="i s15" viewBox="0 0 24 24" aria-hidden="true"><path d="M16 4H9a3 3 0 0 0-2.83 4"/><path d="M14 12a4 4 0 0 1 0 8H6"/><line x1="4" x2="20" y1="12" y2="12"/></svg></span><span class="eb"><svg class="i s15" viewBox="0 0 24 24" aria-hidden="true"><path d="m16 18 6-6-6-6"/><path d="m8 6-6 6 6 6"/></svg></span><span class="eb"><svg class="i s15" viewBox="0 0 24 24" aria-hidden="true"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/></svg></span><span class="esep"></span>
+  <span class="eb"><svg class="i s15" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12h.01"/><path d="M3 18h.01"/><path d="M3 6h.01"/><path d="M8 12h13"/><path d="M8 18h13"/><path d="M8 6h13"/></svg></span><span class="eb txt">H<svg class="i s12" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></span><span class="esep"></span>
+  <span class="eb txt"><svg class="i s15" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14"/><path d="M12 5v14"/></svg><svg class="i s12" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></span>
+  <span class="sp"></span>
+  <span class="eb on" title="Replaced"><svg class="i s15" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/><path d="M12 7v5l4 2"/></svg></span>
+</div>
+  <div class="code"><div class="ln"><span class="no">1</span><span class="tx"><span class="md">#</span> <span class="hd">Hollow Hill</span></span></div><div class="ln"><span class="no">2</span><span class="tx">&nbsp;</span></div><div class="ln"><span class="no"><span class="gm"><svg class="i s12" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/><path d="M12 7v5l4 2"/></svg></span>3</span><span class="tx"><span class="hl sel">The hill was hollow, everyone knew that much; that it was occupied, nobody said.</span></span></div><div class="ln"><span class="no">4</span><span class="tx">&nbsp;</span></div><div class="ln"><span class="no"><span class="gm"><svg class="i s12" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/><path d="M12 7v5l4 2"/></svg></span>5</span><span class="tx"><span class="hl">A door had been cut into the north face, low and round, like an open mouth.</span> Grass grew over the lintel.</span></div><div class="ln"><span class="no">6</span><span class="tx">&nbsp;</span></div><div class="ln"><span class="no"><span class="gm"><svg class="i s12" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/><path d="M12 7v5l4 2"/></svg></span>7</span><span class="tx"><span class="hl">Mara counted the steps down: forty, then forty-one, then she stopped counting.</span></span></div><div class="ln"><span class="no">8</span><span class="tx">&nbsp;</span></div><div class="ln"><span class="no">9</span><span class="tx">At the bottom the air was warm and smelled of tallow, as if someone had only just blown out a candle.</span></div><div class="ln"><span class="no">10</span><span class="tx">&nbsp;</span></div><div class="ln"><span class="no"><span class="gm"><svg class="i s12" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/><path d="M12 7v5l4 2"/></svg></span>11</span><span class="tx"><span class="hl">The keeper’s brother lived here,</span> the toll keeper had said, and had not said anything else.</span></div></div>
+</div><div class="pane "><div class="phead"><span class="pt">Replaced</span><span class="chip">Whole book<svg class="i s12" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></span><span class="chip">Everyone<svg class="i s12" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></span><span class="sp"></span><span class="pb"><svg class="i s15" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg></span><span class="pb" aria-label="Close"><svg class="i s15" viewBox="0 0 24 24" aria-hidden="true"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg></span></div><div class="plist"><div class="gh"><span>Hollow Hill</span><span class="n">11</span><span class="sp"></span><button class="lnk">Switch back all 11</button></div><div class="ri sel"><div class="meta">Yours, replaced by Grace at 9:58</div><button class="btn sm "><svg class="i s14" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 14 4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 5.5 5.5a5.5 5.5 0 0 1-5.5 5.5H11"/></svg>Switch back</button><div class="w">The hill was hollow, <span class="df">which everyone knew, and occupied, which nobody liked to mention</span>.</div></div><div class="ri"><div class="meta">Yours, replaced by Grace at 9:58</div><button class="btn sm "><svg class="i s14" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 14 4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 5.5 5.5a5.5 5.5 0 0 1-5.5 5.5H11"/></svg>Switch back</button><div class="w">A door had been cut into the north face, low and round, like <span class="df">a</span> mouth.</div></div><div class="ri"><div class="meta">Grace’s, replaced by yours at 10:31</div><button class="btn sm "><svg class="i s14" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 14 4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 5.5 5.5a5.5 5.5 0 0 1-5.5 5.5H11"/></svg>Switch back</button><div class="w">Mara counted the steps down: forty, then forty-one<span class="df">.</span></div></div><div class="ri"><div class="meta">Yours, replaced by Grace at 9:58</div><button class="btn sm "><svg class="i s14" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 14 4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 5.5 5.5a5.5 5.5 0 0 1-5.5 5.5H11"/></svg>Switch back</button><div class="w"><span class="df">Her uncle</span> lived here, the toll keeper had said.</div></div><div class="more in"><button class="lnk">Show 7 more in Hollow Hill</button></div><div class="gh"><span>Low Water</span><span class="n">9</span><span class="sp"></span><button class="lnk">Switch back all 9</button></div><div class="ri"><div class="meta">Yours, replaced by Grace at 10:04</div><button class="btn sm "><svg class="i s14" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 14 4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 5.5 5.5a5.5 5.5 0 0 1-5.5 5.5H11"/></svg>Switch back</button><div class="w">The river had gone down in the night, and the stones of the old ford showed <span class="df">like teeth</span>.</div></div><div class="ri"><div class="meta">Yours, replaced by Grace at 10:04</div><button class="btn sm "><svg class="i s14" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 14 4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 5.5 5.5a5.5 5.5 0 0 1-5.5 5.5H11"/></svg>Switch back</button><div class="w"><span class="df">Nobody</span> crossed at the ford any more, not since the flood.</div></div><div class="more in"><button class="lnk">Show 7 more in Low Water</button></div><div class="gh"><span>The Second Lantern</span><span class="n">12</span><span class="sp"></span><button class="lnk">Switch back all 12</button></div><div class="gh"><span>The Toll House</span><span class="n">3</span><span class="sp"></span><button class="lnk">Switch back all 3</button></div><div class="gh"><span>Chapter Six</span><span class="n">5</span><span class="sp"></span><button class="lnk">Switch back all 5</button></div></div></div></div></div>
+  
+<footer class="sb">
+  <span class="sbi"><svg class="i s14" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z"/></svg></span>
+  <span class="sbi lbl"><svg class="i s14" viewBox="0 0 24 24" aria-hidden="true"><rect x="8" y="8" width="14" height="14" rx="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/></svg>Main draft<svg class="i s12" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></span>
+  <span class="sbi lbl "><svg class="i s14" viewBox="0 0 24 24" aria-hidden="true"><path d="m17 15-5.5 5.5L9 18"/><path d="M5 17.743A7 7 0 1 1 15.71 10h1.79a4.5 4.5 0 0 1 1.5 8.742"/></svg>Saved</span>
+  
+  <span class="sp"></span>
+  <span class="sbi"><svg class="i s14" viewBox="0 0 24 24" aria-hidden="true"><path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"/><circle cx="12" cy="12" r="3"/></svg></span><span class="sbi"><svg class="i s14" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="10"/><circle cx="12" cy="10" r="3"/><path d="M7 20.662V19a2 2 0 0 1 2-2h6a2 2 0 0 1 2 2v1.662"/></svg></span><span class="sbi"><svg class="i s14" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3"/><path d="M12 17h.01"/></svg></span>
+</footer>
+  
+</div></section><section class="frame tall2" data-name="s5-drafts"><div class="app fix">
+<div class="app">
+  
+<header class="tb">
+  <button class="btn icon on" aria-label="Side panel"><svg class="i " viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M9 3v18"/></svg></button>
+  <span class="title">The Toll Road</span>
+  <span class="sp"></span>
+  <div class="seg"><button class="btn on"><svg class="i " viewBox="0 0 24 24" aria-hidden="true"><path d="M21.174 6.812a1 1 0 0 0-3.986-3.987L3.842 16.174a2 2 0 0 0-.5.83l-1.321 4.352a.5.5 0 0 0 .623.622l4.353-1.32a2 2 0 0 0 .83-.497z"/></svg>Edit</button><button class="btn"><svg class="i " viewBox="0 0 24 24" aria-hidden="true"><path d="M12 7v14"/><path d="M3 18a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1h5a4 4 0 0 1 4 4 4 4 0 0 1 4-4h5a1 1 0 0 1 1 1v13a1 1 0 0 1-1 1h-6a3 3 0 0 0-3 3 3 3 0 0 0-3-3z"/></svg>Read</button></div>
+  <button class="btn"><svg class="i " viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7V5a2 2 0 0 1 2-2h2"/><path d="M17 3h2a2 2 0 0 1 2 2v2"/><path d="M21 17v2a2 2 0 0 1-2 2h-2"/><path d="M7 21H5a2 2 0 0 1-2-2v-2"/></svg>Focus</button>
+  <span class="vsep"></span>
+  <button class="btn"><svg class="i " viewBox="0 0 24 24" aria-hidden="true"><path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z"/></svg>Setup</button>
+  <button class="btn"><svg class="i " viewBox="0 0 24 24" aria-hidden="true"><path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"/><path d="M6 9V3a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v6"/><rect x="6" y="14" width="12" height="8" rx="1"/></svg>Publish</button>
+</header>
+  
+  <div class="main">
+<aside class="side">
+  <nav class="tabs"><span class="tab on"><svg class="i " viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12h.01"/><path d="M3 18h.01"/><path d="M3 6h.01"/><path d="M8 12h13"/><path d="M8 18h13"/><path d="M8 6h13"/></svg>Contents</span><span class="tab"><svg class="i " viewBox="0 0 24 24" aria-hidden="true"><path d="M20 7h-3a2 2 0 0 1-2-2V2"/><path d="M9 18a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h7l4 4v10a2 2 0 0 1-2 2Z"/><path d="M3 7.6v12.8A1.6 1.6 0 0 0 4.6 22h9.8"/></svg>Files</span><span class="tab"><svg class="i " viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="9" cy="9" r="2"/><path d="m21 15-3.086-3.086a2 2 0 0 0-2.828 0L6 21"/></svg>Media</span></nav>
+  <div class="toc"><div class="row">The Ferry</div><div class="row">The Toll House</div><div class="row">Hollow Hill</div><div class="row">Low Water</div><div class="row">The Second Lantern</div><div class="row sel">Chapter Six</div></div>
+</aside><div class="work">
+<div class="ed">
+  
+<div class="edtb">
+  <span class="eb"><svg class="i s15" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="m9 12 2 2 4-4"/></svg></span><span class="esep"></span>
+  <span class="eb"><svg class="i s15" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 12h9a4 4 0 0 1 0 8H7a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1h7a4 4 0 0 1 0 8"/></svg></span><span class="eb"><svg class="i s15" viewBox="0 0 24 24" aria-hidden="true"><line x1="19" x2="10" y1="4" y2="4"/><line x1="14" x2="5" y1="20" y2="20"/><line x1="15" x2="9" y1="4" y2="20"/></svg></span><span class="eb"><svg class="i s15" viewBox="0 0 24 24" aria-hidden="true"><path d="M16 4H9a3 3 0 0 0-2.83 4"/><path d="M14 12a4 4 0 0 1 0 8H6"/><line x1="4" x2="20" y1="12" y2="12"/></svg></span><span class="eb"><svg class="i s15" viewBox="0 0 24 24" aria-hidden="true"><path d="m16 18 6-6-6-6"/><path d="m8 6-6 6 6 6"/></svg></span><span class="eb"><svg class="i s15" viewBox="0 0 24 24" aria-hidden="true"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/></svg></span><span class="esep"></span>
+  <span class="eb"><svg class="i s15" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12h.01"/><path d="M3 18h.01"/><path d="M3 6h.01"/><path d="M8 12h13"/><path d="M8 18h13"/><path d="M8 6h13"/></svg></span><span class="eb txt">H<svg class="i s12" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></span><span class="esep"></span>
+  <span class="eb txt"><svg class="i s15" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14"/><path d="M12 5v14"/></svg><svg class="i s12" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></span>
+  <span class="sp"></span>
+  <span class="eb on" title="Replaced"><svg class="i s15" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/><path d="M12 7v5l4 2"/></svg></span>
+</div>
+  <div class="code"><div class="ln"><span class="no">1</span><span class="tx"><span class="md">#</span> <span class="hd">Chapter Six</span></span></div><div class="ln"><span class="no">2</span><span class="tx">&nbsp;</span></div><div class="ln"><span class="no">3</span><span class="tx">The second lantern was heavier than the first, and colder, as if it had been kept somewhere the sun never reached.</span></div><div class="ln"><span class="no">4</span><span class="tx">&nbsp;</span></div><div class="ln"><span class="no"><span class="gm"><svg class="i s12" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/><path d="M12 7v5l4 2"/></svg></span>5</span><span class="tx"><span class="hl sel">Mara left it unlit and walked on by the light of the first.</span></span></div><div class="ln"><span class="no">6</span><span class="tx">&nbsp;</span></div><div class="ln"><span class="no"><span class="gm"><svg class="i s12" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/><path d="M12 7v5l4 2"/></svg></span>7</span><span class="tx">Behind her the toll house lamp went out, and she did not turn to look.</span></div><div class="ln"><span class="no">8</span><span class="tx">&nbsp;</span></div><div class="ln"><span class="no"><span class="gm"><svg class="i s12" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/><path d="M12 7v5l4 2"/></svg></span>9</span><span class="tx"><span class="hl">At the top of the hill the road split three ways, and none of them had a sign.</span></span></div><div class="ln"><span class="no">10</span><span class="tx">&nbsp;</span></div><div class="ln"><span class="no"><span class="gm"><svg class="i s12" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/><path d="M12 7v5l4 2"/></svg></span>11</span><span class="tx">She chose the one that went down to the water.</span></div></div>
+</div><div class="pane "><div class="phead"><span class="pt">Replaced</span><span class="chip">Whole book<svg class="i s12" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></span><span class="chip">Alternate ending<svg class="i s12" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></span><span class="sp"></span><span class="pb"><svg class="i s15" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg></span><span class="pb" aria-label="Close"><svg class="i s15" viewBox="0 0 24 24" aria-hidden="true"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg></span></div><div class="plist"><div class="sum">Brought in from Alternate ending at 11:05</div><div class="gh"><span>Chapter Six</span><span class="n">4</span></div><div class="ri sel"><div class="meta">Main draft’s wording</div><button class="btn sm "><svg class="i s14" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 14 4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 5.5 5.5a5.5 5.5 0 0 1-5.5 5.5H11"/></svg>Switch back</button><div class="w">Mara <span class="df">lit the second lantern</span> and <span class="df">the road went dark behind her</span>.</div></div><div class="ri done"><div class="meta"><span class="ok"><svg class="i s14" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg></span>Switched back to Main draft’s wording</div><button class="btn sm "><svg class="i s14" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 14 4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 5.5 5.5a5.5 5.5 0 0 1-5.5 5.5H11"/></svg>Undo</button><div class="w">Behind her the toll house lamp went out, and she did not turn to look.</div></div><div class="ri"><div class="meta">Main draft’s wording</div><button class="btn sm "><svg class="i s14" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 14 4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 5.5 5.5a5.5 5.5 0 0 1-5.5 5.5H11"/></svg>Switch back</button><div class="w">At the top of the hill the road <span class="df">ran on toward the marsh, as it always had</span>.</div></div><div class="ri done"><div class="meta"><span class="ok"><svg class="i s14" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg></span>Switched back to Main draft’s wording</div><button class="btn sm "><svg class="i s14" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 14 4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 5.5 5.5a5.5 5.5 0 0 1-5.5 5.5H11"/></svg>Undo</button><div class="w">She chose the one that went down to the water.</div></div><div class="gh"><span>The Second Lantern</span><span class="n">2</span></div><div class="ri done"><div class="meta"><span class="ok"><svg class="i s14" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg></span>Switched back to Main draft’s wording</div><button class="btn sm "><svg class="i s14" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 14 4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 5.5 5.5a5.5 5.5 0 0 1-5.5 5.5H11"/></svg>Undo</button><div class="w">There were two lanterns on the wall. Only one of them was lit.</div></div><div class="ri done"><div class="meta"><span class="ok"><svg class="i s14" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg></span>Switched back to Main draft’s wording</div><button class="btn sm "><svg class="i s14" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 14 4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 5.5 5.5a5.5 5.5 0 0 1-5.5 5.5H11"/></svg>Undo</button><div class="w">Mara reached for the second one, and her hand shook.</div></div></div></div></div></div>
+  
+<footer class="sb">
+  <span class="sbi"><svg class="i s14" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z"/></svg></span>
+  <span class="sbi lbl"><svg class="i s14" viewBox="0 0 24 24" aria-hidden="true"><rect x="8" y="8" width="14" height="14" rx="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/></svg>Main draft<svg class="i s12" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></span>
+  <span class="sbi lbl "><svg class="i s14" viewBox="0 0 24 24" aria-hidden="true"><path d="m17 15-5.5 5.5L9 18"/><path d="M5 17.743A7 7 0 1 1 15.71 10h1.79a4.5 4.5 0 0 1 1.5 8.742"/></svg>Saved</span>
+  
+  <span class="sp"></span>
+  <span class="sbi"><svg class="i s14" viewBox="0 0 24 24" aria-hidden="true"><path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"/><circle cx="12" cy="12" r="3"/></svg></span><span class="sbi"><svg class="i s14" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="10"/><circle cx="12" cy="10" r="3"/><path d="M7 20.662V19a2 2 0 0 1 2-2h6a2 2 0 0 1 2 2v1.662"/></svg></span><span class="sbi"><svg class="i s14" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3"/><path d="M12 17h.01"/></svg></span>
+</footer>
+  
+</div></div><div class="strip">
+  <div class="shot"><div class="cap">Writing the rewrite</div>
+    <div class="box" style="width:340px;height:64px"><div class="sbcrop">
+<footer class="sb">
+  <span class="sbi"><svg class="i s14" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z"/></svg></span>
+  <span class="sbi lbl warn"><svg class="i s14" viewBox="0 0 24 24" aria-hidden="true"><rect x="8" y="8" width="14" height="14" rx="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/></svg>Alternate ending<svg class="i s12" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></span>
+  <span class="sbi lbl "><svg class="i s14" viewBox="0 0 24 24" aria-hidden="true"><path d="m17 15-5.5 5.5L9 18"/><path d="M5 17.743A7 7 0 1 1 15.71 10h1.79a4.5 4.5 0 0 1 1.5 8.742"/></svg>Saved</span>
+  
+  <span class="sp"></span>
+  <span class="sbi"><svg class="i s14" viewBox="0 0 24 24" aria-hidden="true"><path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"/><circle cx="12" cy="12" r="3"/></svg></span><span class="sbi"><svg class="i s14" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="10"/><circle cx="12" cy="10" r="3"/><path d="M7 20.662V19a2 2 0 0 1 2-2h6a2 2 0 0 1 2 2v1.662"/></svg></span><span class="sbi"><svg class="i s14" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3"/><path d="M12 17h.01"/></svg></span>
+</footer></div></div></div>
+  <div class="shot"><div class="cap">Back on Main draft, from the draft menu</div>
+    <div class="box" style="width:340px;height:250px"><div class="menu" style="left:34px;bottom:34px;width:300px">
+  <div class="mi"><svg class="i s14" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg><span>Main draft</span></div>
+  <div class="mi"><span class="ck"></span><span>Alternate ending</span></div>
+  <div class="mi"><span class="ck"></span><span>Second edition</span></div>
+  <div class="msep"></div>
+  <div class="mi"><span class="ck"></span><span>New draft…</span></div>
+  <div class="mi hot"><span class="ck"></span><span>Bring in Alternate ending</span></div>
+</div><div class="sbcrop">
+<footer class="sb">
+  <span class="sbi"><svg class="i s14" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z"/></svg></span>
+  <span class="sbi lbl"><svg class="i s14" viewBox="0 0 24 24" aria-hidden="true"><rect x="8" y="8" width="14" height="14" rx="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/></svg>Main draft<svg class="i s12" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></span>
+  <span class="sbi lbl "><svg class="i s14" viewBox="0 0 24 24" aria-hidden="true"><path d="m17 15-5.5 5.5L9 18"/><path d="M5 17.743A7 7 0 1 1 15.71 10h1.79a4.5 4.5 0 0 1 1.5 8.742"/></svg>Saved</span>
+  
+  <span class="sp"></span>
+  <span class="sbi"><svg class="i s14" viewBox="0 0 24 24" aria-hidden="true"><path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"/><circle cx="12" cy="12" r="3"/></svg></span><span class="sbi"><svg class="i s14" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="10"/><circle cx="12" cy="10" r="3"/><path d="M7 20.662V19a2 2 0 0 1 2-2h6a2 2 0 0 1 2 2v1.662"/></svg></span><span class="sbi"><svg class="i s14" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3"/><path d="M12 17h.01"/></svg></span>
+</footer></div></div></div>
+  <div class="shot"><div class="cap">Then</div>
+    <div class="box" style="width:480px;height:112px"><div class="toast" style="right:12px;bottom:40px;width:456px"><div class="tt">Alternate ending brought in. It replaced 6 places.</div><div class="ta"><button class="btn sm ">Show</button></div><span class="pb tx"><svg class="i s14" viewBox="0 0 24 24" aria-hidden="true"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg></span></div><div class="sbcrop">
+<footer class="sb">
+  <span class="sbi"><svg class="i s14" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z"/></svg></span>
+  <span class="sbi lbl"><svg class="i s14" viewBox="0 0 24 24" aria-hidden="true"><rect x="8" y="8" width="14" height="14" rx="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/></svg>Main draft<svg class="i s12" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></span>
+  <span class="sbi lbl "><svg class="i s14" viewBox="0 0 24 24" aria-hidden="true"><path d="m17 15-5.5 5.5L9 18"/><path d="M5 17.743A7 7 0 1 1 15.71 10h1.79a4.5 4.5 0 0 1 1.5 8.742"/></svg>Saved</span>
+  
+  <span class="sp"></span>
+  <span class="sbi"><svg class="i s14" viewBox="0 0 24 24" aria-hidden="true"><path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"/><circle cx="12" cy="12" r="3"/></svg></span><span class="sbi"><svg class="i s14" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="10"/><circle cx="12" cy="10" r="3"/><path d="M7 20.662V19a2 2 0 0 1 2-2h6a2 2 0 0 1 2 2v1.662"/></svg></span><span class="sbi"><svg class="i s14" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3"/><path d="M12 17h.01"/></svg></span>
+</footer></div></div></div>
+</div></section><section class="frame " data-name="s6-editor-pass">
+<div class="app">
+  
+<header class="tb">
+  <button class="btn icon on" aria-label="Side panel"><svg class="i " viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M9 3v18"/></svg></button>
+  <span class="title">The Toll Road</span>
+  <span class="sp"></span>
+  <div class="seg"><button class="btn on"><svg class="i " viewBox="0 0 24 24" aria-hidden="true"><path d="M21.174 6.812a1 1 0 0 0-3.986-3.987L3.842 16.174a2 2 0 0 0-.5.83l-1.321 4.352a.5.5 0 0 0 .623.622l4.353-1.32a2 2 0 0 0 .83-.497z"/></svg>Edit</button><button class="btn"><svg class="i " viewBox="0 0 24 24" aria-hidden="true"><path d="M12 7v14"/><path d="M3 18a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1h5a4 4 0 0 1 4 4 4 4 0 0 1 4-4h5a1 1 0 0 1 1 1v13a1 1 0 0 1-1 1h-6a3 3 0 0 0-3 3 3 3 0 0 0-3-3z"/></svg>Read</button></div>
+  <button class="btn"><svg class="i " viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7V5a2 2 0 0 1 2-2h2"/><path d="M17 3h2a2 2 0 0 1 2 2v2"/><path d="M21 17v2a2 2 0 0 1-2 2h-2"/><path d="M7 21H5a2 2 0 0 1-2-2v-2"/></svg>Focus</button>
+  <span class="vsep"></span>
+  <button class="btn"><svg class="i " viewBox="0 0 24 24" aria-hidden="true"><path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z"/></svg>Setup</button>
+  <button class="btn"><svg class="i " viewBox="0 0 24 24" aria-hidden="true"><path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"/><path d="M6 9V3a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v6"/><rect x="6" y="14" width="12" height="8" rx="1"/></svg>Publish</button>
+</header>
+  
+  <div class="main">
+<aside class="side">
+  <nav class="tabs"><span class="tab on"><svg class="i " viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12h.01"/><path d="M3 18h.01"/><path d="M3 6h.01"/><path d="M8 12h13"/><path d="M8 18h13"/><path d="M8 6h13"/></svg>Contents</span><span class="tab"><svg class="i " viewBox="0 0 24 24" aria-hidden="true"><path d="M20 7h-3a2 2 0 0 1-2-2V2"/><path d="M9 18a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h7l4 4v10a2 2 0 0 1-2 2Z"/><path d="M3 7.6v12.8A1.6 1.6 0 0 0 4.6 22h9.8"/></svg>Files</span><span class="tab"><svg class="i " viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="9" cy="9" r="2"/><path d="m21 15-3.086-3.086a2 2 0 0 0-2.828 0L6 21"/></svg>Media</span></nav>
+  <div class="toc"><div class="row sel">The Ferry</div><div class="row">The Toll House</div><div class="row">Hollow Hill</div><div class="row">Low Water</div><div class="row">The Second Lantern</div><div class="row">Chapter Six</div><div class="row">Chapter Seven</div><div class="row">Chapter Eight</div><div class="row">Chapter Nine</div><div class="row">Chapter Ten</div><div class="row">Chapter Eleven</div><div class="row">Chapter Twelve</div></div>
+</aside><div class="work">
+<div class="ed">
+  
+<div class="edtb">
+  <span class="eb"><svg class="i s15" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="m9 12 2 2 4-4"/></svg></span><span class="esep"></span>
+  <span class="eb"><svg class="i s15" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 12h9a4 4 0 0 1 0 8H7a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1h7a4 4 0 0 1 0 8"/></svg></span><span class="eb"><svg class="i s15" viewBox="0 0 24 24" aria-hidden="true"><line x1="19" x2="10" y1="4" y2="4"/><line x1="14" x2="5" y1="20" y2="20"/><line x1="15" x2="9" y1="4" y2="20"/></svg></span><span class="eb"><svg class="i s15" viewBox="0 0 24 24" aria-hidden="true"><path d="M16 4H9a3 3 0 0 0-2.83 4"/><path d="M14 12a4 4 0 0 1 0 8H6"/><line x1="4" x2="20" y1="12" y2="12"/></svg></span><span class="eb"><svg class="i s15" viewBox="0 0 24 24" aria-hidden="true"><path d="m16 18 6-6-6-6"/><path d="m8 6-6 6 6 6"/></svg></span><span class="eb"><svg class="i s15" viewBox="0 0 24 24" aria-hidden="true"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/></svg></span><span class="esep"></span>
+  <span class="eb"><svg class="i s15" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12h.01"/><path d="M3 18h.01"/><path d="M3 6h.01"/><path d="M8 12h13"/><path d="M8 18h13"/><path d="M8 6h13"/></svg></span><span class="eb txt">H<svg class="i s12" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></span><span class="esep"></span>
+  <span class="eb txt"><svg class="i s15" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14"/><path d="M12 5v14"/></svg><svg class="i s12" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></span>
+  <span class="sp"></span>
+  <span class="eb on" title="Replaced"><svg class="i s15" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/><path d="M12 7v5l4 2"/></svg></span>
+</div>
+  <div class="code"><div class="ln"><span class="no">1</span><span class="tx"><span class="md">#</span> <span class="hd">The Ferry</span></span></div><div class="ln"><span class="no">2</span><span class="tx">&nbsp;</span></div><div class="ln"><span class="no"><span class="gm"><svg class="i s12" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/><path d="M12 7v5l4 2"/></svg></span>3</span><span class="tx">The ferry left an hour before dawn<span class="hl">;</span> nobody on it spoke. The river was high from three days of rain, brown and quick, and the ferryman kept his eyes on the far bank as if it might leave without him.</span></div><div class="ln"><span class="no">4</span><span class="tx">&nbsp;</span></div><div class="ln"><span class="no"><span class="gm"><svg class="i s12" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/><path d="M12 7v5l4 2"/></svg></span>5</span><span class="tx">Mara kept <span class="hl sel">the</span> lantern under her coat. It was <span class="hl sel">unlit. She</span> had promised her mother it would stay <span class="hl sel">so</span> until the toll house.</span></div><div class="ln"><span class="no">6</span><span class="tx">&nbsp;</span></div><div class="ln"><span class="no">7</span><span class="tx">Halfway across, a man in a grey hat asked where she was going. “North,” she said, which was true, and not an answer.</span></div><div class="ln"><span class="no">8</span><span class="tx">&nbsp;</span></div><div class="ln"><span class="no"><span class="gm"><svg class="i s12" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/><path d="M12 7v5l4 2"/></svg></span>9</span><span class="tx">The ferryman laughed<span class="hl">,</span> the only sound anyone made <span class="hl">before</span> the hull scraped stone.</span></div></div>
+</div><div class="pane "><div class="phead"><span class="pt">Replaced</span><span class="chip">Whole book<svg class="i s12" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></span><span class="chip">Sam Reyes<svg class="i s12" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></span><span class="sp"></span><span class="pb"><svg class="i s15" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg></span><span class="pb" aria-label="Close"><svg class="i s15" viewBox="0 0 24 24" aria-hidden="true"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg></span></div><div class="plist"><div class="sum">Sam Reyes’s edits replaced 186 places in 12 chapters.</div><div class="chnav"><span class="pb"><svg class="i s15" viewBox="0 0 24 24" aria-hidden="true"><path d="m15 18-6-6 6-6"/></svg></span><span class="cn">The Ferry</span><span class="n">1 of 12 chapters</span><span class="sp"></span><button class="lnk">Switch back all 4</button><span class="pb"><svg class="i s15" viewBox="0 0 24 24" aria-hidden="true"><path d="m9 18 6-6-6-6"/></svg></span></div><div class="ri"><div class="meta">Yours, replaced by Sam at 8:14</div><button class="btn sm "><svg class="i s14" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 14 4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 5.5 5.5a5.5 5.5 0 0 1-5.5 5.5H11"/></svg>Switch back</button><div class="w">The ferry left an hour before dawn<span class="df">, and</span> nobody on it spoke.</div></div><div class="ri sel"><div class="meta">Yours, replaced by Sam at 8:14</div><button class="btn sm "><svg class="i s14" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 14 4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 5.5 5.5a5.5 5.5 0 0 1-5.5 5.5H11"/></svg>Switch back</button><div class="w">Mara kept <span class="df">her</span> lantern under her coat. It was <span class="df">not lit; she</span> had promised her mother it would stay <span class="df">that way</span> until the toll house.</div></div><div class="ri done"><div class="meta"><span class="ok"><svg class="i s14" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg></span>Switched back to yours</div><button class="btn sm "><svg class="i s14" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 14 4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 5.5 5.5a5.5 5.5 0 0 1-5.5 5.5H11"/></svg>Undo</button><div class="w">Halfway across, a man in a grey hat asked where she was going.</div></div><div class="ri"><div class="meta">Yours, replaced by Sam at 8:15</div><button class="btn sm "><svg class="i s14" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 14 4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 5.5 5.5a5.5 5.5 0 0 1-5.5 5.5H11"/></svg>Switch back</button><div class="w">The ferryman laughed<span class="df"> at that,</span> the only sound anyone made <span class="df">until</span> the hull scraped stone.</div></div><div class="nextch"><button class="btn sm">The Toll House<svg class="i s14" viewBox="0 0 24 24" aria-hidden="true"><path d="m9 18 6-6-6-6"/></svg></button></div></div></div></div></div>
+  
+<footer class="sb">
+  <span class="sbi"><svg class="i s14" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z"/></svg></span>
+  <span class="sbi lbl"><svg class="i s14" viewBox="0 0 24 24" aria-hidden="true"><rect x="8" y="8" width="14" height="14" rx="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/></svg>Main draft<svg class="i s12" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></span>
+  <span class="sbi lbl "><svg class="i s14" viewBox="0 0 24 24" aria-hidden="true"><path d="m17 15-5.5 5.5L9 18"/><path d="M5 17.743A7 7 0 1 1 15.71 10h1.79a4.5 4.5 0 0 1 1.5 8.742"/></svg>Saved</span>
+  
+  <span class="sp"></span>
+  <span class="sbi"><svg class="i s14" viewBox="0 0 24 24" aria-hidden="true"><path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"/><circle cx="12" cy="12" r="3"/></svg></span><span class="sbi"><svg class="i s14" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="10"/><circle cx="12" cy="10" r="3"/><path d="M7 20.662V19a2 2 0 0 1 2-2h6a2 2 0 0 1 2 2v1.662"/></svg></span><span class="sbi"><svg class="i s14" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3"/><path d="M12 17h.01"/></svg></span>
+</footer>
+  
+</div></section><section class="frame " data-name="s7-go-back">
+<div class="app">
+  
+<header class="tb">
+  <button class="btn icon on" aria-label="Side panel"><svg class="i " viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M9 3v18"/></svg></button>
+  <span class="title">The Toll Road</span>
+  <span class="sp"></span>
+  <div class="seg"><button class="btn on"><svg class="i " viewBox="0 0 24 24" aria-hidden="true"><path d="M21.174 6.812a1 1 0 0 0-3.986-3.987L3.842 16.174a2 2 0 0 0-.5.83l-1.321 4.352a.5.5 0 0 0 .623.622l4.353-1.32a2 2 0 0 0 .83-.497z"/></svg>Edit</button><button class="btn"><svg class="i " viewBox="0 0 24 24" aria-hidden="true"><path d="M12 7v14"/><path d="M3 18a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1h5a4 4 0 0 1 4 4 4 4 0 0 1 4-4h5a1 1 0 0 1 1 1v13a1 1 0 0 1-1 1h-6a3 3 0 0 0-3 3 3 3 0 0 0-3-3z"/></svg>Read</button></div>
+  <button class="btn"><svg class="i " viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7V5a2 2 0 0 1 2-2h2"/><path d="M17 3h2a2 2 0 0 1 2 2v2"/><path d="M21 17v2a2 2 0 0 1-2 2h-2"/><path d="M7 21H5a2 2 0 0 1-2-2v-2"/></svg>Focus</button>
+  <span class="vsep"></span>
+  <button class="btn"><svg class="i " viewBox="0 0 24 24" aria-hidden="true"><path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z"/></svg>Setup</button>
+  <button class="btn"><svg class="i " viewBox="0 0 24 24" aria-hidden="true"><path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"/><path d="M6 9V3a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v6"/><rect x="6" y="14" width="12" height="8" rx="1"/></svg>Publish</button>
+</header>
+  
+  <div class="main">
+<aside class="side">
+  <nav class="tabs"><span class="tab on"><svg class="i " viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12h.01"/><path d="M3 18h.01"/><path d="M3 6h.01"/><path d="M8 12h13"/><path d="M8 18h13"/><path d="M8 6h13"/></svg>Contents</span><span class="tab"><svg class="i " viewBox="0 0 24 24" aria-hidden="true"><path d="M20 7h-3a2 2 0 0 1-2-2V2"/><path d="M9 18a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h7l4 4v10a2 2 0 0 1-2 2Z"/><path d="M3 7.6v12.8A1.6 1.6 0 0 0 4.6 22h9.8"/></svg>Files</span><span class="tab"><svg class="i " viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="9" cy="9" r="2"/><path d="m21 15-3.086-3.086a2 2 0 0 0-2.828 0L6 21"/></svg>Media</span></nav>
+  <div class="toc"><div class="row">The Ferry</div><div class="row">The Toll House</div><div class="row">Hollow Hill</div><div class="row">Low Water</div><div class="row sel">The Second Lantern</div><div class="row">Chapter Six</div></div>
+</aside><div class="work">
+<div class="ed">
+  
+<div class="edtb">
+  <span class="eb"><svg class="i s15" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="m9 12 2 2 4-4"/></svg></span><span class="esep"></span>
+  <span class="eb"><svg class="i s15" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 12h9a4 4 0 0 1 0 8H7a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1h7a4 4 0 0 1 0 8"/></svg></span><span class="eb"><svg class="i s15" viewBox="0 0 24 24" aria-hidden="true"><line x1="19" x2="10" y1="4" y2="4"/><line x1="14" x2="5" y1="20" y2="20"/><line x1="15" x2="9" y1="4" y2="20"/></svg></span><span class="eb"><svg class="i s15" viewBox="0 0 24 24" aria-hidden="true"><path d="M16 4H9a3 3 0 0 0-2.83 4"/><path d="M14 12a4 4 0 0 1 0 8H6"/><line x1="4" x2="20" y1="12" y2="12"/></svg></span><span class="eb"><svg class="i s15" viewBox="0 0 24 24" aria-hidden="true"><path d="m16 18 6-6-6-6"/><path d="m8 6-6 6 6 6"/></svg></span><span class="eb"><svg class="i s15" viewBox="0 0 24 24" aria-hidden="true"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/></svg></span><span class="esep"></span>
+  <span class="eb"><svg class="i s15" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12h.01"/><path d="M3 18h.01"/><path d="M3 6h.01"/><path d="M8 12h13"/><path d="M8 18h13"/><path d="M8 6h13"/></svg></span><span class="eb txt">H<svg class="i s12" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></span><span class="esep"></span>
+  <span class="eb txt"><svg class="i s15" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14"/><path d="M12 5v14"/></svg><svg class="i s12" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></span>
+  <span class="sp"></span>
+  <span class="eb on" title="Replaced"><svg class="i s15" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/><path d="M12 7v5l4 2"/></svg></span>
+</div>
+  <div class="code"><div class="ln"><span class="no">1</span><span class="tx"><span class="md">#</span> <span class="hd">The Second Lantern</span></span></div><div class="ln"><span class="no">2</span><span class="tx">&nbsp;</span></div><div class="ln"><span class="no">3</span><span class="tx">The lanterns hung on either side of the toll house door, iron and glass, older than the road.</span></div><div class="ln"><span class="no">4</span><span class="tx">&nbsp;</span></div><div class="ln"><span class="no">5</span><span class="tx"><span class="ghost">There were two lanterns on the wall. Only one of them was lit. The other had not been lit for a hundred years, and the keeper’s wife said it never would be, not while anyone who remembered the flood was alive.</span></span></div><div class="ln"><span class="no">6</span><span class="tx">&nbsp;</span></div><div class="ln"><span class="no">7</span><span class="tx">Mara reached for the second one, and her hand shook.</span></div></div>
+</div><div class="pane "><div class="phead"><span class="pt">Replaced</span><span class="chip">The Second Lantern<svg class="i s12" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></span><span class="chip">You<svg class="i s12" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></span><span class="sp"></span><span class="pb"><svg class="i s15" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg></span><span class="pb" aria-label="Close"><svg class="i s15" viewBox="0 0 24 24" aria-hidden="true"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg></span></div><div class="plist"><div class="sbox"><span class="sfield"><svg class="i s14" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg><span>lantern</span></span></div><div class="ri sel hover"><div class="meta">Deleted by you on Sunday</div><button class="btn sm "><svg class="i s14" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 14 4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 5.5 5.5a5.5 5.5 0 0 1-5.5 5.5H11"/></svg>Switch back</button><div class="w">There were two lanterns on the wall. Only one of them was lit. The other had not been lit for a hundred years, and the keeper’s wife said it never would be, not while anyone who remembered the flood was alive.</div></div><div class="pmark"><svg class="i s14" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"/><path d="M6 9V3a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v6"/><rect x="6" y="14" width="12" height="8" rx="1"/></svg><span>First printing, 2 Dec</span></div><div class="ri"><div class="meta">Yours, replaced by you on 28 Nov</div><button class="btn sm "><svg class="i s14" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 14 4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 5.5 5.5a5.5 5.5 0 0 1-5.5 5.5H11"/></svg>Switch back</button><div class="w">Mara reached for the second <span class="df">lantern</span>, and her hand shook.</div></div><div class="ri"><div class="meta">Grace’s, replaced by yours on 21 Nov</div><button class="btn sm "><svg class="i s14" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 14 4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 5.5 5.5a5.5 5.5 0 0 1-5.5 5.5H11"/></svg>Switch back</button><div class="w">The lanterns hung on either side of the <span class="df">door</span>, iron and glass.</div></div><div class="whole">
+        <div class="wr"><span>The Second Lantern as it was on</span><span class="chip box2">Sunday 27 Dec<svg class="i s12" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></span><span class="sp"></span><button class="btn sm "><svg class="i s14" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 14 4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 5.5 5.5a5.5 5.5 0 0 1-5.5 5.5H11"/></svg>Switch back</button></div>
+        <div class="wr"><span>The whole book as it was on</span><span class="chip box2">Sunday 27 Dec<svg class="i s12" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></span><span class="sp"></span><button class="btn sm "><svg class="i s14" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 14 4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 5.5 5.5a5.5 5.5 0 0 1-5.5 5.5H11"/></svg>Switch back</button></div>
+      </div></div></div></div></div>
+  
+<footer class="sb">
+  <span class="sbi"><svg class="i s14" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z"/></svg></span>
+  <span class="sbi lbl"><svg class="i s14" viewBox="0 0 24 24" aria-hidden="true"><rect x="8" y="8" width="14" height="14" rx="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/></svg>Main draft<svg class="i s12" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></span>
+  <span class="sbi lbl "><svg class="i s14" viewBox="0 0 24 24" aria-hidden="true"><path d="m17 15-5.5 5.5L9 18"/><path d="M5 17.743A7 7 0 1 1 15.71 10h1.79a4.5 4.5 0 0 1 1.5 8.742"/></svg>Saved</span>
+  
+  <span class="sp"></span>
+  <span class="sbi"><svg class="i s14" viewBox="0 0 24 24" aria-hidden="true"><path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"/><circle cx="12" cy="12" r="3"/></svg></span><span class="sbi"><svg class="i s14" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="10"/><circle cx="12" cy="10" r="3"/><path d="M7 20.662V19a2 2 0 0 1 2-2h6a2 2 0 0 1 2 2v1.662"/></svg></span><span class="sbi"><svg class="i s14" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3"/><path d="M12 17h.01"/></svg></span>
+</footer>
+  
+</div></section><section class="frame tall" data-name="s8-broken"><div class="app fix">
+<div class="app">
+  
+<header class="tb">
+  <button class="btn icon on" aria-label="Side panel"><svg class="i " viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M9 3v18"/></svg></button>
+  <span class="title">The Toll Road</span>
+  <span class="sp"></span>
+  <div class="seg"><button class="btn on"><svg class="i " viewBox="0 0 24 24" aria-hidden="true"><path d="M21.174 6.812a1 1 0 0 0-3.986-3.987L3.842 16.174a2 2 0 0 0-.5.83l-1.321 4.352a.5.5 0 0 0 .623.622l4.353-1.32a2 2 0 0 0 .83-.497z"/></svg>Edit</button><button class="btn"><svg class="i " viewBox="0 0 24 24" aria-hidden="true"><path d="M12 7v14"/><path d="M3 18a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1h5a4 4 0 0 1 4 4 4 4 0 0 1 4-4h5a1 1 0 0 1 1 1v13a1 1 0 0 1-1 1h-6a3 3 0 0 0-3 3 3 3 0 0 0-3-3z"/></svg>Read</button></div>
+  <button class="btn"><svg class="i " viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7V5a2 2 0 0 1 2-2h2"/><path d="M17 3h2a2 2 0 0 1 2 2v2"/><path d="M21 17v2a2 2 0 0 1-2 2h-2"/><path d="M7 21H5a2 2 0 0 1-2-2v-2"/></svg>Focus</button>
+  <span class="vsep"></span>
+  <button class="btn"><svg class="i " viewBox="0 0 24 24" aria-hidden="true"><path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z"/></svg>Setup</button>
+  <button class="btn"><svg class="i " viewBox="0 0 24 24" aria-hidden="true"><path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"/><path d="M6 9V3a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v6"/><rect x="6" y="14" width="12" height="8" rx="1"/></svg>Publish</button>
+</header>
+  <div class="alertbar"><svg class="i s16 wt" viewBox="0 0 24 24" aria-hidden="true"><path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3"/><path d="M12 9v4"/><path d="M12 17h.01"/></svg><span>Nothing has gone online since Saturday. GitHub needs you to sign in again.</span><span class="sp"></span><button class="btn primary"><svg class="i logo" viewBox="0 0 24 24" aria-hidden="true"><path style="fill:currentColor;stroke:none" d="M12 .297c-6.63 0-12 5.373-12 12 0 5.303 3.438 9.8 8.205 11.385.6.113.82-.258.82-.577 0-.285-.01-1.04-.015-2.04-3.338.724-4.042-1.61-4.042-1.61C4.422 18.07 3.633 17.7 3.633 17.7c-1.087-.744.084-.729.084-.729 1.205.084 1.838 1.236 1.838 1.236 1.07 1.835 2.809 1.305 3.495.998.108-.776.417-1.305.76-1.605-2.665-.3-5.466-1.332-5.466-5.93 0-1.31.465-2.38 1.235-3.22-.135-.303-.54-1.523.105-3.176 0 0 1.005-.322 3.3 1.23.96-.267 1.98-.399 3-.405 1.02.006 2.04.138 3 .405 2.28-1.552 3.285-1.23 3.285-1.23.645 1.653.24 2.873.12 3.176.765.84 1.23 1.91 1.23 3.22 0 4.61-2.805 5.625-5.475 5.92.42.36.81 1.096.81 2.22 0 1.606-.015 2.896-.015 3.286 0 .315.21.69.825.57C20.565 22.092 24 17.592 24 12.297c0-6.627-5.373-12-12-12"/></svg>Sign in to GitHub</button></div>
+  <div class="main">
+<aside class="side">
+  <nav class="tabs"><span class="tab on"><svg class="i " viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12h.01"/><path d="M3 18h.01"/><path d="M3 6h.01"/><path d="M8 12h13"/><path d="M8 18h13"/><path d="M8 6h13"/></svg>Contents</span><span class="tab"><svg class="i " viewBox="0 0 24 24" aria-hidden="true"><path d="M20 7h-3a2 2 0 0 1-2-2V2"/><path d="M9 18a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h7l4 4v10a2 2 0 0 1-2 2Z"/><path d="M3 7.6v12.8A1.6 1.6 0 0 0 4.6 22h9.8"/></svg>Files</span><span class="tab"><svg class="i " viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="9" cy="9" r="2"/><path d="m21 15-3.086-3.086a2 2 0 0 0-2.828 0L6 21"/></svg>Media</span></nav>
+  <div class="toc"><div class="row">The Ferry</div><div class="row">The Toll House</div><div class="row">Hollow Hill</div><div class="row sel">Low Water</div><div class="row">The Second Lantern</div><div class="row">Chapter Six</div></div>
+</aside><div class="work">
+<div class="ed" style="width:480px;flex:none">
+  
+<div class="edtb">
+  <span class="eb"><svg class="i s15" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="m9 12 2 2 4-4"/></svg></span><span class="esep"></span>
+  <span class="eb"><svg class="i s15" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 12h9a4 4 0 0 1 0 8H7a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1h7a4 4 0 0 1 0 8"/></svg></span><span class="eb"><svg class="i s15" viewBox="0 0 24 24" aria-hidden="true"><line x1="19" x2="10" y1="4" y2="4"/><line x1="14" x2="5" y1="20" y2="20"/><line x1="15" x2="9" y1="4" y2="20"/></svg></span><span class="eb"><svg class="i s15" viewBox="0 0 24 24" aria-hidden="true"><path d="M16 4H9a3 3 0 0 0-2.83 4"/><path d="M14 12a4 4 0 0 1 0 8H6"/><line x1="4" x2="20" y1="12" y2="12"/></svg></span><span class="eb"><svg class="i s15" viewBox="0 0 24 24" aria-hidden="true"><path d="m16 18 6-6-6-6"/><path d="m8 6-6 6 6 6"/></svg></span><span class="eb"><svg class="i s15" viewBox="0 0 24 24" aria-hidden="true"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/></svg></span><span class="esep"></span>
+  <span class="eb"><svg class="i s15" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12h.01"/><path d="M3 18h.01"/><path d="M3 6h.01"/><path d="M8 12h13"/><path d="M8 18h13"/><path d="M8 6h13"/></svg></span><span class="eb txt">H<svg class="i s12" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></span><span class="esep"></span>
+  <span class="eb txt"><svg class="i s15" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14"/><path d="M12 5v14"/></svg><svg class="i s12" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></span>
+  <span class="sp"></span>
+  <span class="eb" title="Replaced"><svg class="i s15" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/><path d="M12 7v5l4 2"/></svg></span>
+</div>
+  <div class="code"><div class="ln"><span class="no">1</span><span class="tx"><span class="md">#</span> <span class="hd">Low Water</span></span></div><div class="ln"><span class="no">2</span><span class="tx">&nbsp;</span></div><div class="ln"><span class="no">3</span><span class="tx">The river had gone down in the night, and the stones of the old ford showed through the brown water like the backs of sleeping animals.</span></div><div class="ln"><span class="no">4</span><span class="tx">&nbsp;</span></div><div class="ln"><span class="no">5</span><span class="tx">Nobody crossed at the ford any more, not since the flood. Mara took off her boots and tied the laces together and hung them round her neck.</span></div><div class="ln"><span class="no">6</span><span class="tx">&nbsp;</span></div><div class="ln cur"><span class="no">7</span><span class="tx">The first stone was slick. The second rocked under her heel, and she stood very still until it stopped.<span class="caret"></span></span></div></div>
+</div>
+<div class="pv">
+  <div class="pvtb"><span class="pb"><svg class="i s15" viewBox="0 0 24 24" aria-hidden="true"><path d="m11 17-5-5 5-5"/><path d="m18 17-5-5 5-5"/></svg></span><span class="pb"><svg class="i s15" viewBox="0 0 24 24" aria-hidden="true"><path d="m15 18-6-6 6-6"/></svg></span><span class="pgn">1 / 4<svg class="i s12" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></span><span class="pb"><svg class="i s15" viewBox="0 0 24 24" aria-hidden="true"><path d="m9 18 6-6-6-6"/></svg></span><span class="pb"><svg class="i s15" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 17 5-5-5-5"/><path d="m13 17 5-5-5-5"/></svg></span><span class="sp"></span><span class="pb"><svg class="i s15" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>Fit to width<svg class="i s12" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></span></div>
+  <div class="pvbody"><div class="page"><h2>Low Water</h2><p>The river had gone down in the night, and the stones of the old ford showed through the brown water like the backs of sleeping animals.</p><p>Nobody crossed at the ford any more, not since the flood. Mara took off her boots and tied the laces together and hung them round her neck.</p><p>The first stone was slick. The second rocked under her heel, and she stood very still until it stopped.</p></div></div>
+</div></div></div>
+  
+<footer class="sb">
+  <span class="sbi"><svg class="i s14" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z"/></svg></span>
+  <span class="sbi lbl"><svg class="i s14" viewBox="0 0 24 24" aria-hidden="true"><rect x="8" y="8" width="14" height="14" rx="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/></svg>Main draft<svg class="i s12" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></span>
+  <span class="sbi lbl warn"><svg class="i s14" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 13v8"/><path d="M4 14.899A7 7 0 1 1 15.71 8h1.79a4.5 4.5 0 0 1 2.5 8.242"/><path d="m8 17 4-4 4 4"/></svg>Not online since Saturday</span>
+  
+  <span class="sp"></span>
+  <span class="sbi"><svg class="i s14" viewBox="0 0 24 24" aria-hidden="true"><path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"/><circle cx="12" cy="12" r="3"/></svg></span><span class="sbi"><svg class="i s14" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="10"/><circle cx="12" cy="10" r="3"/><path d="M7 20.662V19a2 2 0 0 1 2-2h6a2 2 0 0 1 2 2v1.662"/></svg></span><span class="sbi"><svg class="i s14" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3"/><path d="M12 17h.01"/></svg></span>
+</footer>
+  
+</div></div><div class="strip">
+  <div class="shot"><div class="cap">The other case: the laptop quit before sending. On the desktop, once the laptop is online</div>
+    <div class="box" style="width:660px;height:112px"><div class="toast" style="right:12px;bottom:40px;width:636px"><div class="tt">Work from your laptop arrived. Newer wording here replaced it in 3 places.</div><div class="ta"><button class="btn sm ">Show</button></div><span class="pb tx"><svg class="i s14" viewBox="0 0 24 24" aria-hidden="true"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg></span></div><div class="sbcrop">
+<footer class="sb">
+  <span class="sbi"><svg class="i s14" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z"/></svg></span>
+  <span class="sbi lbl"><svg class="i s14" viewBox="0 0 24 24" aria-hidden="true"><rect x="8" y="8" width="14" height="14" rx="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/></svg>Main draft<svg class="i s12" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></span>
+  <span class="sbi lbl "><svg class="i s14" viewBox="0 0 24 24" aria-hidden="true"><path d="m17 15-5.5 5.5L9 18"/><path d="M5 17.743A7 7 0 1 1 15.71 10h1.79a4.5 4.5 0 0 1 1.5 8.742"/></svg>Saved</span>
+  
+  <span class="sp"></span>
+  <span class="sbi"><svg class="i s14" viewBox="0 0 24 24" aria-hidden="true"><path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"/><circle cx="12" cy="12" r="3"/></svg></span><span class="sbi"><svg class="i s14" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="10"/><circle cx="12" cy="10" r="3"/><path d="M7 20.662V19a2 2 0 0 1 2-2h6a2 2 0 0 1 2 2v1.662"/></svg></span><span class="sbi"><svg class="i s14" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3"/><path d="M12 17h.01"/></svg></span>
+</footer></div></div></div>
+  <div class="shot"><div class="cap">When only the book’s owner can fix it</div>
+    <div class="box" style="width:540px;height:112px"><div class="alertbar crop"><svg class="i s16 wt" viewBox="0 0 24 24" aria-hidden="true"><path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3"/><path d="M12 9v4"/><path d="M12 17h.01"/></svg><span>Ask Grace Ito, the book’s owner, to let you in again.</span><span class="sp"></span><button class="btn primary">Copy a message</button></div></div></div>
+</div></section><section class="frame " data-name="s9-printing">
+<div class="app">
+  
+<header class="tb">
+  <button class="btn icon on" aria-label="Side panel"><svg class="i " viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M9 3v18"/></svg></button>
+  <span class="title">The Toll Road</span>
+  <span class="sp"></span>
+  <div class="seg"><button class="btn on"><svg class="i " viewBox="0 0 24 24" aria-hidden="true"><path d="M21.174 6.812a1 1 0 0 0-3.986-3.987L3.842 16.174a2 2 0 0 0-.5.83l-1.321 4.352a.5.5 0 0 0 .623.622l4.353-1.32a2 2 0 0 0 .83-.497z"/></svg>Edit</button><button class="btn"><svg class="i " viewBox="0 0 24 24" aria-hidden="true"><path d="M12 7v14"/><path d="M3 18a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1h5a4 4 0 0 1 4 4 4 4 0 0 1 4-4h5a1 1 0 0 1 1 1v13a1 1 0 0 1-1 1h-6a3 3 0 0 0-3 3 3 3 0 0 0-3-3z"/></svg>Read</button></div>
+  <button class="btn"><svg class="i " viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7V5a2 2 0 0 1 2-2h2"/><path d="M17 3h2a2 2 0 0 1 2 2v2"/><path d="M21 17v2a2 2 0 0 1-2 2h-2"/><path d="M7 21H5a2 2 0 0 1-2-2v-2"/></svg>Focus</button>
+  <span class="vsep"></span>
+  <button class="btn"><svg class="i " viewBox="0 0 24 24" aria-hidden="true"><path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z"/></svg>Setup</button>
+  <button class="btn on"><svg class="i " viewBox="0 0 24 24" aria-hidden="true"><path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"/><path d="M6 9V3a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v6"/><rect x="6" y="14" width="12" height="8" rx="1"/></svg>Publish</button>
+</header>
+  
+  <div class="main">
+<aside class="side">
+  <nav class="tabs"><span class="tab on"><svg class="i " viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12h.01"/><path d="M3 18h.01"/><path d="M3 6h.01"/><path d="M8 12h13"/><path d="M8 18h13"/><path d="M8 6h13"/></svg>Contents</span><span class="tab"><svg class="i " viewBox="0 0 24 24" aria-hidden="true"><path d="M20 7h-3a2 2 0 0 1-2-2V2"/><path d="M9 18a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h7l4 4v10a2 2 0 0 1-2 2Z"/><path d="M3 7.6v12.8A1.6 1.6 0 0 0 4.6 22h9.8"/></svg>Files</span><span class="tab"><svg class="i " viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="9" cy="9" r="2"/><path d="m21 15-3.086-3.086a2 2 0 0 0-2.828 0L6 21"/></svg>Media</span></nav>
+  <div class="toc"><div class="row">The Ferry</div><div class="row">The Toll House</div><div class="row">Hollow Hill</div><div class="row">Low Water</div><div class="row">The Second Lantern</div><div class="row sel">Chapter Six</div></div>
+</aside><div class="work">
+<div class="ed">
+  
+<div class="edtb">
+  <span class="eb"><svg class="i s15" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="m9 12 2 2 4-4"/></svg></span><span class="esep"></span>
+  <span class="eb"><svg class="i s15" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 12h9a4 4 0 0 1 0 8H7a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1h7a4 4 0 0 1 0 8"/></svg></span><span class="eb"><svg class="i s15" viewBox="0 0 24 24" aria-hidden="true"><line x1="19" x2="10" y1="4" y2="4"/><line x1="14" x2="5" y1="20" y2="20"/><line x1="15" x2="9" y1="4" y2="20"/></svg></span><span class="eb"><svg class="i s15" viewBox="0 0 24 24" aria-hidden="true"><path d="M16 4H9a3 3 0 0 0-2.83 4"/><path d="M14 12a4 4 0 0 1 0 8H6"/><line x1="4" x2="20" y1="12" y2="12"/></svg></span><span class="eb"><svg class="i s15" viewBox="0 0 24 24" aria-hidden="true"><path d="m16 18 6-6-6-6"/><path d="m8 6-6 6 6 6"/></svg></span><span class="eb"><svg class="i s15" viewBox="0 0 24 24" aria-hidden="true"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/></svg></span><span class="esep"></span>
+  <span class="eb"><svg class="i s15" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12h.01"/><path d="M3 18h.01"/><path d="M3 6h.01"/><path d="M8 12h13"/><path d="M8 18h13"/><path d="M8 6h13"/></svg></span><span class="eb txt">H<svg class="i s12" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></span><span class="esep"></span>
+  <span class="eb txt"><svg class="i s15" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14"/><path d="M12 5v14"/></svg><svg class="i s12" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></span>
+  <span class="sp"></span>
+  <span class="eb" title="Replaced"><svg class="i s15" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/><path d="M12 7v5l4 2"/></svg></span>
+</div>
+  <div class="code"><div class="ln"><span class="no">1</span><span class="tx"><span class="md">#</span> <span class="hd">Chapter Six</span></span></div><div class="ln"><span class="no">2</span><span class="tx">&nbsp;</span></div><div class="ln"><span class="no">3</span><span class="tx">The second lantern was heavier than the first, and colder, as if it had been kept somewhere the sun never reached.</span></div><div class="ln"><span class="no">4</span><span class="tx">&nbsp;</span></div><div class="ln"><span class="no">5</span><span class="tx">Mara left it unlit and walked on by the light of the first.</span></div><div class="ln"><span class="no">6</span><span class="tx">&nbsp;</span></div><div class="ln cur"><span class="no">7</span><span class="tx">At the top of the hill the road split three ways, and none of them had a sign.<span class="caret"></span></span></div></div>
+</div><div class="pane"><div class="phead"><span class="pt">Publish</span><span class="sp"></span><span class="pb"></span><span class="pb" aria-label="Close"><svg class="i s15" viewBox="0 0 24 24" aria-hidden="true"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg></span></div><div class="plist">
+<div class="form">
+  <label>Name</label><input type="text" value="Second proof">
+  <label>Print from</label><div><span class="selectf">Main draft<svg class="i s14" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></span><div class="hint">You’re writing in Alternate ending.</div></div>
+  <label>Format</label><span class="selectf">PDF for print (PDF/X)<svg class="i s14" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></span>
+  <label>Page size</label><span class="selectf">6 × 9 in<svg class="i s14" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></span>
+  <span></span><div class="row3"><button class="btn primary big"><svg class="i s14" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"/><path d="M6 9V3a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v6"/><rect x="6" y="14" width="12" height="8" rx="1"/></svg>Export PDF</button></div>
+  <span></span><span class="since"><svg class="i s14" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/><path d="M12 7v5l4 2"/></svg>3 changes since First printing<button class="lnk">Show</button></span>
+</div>
+<div class="printed">
+  <div class="ph">Printed</div>
+  <div class="pr hot"><span class="pn">First printing</span><span class="pd">Main draft</span><span class="pt2">2 Dec</span><button class="btn sm ">Export again</button></div>
+  <div class="pr"><span class="pn">First proof</span><span class="pd">Main draft</span><span class="pt2">12 Nov</span><span></span></div>
+  <div class="pr"><span class="pn">Beta readers</span><span class="pd">Main draft</span><span class="pt2">30 Sep</span><span></span></div>
+  <div class="pr"><span class="pn">Ending test</span><span class="pd">Alternate ending</span><span class="pt2">21 Sep</span><span></span></div>
+</div></div></div></div></div>
+  
+<footer class="sb">
+  <span class="sbi"><svg class="i s14" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z"/></svg></span>
+  <span class="sbi lbl warn"><svg class="i s14" viewBox="0 0 24 24" aria-hidden="true"><rect x="8" y="8" width="14" height="14" rx="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/></svg>Alternate ending<svg class="i s12" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></span>
+  <span class="sbi lbl "><svg class="i s14" viewBox="0 0 24 24" aria-hidden="true"><path d="m17 15-5.5 5.5L9 18"/><path d="M5 17.743A7 7 0 1 1 15.71 10h1.79a4.5 4.5 0 0 1 1.5 8.742"/></svg>Saved</span>
+  
+  <span class="sp"></span>
+  <span class="sbi"><svg class="i s14" viewBox="0 0 24 24" aria-hidden="true"><path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"/><circle cx="12" cy="12" r="3"/></svg></span><span class="sbi"><svg class="i s14" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="10"/><circle cx="12" cy="10" r="3"/><path d="M7 20.662V19a2 2 0 0 1 2-2h6a2 2 0 0 1 2 2v1.662"/></svg></span><span class="sbi"><svg class="i s14" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3"/><path d="M12 17h.01"/></svg></span>
+</footer>
+  
+</div></section><section class="frame phone" data-name="s10-narrow">
+<div class="app phone">
+  <header class="tb ph"><button class="btn icon"><svg class="i " viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M9 3v18"/></svg></button><span class="title">The Toll Road</span><span class="sp"></span><button class="btn icon"><svg class="i " viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/><circle cx="5" cy="12" r="1"/></svg></button></header>
+  <div class="phhead"><span class="pb"><svg class="i s16" viewBox="0 0 24 24" aria-hidden="true"><path d="m12 19-7-7 7-7"/><path d="M19 12H5"/></svg></span><span class="pt">Replaced</span><span class="chip">The Toll House<svg class="i s12" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></span></div>
+  <div class="plist phl"><div class="ri sel"><div class="meta">Yours, replaced by Grace at 10:12</div><button class="btn sm "><svg class="i s14" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 14 4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 5.5 5.5a5.5 5.5 0 0 1-5.5 5.5H11"/></svg>Switch back</button><div class="w">The toll keeper asked for <span class="df">three silver coins and a story</span>.</div></div><div class="ri"><div class="meta">Grace’s, replaced by yours at 10:20</div><button class="btn sm "><svg class="i s14" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 14 4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 5.5 5.5a5.5 5.5 0 0 1-5.5 5.5H11"/></svg>Switch back</button><div class="w">Outside, the road bent <span class="df">east toward the marsh</span>.</div></div><div class="ri pic"><div class="meta">Your map, replaced by Grace’s at 10:12</div><button class="btn sm "><svg class="i s14" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 14 4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 5.5 5.5a5.5 5.5 0 0 1-5.5 5.5H11"/></svg>Switch back</button><div class="pics">
+      <figure><svg class="map" width="148" height="92" viewBox="0 0 240 150" aria-hidden="true"><use href="#map-yours"/></svg><figcaption>Yours</figcaption></figure>
+      <figure class="now"><svg class="map" width="104" height="65" viewBox="0 0 240 150" aria-hidden="true"><use href="#map-grace"/></svg><figcaption>Now</figcaption></figure>
+    </div></div><div class="more"><button class="lnk">Show 14 earlier</button></div></div>
+  
+<footer class="sb">
+  <span class="sbi"><svg class="i s14" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z"/></svg></span>
+  <span class="sbi lbl"><svg class="i s14" viewBox="0 0 24 24" aria-hidden="true"><rect x="8" y="8" width="14" height="14" rx="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/></svg>Main draft<svg class="i s12" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></span>
+  <span class="sbi lbl "><svg class="i s14" viewBox="0 0 24 24" aria-hidden="true"><path d="m17 15-5.5 5.5L9 18"/><path d="M5 17.743A7 7 0 1 1 15.71 10h1.79a4.5 4.5 0 0 1 1.5 8.742"/></svg>Saved</span>
+  
+  <span class="sp"></span>
+  <span class="sbi"><svg class="i s14" viewBox="0 0 24 24" aria-hidden="true"><path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"/><circle cx="12" cy="12" r="3"/></svg></span><span class="sbi"><svg class="i s14" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="10"/><circle cx="12" cy="10" r="3"/><path d="M7 20.662V19a2 2 0 0 1 2-2h6a2 2 0 0 1 2 2v1.662"/></svg></span><span class="sbi"><svg class="i s14" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3"/><path d="M12 17h.01"/></svg></span>
+</footer>
+</div></section><section class="frame " data-name="s11-dark" data-theme="dark">
+<div class="app">
+  
+<header class="tb">
+  <button class="btn icon on" aria-label="Side panel"><svg class="i " viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M9 3v18"/></svg></button>
+  <span class="title">The Toll Road</span>
+  <span class="sp"></span>
+  <div class="seg"><button class="btn on"><svg class="i " viewBox="0 0 24 24" aria-hidden="true"><path d="M21.174 6.812a1 1 0 0 0-3.986-3.987L3.842 16.174a2 2 0 0 0-.5.83l-1.321 4.352a.5.5 0 0 0 .623.622l4.353-1.32a2 2 0 0 0 .83-.497z"/></svg>Edit</button><button class="btn"><svg class="i " viewBox="0 0 24 24" aria-hidden="true"><path d="M12 7v14"/><path d="M3 18a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1h5a4 4 0 0 1 4 4 4 4 0 0 1 4-4h5a1 1 0 0 1 1 1v13a1 1 0 0 1-1 1h-6a3 3 0 0 0-3 3 3 3 0 0 0-3-3z"/></svg>Read</button></div>
+  <button class="btn"><svg class="i " viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7V5a2 2 0 0 1 2-2h2"/><path d="M17 3h2a2 2 0 0 1 2 2v2"/><path d="M21 17v2a2 2 0 0 1-2 2h-2"/><path d="M7 21H5a2 2 0 0 1-2-2v-2"/></svg>Focus</button>
+  <span class="vsep"></span>
+  <button class="btn"><svg class="i " viewBox="0 0 24 24" aria-hidden="true"><path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z"/></svg>Setup</button>
+  <button class="btn"><svg class="i " viewBox="0 0 24 24" aria-hidden="true"><path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"/><path d="M6 9V3a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v6"/><rect x="6" y="14" width="12" height="8" rx="1"/></svg>Publish</button>
+</header>
+  
+  <div class="main">
+<aside class="side">
+  <nav class="tabs"><span class="tab on"><svg class="i " viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12h.01"/><path d="M3 18h.01"/><path d="M3 6h.01"/><path d="M8 12h13"/><path d="M8 18h13"/><path d="M8 6h13"/></svg>Contents</span><span class="tab"><svg class="i " viewBox="0 0 24 24" aria-hidden="true"><path d="M20 7h-3a2 2 0 0 1-2-2V2"/><path d="M9 18a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h7l4 4v10a2 2 0 0 1-2 2Z"/><path d="M3 7.6v12.8A1.6 1.6 0 0 0 4.6 22h9.8"/></svg>Files</span><span class="tab"><svg class="i " viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="9" cy="9" r="2"/><path d="m21 15-3.086-3.086a2 2 0 0 0-2.828 0L6 21"/></svg>Media</span></nav>
+  <div class="toc"><div class="row">The Ferry</div><div class="row sel">The Toll House</div><div class="row">Hollow Hill</div><div class="row">Low Water</div><div class="row">The Second Lantern</div><div class="row">Chapter Six</div></div>
+</aside><div class="work">
+<div class="ed">
+  
+<div class="edtb">
+  <span class="eb"><svg class="i s15" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="m9 12 2 2 4-4"/></svg></span><span class="esep"></span>
+  <span class="eb"><svg class="i s15" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 12h9a4 4 0 0 1 0 8H7a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1h7a4 4 0 0 1 0 8"/></svg></span><span class="eb"><svg class="i s15" viewBox="0 0 24 24" aria-hidden="true"><line x1="19" x2="10" y1="4" y2="4"/><line x1="14" x2="5" y1="20" y2="20"/><line x1="15" x2="9" y1="4" y2="20"/></svg></span><span class="eb"><svg class="i s15" viewBox="0 0 24 24" aria-hidden="true"><path d="M16 4H9a3 3 0 0 0-2.83 4"/><path d="M14 12a4 4 0 0 1 0 8H6"/><line x1="4" x2="20" y1="12" y2="12"/></svg></span><span class="eb"><svg class="i s15" viewBox="0 0 24 24" aria-hidden="true"><path d="m16 18 6-6-6-6"/><path d="m8 6-6 6 6 6"/></svg></span><span class="eb"><svg class="i s15" viewBox="0 0 24 24" aria-hidden="true"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/></svg></span><span class="esep"></span>
+  <span class="eb"><svg class="i s15" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12h.01"/><path d="M3 18h.01"/><path d="M3 6h.01"/><path d="M8 12h13"/><path d="M8 18h13"/><path d="M8 6h13"/></svg></span><span class="eb txt">H<svg class="i s12" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></span><span class="esep"></span>
+  <span class="eb txt"><svg class="i s15" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14"/><path d="M12 5v14"/></svg><svg class="i s12" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></span>
+  <span class="sp"></span>
+  <span class="eb on" title="Replaced"><svg class="i s15" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/><path d="M12 7v5l4 2"/></svg></span>
+</div>
+  <div class="code"><div class="ln"><span class="no">1</span><span class="tx"><span class="md">#</span> <span class="hd">The Toll House</span></span></div><div class="ln"><span class="no">2</span><span class="tx">&nbsp;</span></div><div class="ln"><span class="no">3</span><span class="tx">The toll house stood where the old road met the river, a squat stone hut with a lamp that never seemed to go out.</span></div><div class="ln"><span class="no">4</span><span class="tx">&nbsp;</span></div><div class="ln"><span class="no"><span class="gm"><svg class="i s12" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/><path d="M12 7v5l4 2"/></svg></span>5</span><span class="tx">The bridge was out, so the ferry was the only way across. <span class="hl sel">The toll keeper asked for two coins and a secret.</span> Nobody had ever paid it.</span></div><div class="ln"><span class="no">6</span><span class="tx">&nbsp;</span></div><div class="ln"><span class="no">7</span><span class="tx">Mara turned out her pockets on the counter. The keeper watched her hands, not the coins.</span></div><div class="ln"><span class="no">8</span><span class="tx">&nbsp;</span></div><div class="ln"><span class="no"><span class="gm"><svg class="i s12" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/><path d="M12 7v5l4 2"/></svg></span>9</span><span class="tx"><span class="hl">Outside, the road bent north toward the high hills.</span></span></div><div class="ln"><span class="no">10</span><span class="tx">&nbsp;</span></div><div class="ln"><span class="no"><span class="gm"><svg class="i s12" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/><path d="M12 7v5l4 2"/></svg></span>11</span><span class="tx"><span class="hl"><span class="md">![</span>The road from the toll house<span class="md">](</span><span class="lk">map.png</span><span class="md">)</span></span></span></div><div class="ln"><span class="no">12</span><span class="tx">&nbsp;</span></div><div class="ln"><span class="no">13</span><span class="tx">She did not look back at the toll house until the first bend, and by then the lamp was out.</span></div></div>
+</div><div class="pane "><div class="phead"><span class="pt">Replaced</span><span class="chip">The Toll House<svg class="i s12" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></span><span class="chip">Everyone<svg class="i s12" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></span><span class="sp"></span><span class="pb"><svg class="i s15" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg></span><span class="pb" aria-label="Close"><svg class="i s15" viewBox="0 0 24 24" aria-hidden="true"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg></span></div><div class="plist"><div class="ri sel"><div class="meta">Yours, replaced by Grace at 10:12</div><button class="btn sm "><svg class="i s14" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 14 4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 5.5 5.5a5.5 5.5 0 0 1-5.5 5.5H11"/></svg>Switch back</button><div class="w">The toll keeper asked for <span class="df">three silver coins and a story</span>.</div></div><div class="ri"><div class="meta">Grace’s, replaced by yours at 10:20</div><button class="btn sm "><svg class="i s14" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 14 4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 5.5 5.5a5.5 5.5 0 0 1-5.5 5.5H11"/></svg>Switch back</button><div class="w">Outside, the road bent <span class="df">east toward the marsh</span>.</div></div><div class="ri pic"><div class="meta">Your map, replaced by Grace’s at 10:12</div><button class="btn sm "><svg class="i s14" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 14 4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 5.5 5.5a5.5 5.5 0 0 1-5.5 5.5H11"/></svg>Switch back</button><div class="pics">
+      <figure><svg class="map" width="200" height="125" viewBox="0 0 240 150" aria-hidden="true"><use href="#map-yours"/></svg><figcaption>Yours</figcaption></figure>
+      <figure class="now"><svg class="map" width="128" height="80" viewBox="0 0 240 150" aria-hidden="true"><use href="#map-grace"/></svg><figcaption>Now</figcaption></figure>
+    </div></div><div class="more"><button class="lnk">Show 14 earlier</button></div></div></div></div></div>
+  
+<footer class="sb">
+  <span class="sbi"><svg class="i s14" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z"/></svg></span>
+  <span class="sbi lbl"><svg class="i s14" viewBox="0 0 24 24" aria-hidden="true"><rect x="8" y="8" width="14" height="14" rx="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/></svg>Main draft<svg class="i s12" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></span>
+  <span class="sbi lbl "><svg class="i s14" viewBox="0 0 24 24" aria-hidden="true"><path d="m17 15-5.5 5.5L9 18"/><path d="M5 17.743A7 7 0 1 1 15.71 10h1.79a4.5 4.5 0 0 1 1.5 8.742"/></svg>Saved</span>
+  
+  <span class="sp"></span>
+  <span class="sbi"><svg class="i s14" viewBox="0 0 24 24" aria-hidden="true"><path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"/><circle cx="12" cy="12" r="3"/></svg></span><span class="sbi"><svg class="i s14" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="10"/><circle cx="12" cy="10" r="3"/><path d="M7 20.662V19a2 2 0 0 1 2-2h6a2 2 0 0 1 2 2v1.662"/></svg></span><span class="sbi"><svg class="i s14" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3"/><path d="M12 17h.01"/></svg></span>
+</footer>
+  
+</div></section>
+</body>
+</html>

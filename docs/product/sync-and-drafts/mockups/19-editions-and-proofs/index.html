@@ -1,0 +1,790 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Editions and proofs: sync and drafts concept 19</title>
+<link rel="stylesheet" href="../../../../../packages/desktop/src/lib/theme.css">
+<style>
+/* ---------- page around the frames (not part of the mock-ups) */
+body { margin: 0; padding: 40px; background: #7d7d84; display: flex; flex-direction: column; gap: 40px; align-items: flex-start; }
+
+/* ---------- one frame = one app window */
+.frame {
+  --cm-text: light-dark(#1f2328, #d8dee9);
+  --cm-heading: light-dark(#6639ba, #c8a8ff);
+  --cm-marker: light-dark(#6e7781, #8a94a6);
+  --cm-active: light-dark(rgba(27, 31, 36, 0.05), rgba(255, 255, 255, 0.05));
+  --ed-bg: light-dark(#f6f6f7, #1b1b1b);
+  --mark: #fbe7b0;               /* changed words, on the white page */
+  --mark-ui: light-dark(#fbe7b0, #5b4714); /* changed words, on app surfaces */
+  --ink: #1a5fb4;                /* proof marks drawn on the white page (the page is not themed) */
+  --serif: Charter, "Bitstream Charter", Georgia, "Times New Roman", serif;
+  position: relative;
+  width: 1280px; height: 800px;
+  overflow: hidden;
+  display: grid;
+  grid-template-rows: 52px minmax(0, 1fr) 30px;
+  background: var(--app-bg);
+  color: var(--app-text);
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Arial, sans-serif;
+  font-size: 13px;
+  -webkit-font-smoothing: antialiased;
+}
+.frame * { box-sizing: border-box; }
+.frame :where(button) { font: inherit; color: inherit; background: none; border: 0; padding: 0; cursor: pointer; }
+.frame p { margin: 0; }
+.sp { flex: 1; }
+.vr { width: 1px; align-self: stretch; margin: 11px 4px; background: var(--app-border); flex-shrink: 0; }
+
+.i { width: 16px; height: 16px; flex-shrink: 0; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
+.i.sm { width: 14px; height: 14px; }
+.i.xs { width: 12px; height: 12px; }
+.i.warn { color: var(--app-warning-text); }
+.i.ok { color: var(--app-success-text); }
+.gh { width: 16px; height: 16px; fill: currentColor; flex-shrink: 0; }
+
+/* ---------- buttons (the app's own recipe) */
+.btn {
+  display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+  height: 30px; padding: 0 12px;
+  border: 1px solid var(--app-control-border); border-radius: 6px;
+  background: var(--app-control-bg); color: var(--app-control-text);
+  font-size: 13px; white-space: nowrap;
+}
+.frame .btn { border: 1px solid var(--app-control-border); background: var(--app-control-bg); color: var(--app-control-text); }
+.frame .btn.sm { height: 26px; padding: 0 10px; font-size: 12.5px; }
+.frame .btn.primary { background: var(--app-accent); border-color: var(--app-accent-border); color: var(--app-accent-text); font-weight: 600; }
+.frame .btn.quiet { border-color: transparent; background: transparent; color: var(--app-link); padding: 0 8px; }
+.frame .btn.hov { background: var(--app-control-hover-bg); border-color: var(--app-control-hover-border); }
+.frame .btn.dis { opacity: 0.45; }
+.frame .btn.ring { box-shadow: 0 0 0 2px var(--app-surface-sunken), 0 0 0 4px var(--app-focus-ring); }
+.frame .btn.wide { width: 100%; height: 34px; }
+.frame .ib {
+  display: inline-flex; align-items: center; justify-content: center;
+  width: 30px; height: 30px; border-radius: 6px;
+  border: 1px solid var(--app-control-border); background: var(--app-control-bg);
+  color: var(--app-text-secondary);
+}
+.frame .ib.on { background: var(--app-accent-subtle); color: var(--app-link); border-color: color-mix(in srgb, var(--app-focus-ring) 55%, transparent); }
+.frame .ib.flat { border-color: transparent; background: transparent; color: var(--app-text-muted); width: 26px; height: 26px; }
+.frame .ib.sm { width: 26px; height: 26px; }
+
+/* ---------- top bar */
+.top { display: flex; align-items: center; gap: 8px; padding: 0 12px; background: var(--app-surface); border-bottom: 1px solid var(--app-border); }
+.title { font-size: 14px; font-weight: 500; margin-left: 2px; }
+.seg { display: inline-flex; padding: 2px; gap: 2px; border: 1px solid var(--app-control-border); border-radius: 7px; background: var(--app-control-bg); }
+.frame .seg button { display: inline-flex; align-items: center; gap: 6px; height: 26px; padding: 0 10px; border-radius: 5px; color: var(--app-text-secondary); }
+.frame .seg button.on { background: var(--app-accent-subtle); color: var(--app-link); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--app-focus-ring) 45%, transparent); }
+
+/* ---------- status bar */
+.sb { display: flex; align-items: center; gap: 2px; padding: 0 6px; background: var(--app-surface); border-top: 1px solid var(--app-border); font-size: 12.5px; color: var(--app-text-secondary); position: relative; }
+.frame .sbi { display: inline-flex; align-items: center; gap: 6px; height: 24px; padding: 0 8px; border-radius: 5px; color: var(--app-text-secondary); white-space: nowrap; }
+.frame .sbi.open { background: var(--app-surface-hover); color: var(--app-text); }
+.frame .sbi.alert { color: var(--app-text); }
+.sb .vr { margin: 7px 4px; }
+
+/* ---------- edit mode: three panes */
+.main { display: grid; grid-template-columns: 232px minmax(0, 1fr) 470px; min-height: 0; }
+.side { background: var(--app-surface); border-right: 1px solid var(--app-border); display: flex; flex-direction: column; min-height: 0; }
+.tabs { display: grid; grid-template-columns: repeat(3, 1fr); height: 46px; border-bottom: 1px solid var(--app-border-subtle); flex-shrink: 0; }
+.frame .tabs button { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; font-size: 11.5px; color: var(--app-text-muted); border-bottom: 2px solid transparent; }
+.frame .tabs button.on { color: var(--app-text); border-bottom-color: var(--app-accent); }
+.toc { list-style: none; margin: 0; padding: 6px 8px; display: flex; flex-direction: column; gap: 1px; }
+.toc li { display: flex; align-items: center; gap: 8px; height: 28px; padding: 0 10px 0 12px; border-radius: 6px; white-space: nowrap; }
+.toc li.on { background: var(--app-accent-subtle); color: var(--app-link); }
+
+.ed { display: flex; flex-direction: column; min-width: 0; min-height: 0; background: var(--ed-bg); border-right: 1px solid var(--app-border); }
+.edbar { display: flex; align-items: center; gap: 2px; height: 34px; padding: 0 8px; background: var(--app-surface); border-bottom: 1px solid var(--app-border-subtle); color: var(--app-text-secondary); flex-shrink: 0; }
+.edbar .tg { display: inline-flex; align-items: center; gap: 13px; padding: 0 7px; }
+.edbar .vr { margin: 9px 2px; }
+.edbody {
+  flex: 1; min-height: 0; overflow: hidden; padding: 10px 0;
+  background: linear-gradient(to right, var(--app-surface) 40px, transparent 40px);
+  font-family: var(--app-font-mono); font-size: 13px; line-height: 21px; color: var(--cm-text);
+}
+.ln { display: flex; min-height: 21px; }
+.ln .no { width: 40px; flex-shrink: 0; padding-right: 10px; text-align: right; color: var(--app-text-muted); font-size: 12px; }
+.ln .tx { flex: 1; min-width: 0; padding: 0 22px 0 12px; }
+.ln.act { background: var(--cm-active); }
+.mk { color: var(--cm-marker); }
+.h { color: var(--cm-heading); font-weight: 700; }
+.caret { display: inline-block; width: 1.5px; height: 16px; margin-left: 1px; vertical-align: -3px; background: var(--app-text); }
+
+.pv { display: flex; flex-direction: column; min-height: 0; }
+.pvbar { display: flex; align-items: center; gap: 4px; height: 34px; padding: 0 8px; background: var(--app-surface); border-bottom: 1px solid var(--app-border-subtle); color: var(--app-text-secondary); flex-shrink: 0; font-size: 12.5px; }
+.pgsel { display: inline-flex; align-items: center; gap: 6px; height: 24px; padding: 0 8px; border: 1px solid var(--app-control-border); border-radius: 6px; background: var(--app-control-bg); color: var(--app-text); font-variant-numeric: tabular-nums; }
+.pvcanvas { flex: 1; min-height: 0; overflow: hidden; background: #5c5c5c; padding: 18px 0 0; display: flex; justify-content: center; }
+
+/* ---------- the printed page (author CSS: never themed) */
+.page {
+  position: relative; flex-shrink: 0;
+  background: #fff; color: #1d1d1f;
+  font-family: var(--serif); font-size: 12.5px; line-height: 19px;
+  box-shadow: 0 1px 2px rgba(0,0,0,.18), 0 6px 18px rgba(0,0,0,.10);
+}
+.page .body { position: absolute; inset: 64px 54px 64px 54px; text-align: justify; hyphens: auto; }
+.page p + p { text-indent: 1.4em; }
+.page .cn { text-align: center; font-size: 10.5px; letter-spacing: .16em; color: #7a6a5e; margin-top: 30px; }
+.page .ct { text-align: center; font-size: 23px; line-height: 28px; color: #7a3a1c; margin: 6px 0 30px; font-weight: 400; }
+.page .rh { position: absolute; top: 34px; left: 0; right: 0; text-align: center; font-size: 9.5px; letter-spacing: .12em; color: #8a8a8a; }
+.page .fo { position: absolute; bottom: 34px; left: 0; right: 0; text-align: center; font-size: 10px; color: #6a6a6a; font-variant-numeric: oldstyle-nums; }
+.page .slug { position: absolute; bottom: 12px; left: 16px; right: 16px; display: flex; justify-content: space-between; font: 8.5px/1 -apple-system, BlinkMacSystemFont, "Segoe UI", Arial, sans-serif; color: #8d8d8d; letter-spacing: .02em; }
+.page .slug.st { top: 12px; bottom: auto; }
+.page .slug b { font-weight: 600; color: #6b6b6b; }
+.page figure { margin: 14px 0 10px; }
+.page figure svg { display: block; width: 100%; height: auto; }
+.page figcaption { font-size: 10.5px; font-style: italic; color: #5a5a5a; text-align: center; margin-top: 6px; }
+
+/* proof marks the app draws on the page */
+.m { text-decoration: underline; text-decoration-color: var(--ink); text-decoration-thickness: 1.5px; text-underline-offset: 3px; }
+.d { background: var(--mark); border-radius: 2px; box-decoration-break: clone; -webkit-box-decoration-break: clone; }
+.del { text-decoration: line-through; text-decoration-color: var(--ink); text-decoration-thickness: 1.5px; }
+.ins { display: inline-block; width: 8px; height: 7px; margin: 0 1px; vertical-align: -5px; background: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 8 7'><path d='M1 6.5 L4 1 L7 6.5' fill='none' stroke='%231a5fb4' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'/></svg>") center/8px 7px no-repeat; }
+.fade { color: #9a9a9a; }
+.wash { background: rgba(26, 95, 180, .08); box-decoration-break: clone; -webkit-box-decoration-break: clone; }
+.pfig { outline: 1.5px solid var(--ink); outline-offset: 3px; }
+
+/* ---------- proofs view */
+.pmain { display: grid; grid-template-columns: 232px minmax(0, 1fr); min-height: 0; }
+.shelf { background: var(--app-surface); border-right: 1px solid var(--app-border); display: flex; flex-direction: column; min-height: 0; padding: 10px 8px; gap: 14px; overflow: hidden; }
+.find { display: flex; align-items: center; gap: 8px; height: 30px; padding: 0 10px; border-radius: 6px; background: var(--app-surface-sunken); border: 1px solid transparent; color: var(--app-text-muted); font-size: 13px; flex-shrink: 0; }
+.find.filled { border-color: var(--app-field-border); color: var(--app-text); }
+.grp { display: flex; flex-direction: column; gap: 1px; }
+.gh2 { display: flex; align-items: center; gap: 6px; height: 26px; padding: 0 10px 0 6px; font-size: 12px; font-weight: 600; color: var(--app-text-muted); }
+.row { display: flex; align-items: center; gap: 8px; height: 28px; padding: 0 10px 0 24px; border-radius: 6px; white-space: nowrap; color: var(--app-text); }
+.row .dt { margin-left: auto; color: var(--app-text-muted); font-size: 12px; font-variant-numeric: tabular-nums; }
+.row.on { background: var(--app-accent-subtle); color: var(--app-link); }
+.row.on .dt { color: var(--app-link); }
+.row.sub { padding-left: 40px; }
+.row.more { color: var(--app-text-muted); padding-left: 20px; gap: 4px; }
+.row .i { color: var(--app-text-muted); }
+.row.on .i { color: var(--app-link); }
+.shelf .hint { padding: 0 10px; font-size: 12px; color: var(--app-text-muted); line-height: 17px; }
+
+.canvas { position: relative; background: var(--app-surface-sunken); min-width: 0; min-height: 0; overflow: hidden; display: flex; flex-direction: column; }
+.ph { display: flex; align-items: center; gap: 10px; height: 52px; padding: 0 20px; flex-shrink: 0; }
+.ph h2 { margin: 0; font-size: 15px; font-weight: 600; white-space: nowrap; }
+.ph .sub { color: var(--app-text-muted); white-space: nowrap; }
+.ph .say { color: var(--app-text-secondary); white-space: nowrap; }
+.pnav { display: inline-flex; align-items: center; gap: 2px; margin-left: 8px; }
+.stage { position: relative; flex: 1; min-height: 0; }
+
+/* the other wording, written in the margin beside the page */
+.note { position: absolute; width: 330px; display: flex; flex-direction: column; gap: 4px; }
+.note .hd { display: flex; align-items: center; gap: 10px; min-height: 26px; }
+.note .hd .acts { margin-left: auto; }
+.note .hd .txt { flex: 1; min-width: 0; }
+.note .who { font-size: 12px; color: var(--app-text-muted); display: flex; align-items: center; gap: 6px; }
+.note .txt { font-family: var(--serif); font-size: 13.5px; line-height: 20px; color: var(--app-text); }
+.note .txt .d { background: var(--mark-ui); }
+.note .acts { display: flex; align-items: center; gap: 6px; }
+.note .done { display: inline-flex; align-items: center; gap: 6px; color: var(--app-text-secondary); font-size: 12.5px; }
+.note.dim .txt { color: var(--app-text-muted); }
+.note s { color: var(--app-text-muted); text-decoration-thickness: 1px; }
+.note .new { color: var(--app-text); }
+.lead { position: absolute; height: 1px; background: light-dark(var(--ink), #6a9fd8); }
+.lead::before { content: ""; position: absolute; left: -2px; top: -2px; width: 5px; height: 5px; border-radius: 50%; background: var(--ink); }
+.thumbpic { display: block; width: 200px; height: auto; border-radius: 3px; box-shadow: 0 0 0 1px var(--app-border); }
+
+/* contact strip of pages that carry marks */
+.strip { display: flex; align-items: flex-end; gap: 18px; padding: 0 20px 14px; flex-shrink: 0; }
+.sg { display: flex; flex-direction: column; gap: 6px; }
+.sg .pgs { display: flex; gap: 5px; }
+.tp { position: relative; width: 28px; height: 40px; background: #fff; border-radius: 1px; box-shadow: 0 0 0 1px rgba(0,0,0,.12); padding: 6px 5px; display: flex; flex-direction: column; gap: 3px; }
+.tp i { display: block; height: 1.5px; background: #c9c9c9; }
+.tp i.k { background: var(--ink); }
+.tp.on { box-shadow: 0 0 0 2px var(--app-focus-ring); }
+.tp.seen::after { content: ""; position: absolute; right: -3px; bottom: -3px; width: 9px; height: 9px; border-radius: 50%; background: var(--app-surface-sunken) url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%231f6f3a' stroke-width='4' stroke-linecap='round' stroke-linejoin='round'><path d='M20 6 9 17l-5-5'/></svg>") center/7px no-repeat; }
+.sg .lab { font-size: 11.5px; color: var(--app-text-muted); white-space: nowrap; display: flex; gap: 6px; }
+.sg .lab b { font-weight: 400; color: var(--app-text-secondary); }
+
+/* ---------- popovers from the status bar */
+.pop {
+  position: absolute; z-index: 5; width: 344px; padding: 16px;
+  background: var(--app-surface-raised); color: var(--app-text);
+  border-radius: 10px; border: 1px solid var(--app-border);
+  box-shadow: 0 10px 30px var(--app-shadow-md);
+  display: flex; flex-direction: column; gap: 10px;
+}
+.pop h3 { margin: 0; font-size: 14px; font-weight: 600; display: flex; align-items: center; gap: 8px; }
+.pop p { color: var(--app-text-secondary); line-height: 19px; }
+.pop .row2 { display: flex; align-items: center; justify-content: space-between; }
+
+.tip { position: absolute; z-index: 6; max-width: 250px; padding: 7px 10px; border-radius: 6px; background: #2b2b2e; color: #f2f2f2; font-size: 12px; line-height: 17px; box-shadow: 0 4px 12px rgba(0,0,0,.25); }
+
+/* design annotations around an inset (not app UI) */
+.inset { position: absolute; z-index: 7; display: flex; flex-direction: column; gap: 8px; }
+.inset .cap { align-self: flex-start; font-size: 11.5px; font-weight: 600; color: #fff; background: #3d3d44; padding: 3px 8px; border-radius: 4px; }
+.mini { border-radius: 8px; overflow: hidden; box-shadow: 0 0 0 1px rgba(0,0,0,.25), 0 12px 32px rgba(0,0,0,.25); }
+
+/* dialog (quit) inside an inset */
+.dlg { width: 400px; padding: 18px 18px 16px; background: var(--app-surface-raised); display: flex; flex-direction: column; gap: 10px; }
+.dlg h3 { margin: 0; font-size: 14px; font-weight: 600; }
+.dlg p { color: var(--app-text-secondary); line-height: 19px; }
+.dlg .acts { display: flex; justify-content: flex-end; gap: 8px; margin-top: 6px; }
+
+/* ---------- narrow (390) */
+.frame.narrow { width: 390px; height: 844px; grid-template-rows: 48px minmax(0, 1fr) 68px; }
+.narrow .top { gap: 6px; padding: 0 10px; }
+.nbar { display: flex; align-items: center; gap: 10px; padding: 0 14px; background: var(--app-surface); border-top: 1px solid var(--app-border); }
+.ncanvas { background: var(--app-surface-sunken); overflow: hidden; display: flex; flex-direction: column; }
+.nhead { display: flex; align-items: center; gap: 8px; padding: 10px 14px 10px 16px; }
+.nhead .say { color: var(--app-text-secondary); flex: 1; line-height: 18px; }
+.npage { margin: 0 12px; background: #fff; color: #1d1d1f; font-family: var(--serif); font-size: 13.5px; line-height: 21px; padding: 26px 24px 10px; box-shadow: 0 1px 2px rgba(0,0,0,.18); text-align: justify; hyphens: auto; }
+.npage p + p { text-indent: 1.4em; }
+.npage.cont { padding-top: 12px; }
+.nnote { margin: 0 12px; padding: 12px 16px 14px; display: flex; flex-direction: column; gap: 6px; position: relative; }
+.nnote .who { font-size: 12px; color: var(--app-text-muted); }
+.nnote .txt { font-family: var(--serif); font-size: 14px; line-height: 21px; }
+.nnote .txt .d { background: var(--mark-ui); }
+
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs>
+<symbol id="i-panel" viewBox="0 0 24 24"><rect width="18" height="18" x="3" y="3" rx="2"/><path d="M9 3v18"/></symbol>
+<symbol id="i-pencil" viewBox="0 0 24 24"><path d="M21.174 6.812a1 1 0 0 0-3.986-3.987L3.842 16.174a2 2 0 0 0-.5.83l-1.321 4.352a.5.5 0 0 0 .623.622l4.353-1.32a2 2 0 0 0 .83-.497z"/><path d="m15 5 4 4"/></symbol>
+<symbol id="i-proofs" viewBox="0 0 24 24"><path d="M21 7h-3a2 2 0 0 1-2-2V2"/><path d="M21 6v6.5c0 .8-.7 1.5-1.5 1.5h-7c-.8 0-1.5-.7-1.5-1.5v-9c0-.8.7-1.5 1.5-1.5H17Z"/><path d="M7 8v8.8c0 .3.2.6.4.8.2.2.5.4.8.4H15"/><path d="M3 12v8.8c0 .3.2.6.4.8.2.2.5.4.8.4H11"/></symbol>
+<symbol id="i-printer" viewBox="0 0 24 24"><path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"/><path d="M6 9V3a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v6"/><rect x="6" y="14" width="12" height="8" rx="1"/></symbol>
+<symbol id="i-focus" viewBox="0 0 24 24"><path d="M8 3H5a2 2 0 0 0-2 2v3"/><path d="M21 8V5a2 2 0 0 0-2-2h-3"/><path d="M3 16v3a2 2 0 0 0 2 2h3"/><path d="M16 21h3a2 2 0 0 0 2-2v-3"/></symbol>
+<symbol id="i-wrench" viewBox="0 0 24 24"><path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z"/></symbol>
+<symbol id="i-folder" viewBox="0 0 24 24"><path d="M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z"/></symbol>
+<symbol id="i-copy" viewBox="0 0 24 24"><rect width="14" height="14" x="8" y="8" rx="2" ry="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/></symbol>
+<symbol id="i-gear" viewBox="0 0 24 24"><path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"/><circle cx="12" cy="12" r="3"/></symbol>
+<symbol id="i-user" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><circle cx="12" cy="10" r="3"/><path d="M7 20.662V19a2 2 0 0 1 2-2h6a2 2 0 0 1 2 2v1.662"/></symbol>
+<symbol id="i-help" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3"/><path d="M12 17h.01"/></symbol>
+<symbol id="i-down" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></symbol>
+<symbol id="i-right" viewBox="0 0 24 24"><path d="m9 18 6-6-6-6"/></symbol>
+<symbol id="i-left" viewBox="0 0 24 24"><path d="m15 18-6-6 6-6"/></symbol>
+<symbol id="i-up" viewBox="0 0 24 24"><path d="m18 15-6-6-6 6"/></symbol>
+<symbol id="i-dleft" viewBox="0 0 24 24"><path d="m11 17-5-5 5-5"/><path d="m18 17-5-5 5-5"/></symbol>
+<symbol id="i-dright" viewBox="0 0 24 24"><path d="m6 17 5-5-5-5"/><path d="m13 17 5-5-5-5"/></symbol>
+<symbol id="i-hash" viewBox="0 0 24 24"><line x1="4" x2="20" y1="9" y2="9"/><line x1="4" x2="20" y1="15" y2="15"/><line x1="10" x2="8" y1="3" y2="21"/><line x1="16" x2="14" y1="3" y2="21"/></symbol>
+<symbol id="i-zoom" viewBox="0 0 24 24"><circle cx="11" cy="11" r="8"/><line x1="21" x2="16.65" y1="21" y2="16.65"/><line x1="11" x2="11" y1="8" y2="14"/><line x1="8" x2="14" y1="11" y2="11"/></symbol>
+<symbol id="i-list" viewBox="0 0 24 24"><path d="M3 12h.01"/><path d="M3 18h.01"/><path d="M3 6h.01"/><path d="M8 12h13"/><path d="M8 18h13"/><path d="M8 6h13"/></symbol>
+<symbol id="i-file" viewBox="0 0 24 24"><path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z"/><path d="M14 2v4a2 2 0 0 0 2 2h4"/></symbol>
+<symbol id="i-image" viewBox="0 0 24 24"><rect width="18" height="18" x="3" y="3" rx="2" ry="2"/><circle cx="9" cy="9" r="2"/><path d="m21 15-3.086-3.086a2 2 0 0 0-2.828 0L6 21"/></symbol>
+<symbol id="i-bold" viewBox="0 0 24 24"><path d="M6 12h9a4 4 0 0 1 0 8H7a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1h7a4 4 0 0 1 0 8"/></symbol>
+<symbol id="i-italic" viewBox="0 0 24 24"><line x1="19" x2="10" y1="4" y2="4"/><line x1="14" x2="5" y1="20" y2="20"/><line x1="15" x2="9" y1="4" y2="20"/></symbol>
+<symbol id="i-strike" viewBox="0 0 24 24"><path d="M16 4H9a3 3 0 0 0-2.83 4"/><path d="M14 12a4 4 0 0 1 0 8H6"/><line x1="4" x2="20" y1="12" y2="12"/></symbol>
+<symbol id="i-code" viewBox="0 0 24 24"><path d="m16 18 6-6-6-6"/><path d="m8 6-6 6 6 6"/></symbol>
+<symbol id="i-link" viewBox="0 0 24 24"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/></symbol>
+<symbol id="i-quote" viewBox="0 0 24 24"><path d="M16 3a2 2 0 0 0-2 2v6a2 2 0 0 0 2 2 1 1 0 0 1 1 1v1a2 2 0 0 1-2 2 1 1 0 0 0-1 1v2a1 1 0 0 0 1 1 6 6 0 0 0 6-6V5a2 2 0 0 0-2-2z"/><path d="M5 3a2 2 0 0 0-2 2v6a2 2 0 0 0 2 2 1 1 0 0 1 1 1v1a2 2 0 0 1-2 2 1 1 0 0 0-1 1v2a1 1 0 0 0 1 1 6 6 0 0 0 6-6V5a2 2 0 0 0-2-2z"/></symbol>
+<symbol id="i-olist" viewBox="0 0 24 24"><path d="M10 12h11"/><path d="M10 18h11"/><path d="M10 6h11"/><path d="M4 10h2"/><path d="M4 6h1v4"/><path d="M6 18H4c0-1 2-2 2-3s-1-1.5-2-1"/></symbol>
+<symbol id="i-heading" viewBox="0 0 24 24"><path d="M6 12h12"/><path d="M6 20V4"/><path d="M18 20V4"/></symbol>
+<symbol id="i-plus" viewBox="0 0 24 24"><path d="M5 12h14"/><path d="M12 5v14"/></symbol>
+<symbol id="i-ccheck" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="m9 12 2 2 4-4"/></symbol>
+<symbol id="i-check" viewBox="0 0 24 24"><path d="M20 6 9 17l-5-5"/></symbol>
+<symbol id="i-x" viewBox="0 0 24 24"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></symbol>
+<symbol id="i-alert" viewBox="0 0 24 24"><path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3"/><path d="M12 9v4"/><path d="M12 17h.01"/></symbol>
+<symbol id="i-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></symbol>
+<symbol id="i-undo" viewBox="0 0 24 24"><path d="M9 14 4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 5.5 5.5a5.5 5.5 0 0 1-5.5 5.5H11"/></symbol>
+<symbol id="i-more" viewBox="0 0 24 24"><circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/><circle cx="5" cy="12" r="1"/></symbol>
+<symbol id="i-sync" viewBox="0 0 24 24"><path d="M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8"/><path d="M21 3v5h-5"/><path d="M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16"/><path d="M8 16H3v5"/></symbol>
+<symbol id="i-laptop" viewBox="0 0 24 24"><path d="M18 5a2 2 0 0 1 2 2v8.526a2 2 0 0 0 .212.897l1.068 2.127a1 1 0 0 1-.9 1.45H3.62a1 1 0 0 1-.9-1.45l1.068-2.127A2 2 0 0 0 4 15.526V7a2 2 0 0 1 2-2z"/><path d="M20.054 15.987H3.946"/></symbol>
+<symbol id="i-person" viewBox="0 0 24 24"><path d="M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></symbol>
+<symbol id="i-drive" viewBox="0 0 24 24"><line x1="22" x2="2" y1="12" y2="12"/><path d="M5.45 5.11 2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.45-6.89A2 2 0 0 0 16.76 4H7.24a2 2 0 0 0-1.79 1.11z"/><line x1="6" x2="6.01" y1="16" y2="16"/><line x1="10" x2="10.01" y1="16" y2="16"/></symbol>
+<symbol id="i-gh" viewBox="0 0 16 16"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0016 8c0-4.42-3.58-8-8-8z"/></symbol>
+<symbol id="map-mine" viewBox="0 0 300 180"><rect width="300" height="180" fill="#f2e8d0"/>
+<rect x="4" y="4" width="292" height="172" fill="none" stroke="#c9b48a" stroke-width="1"/>
+<path d="M4 150 C40 135 60 160 95 148 S150 120 175 150 S230 176 296 160" fill="none" stroke="#5f8fb4" stroke-width="5" stroke-linecap="round"/>
+<text x="20" y="133" font-family="Georgia,serif" font-size="9" font-style="italic" fill="#4d7395">the river</text>
+<g transform="translate(108 92)"><path d="M-9 0 L0 -9 L9 0 Z" fill="#fff" stroke="#6b4a2b" stroke-width="1.4"/><rect x="-7" y="0" width="14" height="11" fill="#fff" stroke="#6b4a2b" stroke-width="1.4"/></g>
+<text x="92" y="120" font-family="Georgia,serif" font-size="9" fill="#4a3a28">Toll House</text>
+<path d="M60 150 C75 130 90 115 104 104" fill="none" stroke="#6b4a2b" stroke-width="1.5" stroke-dasharray="4 3"/>
+<g transform="translate(272 40)" fill="none" stroke="#6b4a2b" stroke-width="1.2"><path d="M0 14 V-6 M-4 -2 L0 -8 L4 -2"/></g>
+<text x="268" y="66" font-family="Georgia,serif" font-size="8" fill="#6b4a2b">N</text><path d="M118 92 C150 78 170 60 200 46" fill="none" stroke="#6b4a2b" stroke-width="1.5" stroke-dasharray="4 3"/>
+<g fill="#e7d9b4" stroke="#6b4a2b" stroke-width="1.3" stroke-linejoin="round"><path d="M196 52 L214 24 L232 52 Z"/><path d="M222 52 L238 30 L254 52 Z"/><path d="M176 56 L190 36 L204 56 Z"/></g>
+<text x="196" y="70" font-family="Georgia,serif" font-size="9.5" font-style="italic" fill="#4a3a28">High Hills</text></symbol>
+<symbol id="map-grace" viewBox="0 0 300 180"><rect width="300" height="180" fill="#f2e8d0"/>
+<rect x="4" y="4" width="292" height="172" fill="none" stroke="#c9b48a" stroke-width="1"/>
+<path d="M4 150 C40 135 60 160 95 148 S150 120 175 150 S230 176 296 160" fill="none" stroke="#5f8fb4" stroke-width="5" stroke-linecap="round"/>
+<text x="20" y="133" font-family="Georgia,serif" font-size="9" font-style="italic" fill="#4d7395">the river</text>
+<g transform="translate(108 92)"><path d="M-9 0 L0 -9 L9 0 Z" fill="#fff" stroke="#6b4a2b" stroke-width="1.4"/><rect x="-7" y="0" width="14" height="11" fill="#fff" stroke="#6b4a2b" stroke-width="1.4"/></g>
+<text x="92" y="120" font-family="Georgia,serif" font-size="9" fill="#4a3a28">Toll House</text>
+<path d="M60 150 C75 130 90 115 104 104" fill="none" stroke="#6b4a2b" stroke-width="1.5" stroke-dasharray="4 3"/>
+<g transform="translate(272 40)" fill="none" stroke="#6b4a2b" stroke-width="1.2"><path d="M0 14 V-6 M-4 -2 L0 -8 L4 -2"/></g>
+<text x="268" y="66" font-family="Georgia,serif" font-size="8" fill="#6b4a2b">N</text><path d="M118 96 C150 96 176 94 196 92" fill="none" stroke="#6b4a2b" stroke-width="1.5" stroke-dasharray="4 3"/>
+<ellipse cx="236" cy="92" rx="38" ry="24" fill="#a9c7de" stroke="#5f8fb4" stroke-width="1.4"/>
+<text x="216" y="95" font-family="Georgia,serif" font-size="9.5" font-style="italic" fill="#2f5675">Black Mere</text>
+<g stroke="#6f8b4a" stroke-width="1.2" stroke-linecap="round"><path d="M190 120 v-6 M193 120 l2 -5 M187 120 l-2 -5"/><path d="M250 128 v-6 M253 128 l2 -5 M247 128 l-2 -5"/><path d="M276 118 v-6 M279 118 l2 -5 M273 118 l-2 -5"/><path d="M214 126 v-5 M217 126 l2 -4"/></g></symbol>
+</defs></svg>
+<section class="frame " data-name="s1-normal-day">
+<header class="top">
+  <button class="ib on" aria-label="Hide sidebar"><svg class="i " viewBox="0 0 24 24" aria-hidden="true"><use href="#i-panel"/></svg></button>
+  <span class="title">The Toll Road</span>
+  <span class="sp"></span>
+  <div class="seg" role="tablist"><button class="on"><svg class="i sm" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-pencil"/></svg>Edit</button><button class=""><svg class="i sm" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-proofs"/></svg>Proofs</button></div>
+  <button class="btn"><svg class="i sm" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-focus"/></svg>Focus</button>
+  <span class="vr"></span>
+  <button class="btn"><svg class="i sm" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-wrench"/></svg>Setup</button>
+</header><main class="main">
+<aside class="side">
+  <div class="tabs"><button class="on"><svg class="i sm" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-list"/></svg>Contents</button><button><svg class="i sm" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-file"/></svg>Files</button><button><svg class="i sm" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-image"/></svg>Pictures</button></div>
+  <ul class="toc"><li class="on"><span>The Ferry</span></li><li class=""><span>The Toll House</span></li><li class=""><span>Hollow Hill</span></li><li class=""><span>Low Water</span></li><li class=""><span>The Second Lantern</span></li><li class=""><span>Chapter Six</span></li></ul>
+</aside>
+<section class="ed">
+  <div class="edbar">
+    <span class="tg"><svg class="i sm" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-ccheck"/></svg></span><span class="vr"></span>
+    <span class="tg"><svg class="i sm" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-bold"/></svg><svg class="i sm" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-italic"/></svg><svg class="i sm" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-strike"/></svg><svg class="i sm" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-code"/></svg><svg class="i sm" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-link"/></svg></span><span class="vr"></span>
+    <span class="tg"><svg class="i sm" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-quote"/></svg><svg class="i sm" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-list"/></svg><svg class="i sm" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-olist"/></svg><svg class="i sm" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-heading"/></svg></span><span class="vr"></span>
+    <span class="tg"><svg class="i sm" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-plus"/></svg></span>
+  </div>
+  <div class="edbody"><div class="ln "><span class="no">1</span><span class="tx"><span class="mk"># </span><span class="h">The Ferry</span></span></div><div class="ln "><span class="no">2</span><span class="tx"></span></div><div class="ln "><span class="no">3</span><span class="tx">The ferry left an hour before dawn, and nobody on it spoke.</span></div><div class="ln "><span class="no">4</span><span class="tx"></span></div><div class="ln "><span class="no">5</span><span class="tx">Mara kept her lantern under her coat. The ferryman watched it the whole way across, the way some men watch a dog they do not trust.</span></div><div class="ln "><span class="no">6</span><span class="tx"></span></div><div class="ln "><span class="no">7</span><span class="tx">“You’ll want to pay at the toll house,” he said, when the boat bumped against the far landing. “Before dark, if you can.”</span></div><div class="ln "><span class="no">8</span><span class="tx"></span></div><div class="ln act"><span class="no">9</span><span class="tx">She asked him what happened after dark. He only shrugged and began to coil the rope, and she understood that he had been asked before<span class="caret"></span></span></div></div>
+</section>
+<section class="pv">
+  <div class="pvbar">
+    <button class="ib flat" aria-label="First page"><svg class="i sm" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-dleft"/></svg></button><button class="ib flat" aria-label="Previous page"><svg class="i sm" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-left"/></svg></button>
+    <span class="pgsel">1 / 212<svg class="i xs" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-down"/></svg></span>
+    <button class="ib flat" aria-label="Next page"><svg class="i sm" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-right"/></svg></button><button class="ib flat" aria-label="Last page"><svg class="i sm" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-dright"/></svg></button>
+    <button class="ib flat" aria-label="Show margins"><svg class="i sm" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-hash"/></svg></button>
+    <span class="sp"></span>
+    <svg class="i sm" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-zoom"/></svg><span>Fit to width</span><svg class="i xs" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-down"/></svg>
+  </div>
+  <div class="pvcanvas"><div class="page" style="width:380px;height:570px;"><div class="body"><div class="cn">ONE</div><h1 class="ct">The Ferry</h1>
+<p>The ferry left an hour before dawn, and nobody on it spoke.</p>
+<p>Mara kept her lantern under her coat. The ferryman watched it the whole way across, the way some men watch a dog they do not trust.</p>
+<p>“You’ll want to pay at the toll house,” he said, when the boat bumped against the far landing. “Before dark, if you can.”</p>
+<p>She asked him what happened after dark. He only shrugged and began to coil the rope, and she understood that he had been asked before.</p></div><div class="fo">1</div></div></div>
+</section>
+</main><footer class="sb">
+  <button class="sbi" aria-label="Book folder"><svg class="i sm" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-folder"/></svg></button>
+  <span class="vr"></span>
+  <button class="sbi"><svg class="i sm" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-copy"/></svg>Main draft<svg class="i xs" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-down"/></svg></button>
+  
+  <span class="sp"></span>
+  <button class="sbi" aria-label="Settings"><svg class="i sm" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-gear"/></svg></button>
+  <button class="sbi" aria-label="Account"><svg class="i sm" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-user"/></svg></button>
+  <button class="sbi" aria-label="Help"><svg class="i sm" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-help"/></svg></button>
+</footer>
+</section>
+<section class="frame " data-name="s2-new-book">
+<header class="top">
+  <button class="ib on" aria-label="Hide sidebar"><svg class="i " viewBox="0 0 24 24" aria-hidden="true"><use href="#i-panel"/></svg></button>
+  <span class="title">The Toll Road</span>
+  <span class="sp"></span>
+  <div class="seg" role="tablist"><button class="on"><svg class="i sm" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-pencil"/></svg>Edit</button><button class=""><svg class="i sm" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-proofs"/></svg>Proofs</button></div>
+  <button class="btn"><svg class="i sm" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-focus"/></svg>Focus</button>
+  <span class="vr"></span>
+  <button class="btn"><svg class="i sm" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-wrench"/></svg>Setup</button>
+</header><main class="main">
+<aside class="side">
+  <div class="tabs"><button class="on"><svg class="i sm" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-list"/></svg>Contents</button><button><svg class="i sm" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-file"/></svg>Files</button><button><svg class="i sm" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-image"/></svg>Pictures</button></div>
+  <ul class="toc"><li class="on"><span>The Ferry</span></li></ul>
+</aside>
+<section class="ed">
+  <div class="edbar">
+    <span class="tg"><svg class="i sm" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-ccheck"/></svg></span><span class="vr"></span>
+    <span class="tg"><svg class="i sm" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-bold"/></svg><svg class="i sm" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-italic"/></svg><svg class="i sm" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-strike"/></svg><svg class="i sm" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-code"/></svg><svg class="i sm" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-link"/></svg></span><span class="vr"></span>
+    <span class="tg"><svg class="i sm" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-quote"/></svg><svg class="i sm" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-list"/></svg><svg class="i sm" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-olist"/></svg><svg class="i sm" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-heading"/></svg></span><span class="vr"></span>
+    <span class="tg"><svg class="i sm" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-plus"/></svg></span>
+  </div>
+  <div class="edbody"><div class="ln "><span class="no">1</span><span class="tx"><span class="mk"># </span><span class="h">The Ferry</span></span></div><div class="ln "><span class="no">2</span><span class="tx"></span></div><div class="ln "><span class="no">3</span><span class="tx">The ferry left an hour before dawn, and nobody on it spoke.</span></div><div class="ln "><span class="no">4</span><span class="tx"></span></div><div class="ln "><span class="no">5</span><span class="tx">Mara kept her lantern under her coat. The ferryman watched it the whole way across, the way some men watch a dog they do not trust.</span></div><div class="ln "><span class="no">6</span><span class="tx"></span></div><div class="ln "><span class="no">7</span><span class="tx">“You’ll want to pay at the toll house,” he said, when the boat bumped against the far landing. “Before dark, if you can.”</span></div><div class="ln act"><span class="no">8</span><span class="tx"><span class="caret"></span></span></div></div>
+</section>
+<section class="pv">
+  <div class="pvbar">
+    <button class="ib flat" aria-label="First page"><svg class="i sm" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-dleft"/></svg></button><button class="ib flat" aria-label="Previous page"><svg class="i sm" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-left"/></svg></button>
+    <span class="pgsel">1 / 3<svg class="i xs" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-down"/></svg></span>
+    <button class="ib flat" aria-label="Next page"><svg class="i sm" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-right"/></svg></button><button class="ib flat" aria-label="Last page"><svg class="i sm" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-dright"/></svg></button>
+    <button class="ib flat" aria-label="Show margins"><svg class="i sm" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-hash"/></svg></button>
+    <span class="sp"></span>
+    <svg class="i sm" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-zoom"/></svg><span>Fit to width</span><svg class="i xs" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-down"/></svg>
+  </div>
+  <div class="pvcanvas"><div class="page" style="width:380px;height:570px;"><div class="body"><div class="cn">ONE</div><h1 class="ct">The Ferry</h1>
+<p>The ferry left an hour before dawn, and nobody on it spoke.</p>
+<p>Mara kept her lantern under her coat. The ferryman watched it the whole way across, the way some men watch a dog they do not trust.</p>
+<p>“You’ll want to pay at the toll house,” he said, when the boat bumped against the far landing. “Before dark, if you can.”</p>
+<p>She asked him what happened after dark. He only shrugged and began to coil the rope, and she understood that he had been asked before.</p></div><div class="fo">1</div></div></div>
+</section>
+</main><footer class="sb">
+  <button class="sbi" aria-label="Book folder"><svg class="i sm" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-folder"/></svg></button>
+  <span class="vr"></span>
+  <button class="sbi"><svg class="i sm" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-copy"/></svg>Main draft<svg class="i xs" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-down"/></svg></button>
+  <button class="sbi open alert"><svg class="i sm warn" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-laptop"/></svg>Only on this computer</button>
+  <span class="sp"></span>
+  <button class="sbi" aria-label="Settings"><svg class="i sm" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-gear"/></svg></button>
+  <button class="sbi" aria-label="Account"><svg class="i sm" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-user"/></svg></button>
+  <button class="sbi" aria-label="Help"><svg class="i sm" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-help"/></svg></button>
+</footer><div class="pop" style="left:150px; bottom:38px">
+  <h3>Keep a copy off this computer</h3>
+  <p>If this laptop is lost or broken, The Toll Road goes with it.</p>
+  <button class="btn primary wide"><svg class="gh" viewBox="0 0 16 16" aria-hidden="true"><use href="#i-gh"/></svg>Continue with GitHub</button>
+  <div class="row2"><button class="btn quiet" style="padding:0"><svg class="i sm" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-drive"/></svg>Copy to a drive instead</button><button class="btn quiet" style="color:var(--app-text-muted)">Not now</button></div>
+</div><div class="inset" style="left:356px; top:392px">
+  <span class="cap">After: nothing to show</span>
+  <div class="mini"><div class="sb" style="height:30px;width:430px;border-top:0">
+  <button class="sbi"><svg class="i sm" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-folder"/></svg></button><span class="vr"></span>
+  <button class="sbi"><svg class="i sm" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-copy"/></svg>Main draft<svg class="i xs" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-down"/></svg></button><span class="sp"></span>
+  <button class="sbi"><svg class="i sm" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-gear"/></svg></button><button class="sbi"><svg class="i sm" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-user"/></svg></button><button class="sbi"><svg class="i sm" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-help"/></svg></button></div></div>
+  <span class="cap" style="margin-top:8px">After, for an author who turned automatic sending off</span>
+  <div class="mini"><div class="sb" style="height:30px;width:430px;border-top:0">
+  <button class="sbi"><svg class="i sm" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-folder"/></svg></button><span class="vr"></span>
+  <button class="sbi"><svg class="i sm" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-copy"/></svg>Main draft<svg class="i xs" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-down"/></svg></button><button class="sbi"><svg class="i sm" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-sync"/></svg>Send and get</button><span class="sp"></span>
+  <button class="sbi"><svg class="i sm" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-gear"/></svg></button><button class="sbi"><svg class="i sm" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-user"/></svg></button><button class="sbi"><svg class="i sm" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-help"/></svg></button></div></div>
+</div>
+</section>
+<section class="frame " data-name="s3-same-sentence">
+<header class="top">
+  <button class="ib on" aria-label="Hide sidebar"><svg class="i " viewBox="0 0 24 24" aria-hidden="true"><use href="#i-panel"/></svg></button>
+  <span class="title">The Toll Road</span>
+  <span class="sp"></span>
+  <div class="seg" role="tablist"><button class=""><svg class="i sm" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-pencil"/></svg>Edit</button><button class="on"><svg class="i sm" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-proofs"/></svg>Proofs</button></div>
+  <button class="btn"><svg class="i sm" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-focus"/></svg>Focus</button>
+  <span class="vr"></span>
+  <button class="btn"><svg class="i sm" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-wrench"/></svg>Setup</button>
+</header><main class="pmain">
+<aside class="shelf"><div class="find"><svg class="i sm" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-search"/></svg><span>Find words in any proof</span></div><div class="grp"><div class="gh2"><svg class="i xs" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-down"/></svg>Main draft</div><div class="row on"><span>Now</span><span class="dt"></span></div><div class="row more"><svg class="i sm" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-right"/></svg><span>11 days since Proof 4</span></div><div class="row "><span>Proof 4</span><span class="dt">19 Dec</span></div><div class="row "><span>Proof 3</span><span class="dt">2 Dec</span></div><div class="row "><span>First edition</span><svg class="i sm" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-printer"/></svg><span class="dt">2 Oct</span></div><div class="row "><span>Proof 2</span><span class="dt">14 Sep</span></div><div class="row "><span>Proof 1</span><span class="dt">30 Aug</span></div></div><div class="grp"><div class="gh2"><svg class="i xs" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-down"/></svg>Alternate ending</div><div class="row "><span>Now</span><span class="dt"></span></div><div class="row "><span>Proof 1</span><span class="dt">11 Dec</span></div></div><div class="grp"><div class="gh2"><svg class="i xs" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-down"/></svg>Second edition</div><div class="row "><span>Now</span><span class="dt"></span></div></div></aside>
+<section class="canvas">
+  <div class="ph"><h2>Now</h2><span class="sub">Main draft</span><span class="pnav"><button class="ib flat" aria-label="Previous page"><svg class="i sm" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-left"/></svg></button><span class="pgsel">31 / 212</span><button class="ib flat" aria-label="Next page"><svg class="i sm" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-right"/></svg></button></span><span class="sp"></span>
+    <span class="say">You and Grace both changed 3 places</span>
+    <button class="btn primary">Make proof 5</button></div>
+  <div class="stage"><div class="page" style="width:420px;height:630px;position:absolute; left:150px; top:4px"><div class="body"><div class="cn">TWO</div><h1 class="ct">The Toll House</h1>
+<p>The bridge was out, so the ferry was the only way across. <span class="m" style="anchor-name:--s3a">The toll keeper asked for <span class="d">two coins and a secret.</span></span> Nobody had ever paid it.</p>
+<p>Mara counted what was left in her purse and decided, for once, to wait and see what he wanted before she offered anything at all.</p>
+<p><span class="m" style="anchor-name:--s3b">Outside, the road bent <span class="d">north toward the high hills.</span></span> By noon the rain had started again, harder. The keeper did not offer her the shelter of his porch, and she did not ask for it.</p>
+<figure style="anchor-name:--s3c; width:84%; margin:16px auto 0" class="pfig"><svg class="" viewBox="0 0 300 180" role="img" aria-label="Map of the road, running north to the High Hills"><use href="#map-mine"/></svg></figure></div><div class="fo">31</div></div><span class="lead" style="top:calc(anchor(--s3a top) + 7px + 0px); left:522px; width:70px"></span><div class="note " style="left:600px; top:calc(anchor(--s3a top) - 6px + 0px);">
+  <div class="hd"><span class="who">You</span><span class="acts"><button class="btn sm">Use yours</button></span></div><p class="txt">The toll keeper asked for <span class="d">three silver coins and a story.</span></p>
+</div><span class="lead" style="top:calc(anchor(--s3b top) + 7px + 0px); left:522px; width:70px"></span><div class="note " style="left:600px; top:calc(anchor(--s3b top) - 6px + 0px);">
+  <div class="hd"><span class="who">Grace Ito</span><span class="acts"><button class="btn sm">Use Grace’s</button></span></div><p class="txt">Outside, the road bent <span class="d">east toward the marsh.</span></p>
+</div><span class="lead" style="top:calc(anchor(--s3c top) + 7px); left:497px; width:95px"></span>
+<div class="note" style="left:600px; top:calc(anchor(--s3c top) - 6px)">
+  <div class="hd"><span class="who">Grace Ito</span><span class="acts"><button class="btn sm hov">Use Grace’s</button></span></div>
+  <svg class="thumbpic" viewBox="0 0 300 180" role="img" aria-label="Map of the road, running east to Black Mere"><use href="#map-grace"/></svg>
+</div></div>
+</section>
+</main><footer class="sb">
+  <button class="sbi" aria-label="Book folder"><svg class="i sm" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-folder"/></svg></button>
+  <span class="vr"></span>
+  <button class="sbi"><svg class="i sm" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-copy"/></svg>Main draft<svg class="i xs" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-down"/></svg></button>
+  
+  <span class="sp"></span>
+  <button class="sbi" aria-label="Settings"><svg class="i sm" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-gear"/></svg></button>
+  <button class="sbi" aria-label="Account"><svg class="i sm" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-user"/></svg></button>
+  <button class="sbi" aria-label="Help"><svg class="i sm" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-help"/></svg></button>
+</footer>
+</section>
+<section class="frame " data-name="s4-forty">
+<header class="top">
+  <button class="ib on" aria-label="Hide sidebar"><svg class="i " viewBox="0 0 24 24" aria-hidden="true"><use href="#i-panel"/></svg></button>
+  <span class="title">The Toll Road</span>
+  <span class="sp"></span>
+  <div class="seg" role="tablist"><button class=""><svg class="i sm" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-pencil"/></svg>Edit</button><button class="on"><svg class="i sm" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-proofs"/></svg>Proofs</button></div>
+  <button class="btn"><svg class="i sm" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-focus"/></svg>Focus</button>
+  <span class="vr"></span>
+  <button class="btn"><svg class="i sm" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-wrench"/></svg>Setup</button>
+</header><main class="pmain">
+<aside class="shelf"><div class="find"><svg class="i sm" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-search"/></svg><span>Find words in any proof</span></div><div class="grp"><div class="gh2"><svg class="i xs" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-down"/></svg>Main draft</div><div class="row on"><span>Now</span><span class="dt"></span></div><div class="row more"><svg class="i sm" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-right"/></svg><span>11 days since Proof 4</span></div><div class="row "><span>Proof 4</span><span class="dt">19 Dec</span></div><div class="row "><span>Proof 3</span><span class="dt">2 Dec</span></div><div class="row "><span>First edition</span><svg class="i sm" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-printer"/></svg><span class="dt">2 Oct</span></div><div class="row "><span>Proof 2</span><span class="dt">14 Sep</span></div><div class="row "><span>Proof 1</span><span class="dt">30 Aug</span></div></div><div class="grp"><div class="gh2"><svg class="i xs" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-down"/></svg>Alternate ending</div><div class="row "><span>Now</span><span class="dt"></span></div><div class="row "><span>Proof 1</span><span class="dt">11 Dec</span></div></div><div class="grp"><div class="gh2"><svg class="i xs" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-down"/></svg>Second edition</div><div class="row "><span>Now</span><span class="dt"></span></div></div></aside>
+<section class="canvas">
+  <div class="ph"><h2>Now</h2><span class="sub">Main draft</span><span class="pnav"><button class="ib flat" aria-label="Previous page"><svg class="i sm" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-left"/></svg></button><span class="pgsel">103 / 212</span><button class="ib flat" aria-label="Next page"><svg class="i sm" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-right"/></svg></button></span><span class="sp"></span>
+    <span class="say">You and Grace both changed 40 places</span>
+    <button class="btn quiet">Use all yours</button><button class="btn quiet">Use all Grace’s</button>
+    <button class="btn primary">Make proof 5</button></div>
+  <div class="strip"><div class="sg"><div class="pgs"><span class="tp seen"><i class="" style="width:100%"></i><i class="k" style="width:92%"></i><i class="" style="width:100%"></i><i class="" style="width:100%"></i><i class="k" style="width:100%"></i><i class="" style="width:100%"></i><i class="" style="width:100%"></i></span><span class="tp seen"><i class="" style="width:100%"></i><i class="" style="width:100%"></i><i class="k" style="width:100%"></i><i class="" style="width:84%"></i><i class="" style="width:92%"></i><i class="" style="width:100%"></i><i class="" style="width:100%"></i></span><span class="tp seen"><i class="k" style="width:84%"></i><i class="" style="width:84%"></i><i class="" style="width:92%"></i><i class="" style="width:92%"></i><i class="" style="width:100%"></i><i class="k" style="width:100%"></i><i class="" style="width:92%"></i></span><span class="tp seen"><i class="" style="width:100%"></i><i class="" style="width:100%"></i><i class="" style="width:92%"></i><i class="k" style="width:92%"></i><i class="" style="width:100%"></i><i class="" style="width:100%"></i><i class="" style="width:92%"></i></span></div><span class="lab"><b>The Toll House</b>9</span></div><div class="sg"><div class="pgs"><span class="tp seen"><i class="" style="width:92%"></i><i class="" style="width:92%"></i><i class="k" style="width:100%"></i><i class="k" style="width:84%"></i><i class="" style="width:92%"></i><i class="" style="width:100%"></i><i class="" style="width:84%"></i></span><span class="tp seen"><i class="" style="width:100%"></i><i class="" style="width:100%"></i><i class="" style="width:100%"></i><i class="" style="width:100%"></i><i class="" style="width:92%"></i><i class="k" style="width:100%"></i><i class="" style="width:84%"></i></span><span class="tp seen"><i class="" style="width:92%"></i><i class="k" style="width:100%"></i><i class="" style="width:92%"></i><i class="" style="width:84%"></i><i class="" style="width:92%"></i><i class="" style="width:84%"></i><i class="" style="width:100%"></i></span></div><span class="lab"><b>Hollow Hill</b>6</span></div><div class="sg"><div class="pgs"><span class="tp seen"><i class="" style="width:100%"></i><i class="k" style="width:100%"></i><i class="" style="width:84%"></i><i class="k" style="width:92%"></i><i class="" style="width:100%"></i><i class="" style="width:100%"></i><i class="" style="width:100%"></i></span><span class="tp seen"><i class="" style="width:100%"></i><i class="" style="width:92%"></i><i class="k" style="width:92%"></i><i class="" style="width:100%"></i><i class="" style="width:100%"></i><i class="k" style="width:100%"></i><i class="" style="width:100%"></i></span><span class="tp on"><i class="k" style="width:92%"></i><i class="" style="width:84%"></i><i class="" style="width:84%"></i><i class="" style="width:100%"></i><i class="k" style="width:92%"></i><i class="" style="width:100%"></i><i class="k" style="width:100%"></i></span><span class="tp"><i class="" style="width:100%"></i><i class="" style="width:100%"></i><i class="" style="width:100%"></i><i class="k" style="width:100%"></i><i class="" style="width:92%"></i><i class="" style="width:100%"></i><i class="" style="width:92%"></i></span><span class="tp"><i class="" style="width:100%"></i><i class="k" style="width:84%"></i><i class="" style="width:92%"></i><i class="" style="width:84%"></i><i class="" style="width:100%"></i><i class="k" style="width:92%"></i><i class="" style="width:100%"></i></span></div><span class="lab"><b>Low Water</b>14</span></div><div class="sg"><div class="pgs"><span class="tp"><i class="" style="width:100%"></i><i class="" style="width:100%"></i><i class="k" style="width:92%"></i><i class="" style="width:84%"></i><i class="" style="width:84%"></i><i class="" style="width:100%"></i><i class="" style="width:100%"></i></span><span class="tp"><i class="" style="width:92%"></i><i class="" style="width:100%"></i><i class="" style="width:92%"></i><i class="" style="width:100%"></i><i class="k" style="width:100%"></i><i class="k" style="width:100%"></i><i class="" style="width:92%"></i></span><span class="tp"><i class="" style="width:100%"></i><i class="k" style="width:92%"></i><i class="" style="width:92%"></i><i class="" style="width:100%"></i><i class="" style="width:92%"></i><i class="" style="width:92%"></i><i class="k" style="width:92%"></i></span></div><span class="lab"><b>The Second Lantern</b>7</span></div><div class="sg"><div class="pgs"><span class="tp"><i class="" style="width:100%"></i><i class="" style="width:100%"></i><i class="" style="width:84%"></i><i class="k" style="width:100%"></i><i class="" style="width:92%"></i><i class="" style="width:84%"></i><i class="" style="width:100%"></i></span><span class="tp"><i class="" style="width:100%"></i><i class="k" style="width:92%"></i><i class="" style="width:100%"></i><i class="" style="width:92%"></i><i class="" style="width:100%"></i><i class="k" style="width:84%"></i><i class="" style="width:100%"></i></span></div><span class="lab"><b>Chapter Six</b>4</span></div></div>
+  <div class="stage"><div class="page" style="width:400px;height:560px;position:absolute; left:110px; top:0"><div class="rh">LOW WATER</div><div class="body"><p>The river had gone down in the night. <span class="m" style="anchor-name:--s4a">By morning the ferry sat on <span class="d">a long stripe of grey mud, tilted like a dropped boot.</span></span> Mara walked out to it anyway.</p>
+<p>The ferryman was already there, sitting on the rail with his pipe unlit. <span class="m" style="anchor-name:--s4b">“<span class="d">Three days</span>,” he said, “<span class="d">if the rain holds off</span>.”</span> She had heard him say the same thing about the bridge.</p>
+<p>They waited together and watched the gulls work the shallows. Nobody came down the road from the toll house, which was strange for a market day, and stranger because the keeper’s dog sat at the top of the slope as if it were waiting for someone.</p>
+<p><span class="m" style="anchor-name:--s4c">She thought of <span class="d">the second lantern and the man who had lit it.</span></span> It had been burning when she left, and it had not been burning when she looked back from the landing, and she had told herself that it was only the rain.</p>
+<p><span class="m" style="anchor-name:--s4d">The water would come back<span class="d">. It always did.</span></span> The question was what it would bring with it.</p></div><div class="fo">103</div></div><span class="lead" style="top:calc(anchor(--s4a top) + 7px + 0px); left:462px; width:70px"></span><div class="note " style="left:540px; top:calc(anchor(--s4a top) - 6px + 0px);">
+  <div class="hd"><span class="who">Grace Ito</span><span class="acts"><button class="btn sm">Use Grace’s</button></span></div><p class="txt">By morning the ferry sat on <span class="d">the cracked mud of the old bank, tilted to one side.</span></p>
+</div><span class="lead" style="top:calc(anchor(--s4b top) + 7px + 0px); left:462px; width:70px"></span><div class="note " style="left:540px; top:calc(anchor(--s4b top) - 6px + 0px);">
+  <div class="hd"><span class="who">Grace Ito</span><span class="acts"><button class="btn sm ring">Use Grace’s</button></span></div><p class="txt">“<span class="d">A week</span>,” he said, “<span class="d">if we’re lucky</span>.”</p>
+</div><span class="lead" style="top:calc(anchor(--s4c top) + 7px + 0px); left:462px; width:70px"></span><div class="note " style="left:540px; top:calc(anchor(--s4c top) - 6px + 0px);">
+  <div class="hd"><span class="who">Grace Ito</span><span class="acts"><button class="btn sm">Use Grace’s</button></span></div><p class="txt">She thought of <span class="d">the lantern on the wall and who might have lit it.</span></p>
+</div><span class="lead" style="top:calc(anchor(--s4d top) + 7px + 0px); left:462px; width:70px"></span><div class="note " style="left:540px; top:calc(anchor(--s4d top) - 6px + 0px);">
+  <div class="hd"><span class="who">Grace Ito</span><span class="acts"><button class="btn sm">Use Grace’s</button></span></div><p class="txt">The water would come back<span class="d">; it always had.</span></p>
+</div></div>
+</section>
+</main><footer class="sb">
+  <button class="sbi" aria-label="Book folder"><svg class="i sm" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-folder"/></svg></button>
+  <span class="vr"></span>
+  <button class="sbi"><svg class="i sm" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-copy"/></svg>Main draft<svg class="i xs" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-down"/></svg></button>
+  
+  <span class="sp"></span>
+  <button class="sbi" aria-label="Settings"><svg class="i sm" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-gear"/></svg></button>
+  <button class="sbi" aria-label="Account"><svg class="i sm" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-user"/></svg></button>
+  <button class="sbi" aria-label="Help"><svg class="i sm" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-help"/></svg></button>
+</footer>
+</section>
+<section class="frame " data-name="s5-drafts">
+<header class="top">
+  <button class="ib on" aria-label="Hide sidebar"><svg class="i " viewBox="0 0 24 24" aria-hidden="true"><use href="#i-panel"/></svg></button>
+  <span class="title">The Toll Road</span>
+  <span class="sp"></span>
+  <div class="seg" role="tablist"><button class=""><svg class="i sm" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-pencil"/></svg>Edit</button><button class="on"><svg class="i sm" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-proofs"/></svg>Proofs</button></div>
+  <button class="btn"><svg class="i sm" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-focus"/></svg>Focus</button>
+  <span class="vr"></span>
+  <button class="btn"><svg class="i sm" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-wrench"/></svg>Setup</button>
+</header><main class="pmain">
+<aside class="shelf"><div class="find"><svg class="i sm" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-search"/></svg><span>Find words in any proof</span></div><div class="grp"><div class="gh2"><svg class="i xs" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-down"/></svg>Main draft</div><div class="row "><span>Now</span><span class="dt"></span></div><div class="row "><span>Proof 4</span><span class="dt">19 Dec</span></div><div class="row "><span>Proof 3</span><span class="dt">2 Dec</span></div><div class="row "><span>First edition</span><svg class="i sm" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-printer"/></svg><span class="dt">2 Oct</span></div></div><div class="grp"><div class="gh2"><svg class="i xs" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-down"/></svg>Alternate ending</div><div class="row on"><span>Now</span><span class="dt"></span></div><div class="row "><span>Proof 1</span><span class="dt">11 Dec</span></div></div><div class="grp"><div class="gh2"><svg class="i xs" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-down"/></svg>Second edition</div><div class="row "><span>Now</span><span class="dt"></span></div></div></aside>
+<section class="canvas">
+  <div class="ph"><h2>Alternate ending</h2><span class="sub">Now</span><span class="pnav"><button class="ib flat" aria-label="Previous page"><svg class="i sm" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-left"/></svg></button><span class="pgsel">171 / 214</span><button class="ib flat" aria-label="Next page"><svg class="i sm" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-right"/></svg></button></span><span class="sp"></span>
+    <span class="say">Compared with</span><button class="btn">Main draft<svg class="i xs" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-down"/></svg></button></div>
+  <div class="stage"><div class="page" style="width:420px;height:630px;position:absolute; left:120px; top:4px"><div class="body"><div class="cn">SIX</div><h1 class="ct">Chapter Six</h1>
+<p><span class="wash" style="anchor-name:--s5a">Mara did not cross back. She stood on the far bank until the ferry was a dark shape on the water, and then she turned and walked up the road with the keeper’s ledger under her arm.</span></p>
+<p><span class="" style="anchor-name:--s5b">The rain stopped near the top of the hill. Below her the river had come back up overnight, brown and fast, and for the first time in a week it sounded like itself.</span></p>
+<p>She did not look for the lantern. She knew it would be lit.</p>
+<p><span class="wash" style="anchor-name:--s5c">In the spring a new keeper came to the toll house. He asked every traveller for two coins and a secret, and nobody ever told him where the custom had come from.</span></p></div><div class="fo">171</div></div><span class="lead" style="top:calc(anchor(--s5a top) + 7px + 0px); left:492px; width:70px"></span><div class="note " style="left:570px; top:calc(anchor(--s5a top) - 6px + 0px); width:270px;">
+  <div class="hd"><span class="who">Not in Main draft</span><span class="acts"><button class="btn sm">Put in Main draft</button></span></div>
+</div><div class="note " style="left:570px; top:calc(anchor(--s5b top) - 6px + 0px); width:270px;">
+  <div class="hd"><span class="who"><span class="done"><svg class="i sm ok" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-check"/></svg>In Main draft</span></span><span class="acts"><button class="btn quiet sm"><svg class="i sm" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-undo"/></svg>Undo</button></span></div>
+</div><span class="lead" style="top:calc(anchor(--s5c top) + 7px + 0px); left:492px; width:70px"></span><div class="note " style="left:570px; top:calc(anchor(--s5c top) - 6px + 0px); width:270px;">
+  <div class="hd"><span class="who">Not in Main draft</span><span class="acts"><button class="btn sm hov">Put in Main draft</button></span></div>
+</div></div>
+</section>
+</main><footer class="sb">
+  <button class="sbi" aria-label="Book folder"><svg class="i sm" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-folder"/></svg></button>
+  <span class="vr"></span>
+  <button class="sbi"><svg class="i sm" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-copy"/></svg>Main draft<svg class="i xs" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-down"/></svg></button>
+  
+  <span class="sp"></span>
+  <button class="sbi" aria-label="Settings"><svg class="i sm" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-gear"/></svg></button>
+  <button class="sbi" aria-label="Account"><svg class="i sm" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-user"/></svg></button>
+  <button class="sbi" aria-label="Help"><svg class="i sm" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-help"/></svg></button>
+</footer>
+</section>
+<section class="frame " data-name="s6-editor-pass">
+<header class="top">
+  <button class="ib on" aria-label="Hide sidebar"><svg class="i " viewBox="0 0 24 24" aria-hidden="true"><use href="#i-panel"/></svg></button>
+  <span class="title">The Toll Road</span>
+  <span class="sp"></span>
+  <div class="seg" role="tablist"><button class=""><svg class="i sm" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-pencil"/></svg>Edit</button><button class="on"><svg class="i sm" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-proofs"/></svg>Proofs</button></div>
+  <button class="btn"><svg class="i sm" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-focus"/></svg>Focus</button>
+  <span class="vr"></span>
+  <button class="btn"><svg class="i sm" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-wrench"/></svg>Setup</button>
+</header><main class="pmain">
+<aside class="shelf"><div class="find"><svg class="i sm" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-search"/></svg><span>Find words in any proof</span></div><div class="grp"><div class="gh2"><svg class="i xs" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-down"/></svg>Main draft</div><div class="row "><span>Now</span><span class="dt"></span></div><div class="row "><span>Proof 4</span><span class="dt">19 Dec</span></div><div class="row on sub"><span>Sam Reyes</span><svg class="i sm" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-person"/></svg><span class="dt">31 left</span></div><div class="row "><span>Proof 3</span><span class="dt">2 Dec</span></div><div class="row "><span>First edition</span><svg class="i sm" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-printer"/></svg><span class="dt">2 Oct</span></div><div class="row "><span>Proof 2</span><span class="dt">14 Sep</span></div></div><div class="grp"><div class="gh2"><svg class="i xs" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-down"/></svg>Alternate ending</div><div class="row "><span>Now</span><span class="dt"></span></div><div class="row "><span>Proof 1</span><span class="dt">11 Dec</span></div></div><div class="grp"><div class="gh2"><svg class="i xs" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-down"/></svg>Second edition</div><div class="row "><span>Now</span><span class="dt"></span></div></div></aside>
+<section class="canvas">
+  <div class="ph"><h2>Sam Reyes</h2><span class="sub">Edits on Proof 4</span><span class="pnav"><button class="ib flat" aria-label="Previous page"><svg class="i sm" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-left"/></svg></button><span class="pgsel">65 / 212</span><button class="ib flat" aria-label="Next page"><svg class="i sm" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-right"/></svg></button></span><span class="sp"></span>
+    <button class="btn">Accept the rest of Hollow Hill</button></div>
+  <div class="strip"><div class="sg"><div class="pgs"><span class="tp seen"><i class="" style="width:92%"></i><i class="k" style="width:84%"></i><i class="" style="width:100%"></i><i class="" style="width:92%"></i><i class="" style="width:100%"></i><i class="" style="width:100%"></i><i class="" style="width:100%"></i></span><span class="tp seen"><i class="" style="width:92%"></i><i class="" style="width:92%"></i><i class="" style="width:92%"></i><i class="k" style="width:84%"></i><i class="" style="width:100%"></i><i class="k" style="width:100%"></i><i class="" style="width:100%"></i></span></div><span class="lab"><b>The Ferry</b>done</span></div><div class="sg"><div class="pgs"><span class="tp seen"><i class="" style="width:100%"></i><i class="" style="width:100%"></i><i class="k" style="width:100%"></i><i class="" style="width:100%"></i><i class="" style="width:100%"></i><i class="" style="width:100%"></i><i class="" style="width:100%"></i></span><span class="tp seen"><i class="k" style="width:84%"></i><i class="" style="width:100%"></i><i class="" style="width:84%"></i><i class="" style="width:100%"></i><i class="k" style="width:84%"></i><i class="" style="width:100%"></i><i class="" style="width:84%"></i></span><span class="tp seen"><i class="" style="width:100%"></i><i class="" style="width:92%"></i><i class="" style="width:100%"></i><i class="" style="width:100%"></i><i class="" style="width:84%"></i><i class="k" style="width:92%"></i><i class="" style="width:100%"></i></span></div><span class="lab"><b>The Toll House</b>done</span></div><div class="sg"><div class="pgs"><span class="tp on"><i class="" style="width:100%"></i><i class="k" style="width:100%"></i><i class="k" style="width:100%"></i><i class="" style="width:100%"></i><i class="k" style="width:100%"></i><i class="" style="width:100%"></i><i class="" style="width:100%"></i></span><span class="tp"><i class="" style="width:100%"></i><i class="" style="width:100%"></i><i class="" style="width:100%"></i><i class="k" style="width:100%"></i><i class="" style="width:100%"></i><i class="" style="width:100%"></i><i class="" style="width:100%"></i></span><span class="tp"><i class="k" style="width:100%"></i><i class="" style="width:100%"></i><i class="" style="width:100%"></i><i class="" style="width:100%"></i><i class="" style="width:92%"></i><i class="k" style="width:92%"></i><i class="" style="width:100%"></i></span></div><span class="lab"><b>Hollow Hill</b>7 left</span></div><div class="sg"><div class="pgs"><span class="tp"><i class="" style="width:84%"></i><i class="" style="width:100%"></i><i class="k" style="width:100%"></i><i class="" style="width:100%"></i><i class="" style="width:92%"></i><i class="" style="width:100%"></i><i class="" style="width:92%"></i></span><span class="tp"><i class="" style="width:100%"></i><i class="k" style="width:92%"></i><i class="" style="width:84%"></i><i class="" style="width:100%"></i><i class="k" style="width:84%"></i><i class="" style="width:100%"></i><i class="" style="width:100%"></i></span><span class="tp"><i class="" style="width:100%"></i><i class="" style="width:100%"></i><i class="" style="width:100%"></i><i class="" style="width:100%"></i><i class="" style="width:100%"></i><i class="k" style="width:84%"></i><i class="" style="width:100%"></i></span><span class="tp"><i class="" style="width:92%"></i><i class="" style="width:92%"></i><i class="" style="width:100%"></i><i class="k" style="width:92%"></i><i class="" style="width:100%"></i><i class="" style="width:84%"></i><i class="" style="width:100%"></i></span></div><span class="lab"><b>Low Water</b>9 left</span></div><div class="sg"><div class="pgs"><span class="tp"><i class="k" style="width:92%"></i><i class="" style="width:92%"></i><i class="" style="width:100%"></i><i class="k" style="width:100%"></i><i class="" style="width:100%"></i><i class="" style="width:92%"></i><i class="" style="width:100%"></i></span><span class="tp"><i class="" style="width:100%"></i><i class="" style="width:100%"></i><i class="k" style="width:84%"></i><i class="" style="width:100%"></i><i class="" style="width:92%"></i><i class="" style="width:100%"></i><i class="" style="width:100%"></i></span></div><span class="lab"><b>The Second Lantern</b>6 left</span></div><div class="sg"><div class="pgs"><span class="tp"><i class="" style="width:100%"></i><i class="k" style="width:84%"></i><i class="" style="width:100%"></i><i class="" style="width:100%"></i><i class="" style="width:100%"></i><i class="" style="width:100%"></i><i class="" style="width:100%"></i></span><span class="tp"><i class="" style="width:100%"></i><i class="" style="width:100%"></i><i class="" style="width:100%"></i><i class="" style="width:84%"></i><i class="k" style="width:92%"></i><i class="" style="width:100%"></i><i class="k" style="width:100%"></i></span><span class="tp"><i class="" style="width:100%"></i><i class="" style="width:100%"></i><i class="k" style="width:84%"></i><i class="" style="width:100%"></i><i class="" style="width:100%"></i><i class="" style="width:100%"></i><i class="" style="width:84%"></i></span></div><span class="lab"><b>Chapter Six</b>9 left</span></div></div>
+  <div class="stage"><div class="page" style="width:400px;height:560px;position:absolute; left:110px; top:0"><div class="body"><div class="cn">THREE</div><h1 class="ct">Hollow Hill</h1>
+<p>The hill was hollow, <span class="m" style="anchor-name:--s6a"><span class="del">which</span></span> everyone knew, and occupied, which nobody liked to mention. The door was on the north side, where the grass grew <span class="m" style="anchor-name:--s6b"><span class="del">very</span></span> long and the sheep would not graze.</p>
+<p>Mara had been told about the door by the keeper’s daughter, who had been told by her grandmother<span class="m" style="anchor-name:--s6c"><span class="ins"></span></span> who claimed to have seen it open once, <span class="" style="anchor-name:--s6d">the year the river froze</span>.</p>
+<p>She found it at dusk. It was smaller than she had expected, and older, and someone had left a lantern beside it that was still warm<span class="m" style="anchor-name:--s6e"><span class="ins"></span></span>.</p>
+<p>Mara knelt and held her hands to the glass. Somewhere inside the hill, very far down, she heard water moving, and under it, softer, a sound like someone counting coins.</p></div><div class="fo">65</div></div><span class="lead" style="top:calc(anchor(--s6a top) + 7px + 0px); left:462px; width:70px"></span><div class="note " style="left:540px; top:calc(anchor(--s6a top) - 6px + 0px);">
+  <div class="hd"><p class="txt"><s>which</s> <span class="new">as</span></p><span class="acts"><button class="btn sm primary"><svg class="i sm" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-check"/></svg>Accept</button><button class="ib sm" aria-label="Turn down"><svg class="i sm" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-x"/></svg></button></span></div>
+</div><span class="lead" style="top:calc(anchor(--s6b top) + 7px + 0px); left:462px; width:70px"></span><div class="note " style="left:540px; top:calc(anchor(--s6b top) - 6px + 0px);">
+  <div class="hd"><p class="txt"><s>very</s></p><span class="acts"><button class="btn sm "><svg class="i sm" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-check"/></svg>Accept</button><button class="ib sm" aria-label="Turn down"><svg class="i sm" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-x"/></svg></button></span></div>
+</div><span class="lead" style="top:calc(anchor(--s6c top) + 7px + -6px); left:462px; width:70px"></span><div class="note " style="left:540px; top:calc(anchor(--s6c top) - 6px + -6px);">
+  <div class="hd"><p class="txt">Add a comma</p><span class="acts"><button class="btn sm "><svg class="i sm" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-check"/></svg>Accept</button><button class="ib sm" aria-label="Turn down"><svg class="i sm" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-x"/></svg></button></span></div>
+</div><div class="note dim" style="left:540px; top:calc(anchor(--s6d top) - 6px + 16px);">
+  <div class="hd"><p class="txt"><s>in the year of the flood</s> <span class="new">the year the river froze</span></p><span class="acts"><span class="done"><svg class="i sm ok" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-check"/></svg>Accepted</span><button class="btn quiet sm"><svg class="i sm" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-undo"/></svg>Undo</button></span></div>
+</div><span class="lead" style="top:calc(anchor(--s6e top) + 7px + 0px); left:462px; width:70px"></span><div class="note " style="left:540px; top:calc(anchor(--s6e top) - 6px + 0px);">
+  <div class="hd"><p class="txt">Add “to the touch”</p><span class="acts"><button class="btn sm "><svg class="i sm" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-check"/></svg>Accept</button><button class="ib sm" aria-label="Turn down"><svg class="i sm" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-x"/></svg></button></span></div>
+</div></div>
+</section>
+</main><footer class="sb">
+  <button class="sbi" aria-label="Book folder"><svg class="i sm" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-folder"/></svg></button>
+  <span class="vr"></span>
+  <button class="sbi"><svg class="i sm" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-copy"/></svg>Main draft<svg class="i xs" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-down"/></svg></button>
+  
+  <span class="sp"></span>
+  <button class="sbi" aria-label="Settings"><svg class="i sm" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-gear"/></svg></button>
+  <button class="sbi" aria-label="Account"><svg class="i sm" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-user"/></svg></button>
+  <button class="sbi" aria-label="Help"><svg class="i sm" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-help"/></svg></button>
+</footer>
+</section>
+<section class="frame " data-name="s7-go-back">
+<header class="top">
+  <button class="ib on" aria-label="Hide sidebar"><svg class="i " viewBox="0 0 24 24" aria-hidden="true"><use href="#i-panel"/></svg></button>
+  <span class="title">The Toll Road</span>
+  <span class="sp"></span>
+  <div class="seg" role="tablist"><button class=""><svg class="i sm" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-pencil"/></svg>Edit</button><button class="on"><svg class="i sm" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-proofs"/></svg>Proofs</button></div>
+  <button class="btn"><svg class="i sm" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-focus"/></svg>Focus</button>
+  <span class="vr"></span>
+  <button class="btn"><svg class="i sm" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-wrench"/></svg>Setup</button>
+</header><main class="pmain">
+<aside class="shelf"><div class="find filled"><svg class="i sm" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-search"/></svg><span>keeper’s daughter kept</span><span class="sp"></span><svg class="i xs" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-x"/></svg></div><div class="grp"><div class="gh2"><svg class="i xs" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-down"/></svg>Main draft</div><div class="row "><span>Sun 27 Dec</span><span class="dt">16:40</span></div><div class="row on"><span>Proof 4</span><span class="dt">p. 37</span></div><div class="row "><span>Proof 3</span><span class="dt">p. 35</span></div><div class="row "><span>First edition</span><svg class="i sm" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-printer"/></svg><span class="dt">p. 33</span></div></div><p class="hint">Not in Now or in other drafts.</p></aside>
+<section class="canvas">
+  <div class="ph"><h2>Proof 4</h2><span class="sub">19 Dec 2026</span><span class="pnav"><button class="ib flat" aria-label="Previous page"><svg class="i sm" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-left"/></svg></button><span class="pgsel">37 / 212</span><button class="ib flat" aria-label="Next page"><svg class="i sm" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-right"/></svg></button></span><span class="sp"></span>
+    <button class="btn">Put back The Toll House</button>
+    <button class="ib sm" aria-label="More: go back to this proof for the whole book"><svg class="i sm" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-more"/></svg></button></div>
+  <div class="stage"><div class="page" style="width:420px;height:630px;position:absolute; left:120px; top:4px"><div class="rh">THE TOLL HOUSE</div><div class="body"><p style="text-indent:0">and she said it twice, slowly, so that he could write it down without looking up.</p>
+<p><span class="wash" style="anchor-name:--s7a">The keeper’s daughter kept the ledger. Every traveller’s name went into it in green ink, and beside each name the price they had paid, and beside some names a small cross that she never explained.</span></p>
+<p>Mara watched her write. The girl’s hand was quick and very neat, and when she came to Mara’s name she paused, and looked up, and did not make a cross.</p>
+<p><span class="" style="anchor-name:--s7b">“You’ll want the room at the back,” the keeper said. <span class="d">“The fire in the grate has gone to embers, but it will catch.”</span></span></p>
+<p>It did not catch. She slept in her coat with the lantern beside her, and in the morning there was frost on the inside of the glass.</p>
+<p>When she came down, the ledger was open on the table. Her name was there in green ink, and beside it, in a different hand, someone had written the word <i>paid</i>.</p></div><div class="fo">37</div><div class="slug"><span><b>The Toll Road</b>&ensp;Main draft&ensp;Proof 4</span><span>19 Dec 2026</span></div></div><span class="lead" style="top:calc(anchor(--s7a top) + 7px + 0px); left:492px; width:70px"></span><div class="note " style="left:570px; top:calc(anchor(--s7a top) - 6px + 0px); width:260px;">
+  <div class="hd"><span class="who">Deleted Sun 27 Dec</span><span class="acts"><button class="btn sm primary">Put back</button></span></div>
+</div><span class="lead" style="top:calc(anchor(--s7b top) + 7px + 0px); left:492px; width:70px"></span><div class="note " style="left:570px; top:calc(anchor(--s7b top) - 6px + 0px); width:260px;">
+  <div class="hd"><span class="who">Changed Mon 28 Dec</span><span class="acts"><button class="btn sm">Put back</button></span></div>
+</div></div>
+</section>
+</main><footer class="sb">
+  <button class="sbi" aria-label="Book folder"><svg class="i sm" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-folder"/></svg></button>
+  <span class="vr"></span>
+  <button class="sbi"><svg class="i sm" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-copy"/></svg>Main draft<svg class="i xs" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-down"/></svg></button>
+  
+  <span class="sp"></span>
+  <button class="sbi" aria-label="Settings"><svg class="i sm" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-gear"/></svg></button>
+  <button class="sbi" aria-label="Account"><svg class="i sm" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-user"/></svg></button>
+  <button class="sbi" aria-label="Help"><svg class="i sm" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-help"/></svg></button>
+</footer>
+</section>
+<section class="frame " data-name="s8-broken">
+<header class="top">
+  <button class="ib on" aria-label="Hide sidebar"><svg class="i " viewBox="0 0 24 24" aria-hidden="true"><use href="#i-panel"/></svg></button>
+  <span class="title">The Toll Road</span>
+  <span class="sp"></span>
+  <div class="seg" role="tablist"><button class="on"><svg class="i sm" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-pencil"/></svg>Edit</button><button class=""><svg class="i sm" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-proofs"/></svg>Proofs</button></div>
+  <button class="btn"><svg class="i sm" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-focus"/></svg>Focus</button>
+  <span class="vr"></span>
+  <button class="btn"><svg class="i sm" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-wrench"/></svg>Setup</button>
+</header><main class="main">
+<aside class="side">
+  <div class="tabs"><button class="on"><svg class="i sm" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-list"/></svg>Contents</button><button><svg class="i sm" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-file"/></svg>Files</button><button><svg class="i sm" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-image"/></svg>Pictures</button></div>
+  <ul class="toc"><li class=""><span>The Ferry</span></li><li class=""><span>The Toll House</span></li><li class=""><span>Hollow Hill</span></li><li class=""><span>Low Water</span></li><li class="on"><span>The Second Lantern</span></li><li class=""><span>Chapter Six</span></li></ul>
+</aside>
+<section class="ed">
+  <div class="edbar">
+    <span class="tg"><svg class="i sm" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-ccheck"/></svg></span><span class="vr"></span>
+    <span class="tg"><svg class="i sm" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-bold"/></svg><svg class="i sm" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-italic"/></svg><svg class="i sm" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-strike"/></svg><svg class="i sm" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-code"/></svg><svg class="i sm" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-link"/></svg></span><span class="vr"></span>
+    <span class="tg"><svg class="i sm" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-quote"/></svg><svg class="i sm" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-list"/></svg><svg class="i sm" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-olist"/></svg><svg class="i sm" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-heading"/></svg></span><span class="vr"></span>
+    <span class="tg"><svg class="i sm" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-plus"/></svg></span>
+  </div>
+  <div class="edbody"><div class="ln "><span class="no">1</span><span class="tx"><span class="mk"># </span><span class="h">The Second Lantern</span></span></div><div class="ln "><span class="no">2</span><span class="tx"></span></div><div class="ln "><span class="no">3</span><span class="tx">There were two lanterns on the wall. Only one of them was lit.</span></div><div class="ln "><span class="no">4</span><span class="tx"></span></div><div class="ln "><span class="no">5</span><span class="tx">The other had not been lit for a hundred years, the keeper said, and he would thank her not to touch it.</span></div><div class="ln "><span class="no">6</span><span class="tx"></span></div><div class="ln act"><span class="no">7</span><span class="tx">Mara waited until the house was asleep. Then she took the second lantern down, and it was warm in her hands<span class="caret"></span></span></div></div>
+</section>
+<section class="pv">
+  <div class="pvbar">
+    <button class="ib flat" aria-label="First page"><svg class="i sm" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-dleft"/></svg></button><button class="ib flat" aria-label="Previous page"><svg class="i sm" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-left"/></svg></button>
+    <span class="pgsel">135 / 212<svg class="i xs" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-down"/></svg></span>
+    <button class="ib flat" aria-label="Next page"><svg class="i sm" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-right"/></svg></button><button class="ib flat" aria-label="Last page"><svg class="i sm" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-dright"/></svg></button>
+    <button class="ib flat" aria-label="Show margins"><svg class="i sm" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-hash"/></svg></button>
+    <span class="sp"></span>
+    <svg class="i sm" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-zoom"/></svg><span>Fit to width</span><svg class="i xs" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-down"/></svg>
+  </div>
+  <div class="pvcanvas"><div class="page" style="width:380px;height:570px;"><div class="body"><div class="cn">FIVE</div><h1 class="ct">The Second Lantern</h1>
+<p>There were two lanterns on the wall. Only one of them was lit.</p>
+<p>The other had not been lit for a hundred years, the keeper said, and he would thank her not to touch it.</p>
+<p>Mara waited until the house was asleep. Then she took the second lantern down, and it was warm in her hands.</p></div><div class="fo">135</div></div></div>
+</section>
+</main><footer class="sb">
+  <button class="sbi" aria-label="Book folder"><svg class="i sm" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-folder"/></svg></button>
+  <span class="vr"></span>
+  <button class="sbi"><svg class="i sm" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-copy"/></svg>Main draft<svg class="i xs" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-down"/></svg></button>
+  <button class="sbi open alert"><svg class="i sm warn" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-alert"/></svg>Not sent since Thursday</button>
+  <span class="sp"></span>
+  <button class="sbi" aria-label="Settings"><svg class="i sm" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-gear"/></svg></button>
+  <button class="sbi" aria-label="Account"><svg class="i sm" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-user"/></svg></button>
+  <button class="sbi" aria-label="Help"><svg class="i sm" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-help"/></svg></button>
+</footer><div class="pop" style="left:150px; bottom:38px">
+  <h3><svg class="i warn" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-alert"/></svg>Nothing sent since Thursday</h3>
+  <p>Your GitHub sign-in has run out. Four days of work are only on this laptop, and Grace can’t see them.</p>
+  <button class="btn primary wide">Sign in again</button>
+</div><div class="inset" style="left:380px; top:340px">
+  <span class="cap">The other case: quitting the laptop while offline</span>
+  <div class="mini"><div class="dlg">
+    <h3>Today’s work is only on this laptop</h3>
+    <p>Your desktop won’t have it until this laptop is back online.</p>
+    <div class="acts"><button class="btn">Quit anyway</button><button class="btn primary">Quit when sent</button></div>
+  </div></div>
+</div>
+</section>
+<section class="frame " data-name="s9-printing">
+<header class="top">
+  <button class="ib on" aria-label="Hide sidebar"><svg class="i " viewBox="0 0 24 24" aria-hidden="true"><use href="#i-panel"/></svg></button>
+  <span class="title">The Toll Road</span>
+  <span class="sp"></span>
+  <div class="seg" role="tablist"><button class=""><svg class="i sm" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-pencil"/></svg>Edit</button><button class="on"><svg class="i sm" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-proofs"/></svg>Proofs</button></div>
+  <button class="btn"><svg class="i sm" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-focus"/></svg>Focus</button>
+  <span class="vr"></span>
+  <button class="btn"><svg class="i sm" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-wrench"/></svg>Setup</button>
+</header><main class="pmain">
+<aside class="shelf"><div class="find"><svg class="i sm" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-search"/></svg><span>Find words in any proof</span></div><div class="grp"><div class="gh2"><svg class="i xs" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-down"/></svg>Main draft</div><div class="row "><span>Now</span><span class="dt"></span></div><div class="row "><span>Proof 4</span><span class="dt">19 Dec</span></div><div class="row "><span>Proof 3</span><span class="dt">2 Dec</span></div><div class="row "><span>First edition</span><svg class="i sm" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-printer"/></svg><span class="dt">2 Oct</span></div><div class="row "><span>Proof 2</span><span class="dt">14 Sep</span></div><div class="row "><span>Proof 1</span><span class="dt">30 Aug</span></div></div><div class="grp"><div class="gh2"><svg class="i xs" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-down"/></svg>Alternate ending</div><div class="row on"><span>Now</span><span class="dt"></span></div><div class="row "><span>Proof 1</span><span class="dt">11 Dec</span></div></div><div class="grp"><div class="gh2"><svg class="i xs" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-down"/></svg>Second edition</div><div class="row "><span>Now</span><span class="dt"></span></div></div></aside>
+<section class="canvas">
+  <div class="ph"><h2>Alternate ending</h2><span class="sub">Now</span><span class="pnav"><button class="ib flat" aria-label="Previous page"><svg class="i sm" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-left"/></svg></button><span class="pgsel">171 / 214</span><button class="ib flat" aria-label="Next page"><svg class="i sm" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-right"/></svg></button></span><span class="sp"></span>
+    <button class="btn dis hov"><svg class="i sm" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-printer"/></svg>Make print file</button>
+    <button class="btn primary">Make proof 2</button></div>
+  <div class="stage"><div class="page" style="width:420px;height:630px;position:absolute; left:110px; top:4px"><div class="slug st"><span><b>Alternate ending</b>&ensp;not Main draft</span><span>Proof 2&ensp;30 Dec 2026</span></div><div class="body"><div class="cn">SIX</div><h1 class="ct">Chapter Six</h1>
+<p>Mara did not cross back. She stood on the far bank until the ferry was a dark shape on the water, and then she turned and walked up the road with the keeper’s ledger under her arm.</p>
+<p>The rain stopped near the top of the hill. Below her the river had come back up overnight, brown and fast, and for the first time in a week it sounded like itself.</p>
+<p>She did not look for the lantern. She knew it would be lit.</p>
+<p>In the spring a new keeper came to the toll house. He asked every traveller for two coins and a secret, and nobody ever told him where the custom had come from.</p></div><div class="fo">171</div><div class="slug"><span><b>Alternate ending</b>&ensp;not Main draft</span><span>Proof 2&ensp;30 Dec 2026</span></div></div></div>
+  <div class="tip" style="right:20px; top:50px">Only Main draft can go to the printer.</div>
+</section>
+</main><footer class="sb">
+  <button class="sbi" aria-label="Book folder"><svg class="i sm" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-folder"/></svg></button>
+  <span class="vr"></span>
+  <button class="sbi"><svg class="i sm" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-copy"/></svg>Alternate ending<svg class="i xs" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-down"/></svg></button>
+  
+  <span class="sp"></span>
+  <button class="sbi" aria-label="Settings"><svg class="i sm" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-gear"/></svg></button>
+  <button class="sbi" aria-label="Account"><svg class="i sm" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-user"/></svg></button>
+  <button class="sbi" aria-label="Help"><svg class="i sm" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-help"/></svg></button>
+</footer><div class="inset" style="right:24px; top:340px">
+  <span class="cap">Choosing First edition in the list</span>
+  <div class="mini"><div style="display:flex;align-items:center;gap:10px;height:52px;padding:0 12px 0 16px;background:var(--app-surface-sunken);width:462px">
+    <h2 style="margin:0;font-size:15px;font-weight:600;white-space:nowrap">First edition</h2><span style="color:var(--app-text-muted);white-space:nowrap">Printed 2 Oct 2026</span><span class="sp"></span>
+    <button class="btn"><svg class="i sm" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-printer"/></svg>Make print file again</button></div></div>
+</div>
+</section>
+<section class="frame narrow" data-name="s10-narrow">
+<header class="top">
+  <button class="ib" aria-label="Show sidebar"><svg class="i " viewBox="0 0 24 24" aria-hidden="true"><use href="#i-panel"/></svg></button>
+  <span class="title">The Toll House</span><span class="sp"></span>
+  <div class="seg"><button aria-label="Edit"><svg class="i sm" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-pencil"/></svg></button><button class="on"><svg class="i sm" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-proofs"/></svg>Proofs</button></div>
+</header>
+<div class="ncanvas">
+  <div class="nhead"><span class="say">You and Grace both changed 3 places</span>
+    <button class="ib flat" aria-label="Previous place"><svg class="i sm" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-up"/></svg></button><button class="ib flat" aria-label="Next place"><svg class="i sm" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-down"/></svg></button></div>
+  <div class="npage" style="padding-bottom:8px">
+    <p style="text-align:center;font-size:10.5px;letter-spacing:.16em;color:#7a6a5e;margin:6px 0 2px">TWO</p>
+    <h1 class="ct" style="text-align:center;font-weight:400;color:#7a3a1c;font-size:22px;margin:4px 0 18px">The Toll House</h1>
+    <p>The bridge was out, so the ferry was the only way across. <span class="m">The toll keeper asked for <span class="d">two coins and a secret.</span></span></p>
+  </div>
+  <div class="nnote">
+    <span class="who">You</span>
+    <p class="txt">The toll keeper asked for <span class="d">three silver coins and a story.</span></p>
+    <div><button class="btn sm">Use yours</button></div>
+  </div>
+  <div class="npage cont">
+    <p style="text-indent:0">Nobody had ever paid it.</p>
+    <p>Mara counted what was left in her purse and decided, for once, to wait and see what he wanted before she offered anything at all.</p>
+    <p><span class="m">Outside, the road bent <span class="d">north toward the high hills.</span></span> By noon the rain had started again, harder. The keeper did not offer her the shelter of his porch, and she did not ask for it.</p>
+    <figure style="margin:14px 0 0" class="pfig"><svg class="" viewBox="0 0 300 180" role="img" aria-label="Map of the road, running north to the High Hills"><use href="#map-mine"/></svg></figure>
+  </div>
+</div>
+<div class="nbar"><button class="btn primary wide" style="height:40px;font-size:14px">Make proof 5</button></div>
+</section>
+<section class="frame " data-name="s11-dark" data-theme="dark">
+<header class="top">
+  <button class="ib on" aria-label="Hide sidebar"><svg class="i " viewBox="0 0 24 24" aria-hidden="true"><use href="#i-panel"/></svg></button>
+  <span class="title">The Toll Road</span>
+  <span class="sp"></span>
+  <div class="seg" role="tablist"><button class=""><svg class="i sm" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-pencil"/></svg>Edit</button><button class="on"><svg class="i sm" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-proofs"/></svg>Proofs</button></div>
+  <button class="btn"><svg class="i sm" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-focus"/></svg>Focus</button>
+  <span class="vr"></span>
+  <button class="btn"><svg class="i sm" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-wrench"/></svg>Setup</button>
+</header><main class="pmain">
+<aside class="shelf"><div class="find"><svg class="i sm" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-search"/></svg><span>Find words in any proof</span></div><div class="grp"><div class="gh2"><svg class="i xs" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-down"/></svg>Main draft</div><div class="row on"><span>Now</span><span class="dt"></span></div><div class="row more"><svg class="i sm" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-right"/></svg><span>11 days since Proof 4</span></div><div class="row "><span>Proof 4</span><span class="dt">19 Dec</span></div><div class="row "><span>Proof 3</span><span class="dt">2 Dec</span></div><div class="row "><span>First edition</span><svg class="i sm" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-printer"/></svg><span class="dt">2 Oct</span></div><div class="row "><span>Proof 2</span><span class="dt">14 Sep</span></div><div class="row "><span>Proof 1</span><span class="dt">30 Aug</span></div></div><div class="grp"><div class="gh2"><svg class="i xs" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-down"/></svg>Alternate ending</div><div class="row "><span>Now</span><span class="dt"></span></div><div class="row "><span>Proof 1</span><span class="dt">11 Dec</span></div></div><div class="grp"><div class="gh2"><svg class="i xs" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-down"/></svg>Second edition</div><div class="row "><span>Now</span><span class="dt"></span></div></div></aside>
+<section class="canvas">
+  <div class="ph"><h2>Now</h2><span class="sub">Main draft</span><span class="pnav"><button class="ib flat" aria-label="Previous page"><svg class="i sm" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-left"/></svg></button><span class="pgsel">31 / 212</span><button class="ib flat" aria-label="Next page"><svg class="i sm" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-right"/></svg></button></span><span class="sp"></span>
+    <span class="say">You and Grace both changed 3 places</span>
+    <button class="btn primary">Make proof 5</button></div>
+  <div class="stage"><div class="page" style="width:420px;height:630px;position:absolute; left:150px; top:4px"><div class="body"><div class="cn">TWO</div><h1 class="ct">The Toll House</h1>
+<p>The bridge was out, so the ferry was the only way across. <span class="m" style="anchor-name:--s11a">The toll keeper asked for <span class="d">two coins and a secret.</span></span> Nobody had ever paid it.</p>
+<p>Mara counted what was left in her purse and decided, for once, to wait and see what he wanted before she offered anything at all.</p>
+<p><span class="m" style="anchor-name:--s11b">Outside, the road bent <span class="d">north toward the high hills.</span></span> By noon the rain had started again, harder. The keeper did not offer her the shelter of his porch, and she did not ask for it.</p>
+<figure style="anchor-name:--s11c; width:84%; margin:16px auto 0" class="pfig"><svg class="" viewBox="0 0 300 180" role="img" aria-label="Map of the road, running north to the High Hills"><use href="#map-mine"/></svg></figure></div><div class="fo">31</div></div><span class="lead" style="top:calc(anchor(--s11a top) + 7px + 0px); left:522px; width:70px"></span><div class="note " style="left:600px; top:calc(anchor(--s11a top) - 6px + 0px);">
+  <div class="hd"><span class="who">You</span><span class="acts"><button class="btn sm">Use yours</button></span></div><p class="txt">The toll keeper asked for <span class="d">three silver coins and a story.</span></p>
+</div><span class="lead" style="top:calc(anchor(--s11b top) + 7px + 0px); left:522px; width:70px"></span><div class="note " style="left:600px; top:calc(anchor(--s11b top) - 6px + 0px);">
+  <div class="hd"><span class="who">Grace Ito</span><span class="acts"><button class="btn sm">Use Grace’s</button></span></div><p class="txt">Outside, the road bent <span class="d">east toward the marsh.</span></p>
+</div><span class="lead" style="top:calc(anchor(--s11c top) + 7px); left:497px; width:95px"></span>
+<div class="note" style="left:600px; top:calc(anchor(--s11c top) - 6px)">
+  <div class="hd"><span class="who">Grace Ito</span><span class="acts"><button class="btn sm hov">Use Grace’s</button></span></div>
+  <svg class="thumbpic" viewBox="0 0 300 180" role="img" aria-label="Map of the road, running east to Black Mere"><use href="#map-grace"/></svg>
+</div></div>
+</section>
+</main><footer class="sb">
+  <button class="sbi" aria-label="Book folder"><svg class="i sm" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-folder"/></svg></button>
+  <span class="vr"></span>
+  <button class="sbi"><svg class="i sm" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-copy"/></svg>Main draft<svg class="i xs" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-down"/></svg></button>
+  
+  <span class="sp"></span>
+  <button class="sbi" aria-label="Settings"><svg class="i sm" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-gear"/></svg></button>
+  <button class="sbi" aria-label="Account"><svg class="i sm" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-user"/></svg></button>
+  <button class="sbi" aria-label="Help"><svg class="i sm" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-help"/></svg></button>
+</footer>
+</section>
+</body>
+</html>
