@@ -1,0 +1,296 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>21 Tabs kept: Online and Drafts in Book setup, status bar unchanged</title>
+<link rel="stylesheet" href="../../../../../packages/desktop/src/lib/theme.css">
+<style>
+* { box-sizing: border-box; }
+:root { --ui: -apple-system, BlinkMacSystemFont, "Segoe UI", Inter, system-ui, sans-serif; --book: Charter, "Bitstream Charter", "Iowan Old Style", Georgia, serif; }
+body { margin: 0; padding: 40px; background: #8d8d94; font-family: var(--ui); display: flex; flex-direction: column; gap: 40px; align-items: flex-start; }
+button { font: inherit; color: inherit; background: none; border: 0; padding: 0; cursor: pointer; }
+h2, h3, h4, p { margin: 0; }
+.i { width: 16px; height: 16px; flex: none; }
+
+.frame { width: 1280px; height: 800px; position: relative; overflow: hidden; background: var(--app-surface); color: var(--app-text); font-size: 13px; -webkit-font-smoothing: antialiased; }
+
+/* Book setup (AppView): title, tabs, one column */
+.view { position: absolute; inset: 0; display: grid; grid-template-rows: auto auto minmax(0, 1fr) auto; }
+.v-head { display: flex; align-items: center; gap: 10px; width: 860px; margin: 0 auto; padding: 28px 0 14px; }
+.v-head h2 { font-size: 20px; font-weight: 600; flex: 1; }
+.v-head .x { color: var(--app-text-muted); }
+.tabs { display: flex; gap: 4px; width: 860px; margin: 0 auto; border-bottom: 1px solid var(--app-border-subtle); }
+.tabs span { padding: 8px 12px 9px; font-size: 13.5px; color: var(--app-text-muted); border-bottom: 2px solid transparent; margin-bottom: -1px; }
+.tabs span.on { color: var(--app-text); border-bottom-color: var(--app-accent); }
+.tabs span.adv { margin-left: auto; }
+.tabs span .dot { display: inline-block; width: 7px; height: 7px; border-radius: 50%; background: var(--app-warning-text); margin-left: 6px; vertical-align: 1px; }
+.tabs span .dot.err { background: var(--app-error-text); }
+.body { overflow: hidden; }
+.col { width: 860px; margin: 0 auto; padding: 26px 0 24px; }
+.foot { border-top: 1px solid var(--app-border-subtle); background: var(--app-surface); }
+.foot .in { width: 860px; margin: 0 auto; display: flex; align-items: center; gap: 8px; padding: 12px 0; }
+.foot .note { flex: 1; color: var(--app-text-muted); font-size: 13px; }
+
+h3.t { font-size: 18px; font-weight: 600; letter-spacing: -0.005em; }
+.sub { margin-top: 5px; font-size: 13.5px; color: var(--app-text-muted); }
+.lead { margin-top: 8px; font-size: 14.5px; line-height: 1.55; color: var(--app-text-secondary); max-width: 62ch; }
+.app-btn { display: inline-flex; align-items: center; gap: 6px; height: 32px; font-weight: 500; white-space: nowrap; }
+.link { color: var(--app-link); font-weight: 500; }
+.quiet-link { color: var(--app-text-secondary); display: inline-flex; align-items: center; gap: 5px; }
+
+/* settings rows: label left, control right, no boxes */
+.rows { margin-top: 26px; border-top: 1px solid var(--app-border-subtle); }
+.row { display: flex; align-items: center; gap: 16px; min-height: 52px; border-bottom: 1px solid var(--app-border-subtle); }
+.row .k { width: 220px; color: var(--app-text-secondary); font-size: 13.5px; }
+.row .v { flex: 1; font-size: 13.5px; }
+.switch { width: 34px; height: 20px; border-radius: 10px; background: var(--app-accent); position: relative; }
+.switch::after { content: ""; position: absolute; right: 2px; top: 2px; width: 16px; height: 16px; border-radius: 50%; background: #fff; }
+.switch.off { background: var(--app-border); }
+.switch.off::after { right: auto; left: 2px; }
+
+/* choosing: the book's sentences */
+.book { font-family: var(--book); margin-top: 22px; }
+.chap { font-family: var(--ui); font-size: 13px; font-weight: 600; color: var(--app-text); margin: 22px 0 6px; display: flex; align-items: baseline; gap: 12px; }
+.chap .grow { flex: 1; }
+.chap .q { font-weight: 500; color: var(--app-link); font-size: 13px; }
+.ctx { font-size: 16.5px; line-height: 1.6; color: var(--app-text-muted); padding: 4px 0 4px 96px; }
+.ctx.gap { margin-top: 12px; }
+.choice { display: grid; grid-template-columns: 96px minmax(0, 1fr) 32px; align-items: start; padding: 7px 0; border-radius: 8px; }
+.who { display: flex; align-items: center; gap: 9px; padding: 4px 0 0 12px; font-family: var(--ui); font-size: 13px; font-weight: 500; color: var(--app-text-secondary); }
+.radio { width: 16px; height: 16px; flex: none; border-radius: 50%; border: 1.5px solid var(--app-field-border); background: var(--app-surface); }
+.txt { font-size: 16.5px; line-height: 1.55; color: var(--app-text); }
+.choice.on { background: color-mix(in srgb, var(--app-focus-ring) 16%, var(--app-surface-raised)); }
+.choice.on .radio, .pic.on .radio { border: 5px solid var(--app-accent); background: #fff; }
+.choice.off .txt { color: var(--app-text-muted); }
+.mark { background: light-dark(#f8e7c6, #4a3712); border-radius: 2px; padding: 0 1px; }
+.edit { margin-top: 3px; color: var(--app-text-muted); }
+.pics { display: flex; gap: 22px; padding-left: 96px; margin-top: 16px; font-family: var(--ui); }
+.pic { display: flex; flex-direction: column; gap: 8px; }
+.pic .who { padding: 0; }
+.pic .map { width: 232px; height: 146px; display: block; border-radius: 6px; box-shadow: 0 0 0 1px var(--app-border); background: #efe3c4; }
+.pic.on .map { box-shadow: 0 0 0 2px var(--app-accent); }
+.cap { font-family: var(--ui); font-size: 12.5px; color: var(--app-text-muted); padding: 8px 0 0 96px; }
+
+/* chapter strip for many places */
+.strip { display: flex; gap: 4px; flex-wrap: wrap; margin-top: 18px; }
+.strip span { padding: 5px 10px; border-radius: 6px; font-size: 13px; color: var(--app-text-secondary); }
+.strip span.on { background: var(--app-accent-subtle); color: var(--app-link); }
+.strip span b { font-weight: 400; color: var(--app-text-muted); margin-left: 6px; }
+.strip span.done b { color: var(--app-success-text); }
+
+/* plain lists: rows, no boxes */
+.list { margin-top: 20px; }
+.list .h { font-size: 12.5px; font-weight: 600; color: var(--app-text-muted); text-transform: none; margin: 18px 0 4px; }
+.li { display: flex; align-items: center; gap: 12px; min-height: 48px; padding: 0 10px; margin: 0 -10px; border-radius: 7px; }
+.li .nm { font-size: 14px; color: var(--app-text); }
+.li .ds { font-size: 12.5px; color: var(--app-text-muted); margin-top: 2px; }
+.li .grow { flex: 1; }
+.li .act { color: var(--app-link); font-weight: 500; font-size: 13px; }
+.li .more { color: var(--app-text-muted); letter-spacing: 1px; font-weight: 700; }
+.li.cur .nm { font-weight: 600; }
+.li.hover { background: var(--app-surface-hover); }
+.check { color: var(--app-accent); }
+.box { width: 16px; height: 16px; border-radius: 4px; border: 1.5px solid var(--app-field-border); }
+.box.on { background: var(--app-accent); border-color: var(--app-accent); position: relative; }
+.box.on::after { content: ""; position: absolute; left: 4px; top: 1px; width: 4px; height: 8px; border: solid #fff; border-width: 0 2px 2px 0; transform: rotate(45deg); }
+
+/* menu */
+.menu { position: absolute; background: var(--app-surface-raised); border: 1px solid var(--app-border); border-radius: 8px; box-shadow: 0 10px 30px var(--app-shadow-md); padding: 4px; width: 230px; z-index: 3; }
+.menu div { padding: 7px 10px; border-radius: 5px; font-size: 13px; }
+.menu div.on { background: var(--app-surface-hover); }
+.menu hr { border: 0; border-top: 1px solid var(--app-border-subtle); margin: 4px 0; }
+.menu .danger { color: var(--app-error-text); }
+
+.field { margin-top: 18px; }
+.field label { display: block; font-size: 13px; color: var(--app-text-secondary); margin-bottom: 6px; }
+.field .in { width: 360px; height: 34px; border-radius: 6px; border: 1px solid var(--app-field-border); background: var(--app-field-bg); }
+
+.caption { width: 1280px; font-size: 15px; color: #fff; font-weight: 600; margin-bottom: -28px; }
+.caption span { font-weight: 400; opacity: .85; }
+</style>
+</head>
+<body>
+
+<svg width="0" height="0" style="position:absolute">
+  <symbol id="x" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18" stroke="currentColor" stroke-width="2" fill="none" stroke-linecap="round"/></symbol>
+  <symbol id="wrench" viewBox="0 0 24 24"><path d="M14.7 6.3a4 4 0 0 0-5.4 5.4L3 18l3 3 6.3-6.3a4 4 0 0 0 5.4-5.4l-2.6 2.6-2.4-.6-.6-2.4z" stroke="currentColor" stroke-width="1.8" fill="none" stroke-linejoin="round"/></symbol>
+  <symbol id="pen" viewBox="0 0 24 24"><path d="M4 20h4L19 9l-4-4L4 16v4z" stroke="currentColor" stroke-width="1.7" fill="none" stroke-linejoin="round"/></symbol>
+  <symbol id="hist" viewBox="0 0 24 24"><path d="M3 12a9 9 0 1 0 3-6.7M3 4v4h4M12 7v5l3 2" stroke="currentColor" stroke-width="1.8" fill="none" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+  <symbol id="plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14" stroke="currentColor" stroke-width="1.8" fill="none" stroke-linecap="round"/></symbol>
+  <symbol id="ok" viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5" stroke="currentColor" stroke-width="2" fill="none" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+  <symbol id="down" viewBox="0 0 24 24"><path d="M6 9l6 6 6-6" stroke="currentColor" stroke-width="2" fill="none" stroke-linecap="round"/></symbol>
+  <symbol id="right" viewBox="0 0 24 24"><path d="M9 6l6 6-6 6" stroke="currentColor" stroke-width="2" fill="none" stroke-linecap="round"/></symbol>
+  <symbol id="map1" viewBox="0 0 232 146"><rect width="232" height="146" fill="#efe3c4"/><path d="M30 40 L120 22 L200 34 L210 110 L120 128 L40 112 Z" fill="#cfc394" stroke="#6b5a32" stroke-width="1.5"/><path d="M60 80 L100 68 L130 86 L180 74 M130 86 L118 118" stroke="#8e3a22" stroke-width="2.5" fill="none"/></symbol>
+  <symbol id="map2" viewBox="0 0 232 146"><rect width="232" height="146" fill="#efe3c4"/><path d="M30 40 L120 22 L200 34 L210 110 L120 128 L40 112 Z" fill="#cfc394" stroke="#6b5a32" stroke-width="1.5"/><path d="M60 80 L100 68 L130 86 L180 74" stroke="#8e3a22" stroke-width="2.5" fill="none"/><ellipse cx="170" cy="50" rx="17" ry="10" fill="#6f95b8" stroke="#3e5d7a"/></symbol>
+</svg>
+
+<!-- ───────── Online: nothing wrong ───────── -->
+<div class="caption">Online, nothing wrong <span>— reached from Setup. No reassurance text: where the copy is, the one switch, history.</span></div>
+<section class="frame" data-name="online-quiet">
+  <div class="view">
+    <div class="v-head"><svg class="i"><use href="#wrench"/></svg><h2>Book setup</h2><svg class="i x"><use href="#x"/></svg></div>
+    <div class="tabs"><span>Book</span><span>Look</span><span>Extensions</span><span>Drafts</span><span class="on">Online</span><span class="adv">Advanced</span></div>
+    <div class="body"><div class="col">
+      <h3 class="t">github.com/ada/the-toll-road</h3>
+      <p class="sub">Everything is sent. Grace Ito changed Low Water at 10:42.</p>
+      <div class="rows">
+        <div class="row"><div class="k">Send changes automatically</div><div class="v"></div><div class="switch"></div></div>
+        <div class="row"><div class="k">Earlier versions</div><div class="v"></div><span class="link">Version history…</span></div>
+      </div>
+    </div></div>
+  </div>
+</section>
+
+<!-- ───────── Online: something to choose ───────── -->
+<div class="caption">Online, both changed the same sentence <span>— opened from the status bar's "Choose what to keep". The book's own sentences; one choice per line.</span></div>
+<section class="frame" data-name="online-choose">
+  <div class="view">
+    <div class="v-head"><svg class="i"><use href="#wrench"/></svg><h2>Book setup</h2><svg class="i x"><use href="#x"/></svg></div>
+    <div class="tabs"><span>Book</span><span>Look</span><span>Extensions</span><span>Drafts</span><span class="on">Online<i class="dot"></i></span><span class="adv">Advanced</span></div>
+    <div class="body"><div class="col">
+      <h3 class="t">You and Grace both changed The Toll House</h3>
+      <p class="sub">Pick the line to keep. Grace gets what you keep.</p>
+      <div class="book">
+        <p class="ctx">The bridge was out, so the ferry was the only way across.</p>
+        <div class="choice off"><div class="who"><span class="radio"></span>You</div><div class="txt">The toll keeper asked for <span class="mark">three silver</span> coins and a <span class="mark">story</span>.</div></div>
+        <div class="choice on"><div class="who"><span class="radio"></span>Grace</div><div class="txt">The toll keeper asked for <span class="mark">two</span> coins and a <span class="mark">secret</span>.</div><svg class="i edit"><use href="#pen"/></svg></div>
+        <p class="ctx">Nobody had ever paid it.</p>
+        <p class="ctx gap">Mara counted what she had left and said nothing.</p>
+        <div class="choice"><div class="who"><span class="radio"></span>You</div><div class="txt">Outside, the road bent <span class="mark">north</span> toward the <span class="mark">high hills</span>.</div></div>
+        <div class="choice"><div class="who"><span class="radio"></span>Grace</div><div class="txt">Outside, the road bent <span class="mark">east</span> toward the <span class="mark">marsh</span>.</div></div>
+        <p class="ctx">By noon the rain had started again, harder.</p>
+        <div class="pics">
+          <div class="pic"><div class="who"><span class="radio"></span>You</div><svg class="map"><use href="#map1"/></svg></div>
+          <div class="pic"><div class="who"><span class="radio"></span>Grace</div><svg class="map"><use href="#map2"/></svg></div>
+        </div>
+        <p class="cap">The map · <span class="link">Keep both</span></p>
+      </div>
+    </div></div>
+    <div class="foot"><div class="in"><span class="note">2 left</span><button class="app-btn app-btn-primary" disabled style="opacity:.55">Apply</button></div></div>
+  </div>
+</section>
+
+<!-- ───────── Online: 40 places ───────── -->
+<div class="caption">Online, 40 places <span>— one chapter at a time; All mine / All Grace's for that chapter only.</span></div>
+<section class="frame" data-name="online-many">
+  <div class="view">
+    <div class="v-head"><svg class="i"><use href="#wrench"/></svg><h2>Book setup</h2><svg class="i x"><use href="#x"/></svg></div>
+    <div class="tabs"><span>Book</span><span>Look</span><span>Extensions</span><span>Drafts</span><span class="on">Online<i class="dot"></i></span><span class="adv">Advanced</span></div>
+    <div class="body"><div class="col">
+      <h3 class="t">You and Grace both changed 40 places</h3>
+      <p class="sub">Pick the line to keep. Grace gets what you keep.</p>
+      <div class="strip"><span class="done">The Ferry<b>✓</b></span><span class="on">The Toll House<b>8</b></span><span>Hollow Hill<b>8</b></span><span>The Second Lantern<b>8</b></span><span>Low Water<b>8</b></span></div>
+      <div class="book">
+        <div class="chap"><span>The Toll House</span><span class="grow"></span><span class="q">All mine</span><span class="q">All Grace's</span></div>
+        <p class="ctx">The boards were still dark with rain, and the light was going.</p>
+        <div class="choice"><div class="who"><span class="radio"></span>You</div><div class="txt">The lamp over the door had burned for three nights, <span class="mark">without anyone filling it</span>.</div></div>
+        <div class="choice"><div class="who"><span class="radio"></span>Grace</div><div class="txt">The lamp over the door had burned for three nights, <span class="mark">though the oil was gone</span>.</div></div>
+        <p class="ctx">After that nobody spoke for a while.</p>
+        <p class="ctx gap">Mara counted the steps to the landing.</p>
+        <div class="choice on"><div class="who"><span class="radio"></span>You</div><div class="txt">She came to <span class="mark">forty</span>, and stopped.</div><svg class="i edit"><use href="#pen"/></svg></div>
+        <div class="choice off"><div class="who"><span class="radio"></span>Grace</div><div class="txt">She came to <span class="mark">forty-one</span>, and stopped.</div></div>
+      </div>
+    </div></div>
+    <div class="foot"><div class="in"><span class="note">31 left</span><button class="app-btn app-btn-primary" disabled style="opacity:.55">Apply</button></div></div>
+  </div>
+</section>
+
+<!-- ───────── Online: can't send ───────── -->
+<div class="caption">Online, sign-in ran out <span>— cause and risk in one sentence, the one fix, what is waiting. Other tools in one menu, not a row of buttons.</span></div>
+<section class="frame" data-name="online-signin">
+  <div class="view">
+    <div class="v-head"><svg class="i"><use href="#wrench"/></svg><h2>Book setup</h2><svg class="i x"><use href="#x"/></svg></div>
+    <div class="tabs"><span>Book</span><span>Look</span><span>Extensions</span><span>Drafts</span><span class="on">Online<i class="dot err"></i></span><span class="adv">Advanced</span></div>
+    <div class="body"><div class="col">
+      <h3 class="t">Sign in to GitHub again</h3>
+      <p class="lead">Your sign-in ran out on Monday. Until you sign in, 4 days of work are only on this computer and Grace can't see them.</p>
+      <div style="margin-top:20px"><button class="app-btn app-btn-primary">Sign in to GitHub</button></div>
+      <div class="list">
+        <div class="h">Waiting to go</div>
+        <div class="li"><div><div class="nm">The Ferry</div><div class="ds">3 paragraphs changed</div></div><span class="grow"></span><span class="act">Undo…</span></div>
+        <div class="li"><div><div class="nm">The Toll House</div><div class="ds">1 paragraph changed</div></div><span class="grow"></span><span class="act">Undo…</span></div>
+        <div class="li"><div><div class="nm">Low Water</div><div class="ds">New</div></div><span class="grow"></span><span class="act">Undo…</span></div>
+      </div>
+      <div class="rows" style="margin-top:22px">
+        <div class="row"><div class="k">Send changes automatically</div><div class="v"></div><div class="switch"></div></div>
+        <div class="row"><div class="k">Still not working</div><div class="v"></div><span class="quiet-link">Other fixes <svg class="i" style="width:14px;height:14px"><use href="#down"/></svg></span></div>
+      </div>
+    </div></div>
+  </div>
+</section>
+
+<!-- ───────── Online: sending by hand ───────── -->
+<div class="caption">Online, sending by hand <span>— what goes and what comes, as plain rows; untick to leave a change out.</span></div>
+<section class="frame" data-name="online-byhand">
+  <div class="view">
+    <div class="v-head"><svg class="i"><use href="#wrench"/></svg><h2>Book setup</h2><svg class="i x"><use href="#x"/></svg></div>
+    <div class="tabs"><span>Book</span><span>Look</span><span>Extensions</span><span>Drafts</span><span class="on">Online</span><span class="adv">Advanced</span></div>
+    <div class="body"><div class="col">
+      <h3 class="t">3 changes to send, 2 to get</h3>
+      <p class="sub">github.com/ada/the-toll-road</p>
+      <div class="list">
+        <div class="h">Yours, not sent</div>
+        <div class="li"><div><div class="nm">The Ferry</div><div class="ds">1 paragraph changed</div></div><span class="grow"></span><span class="act">Undo…</span><svg class="i" style="color:var(--app-text-muted)"><use href="#right"/></svg></div>
+        <div class="li hover"><div><div class="nm">The Second Lantern</div><div class="ds">2 paragraphs changed</div></div><span class="grow"></span><span class="act">Undo…</span><svg class="i" style="color:var(--app-text-muted)"><use href="#right"/></svg></div>
+        <div class="li"><div><div class="nm">The map</div><div class="ds">Replaced</div></div><span class="grow"></span><span class="act">Undo…</span><svg class="i" style="color:var(--app-text-muted)"><use href="#right"/></svg></div>
+        <div class="h">From Grace</div>
+        <div class="li"><span class="box on"></span><div><div class="nm">Low Water</div><div class="ds">Grace Ito · 1 paragraph changed</div></div><span class="grow"></span><svg class="i" style="color:var(--app-text-muted)"><use href="#right"/></svg></div>
+        <div class="li"><span class="box on"></span><div><div class="nm">Hollow Hill</div><div class="ds">Grace Ito · 2 paragraphs changed</div></div><span class="grow"></span><svg class="i" style="color:var(--app-text-muted)"><use href="#right"/></svg></div>
+      </div>
+    </div></div>
+    <div class="foot"><div class="in"><span class="note"></span><button class="app-btn">Get only</button><button class="app-btn app-btn-primary">Send and get</button></div></div>
+  </div>
+</section>
+
+<!-- ───────── Drafts: list ───────── -->
+<div class="caption">Drafts <span>— the same list the status bar's draft picker shows, with everything you can do to a draft.</span></div>
+<section class="frame" data-name="drafts-list">
+  <div class="view">
+    <div class="v-head"><svg class="i"><use href="#wrench"/></svg><h2>Book setup</h2><svg class="i x"><use href="#x"/></svg></div>
+    <div class="tabs"><span>Book</span><span>Look</span><span>Extensions</span><span class="on">Drafts</span><span>Online</span><span class="adv">Advanced</span></div>
+    <div class="body"><div class="col">
+      <div class="list" style="margin-top:0">
+        <div class="li cur"><svg class="i check"><use href="#ok"/></svg><div><div class="nm">Main draft</div><div class="ds">You're writing in this one</div></div><span class="grow"></span><span class="more">···</span></div>
+        <div class="li hover"><span class="i"></span><div><div class="nm">Alternate ending</div><div class="ds">Changed yesterday · 4 chapters differ</div></div><span class="grow"></span><span class="act">Switch</span><span class="more">···</span></div>
+        <div class="li"><span class="i"></span><div><div class="nm">Editor's pass</div><div class="ds">Grace Ito · changed today · not on this computer yet</div></div><span class="grow"></span><span class="act" style="visibility:hidden">Switch</span><span class="more">···</span></div>
+        <div class="li" style="color:var(--app-link)"><svg class="i"><use href="#plus"/></svg><div class="nm" style="color:var(--app-link);font-weight:500">New draft</div></div>
+      </div>
+      <div class="menu" style="left:850px;top:204px">
+        <div class="on">Bring into Main draft…</div>
+        <div>Version history</div>
+        <div>Rename…</div>
+        <hr>
+        <div class="danger">Delete…</div>
+      </div>
+    </div></div>
+  </div>
+</section>
+
+<!-- ───────── Drafts: bring in ───────── -->
+<div class="caption">Drafts, bring one in <span>— the same choosing as Online, with the drafts' names; untick a chapter to leave it out.</span></div>
+<section class="frame" data-name="drafts-bring-in">
+  <div class="view">
+    <div class="v-head"><svg class="i"><use href="#wrench"/></svg><h2>Book setup</h2><svg class="i x"><use href="#x"/></svg></div>
+    <div class="tabs"><span>Book</span><span>Look</span><span>Extensions</span><span class="on">Drafts</span><span>Online</span><span class="adv">Advanced</span></div>
+    <div class="body"><div class="col">
+      <span class="quiet-link" style="font-size:13px"><svg class="i" style="width:14px;height:14px;transform:rotate(180deg)"><use href="#right"/></svg> All drafts</span>
+      <h3 class="t" style="margin-top:14px">Bring Alternate ending into Main draft</h3>
+      <p class="sub">Both drafts changed one sentence. Pick the one to keep.</p>
+      <div class="book">
+        <div class="chap">The Ferry</div>
+        <p class="ctx">Mara kept her lantern under her coat.</p>
+        <div class="choice on"><div class="who" style="width:96px"><span class="radio"></span>Main</div><div class="txt">The ferry left before dawn, and nobody on it said a word.</div><svg class="i edit"><use href="#pen"/></svg></div>
+        <div class="choice off"><div class="who"><span class="radio"></span>Alternate</div><div class="txt">The ferry left before dawn. Nobody spoke.</div></div>
+      </div>
+      <div class="list" style="margin-top:22px">
+        <div class="h">Also coming in</div>
+        <div class="li"><span class="box on"></span><div><div class="nm">Chapter Six</div><div class="ds">3 paragraphs changed</div></div><span class="grow"></span><svg class="i" style="color:var(--app-text-muted)"><use href="#right"/></svg></div>
+        <div class="li"><span class="box"></span><div><div class="nm">The Second Lantern</div><div class="ds">1 paragraph changed · stays in Alternate ending</div></div><span class="grow"></span><svg class="i" style="color:var(--app-text-muted)"><use href="#right"/></svg></div>
+      </div>
+    </div></div>
+    <div class="foot"><div class="in"><span class="note">You can undo this in Version history.</span><button class="app-btn app-btn-primary">Bring in</button></div></div>
+  </div>
+</section>
+
+</body>
+</html>
