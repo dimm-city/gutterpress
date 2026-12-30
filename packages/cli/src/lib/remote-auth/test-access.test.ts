@@ -122,6 +122,18 @@ test("connection-refused classifies as unreachable", async () => {
   if (!result.ok) expect(result.reason).toBe("unreachable");
 });
 
+test("a refused connection stays unreachable whatever digits its port has", async () => {
+  for (const port of [34017, 40312, 34041]) {
+    const httpClient = {
+      request: async () => {
+        throw new Error(`connect ECONNREFUSED 127.0.0.1:${port}`);
+      },
+    } as unknown as NonNullable<Parameters<typeof testRemoteAccess>[0]["httpClient"]>;
+    const result = await testRemoteAccess({ url: `http://127.0.0.1:${port}/x.git`, credential: CRED, httpClient });
+    expect(result).toMatchObject({ ok: false, reason: "unreachable" });
+  }
+});
+
 test("SSH URLs classify as ssh-unsupported with no network call", async () => {
   for (const url of [
     "git@github.com:octocat/book.git",

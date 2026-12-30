@@ -115,7 +115,7 @@ function friendlyCloneError(e: unknown, url: string): Error {
     );
   }
   const msg = e instanceof Error ? e.message : String(e);
-  if (/401|403|auth|credential/i.test(msg)) {
+  if (/\b40[13]\b|auth|credential/i.test(msg)) {
     let onGitHub = false;
     try {
       onGitHub = new URL(url).hostname.toLowerCase() === "github.com";
@@ -129,7 +129,7 @@ function friendlyCloneError(e: unknown, url: string): Error {
       { cause: e },
     );
   }
-  if (/404|not found/i.test(msg)) {
+  if (/\b404\b|not found/i.test(msg)) {
     return new Error(
       "That online copy couldn't be found. It may have been renamed or you may no longer have access.",
       { cause: e },

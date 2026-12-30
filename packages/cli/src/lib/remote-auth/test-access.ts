@@ -90,8 +90,8 @@ function classifyRemoteAccessError(e: unknown): RemoteAccessResult {
   // "cancel" maps to auth: the only cancellation in this flow is our own
   // onAuthFailure → { cancel: true } after the server rejected the credential
   // (isomorphic-git then throws UserCanceledError).
-  if (/401|403|auth|credential|denied|cancel/i.test(msg)) return failure("auth");
-  if (/404|not found/i.test(msg)) return failure("not-found");
+  if (/\b40[13]\b|auth|credential|denied|cancel/i.test(msg)) return failure("auth");
+  if (/\b404\b|not found/i.test(msg)) return failure("not-found");
   if (
     /certificate|self.signed|unable_to_verify|cert_|tls|ssl/i.test(msg) &&
     !/fetch failed/i.test(msg)

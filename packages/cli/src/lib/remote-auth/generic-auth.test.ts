@@ -81,19 +81,11 @@ test("connect with a rejected token fails BEFORE save, friendly and token-free",
 }, 20_000);
 
 test("connect against an unreachable server fails with guidance", async () => {
-  const repoDir = await tempDir("gutterpress-generic-unreach-");
-  try {
-    await createFixtureRepo(repoDir);
-    const server = await startGitServer(repoDir);
-    const u = new URL(server.url);
-    await server.close();
-    await expect(
-      connectGenericHost({ host: u.host, token: "tok", repoUrl: `http://${u.host}/x.git` }),
-    ).rejects.toThrow(/couldn't reach/i);
-  } finally {
-    await rm(repoDir, { recursive: true, force: true });
-  }
-}, 20_000);
+  // Port 1 refuses connections; a just-closed test server's port may be another test's by now.
+  await expect(
+    connectGenericHost({ host: "127.0.0.1:1", token: "tok", repoUrl: "http://127.0.0.1:1/x.git" }),
+  ).rejects.toThrow(/couldn't reach/i);
+});
 
 test("KNOWN LIMITATION: root probe accepts a wrong token when the host root is not a git endpoint", async () => {
   // Documents the connectGenericHost root-probe behavior: without a repoUrl
