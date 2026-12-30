@@ -556,7 +556,7 @@
         <!-- On another draft: the Main draft's work this draft has not got yet, brought in only when asked (#524). -->
         <div class="line list-box">
           <span>{mainDraftLine(fromMain)}</span>
-          <button class="ghost" onclick={onReviewMainDraft} disabled={busy}>Bring them in…</button>
+          <button class="ghost" onclick={onReviewMainDraft} disabled={busy}>Bring in…</button>
         </div>
       {/if}
       {#if situation === "ready" && projectDir && files.length > 0}

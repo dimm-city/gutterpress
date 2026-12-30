@@ -328,7 +328,7 @@ export class SyncController {
     }
     if (!discovered || this.deps.isReader?.()) return;
     const message = `The Main draft has ${count} ${count === 1 ? "change" : "changes"} this draft doesn't have yet.`;
-    if (t?.show) t.show(message, "info", 0, this.deps.onReviewMainDraft && { label: "Bring them in", onClick: this.deps.onReviewMainDraft }, NEW_MAIN_KEY);
+    if (t?.show) t.show(message, "info", 0, this.deps.onReviewMainDraft && { label: "Bring in…", onClick: this.deps.onReviewMainDraft }, NEW_MAIN_KEY);
     else t?.info?.(message);
   }
 

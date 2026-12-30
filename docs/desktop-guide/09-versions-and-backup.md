@@ -249,6 +249,8 @@ in 1 file**, and **Choose** opens **Setup → Online**, where that file is first
    your text first and the online text after it.
 3. Click **Get latest and send**, or **Get latest** to bring everything in without sending.
 
+![Setup → Online: a chapter both authors changed, with what to keep of each passage](images/choose-what-to-keep.jpg)
+
 Your choices are remembered while the app is open. Your chapter as it was before is a version in
 Version history.
 

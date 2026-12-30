@@ -838,13 +838,13 @@ test("a host pass counts as touching files from its 'syncing' (even a skipped on
 
 const MAIN_PROMPT = (n: number) => `The Main draft has ${n} ${n === 1 ? "change" : "changes"} this draft doesn't have yet.`;
 
-test("a tick that finds new Main draft work prompts once, with Bring them in", async () => {
+test("a tick that finds new Main draft work prompts once, with Bring in…", async () => {
   const m = makeManual({ auto: true });
   m.ctrl.applyStatus(status({ fromMain: 3 } as Partial<SyncStatus>));
   expect(m.ctrl.mainDraftAhead).toBe(3);
   expect(m.show.calls).toHaveLength(1);
   const [message, , duration, action, key] = m.show.calls[0]!;
-  expect([message, duration, action?.label, key]).toEqual([MAIN_PROMPT(3), 0, "Bring them in", "new-main-draft"]);
+  expect([message, duration, action?.label, key]).toEqual([MAIN_PROMPT(3), 0, "Bring in…", "new-main-draft"]);
   // The same count again is no news; more is.
   m.ctrl.applyStatus(status({ fromMain: 3 } as Partial<SyncStatus>));
   expect(m.show.calls).toHaveLength(1);

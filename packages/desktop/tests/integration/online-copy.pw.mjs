@@ -931,7 +931,7 @@ check(await evalJs(`!!document.querySelector('#project-settings-panel label.sett
 await screenshot(join(tmpdir(), "online-copy-tab-safe.png"));
 
 // Another draft (#524): the online check says the Main draft has work this draft lacks;
-// Bring them in… shows it file by file on the Drafts tab, and brings nothing in by itself.
+// Bring in… shows it file by file on the Drafts tab, and brings nothing in by itself.
 const fromMainCard = `document.querySelector('#project-settings-panel .status .line')`;
 check(await evalJs(`!${fromMainCard}`), "with nothing new on the Main draft, there is no Main draft line");
 await evalJs(`window.__review = { files: [], mainDraft: { count: 4, authors: ["Hern"], latestAt: Date.now() - 86400000 } }; true`);
@@ -942,8 +942,8 @@ await openTabFromBar();
 check(await waitFor(`${fromMainCard}?.querySelector('span')?.textContent.trim() === "The Main draft has 4 changes by Hern this draft doesn't have yet."`), "the next online check says the Main draft has 4 changes this draft doesn't have yet, and who made them");
 await screenshot(join(tmpdir(), "online-copy-from-main.png"));
 const passesBefore = await evalJs(`window.__sync.calls.length`);
-await click("#project-settings-panel .status .line button", "Bring them in…");
-check(await waitFor(`document.querySelector('#project-settings-tab-drafts')?.getAttribute('aria-selected') === 'true' && !!document.querySelector('#draft-review-title')`), "Bring them in… opens what the Main draft has, on the Drafts tab");
+await click("#project-settings-panel .status .line button", "Bring in…");
+check(await waitFor(`document.querySelector('#project-settings-tab-drafts')?.getAttribute('aria-selected') === 'true' && !!document.querySelector('#draft-review-title')`), "Bring in… opens what the Main draft has, on the Drafts tab");
 check((await evalJs(`window.__sync.calls.length`)) === passesBefore, "and nothing ran");
 await evalJs(`window.__review = { files: [] }; true`);
 

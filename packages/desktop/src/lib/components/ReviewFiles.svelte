@@ -154,7 +154,7 @@
   li + li { border-top: 1px solid var(--app-border-subtle); }
 
   .change { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 4px 12px; padding-right: 8px; }
-  .change:hover { background: var(--app-surface-hover); }
+  .change:has(button.file:hover) { background: var(--app-surface-hover); }
   .change .file {
     display: grid; grid-template-columns: 14px minmax(0, 190px) minmax(0, 1fr); align-items: center; gap: 2px 8px;
     min-height: 44px; padding: 8px 0 8px 14px; border: 0; border-radius: 0; background: none;

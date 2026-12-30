@@ -224,10 +224,11 @@ describe("Settings and Help", () => {
     expect(settings).toContain("Turn on Keep version history first.");
   });
 
-  test("Help describes the combine-and-mark model, not a list of files to choose from", () => {
+  test("Help says the author chooses, and that nothing is combined or sent before", () => {
     const help = markup("lib/components/HelpContent.svelte");
     expect(help).not.toMatch(/lists each file|Where your work is kept|Edits saved/i);
-    expect(help).toContain("marks the overlapping passage as two takes");
+    expect(help).toContain("nothing is combined or sent until you choose");
+    expect(help).not.toContain("two takes");
     expect(help).toContain("online copy");
     expect(help).toContain("Online");
   });
