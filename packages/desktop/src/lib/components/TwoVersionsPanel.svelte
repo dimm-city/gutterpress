@@ -4,7 +4,7 @@
    *
    * Gutterpress up to 0.11.31 wrote a passage changed both here and online into
    * the file twice, inside marker lines, and a book can still hold some (now
-   * the Choose sheet asks before anything is combined). This card
+   * Book setup → Online asks before anything is combined). This card
    * sits above the editor and asks ONE question about ONE passage: which take
    * to keep. Three buttons answer it; a
    * count with arrows moves to the other passages; the editor (and, through
@@ -313,8 +313,9 @@
   }
   /* The words only this side has. */
   .tv-text mark {
-    background: color-mix(in srgb, var(--app-warning-bg) 55%, var(--app-warning-border));
+    background: var(--app-warning-bg);
     color: inherit;
+    border-bottom: 2px solid var(--app-warning-border);
     border-radius: 2px;
   }
   .tv-note {

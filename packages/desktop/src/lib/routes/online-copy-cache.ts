@@ -1,7 +1,7 @@
 /**
  * One shared online-copy snapshot per book (UX review §2.3 item 2).
  *
- * The sheets (the indicator's draft name, the Drafts list) and the Version history
+ * Book setup → Online, its Drafts list and the Version history
  * screen all need the same few facts about a book: what its online copy is
  * (`diagnoseProjectRemote`), its drafts (`listRevisions`, which can check the
  * online copy over the network) and the first page of its version history
@@ -67,6 +67,8 @@ export function createOnlineCopyCache(reads: OnlineCopyReads, now: () => number 
   const versionPages = new Map<string, { p: Promise<{ entries: VersionEntry[]; hasMore: boolean }>; at: number }>();
   /** A prefetched Version history page older than this may be missing a new version, so it is read again. */
   const PAGE_MAX_AGE_MS = 5_000;
+  let lastKey = new Map<string, string>();
+  const failures = new Map<string, number>();
 
   function publish(dir: string, next: OnlineCopySnapshot): OnlineCopySnapshot {
     snapshots.set(dir, next);
@@ -213,6 +215,21 @@ export function createOnlineCopyCache(reads: OnlineCopyReads, now: () => number 
     },
 
     dropVersionsPage: (dir: string): void => void versionPages.delete(dir),
+
+    /**
+     * Note a backup result so Online can open its repair tools after
+     * two failures in a row that are not just being offline. Returns the count.
+     */
+    noteBackupResult(dir: string, state: string | undefined, key?: string): number {
+      // The same status seen again (a re-mount, a re-render) is not a second failure.
+      const k = key === undefined ? undefined : `${state}|${key}`;
+      if (k !== undefined && lastKey.get(dir) === k) return failures.get(dir) ?? 0;
+      if (k !== undefined) lastKey.set(dir, k);
+      if (state === "error" || state === "auth" || state === "not-found") failures.set(dir, (failures.get(dir) ?? 0) + 1);
+      else if (state === "synced" || state === "unsent" || state === "syncing") failures.set(dir, 0);
+      return failures.get(dir) ?? 0;
+    },
+    failureCount: (dir: string): number => failures.get(dir) ?? 0,
   };
 }
 
@@ -230,3 +247,5 @@ export const subscribe = shared.subscribe;
 export const versionsPage = shared.versionsPage;
 export const takeVersionsPage = shared.takeVersionsPage;
 export const dropVersionsPage = shared.dropVersionsPage;
+export const noteBackupResult = shared.noteBackupResult;
+export const failureCount = shared.failureCount;

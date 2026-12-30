@@ -46,19 +46,14 @@ function gitWords(rel: string): string[] {
 describe("the screens that were reshaped use the product's words", () => {
   for (const file of [
     "lib/components/HelpContent.svelte",
+    "lib/components/ProjectConnectionsSection.svelte",
+    "lib/components/RevisionsList.svelte",
     "lib/components/DraftReview.svelte",
     "lib/components/ReviewFiles.svelte",
     "lib/components/ReviewOne.svelte",
-    "lib/components/sheets/ChooseSheet.svelte",
-    "lib/components/sheets/ProblemSheet.svelte",
-    "lib/components/sheets/ProtectSheet.svelte",
-    "lib/components/sheets/ByHandSheet.svelte",
     "lib/components/VersionHistoryView.svelte",
     "lib/components/StatusBar.svelte",
-    "lib/components/SyncIndicator.svelte",
-    "lib/components/SyncSheet.svelte",
-    "lib/components/sheets/QuietSheet.svelte",
-    "lib/components/sheets/DraftsSheet.svelte",
+    "lib/components/DraftPicker.svelte",
     "lib/components/SettingsView.svelte",
     "lib/components/CrashRecoveryDialog.svelte",
     "lib/components/TwoVersionsPanel.svelte",
@@ -71,119 +66,142 @@ describe("the screens that were reshaped use the product's words", () => {
 });
 
 describe("Get latest and Send now", () => {
-  test("the status bar has no second button for getting or sending: the indicator opens a sheet that does it", () => {
+  test("the status bar has no second button for getting or sending: the status does it", () => {
     const bar = read("lib/components/StatusBar.svelte");
-    for (const gone of ["Updating…", "line.button", '"Sync"', '"Get latest"', "New online"]) expect(bar).not.toContain(gone);
-    // No notice offers it either: the indicator's count says there is something to get.
-    expect(read("lib/routes/sync-controller.svelte.ts")).not.toMatch(/New changes are online|Choose what to keep/);
+    expect(bar).not.toContain("Updating…");
+    expect(bar).not.toContain("line.button");
+    expect(bar).not.toContain('"Sync"');
+    expect(bar).not.toContain('"Get latest"');
+    expect(bar).not.toContain("New online");
+    // The tab's full pass is Back up now, with sending automatically on or off: no Sync there.
+    expect(markup("lib/components/ProjectConnectionsSection.svelte")).not.toMatch(/Sync now/);
   });
 
-  test("Help names the By-hand sheet's buttons, Send and get and Get only", () => {
+  test("getting has one name everywhere: the one button when only the online copy has news, quiet beside Get latest and send otherwise", () => {
+    const tab = read("lib/components/ProjectConnectionsSection.svelte");
+    expect(tab).toContain('"get-changes": "Get latest"');
+    expect(tab).toContain('"Getting the latest…"');
+    expect(tab).toContain('<button class="ghost" onclick={() => void getLatest()}');
+    expect(read("lib/save-status.ts")).toContain('{ id: "get-changes", label: "Get latest" }');
+    expect(read("lib/routes/sync-controller.svelte.ts")).toContain('{ label: "Get latest", onClick: () => void this.handleGetLatest() }');
+  });
+
+  test("Send now is the Online tab's full pass, and Help describes it and the status panel that gets and sends", () => {
+    const tab = read("lib/components/ProjectConnectionsSection.svelte");
+    expect(tab).toContain('"back-up": "Send now"');
+    // With something to get as well, the button says that it does both, here and in the status panel.
+    expect(tab).toContain('update: "Get latest and send"');
+    expect(read("lib/save-status.ts")).toContain('{ id: "update", label: "Get latest and send" }');
+    expect(tab).not.toContain("Back up now");
     const help = markup("lib/components/HelpContent.svelte");
-    expect(help).toContain("<em>Send and get</em>");
-    expect(help).toContain("<em>Get only</em>");
-    expect(help).not.toMatch(/Send now|Get latest|Setup<\/em> &gt;|save status/);
+    expect(help).toContain("<em>Send now</em>");
+    expect(help).toContain("<em>Get latest</em>");
+    expect(help).toContain("<em>New changes online</em> offers <em>Get latest</em>, <em>Not online yet</em> offers <em>Send now</em>");
+    expect(help).toContain("Clicking the save status never sends or gets anything by itself.");
   });
 });
 
 describe("Book setup → Online", () => {
-  test("Book setup has no Online or Drafts tab: the indicator's sheets hold them", () => {
+  test("the tab is Online, id online-copy; nothing links to the old Backup tab", () => {
     const view = read("lib/components/ProjectSettingsView.svelte");
-    expect(view).not.toMatch(/id: "online-copy"|id: "drafts"|id: "backup"|ProjectConnectionsSection|RevisionsList/);
-    const page = read("routes/+page.svelte");
-    expect(page).not.toMatch(/"online-copy"|"backup"|ProjectConnectionsSection/);
-    expect(page).toContain('let projectSettingsTab = $state<"book" | "extensions">("book");');
+    expect(view).toContain('{ id: "online-copy", label: "Online" }');
+    expect(view).not.toMatch(/id: "backup"|label: "Backup"/);
+    expect(read("routes/+page.svelte")).toContain('"online-copy"');
+    expect(read("routes/+page.svelte")).not.toMatch(/"backup"/);
   });
 
-  test("Version history is a screen of its own, opened from the Quiet sheet or any draft, never in the editor pane", () => {
-    expect(markup("lib/components/sheets/QuietSheet.svelte")).toContain('onclick={onBrowseVersions}><Icon name="history" size={14} />Version history…</button>');
+  test("one subject, in order: the statement, the files, the online copy and its fixes; Drafts and Version history are the Drafts tab", () => {
+    const tab = markup("lib/components/ProjectConnectionsSection.svelte");
+    const order = [tab.indexOf('id="online-status-title"'), tab.indexOf("<ReviewFiles"), tab.indexOf(">Online copy</span>"), tab.indexOf("Send changes automatically"), tab.indexOf("Check the connection")];
+    expect(order.every((i) => i > -1)).toBe(true);
+    expect([...order].sort((a, b) => a - b)).toEqual(order);
+    expect(tab).not.toMatch(/<RevisionsList|Version history<|Saved versions|Save a version…/);
+    // A switch that didn't finish, or files a repair kept, are pointed to from here.
+    expect(tab).toContain("{#if onOpenDrafts && (drafts?.unfinishedSwitch || drafts?.repairCopies?.length)}");
+    const view = read("lib/components/ProjectSettingsView.svelte");
+    expect(view).toContain('{ id: "drafts", label: "Drafts" }');
+    expect(view).toContain("<RevisionsList");
+  });
+
+  test("the fixes are in plain view: Check the connection, Sign in again, Repair, then Start over", () => {
+    const all = markup("lib/components/ProjectConnectionsSection.svelte");
+    const tab = all.slice(all.indexOf("Not working?"));
+    expect(all).not.toContain("aria-expanded");
+    const order = ["Check the connection", "Sign in again", "Repair…", "Start over…"].map((t) => tab.indexOf(t));
+    expect(order.every((i) => i > -1)).toBe(true);
+    expect([...order].sort((a, b) => a - b)).toEqual(order);
+  });
+
+  test("Version history is a screen of its own, opened from any draft, never in the editor pane", () => {
+    const rev = markup("lib/components/RevisionsList.svelte");
+    expect(rev).toContain("onclick={() => onBrowseVersions(r.name)}>Version history</button>");
+    expect(rev).not.toContain("<ProjectActivityView");
     const page = read("routes/+page.svelte");
     expect(page).toContain("<VersionHistoryView");
     expect(page).not.toMatch(/ProjectActivityView|showActivityView|editorView|paneViewRestore|versionPreview|lookAtVersion/);
   });
 
-  test("Drafts: the drafts, then New draft; the open one marked, every other row says what a click does", () => {
-    const sheet = markup("lib/components/sheets/DraftsSheet.svelte");
-    const order = ['<ul class="drafts" aria-label="Drafts">', 'aria-current={here ? "true" : undefined}', '<span class="cue">Switch</span>', "New draft</button>"].map((t) => sheet.indexOf(t));
+  test("each situation's action is worded as the design says", () => {
+    // The button labels live in the script (LABELS), the fixes' in the markup.
+    const tab = read("lib/components/ProjectConnectionsSection.svelte");
+    for (const text of ["Turn on version history", "Put this book online…", "Send now", "Get latest", "Get latest and send", "Try again", "Send changes automatically", "Repair…", "Start over…", "Check the connection", "Sign in again"]) {
+      expect(tab).toContain(text);
+    }
+  });
+
+  test("Drafts: the open draft first, then the others, with New draft over them", () => {
+    const rev = markup("lib/components/RevisionsList.svelte");
+    const order = ["You are in", "Other drafts</h4>", "New draft</button>", '<ul class="rev-list" aria-label="Other drafts"'].map((t) => rev.indexOf(t));
     expect(order.every((i) => i > -1)).toBe(true);
     expect([...order].sort((a, b) => a - b)).toEqual(order);
   });
 
   test("Drafts: the actions and the notes", () => {
-    const sheet = read("lib/components/sheets/DraftsSheet.svelte");
+    const rev = read("lib/components/RevisionsList.svelte");
     for (const text of [
-      "Not online yet",
-      "Not on this computer yet",
-      "Bring into ${currentLabel}…",
-      "Bring into Main draft…",
-      "Version history",
+      "not online yet",
+      "Bring in…",
+      "Switch",
       "Rename…",
       "Delete…",
       "New draft",
-      "Create draft",
       "Delete on this computer only",
       "Delete everywhere",
       "It is only in the online copy.",
-      "It is renamed in the online copy.",
+      "It is renamed in the online copy. It isn't on this computer.",
       "Find a draft",
       "No drafts match.",
-      "This also renames it in the online copy. Anyone else working on it",
-      "Couldn't check the online copy, so drafts made elsewhere may be missing.",
-      "Copies kept after a repair",
+      "This also renames it in the online copy. Anyone else working on",
+      "Couldn't check the online copy just now, so drafts made elsewhere may be missing.",
+      "Saved copies after a repair",
     ]) {
-      expect(sheet).toContain(text);
+      expect(rev).toContain(text);
     }
   });
 
-  test("Drafts: Rename… for every draft, Delete… for all but the open one; Rename and Delete ask in the row, never in a dialog", () => {
-    const source = read("lib/components/sheets/DraftsSheet.svelte");
-    const menu = source.slice(source.indexOf("function menuItems"), source.indexOf("return items;"));
-    const guard = menu.lastIndexOf("if (!r.current)");
-    expect(menu.indexOf("Rename…")).toBeGreaterThan(-1);
-    expect(menu.indexOf("Rename…")).toBeLessThan(guard);
+  test("Drafts: Rename… for every draft, Delete… for all but the open one", () => {
+    const rev = markup("lib/components/RevisionsList.svelte");
+    const start = rev.indexOf('role="menu"');
+    const menu = rev.slice(start, rev.indexOf("</div>", start));
+    // Rename… is unconditional; only Delete… sits behind "not the open one".
+    const guard = menu.lastIndexOf("{#if !r.current}");
+    expect(menu.slice(menu.indexOf("{/if}"), guard)).toContain("Rename…");
     expect(guard).toBeLessThan(menu.indexOf("Delete…"));
-    expect(markup("lib/components/sheets/DraftsSheet.svelte")).not.toMatch(/dlg-shell|dialogBehavior|<AppView/);
-  });
-
-  test("Bring in happens in one sheet: what both drafts changed first (the drafts' names as sides), then the chapters with a tick each", () => {
-    const review = markup("lib/components/DraftReview.svelte");
-    expect(review).toContain("<SyncSheet");
-    expect(review.indexOf("<ChoosePlaces")).toBeGreaterThan(-1);
-    expect(review.indexOf("<ChoosePlaces")).toBeLessThan(review.indexOf("<ReviewFiles"));
-    expect(review).toContain("draftNames={{ mine: intoName, other: sideName }}");
-    expect(review).toContain('{working ?? "Bring in"}');
-    expect(review).not.toContain("Choose…");
-    expect(review).not.toMatch(/<AppView|passage/i);
-    expect(read("lib/components/DraftReview.svelte")).toContain("Bring into ${intoName}");
   });
 });
 
-describe("sync is seen only when something is wrong", () => {
-  test("when all is well the indicator is a cloud with no words, and its sheet lists no files", () => {
-    expect(read("lib/save-status.ts")).toContain('key: "quiet", sheet: "quiet", text: ""');
-    const quiet = markup("lib/components/sheets/QuietSheet.svelte");
-    expect(quiet).not.toMatch(/<ReviewFiles|<ChooseSheet/);
-  });
-
-  test("what both changed is chosen in the Choose sheet: the places, both sides, one primary", () => {
-    const choose = markup("lib/components/sheets/ChooseSheet.svelte");
-    const places = markup("lib/components/sheets/ChoosePlaces.svelte");
-    expect(choose).toContain("<SyncSheet");
-    expect(choose).toContain("<ChoosePlaces");
-    expect(choose).not.toContain("<AppView");
-    expect(read("lib/components/sheets/ChoosePlaces.svelte")).toContain("pickAll(");
-    expect(choose.match(/app-btn-primary/g)).toHaveLength(1);
-    expect(places).toContain('type="radio"');
-    // A row of the chapters, never a drop-down.
-    expect(places).not.toContain("<select");
-    expect(choose + places).not.toMatch(/Click the one|On this computer|Online copy|Keep all mine/);
-    // The side not chosen is muted, never struck through.
-    expect(read("lib/components/sheets/ChoosePlaces.svelte")).not.toContain("line-through");
-  });
-
-  test("the files listed for an author who sends by hand are names and one button each", () => {
+describe("one decision at a time, and little to read", () => {
+  test("a list of changes is names and one button each: who, when and what are on the file's own page", () => {
     expect(read("lib/components/ReviewFiles.svelte")).not.toMatch(/whoChanged|agoFull/);
     expect(markup("lib/components/ReviewOne.svelte")).toContain("whoChanged(");
+  });
+
+  test("a question or an open file stands in place of the list, on both tabs", () => {
+    for (const file of ["ProjectConnectionsSection", "DraftReview"]) {
+      const tab = markup(`lib/components/${file}.svelte`);
+      expect(tab.indexOf("<ReviewOne")).toBeGreaterThan(-1);
+      expect(tab.slice(tab.indexOf("<ReviewOne"), tab.indexOf("<ReviewFiles"))).toContain("{:else}");
+    }
   });
 });
 
@@ -226,6 +244,6 @@ describe("Settings and Help", () => {
     expect(help).toContain("nothing is combined or sent until you choose");
     expect(help).not.toContain("two takes");
     expect(help).toContain("online copy");
-    expect(help).toContain("the button at the bottom left of the window");
+    expect(help).toContain("Online");
   });
 });

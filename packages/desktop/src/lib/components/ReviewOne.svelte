@@ -1,66 +1,98 @@
 <script lang="ts">
   /**
-   * ReviewOne — one file that differs, in place of the list (ReviewFiles): who
-   * changed it, what can be done with it, and the chapter as it will read, as
-   * prose, with the words that change marked the way the Choose sheet marks them
-   * (new words tinted, words that go struck through), or each side's picture.
+   * ReviewOne — one file that differs, in place of the list (ReviewFiles).
    *
-   * With `onBack` it draws its own back control and title (Drafts → Bring in);
-   * without, whatever frames it does (the By-hand sheet's header).
+   * Where both sides changed the same passage, one question: the two passages
+   * (or pictures) side by side, and which to keep. Answering goes on to the
+   * next question. Any other file: who changed it, and the text with its
+   * changes tracked (editor/tracked-changes.ts).
    *
    * PWA-clean (§8): api.* routes only.
    */
-  import { onMount, tick } from "svelte";
+  import { onMount } from "svelte";
   import Icon from "#lib/components/Icon.svelte";
   import Segmented from "#lib/components/Segmented.svelte";
-  import { api, type OtherSide, type ReviewFile } from "#lib/api.ts";
+  import { api, type Keep, type OtherSide, type ReviewFile } from "#lib/api.ts";
   import { trackedChanges, type TrackedRun } from "#lib/editor/tracked-changes.ts";
-  import { proseBlocks } from "#lib/editor/two-versions.ts";
+  import { differOnlyInSpacing, findTwoVersions, markDifferences } from "#lib/editor/two-versions.ts";
   import { friendlyHostError, unwrapRouteError } from "#lib/errors.ts";
-  import { keepOptions, keptWhole, pick, type Picks } from "#lib/routes/review-picks.ts";
+  import { agoFull } from "#lib/format.ts";
+  import { keepOptions, kept, keptWhole, nextQuestion, pick, questions, type Opened, type Picks } from "#lib/routes/review-picks.ts";
   import { whoChanged } from "#lib/routes/version-timeline.ts";
 
   let {
     projectDir,
-    file,
+    files,
+    at,
     other = {},
+    otherName = "Online",
     picks = $bindable(),
     disabled = false,
-    onBack,
+    onOpen,
     onUndo,
     fileName,
     now,
   }: {
     projectDir: string;
-    file: ReviewFile;
+    files: ReviewFile[];
+    at: Opened;
     /** Another draft; without it, the online copy. */
     other?: OtherSide;
+    /** What the other side is called. */
+    otherName?: string;
     picks: Picks;
     disabled?: boolean;
-    /** Back to the list: draws a back control and the title. Without it, the frame around has both. */
-    onBack?: () => void;
+    /** Show another file or question; null: the list. */
+    onOpen: (at: Opened | null) => void;
     /** Undo the author's changes to these files. */
     onUndo?: (files: ReviewFile[]) => void;
     fileName: (path: string) => string;
     now: number;
   } = $props();
 
+  // The caller makes a new one of these for each file (its contents on both sides are the key).
+  // svelte-ignore state_referenced_locally
+  const file = at.file;
   const name = $derived(fileName(file.path));
-  const isCss = $derived(/\.css$/i.test(file.path));
-  /** Each side as the author says it. */
-  const names = $derived({
-    mine: other.draft ? "This draft’s" : "Yours",
-    online: other.draft ? "The other draft’s" : file.theirs?.author ? `${file.theirs.author}’s` : "Online",
-    both: "Combined",
-  });
+  const isCss = /\.css$/i.test(file.path);
+  const names = $derived({ mine: other.draft ? "This draft" : "On this computer", theirs: otherName });
 
   let texts = $state<{ mine: string; theirs: string; combined?: string } | null>(null);
   let failed = $state<string | null>(null);
   let titleEl = $state<HTMLElement>();
-  /** Undo asked once: the author's changes go, and nothing brings them back. */
-  let asking = $state(false);
+  let rest = $state(false);
 
-  const pictures = $derived(file.text ? [] : (["mine", "theirs"] as const).filter((side) => file.ids[side]).map((side) => ({ name: names[side === "mine" ? "mine" : "online"], src: api.vcs.reviewPictureUrl(projectDir, file.path, side, file.ids[side]!, other) })));
+  // ── The question ───────────────────────────────────────────────────────────
+  const asks = $derived(questions(files, picks));
+  const nth = $derived(asks.findIndex((q) => q.file.path === file.path && q.passage === at.passage));
+  const answer = $derived(kept(file, picks)[at.passage] ?? null);
+  const passages = $derived(file.clash && texts?.combined ? findTwoVersions(texts.combined.replace(/\r\n?/g, "\n")) : []);
+  /** What each side has at this place: a passage, a picture, or nothing. */
+  const sides = $derived.by(() => {
+    const p = passages[at.passage];
+    const mine = (p ? p.yours : (texts?.mine ?? "")).trim();
+    const theirs = (p ? p.online : (texts?.theirs ?? "")).trim();
+    const runs = markDifferences(mine, theirs);
+    const picture = (side: "mine" | "theirs") => (file.text || !file.ids[side] ? null : api.vcs.reviewPictureUrl(projectDir, file.path, side, file.ids[side], other));
+    const by = file.theirs && [file.theirs.author, file.theirs.at && agoFull(file.theirs.at, now)].filter(Boolean).join(", ");
+    return [
+      { keep: "mine" as Keep, name: names.mine, by: "", runs: runs.yours, picture: picture("mine"), gone: file.text ? !mine : !file.ids.mine },
+      { keep: "online" as Keep, name: names.theirs, by, runs: runs.online, picture: picture("theirs"), gone: file.text ? !theirs : !file.ids.theirs },
+    ];
+  });
+  const spacingOnly = $derived(!!passages[at.passage] && differOnlyInSpacing(passages[at.passage]!.yours, passages[at.passage]!.online));
+
+  function choose(keep: Keep): void {
+    // Answering moves `at` on by itself when this was the first question open: the next one is counted from here.
+    const here = at;
+    const next = pick(picks, file, keep, here.passage, rest);
+    const following = nextQuestion(files, next, here, rest);
+    picks = next;
+    onOpen(following);
+    titleEl?.focus();
+  }
+
+  // ── The changes ────────────────────────────────────────────────────────────
   const whole = $derived(keptWhole(file, picks));
   /** The chapter as it will be, with what changes in it tracked. */
   const tracked = $derived.by((): TrackedRun[] => {
@@ -72,19 +104,6 @@
     return trackedChanges(texts.mine, file.mine && whole === "both" ? (texts.combined ?? texts.theirs) : texts.theirs);
   });
   const leftOut = $derived(!file.mine && whole === "mine");
-  /** What can be kept of a file both sides changed, the combined one first. */
-  const wholeOptions = $derived(
-    keepOptions(file)
-      .filter((k): k is keyof typeof names => typeof k === "string")
-      .sort((a, b) => Number(b === "both") - Number(a === "both"))
-      .map((id) => ({ id, label: names[id] })),
-  );
-  /** The chapter as a reader sees it; its first heading is the title above, so it is not said twice. */
-  const blocks = $derived.by(() => {
-    const all = proseBlocks(tracked);
-    const first = all[0];
-    return first?.heading && first.runs.every((r) => r.kind === "same") && first.runs.map((r) => r.text).join("").trim() === name ? all.slice(1) : all;
-  });
 
   async function load(): Promise<void> {
     failed = null;
@@ -99,124 +118,125 @@
     if (file.text) void load();
     titleEl?.focus();
   });
-
-  let headEl = $state<HTMLElement>();
-  /** Ask, or stop asking; focus stays on the row (Cancel first, so Enter loses nothing). */
-  async function ask(on: boolean): Promise<void> {
-    asking = on;
-    await tick();
-    headEl?.querySelector<HTMLElement>(on ? ".keep" : ".act button")?.focus();
-  }
-  function undo(): void {
-    asking = false;
-    onUndo?.([file]);
-    onBack?.();
-  }
 </script>
 
-<section class="one" aria-labelledby={onBack ? "review-one-title" : undefined} aria-label={onBack ? undefined : name}>
-  {#if onBack}
-    <button class="back" onclick={onBack}><Icon name="chevron-left" size={16} />All changes</button>
-    <h3 id="review-one-title" bind:this={titleEl} tabindex="-1">{name}</h3>
-  {/if}
-  <!-- Undo asks in place of the line it sits on, so nothing below moves. -->
-  {#if asking}
-    <div class="head ask" bind:this={headEl} role="group" aria-label="Undo your changes to {name}">
-      <p>Your changes will be lost.</p>
-      <div class="act">
-        <!-- Cancel where Undo was: a second click there loses nothing. -->
-        <button class="app-btn app-btn-ghost lose" onclick={undo} {disabled}>Undo changes</button>
-        <button class="app-btn app-btn-ghost keep" onclick={() => void ask(false)} {disabled}>Cancel</button>
-      </div>
+{#snippet marked(runs: Array<{ text: string; changed: boolean }>)}
+  <!-- One line: whitespace between runs would be text. -->
+  <div class="text" class:mono={isCss}>{#each runs as run}{#if run.changed}<mark>{run.text}</mark>{:else}{run.text}{/if}{/each}</div>
+{/snippet}
+
+<section class="one" aria-labelledby="review-one-title">
+  <div class="top">
+    <button class="link" onclick={() => onOpen(null)}><Icon name="chevron-left" size={14} /> All changes</button>
+    {#if file.clash !== undefined && asks.length > 1}<span class="nth">{nth + 1} of {asks.length}</span>{/if}
+  </div>
+
+  {#if failed}
+    <h3 id="review-one-title">{name}</h3>
+    <p class="error" role="alert">Couldn't open this file. {failed} <button class="ghost small" onclick={() => void load()}>Try again</button></p>
+  {:else if file.clash !== undefined}
+    <div class="ask">
+      <p class="in">{name}</p>
+      <h3 id="review-one-title" bind:this={titleEl} tabindex="-1">Which one do you want to keep?</h3>
+      {#if spacingOnly}<p class="in">They read the same. Only the spacing differs.</p>{/if}
     </div>
-  {:else}
-    <div class="head" bind:this={headEl}>
-      <!-- Who changed it, plainly: no time, and not the note saved with it. -->
-      <p class="in">{whoChanged(other.draft ? undefined : file.mine, file.theirs && { ...file.theirs, at: undefined, message: undefined }, now)}</p>
-      {#if !failed}
-        <div class="act">
-          {#if !file.theirs && onUndo}
-            <button class="app-btn app-btn-ghost" onclick={() => void ask(true)} {disabled}>Undo</button>
-          {:else if !file.mine}
-            <label class="take"><input type="checkbox" checked={!leftOut} {disabled} onchange={() => (picks = pick(picks, file, leftOut ? "both" : "mine"))} />Take it</label>
-          {:else if file.theirs}
-            <Segmented
-              label="What to keep of {name}"
-              value={typeof whole === "string" ? whole : null}
-              options={wholeOptions}
-              {disabled}
-              onpick={(k) => (picks = pick(picks, file, k))}
-            />
-          {/if}
+    <div class="sides" class:stacked={isCss}>
+      {#each sides as s (s.keep)}
+        <div class="side" class:chosen={answer === s.keep} role="group" aria-label={s.name}>
+          <div class="who"><strong>{s.name}</strong>{#if s.by}<span>{s.by}</span>{/if}</div>
+          {#if s.picture}<img src={s.picture} alt="{name}, {s.name}" />
+          {:else if file.text && !texts}<div class="text"></div>
+          {:else if s.gone}<p class="gone">{file.clash ? "Taken out" : "Deleted"}</p>
+          {:else}{@render marked(s.runs)}{/if}
+          <button class="keep" aria-label="{s.gone ? 'Leave it out' : 'Keep this one'}: {s.name}" aria-pressed={answer === s.keep} onclick={() => choose(s.keep)} {disabled}>
+            {#if answer === s.keep}<Icon name="check" size={15} />{/if}{s.gone ? "Leave it out" : "Keep this one"}
+          </button>
         </div>
+      {/each}
+    </div>
+    <div class="under">
+      <div>{#if nth > 0}<button class="link" onclick={() => onOpen(asks[nth - 1]!)}><Icon name="chevron-left" size={14} /> Back</button>{/if}</div>
+      {#if keepOptions(file).includes("both") && !sides.some((s) => s.gone)}
+        <button class="ghost" aria-pressed={answer === "both"} onclick={() => choose("both")} {disabled}>{#if answer === "both"}<Icon name="check" size={15} />{/if}Keep both</button>
+      {/if}
+      {#if file.clash > at.passage + 1}
+        <label><input type="checkbox" bind:checked={rest} /> Same for the rest of this chapter</label>
       {/if}
     </div>
-  {/if}
-  {#if failed}
-    <p class="error" role="alert">Couldn't open this file. {failed} <button class="app-btn app-btn-ghost" onclick={() => void load()}>Try again</button></p>
-  {:else if !file.text}
-    <div class="sides">
-      {#each pictures as p (p.name)}
-        <figure><figcaption>{p.name}</figcaption><img src={p.src} alt="{name}, {p.name}" /></figure>
-      {/each}
-    </div>
-  {:else if isCss}
-    <!-- One line: whitespace between runs would be text. -->
-    <div class="page mono" class:out={leftOut}>{#each tracked as run}{#if run.kind === "gone"}<del>{run.text}</del>{:else if run.kind === "new"}<ins>{run.text}</ins>{:else if run.kind === "gap"}<span class="gap"><Icon name="more-horizontal" size={18} /></span>{:else}{run.text}{/if}{/each}</div>
   {:else}
-    <div class="page" class:out={leftOut}>
-      {#each blocks as b, i (i)}
-        {#if b.gap}
-          <div class="gap" aria-label="Unchanged text left out"><Icon name="more-horizontal" size={18} /></div>
-        {:else}
-          <svelte:element this={b.heading ? "h4" : "p"}>{#each b.runs as run}{#if run.kind === "gone"}<del>{run.text}</del>{:else if run.kind === "new"}<ins>{run.text}</ins>{:else}{run.text}{/if}{/each}</svelte:element>
-        {/if}
-      {/each}
+    <div class="head">
+      <h3 id="review-one-title" bind:this={titleEl} tabindex="-1">{name}</h3>
+      {#if !file.theirs && onUndo}
+        <button class="ghost" onclick={() => { onOpen(null); onUndo([file]); }} {disabled}>Undo</button>
+      {:else if !file.mine}
+        <button class="ghost" onclick={() => (picks = pick(picks, file, leftOut ? "both" : "mine"))} {disabled}>{leftOut ? "Take it" : "Leave out"}</button>
+      {:else}
+        <Segmented
+          label="What to keep of {name}"
+          value={whole}
+          options={keepOptions(file).map((id) => ({ id, label: id === "both" ? "Both" : id === "mine" ? names.mine : names.theirs }))}
+          {disabled}
+          onpick={(k) => (picks = pick(picks, file, k))}
+        />
+      {/if}
+      <p class="in">{whoChanged(other.draft ? undefined : file.mine, file.theirs, now)}</p>
     </div>
+    {#if !file.text}
+      <div class="sides">
+        {#each sides.filter((s) => s.picture) as s (s.keep)}
+          <div class="side"><div class="who"><strong>{s.name}</strong></div><img src={s.picture} alt="{name}, {s.name}" /></div>
+        {/each}
+      </div>
+    {:else}
+      <!-- One line: whitespace between runs would be text. -->
+      <div class="page" class:out={leftOut} class:mono={isCss}>{#each tracked as run}{#if run.kind === "gone"}<del>{run.text}</del>{:else if run.kind === "new"}<ins>{run.text}</ins>{:else if run.kind === "gap"}<span class="gap"><Icon name="more-horizontal" size={18} /></span>{:else}{run.text}{/if}{/each}</div>
+    {/if}
   {/if}
 </section>
 
 <style>
-  .one { display: flex; flex-direction: column; gap: 24px; }
+  .one { display: flex; flex-direction: column; gap: 20px; }
+  .top { display: flex; align-items: center; justify-content: space-between; min-height: 24px; }
+  .nth { color: var(--app-text-muted); font-size: 14px; font-variant-numeric: tabular-nums; }
   p { margin: 0; }
-
-  /* Back: quiet, the size of the text around it. `.one .back` twice: Book setup styles every button. */
-  .one .back.back { align-self: flex-start; gap: 4px; margin-left: -6px; padding: 4px 8px 4px 4px; border: 0; border-radius: 6px; background: none; color: var(--app-text-secondary); font-size: 13px; }
-  .one .back.back:hover { background: var(--app-control-hover-bg); color: var(--app-text); }
-
-  .head { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 16px; min-height: 32px; }
   h3 { margin: 0; font-size: 22px; font-weight: 600; line-height: 1.3; letter-spacing: -0.2px; color: var(--app-text); outline: none; overflow-wrap: anywhere; }
-  h3 + .head { margin-top: -16px; }
-  .act { display: flex; gap: 8px; margin-left: auto; }
-  .act .app-btn, .ask .app-btn { display: inline-flex; align-items: center; justify-content: center; min-height: 32px; }
-  .in { flex: 1 1 auto; min-width: 0; font-size: 14px; color: var(--app-text-secondary); }
-  .take { display: inline-flex; align-items: center; gap: 8px; min-height: 32px; font-size: 14px; color: var(--app-text); cursor: pointer; }
-  .take input { width: 18px; height: 18px; margin: 0; accent-color: var(--app-accent); cursor: pointer; }
-  .take input:focus-visible { outline: 2px solid var(--app-focus-ring); outline-offset: 2px; }
-  /* Asked once, beside what it undoes; the button that loses work says so in the error colour. */
-  .ask p { flex: 1 1 auto; font-size: 14px; color: var(--app-text); }
-  .ask .lose { color: var(--app-error-text); border-color: var(--app-error-border); }
-  .ask .lose:not(:disabled):hover { background: var(--app-error-bg); color: var(--app-error-text); }
+  .in { font-size: 14px; color: var(--app-text-muted); }
+  .ask { display: flex; flex-direction: column; gap: 4px; }
 
-  /* The chapter, set as prose: the reading size and measure, on the page itself. */
-  .page { max-width: 70ch; font-family: Charter, "Bitstream Charter", Georgia, serif; font-size: 16px; line-height: 1.6; color: var(--app-text); overflow-wrap: anywhere; }
-  .page p, .page h4 { margin: 0 0 1em; }
-  .page h4 { font-size: 20px; font-weight: 600; line-height: 1.3; }
-  .page h4:not(:first-child) { margin-top: 1.4em; }
-  .page.mono { max-width: none; font-family: var(--app-font-mono); font-size: 13px; white-space: pre-wrap; }
+  /* The two to choose from, each a page of the author's own words. */
+  .sides { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(300px, 100%), 1fr)); gap: 16px; }
+  .sides.stacked { grid-template-columns: minmax(0, 1fr); }
+  .side { display: flex; flex-direction: column; gap: 14px; min-width: 0; padding: 18px 20px 20px; border: 1px solid var(--app-border); border-radius: 10px; background: var(--app-surface-raised); }
+  .side.chosen { border-color: var(--app-accent); box-shadow: 0 0 0 1px var(--app-accent); }
+  .who { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 2px 12px; font-size: 13px; color: var(--app-text-muted); }
+  .who strong { font-weight: 600; color: var(--app-text); }
+  .text, .page { font-size: 16px; line-height: 1.65; color: var(--app-text); white-space: pre-wrap; overflow-wrap: anywhere; }
+  .text { flex: 1; min-height: 80px; max-height: 45vh; overflow: auto; }
+  .mono { font-family: var(--app-font-mono); font-size: 13px; line-height: 1.6; }
+  .gone { flex: 1; min-height: 80px; font-size: 16px; font-style: italic; color: var(--app-text-muted); }
+  mark { background: var(--app-warning-bg); color: inherit; border-radius: 3px; box-shadow: 3px 0 0 var(--app-warning-bg), -3px 0 0 var(--app-warning-bg); }
+  .side img { flex: 1; min-height: 0; width: 100%; max-height: 45vh; object-fit: contain; }
+  .side .keep { justify-content: center; padding: 10px 16px; border-color: var(--app-accent); background: transparent; color: var(--app-link); font-size: 14px; font-weight: 600; }
+  .side .keep:hover:not(:disabled), .side.chosen .keep { background: var(--app-accent); color: var(--app-accent-text); }
+
+  .under { display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; gap: 12px 20px; font-size: 14px; color: var(--app-text-secondary); }
+  .under .ghost { padding: 9px 20px; background: var(--app-surface-raised); color: var(--app-text); font-size: 14px; }
+  .under label { display: inline-flex; align-items: center; justify-self: end; gap: 8px; }
+
+  .head { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 6px 16px; }
+  .head .in { grid-column: 1 / -1; }
+  .page { padding: 28px max(24px, calc(50% - 32em)); border: 1px solid var(--app-border); border-radius: 10px; background: var(--app-surface-raised); }
   .page.out { opacity: 0.55; }
-  /* The one difference style (the Choose sheet, the two versions panel): a tan tint on what is new, strong enough to see on
-     the page's grey; what goes is struck through, so it still reads without colour. */
-  ins { background: color-mix(in srgb, var(--app-warning-border) 55%, var(--app-warning-bg)); color: inherit; text-decoration: none; border-radius: 3px; }
-  del { color: var(--app-text-muted); text-decoration: line-through; }
-  del + ins { margin-left: 0.25em; }
-  .page.out ins { background: none; }
-  .gap { display: flex; justify-content: center; margin: 0 0 1em; color: var(--app-text-muted); user-select: none; }
-  .page.mono .gap { display: block; margin: 12px 0; text-align: center; }
+  ins { background: var(--app-diff-added-word); text-decoration: none; border-radius: 3px; }
+  del { background: var(--app-diff-removed-bg); color: var(--app-text-muted); border-radius: 3px; }
+  del + ins { margin-left: 3px; }
+  .gap { display: block; margin: 12px 0; color: var(--app-text-muted); text-align: center; user-select: none; }
 
-  .sides { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(300px, 100%), 1fr)); gap: 24px; }
-  figure { display: flex; flex-direction: column; gap: 8px; min-width: 0; margin: 0; }
-  figcaption { font-size: 13px; color: var(--app-text-secondary); }
-  figure img { width: 100%; max-height: 50vh; object-fit: contain; object-position: left top; }
-
+  @media (max-width: 480px) {
+    .head, .under { grid-template-columns: minmax(0, 1fr); justify-items: start; }
+    .under label { justify-self: start; }
+    /* The name and who changed it, then the button. */
+    .head h3 { order: -2; }
+    .head .in { order: -1; }
+  }
 </style>

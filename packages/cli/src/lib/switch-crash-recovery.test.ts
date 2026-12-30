@@ -277,7 +277,7 @@ describe("a repair never loses what was written after the journal", () => {
     const kept = await keptCopy(dir);
     expect(await kept.read("ch2.md")).toBe("typed after relaunch");
     expect(await kept.read("notes/new.md")).toBe("new file");
-    expect(message).toContain("Your drafts list it (click the cloud at the bottom left of the window)"); // points at the app, never at git
+    expect(message).toContain("Book setup"); // points at the app, never at git
     expect(read(dir, "ch2.md")).toBe("two"); // the tree is the saved version
   });
 
@@ -359,7 +359,7 @@ describe("an unreadable journal", () => {
     expect(await kept.read("ch2.md")).toBe("unsaved edit");
     expect(await kept.read("notes/untracked.md")).toBe("mine");
     expect(read(dir, "notes/untracked.md")).toBe("mine");
-    expect(message).toContain("Your drafts list it (click the cloud at the bottom left of the window)"); // points at the app, never at git
+    expect(message).toContain("Book setup"); // points at the app, never at git
     expect(fs.existsSync(journal(dir))).toBe(false);
   });
 });
@@ -391,12 +391,12 @@ describe("status reads never repair a half-done switch", () => {
     expect(read(dir, "ch1.md")).toBe("one");
   });
 
-  test("the plain-words messages point at the indicator's Saving is paused", async () => {
+  test("the plain-words messages point at Book setup → Drafts", async () => {
     const dir = await book();
     await crashedState(dir);
     halfSwitched(dir);
     const state = await (await import("./source-provider.ts")).unfinishedSwitchState(dir);
-    expect(state?.message).toContain("click Saving is paused at the bottom left of the window");
+    expect(state?.message).toContain("Book setup → Drafts");
     expect(state?.message).not.toContain("Revisions");
   });
 });

@@ -21,12 +21,8 @@ export type GitCache = Record<string, unknown>;
 
 // ── Result types ──────────────────────────────────────────────────────────────
 
-/**
- * What to keep of one thing both sides changed: one side's, both (yours
- * first), or (`text`, a passage of a text file only) the whole passage as the
- * author wrote it.
- */
-export type Keep = "mine" | "online" | "both" | { text: string };
+/** What to keep of one thing both sides changed: one side's, or both (yours first). */
+export type Keep = "mine" | "online" | "both";
 
 /**
  * What the author chose to keep for one file that differs between the two

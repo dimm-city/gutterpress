@@ -7,11 +7,11 @@
 <script lang="ts">
   /**
    * GitServerForm — the one "sign in to another service" form: the service's
-   * address (asked, or already known) and a sign-in key, with "Show me how"
-   * linking to where the service makes one; a username only when the author
-   * says their service asks for one (or one is saved). The
+   * address (asked, or already known), the author's account name (optional)
+   * and a password or access key (git calls it an "access token"; the form says
+   * so once and links to how to make one). The
    * server checks them (api.remote.connectGenericHost) before anything is
-   * saved, so a wrong token never reaches the store. The Problem sheet uses
+   * saved, so a wrong token never reaches the store. Book setup → Online copy uses
    * it for the server the book names, with that book's online copy as the check;
    * the Accounts page adds a server with it and edits a saved one — saving
    * again replaces the saved username and token (a saved token is never read
@@ -21,7 +21,7 @@
    * the moment it is saved, and a failed check keeps it so it can be fixed.
    *
    * The link under the token goes to the page where the server makes tokens:
-   * the caller's `tokenUrl` when it knows it (the Problem sheet passes
+   * the caller's `tokenUrl` when it knows it (Book setup → Online copy passes
    * the book's diagnosis), else the one the lib knows for the address as it is
    * typed (api.remote.forgeTokenUrl — Gitea, Forgejo, GitLab, Bitbucket, Azure
    * Repos), else the guide that lists where each server does.
@@ -42,10 +42,6 @@
     submitLabel = "Connect",
     showTitle = true,
     takeFocus = false,
-    id,
-    external = false,
-    busy = $bindable(false),
-    ready = $bindable(false),
     onConnected,
     onCancel,
   }: {
@@ -53,7 +49,7 @@
     host?: string;
     /** The username already saved for this server (Edit). */
     username?: string;
-    /** This book's online copy on the server, to check the token against (Problem sheet). */
+    /** This book's online copy on the server, to check the token against (Online copy tab). */
     repoUrl?: string;
     /** Where the server makes tokens, when the caller knows (null: it has no page we know); left out, it is looked up from the address. */
     tokenUrl?: string | null;
@@ -63,14 +59,6 @@
     showTitle?: boolean;
     /** Put the cursor in the field to fill first (the address, or the token of a known server) when the form appears. */
     takeFocus?: boolean;
-    /** The form's id, for a submit button outside it (`external`). */
-    id?: string;
-    /** The caller draws the submit button (a sheet's footer, `form={id}`): the form has none of its own. */
-    external?: boolean;
-    /** Checking the key with the server (for an outside submit button). */
-    busy?: boolean;
-    /** Everything needed is filled in (for an outside submit button). */
-    ready?: boolean;
     /** The server accepted the token and it is saved. */
     onConnected: (result: { host: string }) => void | Promise<void>;
     onCancel?: () => void;
@@ -79,8 +67,7 @@
   let address = $state("");
   let username = $state(untrack(() => savedUsername));
   let token = $state("");
-  /** The username field shows: a username is saved, or the author said their service asks for one. */
-  let askName = $state(untrack(() => !!savedUsername));
+  let busy = $state(false);
   let error = $state<string | null>(null);
   let found = $state<string | null>(null);
   let lookupTimer: ReturnType<typeof setTimeout> | undefined;
@@ -91,9 +78,6 @@
   const helpUrl = $derived(tokenUrl === undefined ? found : tokenUrl);
   // "https://gitlab.com/team/repo" reads as "gitlab.com" in the link.
   const hostName = $derived(host.replace(/^[a-z][a-z0-9+.-]*:\/\//i, "").split("/")[0]);
-  const filled = $derived(!!host && !!token.trim());
-  /** Keep `ready` in step for an outside submit button (set where the fields change, never while drawing). */
-  const note = () => (ready = filled);
 
   onMount(() => {
     if (takeFocus) (addressEl ?? tokenEl)?.focus();
@@ -124,7 +108,7 @@
   }
 
   async function submit() {
-    if (busy || !filled) return;
+    if (busy || !host || !token.trim()) return;
     busy = true;
     error = null;
     try {
@@ -135,7 +119,6 @@
         ...(repoUrl ? { repoUrl } : {}),
       });
       token = ""; // the token has done its job: never keep it in state
-      note();
       await onConnected(result);
     } catch (e) {
       error = friendlyHostError(unwrapRouteError(e instanceof Error ? e.message : String(e)));
@@ -146,7 +129,7 @@
   }
 </script>
 
-<form class="server-form" {id} oninput={note} onsubmit={(e) => { e.preventDefault(); void submit(); }}>
+<form class="server-form" onsubmit={(e) => { e.preventDefault(); void submit(); }}>
   {#if knownHost && showTitle}<h4 class="sign-in-title">Sign in to {hostName}</h4>{/if}
   {#if hint}<p class="hint">{hint}</p>{/if}
   {#if knownHost === undefined}
@@ -156,30 +139,25 @@
     </label>
   {/if}
   <label class="field">
+    <span class="lbl">Username (if asked)</span>
+    <input bind:value={username} autocomplete="username" spellcheck="false" aria-describedby="gs-name-hint" />
+    <span class="hint" id="gs-name-hint">Leave it empty if your service doesn't ask for a username.</span>
+  </label>
+  <label class="field">
     <span class="lbl">Sign-in key</span>
     <!-- "new-password" actually suppresses autofill/save prompts; browsers ignore "off" on password fields. -->
-    <input bind:this={tokenEl} bind:value={token} type="password" autocomplete="new-password" />
+    <input bind:this={tokenEl} bind:value={token} type="password" autocomplete="new-password" aria-describedby="gs-key-hint" />
+    <span class="hint" id="gs-key-hint">Your service may call this a password or an "access token". Many services want a key you make on their site instead of your password. Gutterpress keeps your sign-in key on this computer only.</span>
   </label>
-  {#if askName}
-    <label class="field">
-      <span class="lbl">Username</span>
-      <input bind:value={username} autocomplete="username" spellcheck="false" />
-    </label>
-  {/if}
-  <div class="links">
-    <button type="button" class="link" onclick={() => void api.shell.openExternal(helpUrl ?? OTHER_SERVER_GUIDE).catch(() => {})}>
-      Show me how{helpUrl ? ` on ${hostName}` : ""} <Icon name="external-link" size={11} />
+  <button type="button" class="link" onclick={() => void api.shell.openExternal(helpUrl ?? OTHER_SERVER_GUIDE).catch(() => {})}>
+    Show me how{helpUrl ? ` on ${hostName}` : ""} <Icon name="external-link" size={11} />
+  </button>
+  <div class="actions">
+    <button type="submit" class="app-btn app-btn-primary" disabled={busy || !host || !token.trim()}>
+      {busy ? "Checking…" : submitLabel}
     </button>
-    {#if !askName}<button type="button" class="link" onclick={() => (askName = true)}>My service asks for a username</button>{/if}
+    {#if onCancel}<button type="button" class="app-btn app-btn-ghost" onclick={onCancel}>Cancel</button>{/if}
   </div>
-  {#if !external}
-    <div class="actions">
-      <button type="submit" class="app-btn app-btn-primary" disabled={busy || !filled}>
-        {busy ? "Checking…" : submitLabel}
-      </button>
-      {#if onCancel}<button type="button" class="app-btn app-btn-ghost" onclick={onCancel}>Cancel</button>{/if}
-    </div>
-  {/if}
   {#if error}<p class="error" role="alert">{error}</p>{/if}
 </form>
 
@@ -187,8 +165,7 @@
   .server-form { display: flex; flex-direction: column; align-items: flex-start; gap: 10px; }
   .field { display: flex; flex-direction: column; gap: 3px; align-self: stretch; max-width: 420px; }
   .sign-in-title { margin: 0; font-size: 13px; font-weight: 400; color: var(--app-text-secondary); }
-  .lbl { font-size: 13px; color: var(--app-text-secondary); }
-  .links { display: flex; flex-wrap: wrap; gap: 4px 16px; }
+  .lbl { font-size: 13px; font-weight: 600; color: var(--app-text); }
   input { box-sizing: border-box; width: 100%; padding: 7px 9px; font: inherit; font-size: 13px; }
   .actions { display: flex; gap: 8px; }
   .hint { margin: 0; font-size: 12px; line-height: 1.4; color: var(--app-text-muted); }

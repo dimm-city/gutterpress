@@ -1,60 +1,94 @@
 import { describe, expect, test } from "bun:test";
-import { problemCopy, repairSetAsideText, type ProblemInput } from "../../src/lib/routes/backup-card";
+import { backupCard, type CardInput } from "../../src/lib/routes/backup-card";
 import { versionTitle } from "../../src/lib/routes/version-timeline";
 
-const NOW = Date.parse("2026-12-30T12:00:00Z");
-const DAY = 24 * 60 * 60_000;
-const base: ProblemInput = { cause: "sign-in", github: true, again: true, now: NOW, waiting: 0, others: [] };
-const copy = (o: Partial<ProblemInput>) => problemCopy({ ...base, ...o });
+const NOW = Date.parse("2026-11-07T12:00:00Z");
+const base: CardInput = { situation: "ready", backup: null, checking: false, github: true, now: NOW };
+const card = (o: Partial<CardInput>) => backupCard({ ...base, ...o });
+const synced = (extra = {}) => ({ state: "synced", lastSyncAt: new Date(NOW - 3 * 60_000).toISOString(), ...extra });
 
-describe("problemCopy: the cause, the risk and the real numbers", () => {
-  test("the frame's sentence: a sign-in that ran out, four days waiting, Grace can't see them", () => {
-    expect(copy({ lastSentAt: NOW - 4 * DAY - 60_000, waiting: 3, others: ["Grace"] })).toEqual({
-      title: "Sign in to GitHub again",
-      text: "Your sign-in to GitHub no longer works. Until you sign in, 4 days of work are only on this computer and Grace can't see them.",
-    });
+describe("backupCard", () => {
+  test("plain folder and no online copy", () => {
+    expect(card({ situation: "no-versions" })).toMatchObject({ title: "Version history is off", action: "turn-on-versions" });
+    expect(card({ situation: "local-only" })).toMatchObject({ title: "Your book isn't online yet", action: "set-up-backup" });
   });
-  test("one day reads in the singular; under a day, the waiting chapters are 'your latest changes'", () => {
-    expect(copy({ lastSentAt: NOW - DAY, waiting: 1, others: ["Grace"] }).text).toContain("1 day of work is only on this computer and Grace can't see it.");
-    expect(copy({ lastSentAt: NOW - 3_600_000, waiting: 2 }).text).toContain("Until you sign in, your latest changes are only on this computer.");
+  test("checking, with the last known time when there is one", () => {
+    expect(card({ backup: null, checking: true })).toMatchObject({ title: "Checking your online copy…", action: null });
+    // Not checking and nothing heard yet: what is known, and the one action.
+    expect(card({ backup: null, checking: false })).toMatchObject({ title: "Your online copy is set up", action: "back-up" });
+    // A status that is not a backup (idle, local, connect) never earns "safe".
+    expect(card({ backup: { state: "idle", lastSyncAt: null } }).title).toBe("Your online copy is set up");
+    const c = card({ backup: { state: "unsent", lastSyncAt: new Date(NOW - 2 * 3600_000).toISOString() }, checking: true });
+    expect(c.title).toBe("Checking your online copy…");
+    expect(c.detail).toContain("2 hours ago");
   });
-  test("nothing waiting: the work is safe, nothing more", () => {
-    expect(copy({ lastSentAt: NOW - 3_600_000 }).text).toBe("Your sign-in to GitHub no longer works. Your work is safe on this computer.");
+  test("safe says when it was last sent, and offers nothing to do: there is nothing to send", () => {
+    const c = card({ backup: synced() });
+    expect(c).toMatchObject({ title: "Your book is safe online", tone: "ok", action: null, answers: true });
+    expect(c.detail).toBe("Last sent 3 minutes ago.");
   });
-  test("two others are named, more are 'the others'", () => {
-    expect(copy({ waiting: 1, others: ["Grace", "Ada"] }).text).toContain("and Grace and Ada can't see them.");
-    expect(copy({ waiting: 1, others: ["Grace", "Ada", "Lu"] }).text).toContain("and the others can't see them.");
+  test("ahead, behind, both", () => {
+    expect(card({ backup: synced({ ahead: 3 }) })).toMatchObject({ title: "Your latest changes aren't online yet", detail: "", tone: "plain", action: "back-up" });
+    expect(card({ backup: synced({ behind: true }) })).toMatchObject({ title: "New changes online", action: "get-changes" });
+    expect(card({ backup: synced({ behind: true, ahead: 2 }) })).toMatchObject({ title: "New changes here and online", action: "update" });
   });
-  test("a first sign-in is not 'again', and another service is named by its address", () => {
-    expect(copy({ again: false, github: false, host: "git.example.com" })).toMatchObject({
-      title: "Sign in to git.example.com",
-      text: expect.stringMatching(/^git\.example\.com needs you to sign in before Gutterpress can send\./),
-    });
-    expect(copy({ github: false, host: null }).title).toBe("Sign in again");
+  test("two takes in the book's own text beat everything else", () => {
+    expect(card({ passages: 2, backup: synced({ decide: 1, behind: true }) })).toMatchObject({ title: "2 passages need your decision", action: "review-decisions" });
   });
-  test("each cause has its own title and says what is at risk in its own terms", () => {
-    const late = { lastSentAt: NOW - 2 * DAY, waiting: 1 };
-    expect(copy({ ...late, cause: "not-found" })).toMatchObject({ title: "Can't find the online copy", text: expect.stringContaining("On GitHub, signing in again often fixes this. Until this is fixed, 2 days of work are") });
-    expect(copy({ ...late, cause: "not-found", github: false }).text).not.toContain("GitHub");
-    expect(copy({ ...late, cause: "offline" })).toMatchObject({ title: "You're offline", text: expect.stringContaining("Until you're back online, 2 days of work are") });
-    expect(copy({ ...late, cause: "failing", message: "The online copy refused the changes" }).text).toBe("The online copy refused the changes. Until this is fixed, 2 days of work are only on this computer.");
-    expect(copy({ cause: "switch-paused" }).title).toBe("Switching drafts didn't finish");
-    expect(copy({ cause: "versions" }).title).toBe("Versions aren't being saved");
+  test("files the last pass could not combine: the author chooses, and nothing has gone anywhere", () => {
+    expect(card({ backup: synced({ decide: 2, behind: true }) })).toMatchObject({ title: "Choose what to keep in 2 files", detail: "", action: "choose" });
   });
-  test("the host's reassurance and advice are not said twice", () => {
-    expect(copy({ cause: "failing", message: "Sending didn't finish. Your work is saved on this computer — please try again." }).text).toBe("Sending didn't finish. Your work is safe on this computer.");
-    expect(copy({ cause: "failing", message: "Your work is saved on this computer, please try again." }).text).toBe("Gutterpress couldn't send just now. Your work is safe on this computer.");
+  test("offline, sign-in lost, can't find, paused", () => {
+    expect(card({ backup: { state: "offline", lastSyncAt: null } })).toMatchObject({ title: "You're offline", action: "try-again" });
+    expect(card({ backup: { state: "auth", lastSyncAt: null } })).toMatchObject({ title: "Your saved sign-in no longer works", action: "sign-in" });
+    expect(card({ backup: { state: "not-found", lastSyncAt: null } })).toMatchObject({ title: "Can't find the online copy", action: "try-again", secondary: "sign-in" });
+    expect(card({ backup: { state: "error", lastSyncAt: null, message: "Disk is full." } })).toMatchObject({ title: "Sending paused", action: "try-again" });
   });
-  test("a technical message never shows: the plain fallback does", () => {
-    expect(copy({ cause: "failing", message: "ENOENT: /x/y/z at a.js:1:2" }).text).toBe("Gutterpress couldn't send just now. Your work is safe on this computer.");
-    expect(copy({ cause: "save-failed", message: "EACCES: permission denied, open '/b/chapter-01.md'" }).text).toBe("Your latest changes couldn't be saved to this computer. Keep Gutterpress open until they are.");
-    expect(copy({ cause: "save-failed", message: "The disk is full" }).text).toContain("saved to this computer. The disk is full. Keep");
-  });
-  test("saving and versions problems say nothing about sending", () => {
-    for (const cause of ["save-failed", "versions", "switch-paused"] as const) expect(copy({ cause, lastSentAt: NOW - 5 * DAY, waiting: 3, others: ["Grace"] }).text).not.toMatch(/days of work|Grace/);
+  test("sign-in never shows a token word", () => {
+    const c = card({ situation: "connect-server", github: false });
+    expect(c.title).toBe("Sign in to send");
+    expect(JSON.stringify(c)).not.toMatch(/token/i);
   });
 });
 
+describe("drafts and reassurance", () => {
+  test("a book is only safe when the open draft is online", () => {
+    const c = card({ backup: synced(), waiting: { up: 0, down: 0, choose: 0, draftOnlyHere: true } });
+    expect(c).toMatchObject({ title: "This draft isn't online yet", tone: "plain", action: "back-up" });
+    expect(card({ backup: synced(), waiting: { up: 0, down: 0, choose: 0 } })).toMatchObject({ title: "Your book is safe online", tone: "ok" });
+  });
+  test("the compared files decide the title only while the online copy answers, never on a problem card", () => {
+    for (const b of [synced(), synced({ ahead: 1 }), synced({ behind: true }), synced({ behind: true, ahead: 1 }), { state: "unsent", lastSyncAt: null }, null]) {
+      expect(card({ backup: b }).answers).toBe(true);
+    }
+    for (const b of [{ state: "offline", lastSyncAt: null }, { state: "auth", lastSyncAt: null }, { state: "error", lastSyncAt: null }, { state: "syncing", lastSyncAt: null }]) {
+      expect(card({ backup: b }).answers).toBeUndefined();
+    }
+    expect(card({ backup: synced(), passages: 1 }).answers).toBeUndefined();
+  });
+  test("warning cards tell the author their work is safe", () => {
+    for (const c of [
+      card({ backup: { state: "auth", lastSyncAt: null } }),
+      card({ backup: { state: "not-found", lastSyncAt: null } }),
+      card({ backup: synced(), passages: 1 }),
+      card({ backup: { state: "error", lastSyncAt: null, message: "ENOENT: /x/y/z at a.js:1:2" } }),
+      card({ situation: "connect-server", github: false }),
+    ]) expect(c.detail).toContain("safe on this computer");
+  });
+  test("a technical paused message becomes a plain sentence", () => {
+    expect(card({ backup: { state: "error", lastSyncAt: null, message: "ENOENT: /x/y/z at a.js:1:2" } }).detail).toBe("Gutterpress couldn't send just now. Your work is safe on this computer.");
+  });
+});
+
+describe("version row copy", () => {
+  test("the author's note is the title, else the plain label", () => {
+    expect(versionTitle("Sent to printer")).toBe("Sent to printer");
+    expect(versionTitle("Automatic version")).toBe("Automatic version");
+    expect(versionTitle("Saved a version")).toBe("Version saved by you");
+  });
+});
+
+import { repairSetAsideText } from "../../src/lib/routes/backup-card";
 describe("repairSetAsideText", () => {
   test("names the drafts and versions that exist only here, and points to the repair copies", () => {
     const t = repairSetAsideText({ revisions: ["Second-edition"], versions: 3 });
@@ -74,10 +108,29 @@ describe("repairSetAsideText", () => {
   });
 });
 
-describe("version row copy", () => {
-  test("the author's note is the title, else the plain label", () => {
-    expect(versionTitle("Sent to printer")).toBe("Sent to printer");
-    expect(versionTitle("Automatic version")).toBe("Automatic version");
-    expect(versionTitle("Saved a version")).toBe("Version saved by you");
+describe("what is waiting, once the files are compared", () => {
+  test("the title names what is waiting and leaves the files to the list", () => {
+    expect(card({ backup: synced(), waiting: { up: 7, down: 0, choose: 0 } })).toMatchObject({ title: "Your latest changes aren't online yet", detail: "", tone: "plain", action: "back-up" });
+    expect(card({ backup: synced(), waiting: { up: 0, down: 1, choose: 0 } })).toMatchObject({ title: "New changes online", detail: "", tone: "plain", action: "get-changes" });
+    expect(card({ backup: synced(), waiting: { up: 5, down: 2, choose: 0 } })).toMatchObject({ title: "New changes here and online", detail: "", tone: "plain", action: "update" });
+  });
+  test("while a file waits for a choice, that is what the title asks for", () => {
+    expect(card({ backup: synced({ behind: true, ahead: 1 }), waiting: { up: 5, down: 2, choose: 1 } })).toMatchObject({ title: "Choose what to keep in 1 file", tone: "warn", action: "choose" });
+    // Everything is chosen: the host's count of the last pass no longer matters.
+    expect(card({ backup: synced({ decide: 1 }), waiting: { up: 5, down: 2, choose: 0 } })).toMatchObject({ title: "New changes here and online", tone: "plain" });
+  });
+  test("nothing waiting keeps the state's own title", () => {
+    expect(card({ backup: synced(), waiting: { up: 0, down: 0, choose: 0 } })).toMatchObject({ title: "Your book is safe online", tone: "ok", action: null });
+    // Files waiting to go: Send now is offered even though the last pass said the copy was up to date.
+    expect(card({ backup: synced(), waiting: { up: 7, down: 0, choose: 0 } }).action).toBe("back-up");
+    expect(card({ backup: synced(), waiting: { up: 0, down: 0, choose: 0, draftOnlyHere: true } }).action).toBe("back-up");
+    expect(card({ backup: null, waiting: { up: 0, down: 0, choose: 0 } }).title).toBe("Your online copy is set up");
+    expect(card({ backup: synced({ ahead: 2 }), waiting: { up: 0, down: 0, choose: 0 } }).title).toBe("Your latest changes aren't online yet");
+  });
+  test("a problem outranks what is waiting", () => {
+    expect(card({ backup: { state: "offline", lastSyncAt: null }, waiting: { up: 4, down: 1, choose: 0 } }).title).toBe("You're offline");
+    expect(card({ backup: { state: "auth", lastSyncAt: null }, waiting: { up: 4, down: 1, choose: 0 } }).title).toBe("Your saved sign-in no longer works");
+    expect(card({ backup: synced(), passages: 1, waiting: { up: 4, down: 1, choose: 0 } }).title).toBe("1 passage needs your decision");
+    expect(card({ backup: { state: "offline", lastSyncAt: null }, waiting: { up: 0, down: 0, choose: 0, draftOnlyHere: true } }).title).toBe("You're offline");
   });
 });

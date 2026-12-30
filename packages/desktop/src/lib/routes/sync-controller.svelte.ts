@@ -5,10 +5,8 @@
  * send) and Get latest (`handleGetLatest`: get the latest, send nothing) — the
  * per-project remote diagnosis refresh (`refreshSyncDiag`), what the host's
  * status stream last said about the open book (`applyStatus`, read by the
- * status bar's indicator), this draft beside the online copy by file
- * (`review`, read when something waits: the indicator's counts and the sheets'
- * lists), when the book was last sent, and the newest change that came in.
- * The indicator is the one signal for what waits: no toast repeats it.
+ * status control and Book setup → Online), and the toasts that say what is
+ * new and what waits for the author's choice (made in Book setup → Online).
  *
  * Host coupling is injected so this stays testable with fakes and PWA-clean
  * (§8). `SyncOutcome` / `ProjectRemoteDiagnosis` / `FileChoice` are type-only
@@ -17,7 +15,7 @@
 
 import type { SyncOutcome } from "../api";
 import type { LastBackup } from "../backup-state";
-import type { FileChoice, OnlineReview, ProjectRemoteDiagnosis, SyncState, SyncStatus } from "../platform/contract";
+import type { FileChoice, ProjectRemoteDiagnosis, SyncState, SyncStatus } from "../platform/contract";
 
 /** Minimal toast surface the controller drives. */
 interface SyncToast {
@@ -39,10 +37,15 @@ interface SyncToast {
   dismissKey?(key: string): void;
 }
 
-/** One outcome toast per author action: a newer one replaces the older. */
+/** One outcome toast per author action, and one for "new changes online": a newer one replaces the older. */
 const OUTCOME_KEY = "sync-outcome";
+const NEW_ONLINE_KEY = "new-online";
 /** The prompt for the Main draft's new work, on another draft (#524). */
 const NEW_MAIN_KEY = "new-main-draft";
+/** The prompt for files that wait for the author's choice, whichever pass found them. */
+const CHOOSE_KEY = "choose-files";
+/** Prompts that say what the Online tab shows: opening it answers them. */
+export const ONLINE_PROMPTS = [NEW_ONLINE_KEY, NEW_MAIN_KEY, CHOOSE_KEY];
 
 /** A host `syncing` this soon after the instant local answer is the pass that confirms it, not news. */
 export const LOCAL_ANSWER_QUIET_MS = 3000;
@@ -79,27 +82,11 @@ export interface SyncControllerDeps {
   getStatus?: (dir: string) => Promise<SyncStatus | null>;
   /** Readers only get the latest, on their own and without a word. Defaults to an author. */
   isReader?: () => boolean;
+  /** Open the Online tab, where the author chooses what to keep. */
+  onChoose?: () => void;
   /** Open what the online Main draft has that this draft has not, to bring it in (#524). */
   onReviewMainDraft?: () => void;
-  /** Host round-trip: this draft beside its online copy, by file. */
-  reviewOnline?: (dir: string) => Promise<OnlineReview>;
-  /** The newest change someone else made that is in this book now, or null when none is known. */
-  latestIncoming?: (dir: string) => Promise<Incoming | null>;
-  /** Files the sheets are about to name (a review read, a change that came in): the page reads their titles then, never while drawing. */
-  onPaths?: (paths: string[]) => void;
-  /** Where the last successful send of each book is kept across restarts (renderer storage); absent: this session only. */
-  store?: Pick<Storage, "getItem" | "setItem">;
 }
-
-/** The newest change that came in: who, which file (repo-relative), and when (ms). */
-export interface Incoming {
-  author: string;
-  path: string;
-  at: number;
-}
-
-/** How a Send now asked for `inline` went: done, the author has to choose again, or why it failed. */
-export type SendResult = { done: true } | { done: false; choose?: true; message?: string };
 
 /**
  * The outcome of the last MANUAL pass (Sync, Back up now, Get latest), in the ambient status
@@ -119,10 +106,6 @@ export interface ManualBackup {
 
 /** A state that is a problem to fix, not an answer: a later good check or a sign-in clears it. */
 const FAILURE_STATES: ReadonlySet<string> = new Set(["offline", "auth", "not-found"]);
-/** A send that failed for a reason Repair might answer (not just being offline). */
-const BROKEN_STATES: ReadonlySet<string> = new Set(["error", "auth", "not-found"]);
-/** The key each book's last successful send is kept under. */
-const sentKey = (dir: string): string => `gutterpress.sentAt:${dir}`;
 
 /** The newest status event the host sent for a book, and when it arrived. */
 interface StreamedStatus extends LastBackup {
@@ -164,16 +147,6 @@ export class SyncController {
   private streamed = $state<StreamedStatus | null>(null);
   /** The book whose online changes this session has checked for at least once (manual mode's first real answer). */
   checkedDir = $state<string | null>(null);
-  /** This draft beside its online copy, by file, as last read (`loadReview`). */
-  private reviewOf = $state<{ dir: string; review: OnlineReview } | null>(null);
-  /** When each book was last sent successfully (ms): the host's word or a pass's, kept across restarts (`store`). */
-  private sentAt = $state<Record<string, number>>({});
-  /** Sends that failed in a row for a reason other than being offline, per book (a success resets it). */
-  private failures = $state<Record<string, number>>({});
-  /** What the online copy last said before the running pass began: the Problem sheet keeps showing it until the pass ends. */
-  private beforePass = $state<{ dir: string; backup: LastBackup | null } | null>(null);
-  /** The newest change that came in, per book. */
-  private incomingOf = $state<{ dir: string; incoming: Incoming } | null>(null);
   /** When a pass last wrote files into the book (the host's or a manual one), so the editor's reload after it stays quiet. */
   private filesWrittenAt = 0;
   /** When the host's own pass last said "syncing" and has not yet sent its final status (0 = none running). */
@@ -209,121 +182,6 @@ export class SyncController {
     return s;
   }
 
-  /** The open book beside its online copy, by file, once read; null before. */
-  get review(): OnlineReview | null {
-    return this.reviewOf?.dir === this.deps.currentDir() ? this.reviewOf.review : null;
-  }
-
-  /** When the open book was last sent successfully (ms), or null when not known. */
-  get lastSentAt(): number | null {
-    const dir = this.deps.currentDir();
-    if (!dir) return null;
-    if (this.sentAt[dir]) return this.sentAt[dir]!;
-    const kept = Number(this.readStore(sentKey(dir)));
-    return kept > 0 ? kept : null;
-  }
-
-  /** Two sends in a row failed, and the latest word is still a failure: Repair… stands beside Try again. */
-  get failingAgain(): boolean {
-    const dir = this.deps.currentDir();
-    return !!dir && (this.failures[dir] ?? 0) >= 2 && BROKEN_STATES.has(this.backup?.state ?? "");
-  }
-
-  /** A send or get is running, the host's own included. */
-  get passing(): boolean {
-    return this.forceSyncing || this.gettingLatest || this.backup?.state === "syncing";
-  }
-
-  /**
-   * What the online copy said, held while a pass runs: the word from before the pass until it
-   * ends, so a sheet about a problem keeps what it said (and what was typed) through a Try again.
-   */
-  get settledBackup(): LastBackup | null {
-    const dir = this.deps.currentDir();
-    return this.passing && this.beforePass?.dir === dir ? this.beforePass.backup : this.backup;
-  }
-
-  private readStore(key: string): string | null {
-    try {
-      return this.deps.store?.getItem(key) ?? null;
-    } catch {
-      return null;
-    }
-  }
-
-  /** A pass is starting: keep what the online copy said before it (once per pass). */
-  private passStarts(dir: string): void {
-    if (this.beforePass?.dir !== dir) this.beforePass = { dir, backup: this.backup };
-  }
-
-  /** A pass ended: what it said is the word now. */
-  private passEnds(): void {
-    if (!this.forceSyncing && !this.gettingLatest) this.beforePass = null;
-  }
-
-  /** A finished send's outcome, for the failures in a row. */
-  private countOutcome(dir: string, state: string): void {
-    if (BROKEN_STATES.has(state)) this.failures = { ...this.failures, [dir]: (this.failures[dir] ?? 0) + 1 };
-    else if (state === "synced" || state === "unsent") this.failures = { ...this.failures, [dir]: 0 };
-  }
-
-  /**
-   * The open draft changed (a switch, a new draft, a bring-in): what waits is the new draft's,
-   * so it is read again rather than kept from the draft before.
-   */
-  draftChanged(): void {
-    this.waitingSeen = "";
-    this.reviewOf = null;
-    void this.loadReview();
-  }
-
-  /** The newest change someone else made that came into the open book, when known. */
-  get incoming(): Incoming | null {
-    return this.incomingOf?.dir === this.deps.currentDir() ? this.incomingOf.incoming : null;
-  }
-
-  /** A successful send at `iso` (or now): the newest one wins. */
-  private noteSent(dir: string, iso?: string | null): void {
-    const at = iso ? Date.parse(iso) : Date.now();
-    if (Number.isNaN(at) || at <= (this.sentAt[dir] ?? 0)) return;
-    this.sentAt = { ...this.sentAt, [dir]: at };
-    try {
-      this.deps.store?.setItem(sentKey(dir), String(at));
-    } catch {
-      // Storage full or off: it is still known until the app closes.
-    }
-  }
-
-  /**
-   * Read this draft beside its online copy again. Kept while a read fails (the
-   * files last known stay, with the reason). Resolves with what it read.
-   */
-  async loadReview(): Promise<OnlineReview | null> {
-    const dir = this.deps.currentDir();
-    if (!dir || !this.deps.reviewOnline) return null;
-    try {
-      const r = await this.deps.reviewOnline(dir);
-      if (this.deps.currentDir() !== dir) return null;
-      // Not reached: the files compared with the online copy as last read, else the ones last known.
-      const last = this.reviewOf?.dir === dir ? this.reviewOf.review : null;
-      const review = r.reason && last && !r.files?.length ? { ...last, reason: r.reason } : r;
-      this.reviewOf = { dir, review };
-      if (review.files?.length) this.deps.onPaths?.(review.files.map((f) => f.path));
-      return review;
-    } catch {
-      return this.review;
-    }
-  }
-
-  /** Who last changed something that came in, read again (quietly; unknown stays unknown). */
-  private async readIncoming(dir: string): Promise<void> {
-    const found = await this.deps.latestIncoming?.(dir).catch(() => null);
-    if (found && this.deps.currentDir() === dir) {
-      this.deps.onPaths?.([found.path]);
-      this.incomingOf = { dir, incoming: found };
-    }
-  }
-
   /** Why the open book's automatic versions need attention, or null when they do not. */
   get versionsProblem(): { message: string | null } | null {
     return this.versionsProblemOf?.dir === this.deps.currentDir() ? this.versionsProblemOf : null;
@@ -351,9 +209,7 @@ export class SyncController {
     // after open): a later one is a real pass, and a real push must show.
     // The host's pass may pull changes and reload the editor before its final status arrives: note it
     // running before the guard below can return, and clear it on the terminal status.
-    const passEnded = this.hostPassStartedAt > 0 && status.state !== "syncing";
     this.hostPassStartedAt = status.state === "syncing" ? Date.now() : 0;
-    if (status.state === "syncing") this.passStarts(status.projectDir);
     const prev = this.streamed;
     if (
       status.state === "syncing" &&
@@ -380,39 +236,11 @@ export class SyncController {
     // The host knows the online copy has moved on (or has not): keep the status's cue in step.
     if (typeof extra.behind === "boolean") this.updatesAvailable = extra.behind;
     if (typeof extra.fromMain === "number") this.noteMainDraft(extra.fromMain);
-    if (status.state === "synced" && status.lastSyncAt) this.noteSent(status.projectDir, status.lastSyncAt);
-    if (status.state !== "syncing") {
-      if (status.source !== "local") this.countOutcome(status.projectDir, status.state);
-      this.passEnds();
-    }
     if ((status.state === "synced" || status.state === "unsent") && status.source !== "local") {
       // A finished pass makes a version first, so it also proves the automatic versions work again.
       this.versionsProblemOf = null;
       this.noteChoices(extra.decide ?? 0);
-      // A pass of the host's own may have brought someone's work in.
-      if (passEnded || prev?.state === "syncing") void this.readIncoming(status.projectDir);
     }
-    if (status.state !== "syncing") this.noteWaiting(status.projectDir);
-  }
-
-  /** What the last status said waits, so a review is read again only when that changes. */
-  private waitingSeen = "";
-
-  /**
-   * Read the files again when what waits has changed and the indicator counts them: something to
-   * choose, (sending by hand) something to send or get, or a send that can't go (what waits to go,
-   * and how long). With nothing waiting, nothing is listed.
-   */
-  private noteWaiting(dir: string): void {
-    if (this.deps.isReader?.()) return;
-    const b = this.backup;
-    const byHand = !(this.deps.autoBackup?.() ?? true);
-    const stuck = b?.state === "offline" || b?.state === "auth" || b?.state === "error" || b?.state === "not-found";
-    const counts = (b?.decide ?? 0) > 0 || stuck || (byHand && ((b?.ahead ?? 0) > 0 || !!b?.behind || this.updatesAvailable || b?.state === "unsent"));
-    const seen = `${dir}|${b?.state}|${b?.ahead ?? ""}|${b?.behind ?? ""}|${b?.decide ?? ""}|${this.updatesAvailable}|${byHand}`;
-    if (seen === this.waitingSeen) return;
-    this.waitingSeen = seen;
-    if (counts || this.reviewOf?.dir === dir) void this.loadReview();
   }
 
   /** The stream has no replay: read what the host kept for a book that just opened, unless a live event beat it. */
@@ -429,15 +257,12 @@ export class SyncController {
     // A sign-in that was just saved answers a "didn't accept the saved sign-in".
     else if (this.streamed.state === "auth" || this.streamed.state === "connect") this.streamed = null;
     if (this.lastManual?.dir === dir && this.lastManual.state === "auth") this.lastManual = null;
-    if (this.reviewOf && this.reviewOf.dir !== dir) this.reviewOf = null;
-    if (this.incomingOf?.dir !== dir) void this.readIncoming(dir);
     try {
       const diag = await this.deps.diagnose(dir);
       // Project may have changed while the diagnosis was in flight.
       if (this.deps.currentDir() !== dir) return;
       this.syncDiag = diag;
       void this.checkForUpdates();
-      if (diag.canSync) this.noteWaiting(dir);
     } catch {
       this.syncDiag = null;
     }
@@ -471,9 +296,15 @@ export class SyncController {
     if (result.reason) return;
     // A good answer: an earlier "offline" or "can't find" from a check no longer holds.
     if (this.lastManual?.dir === dir && FAILURE_STATES.has(this.lastManual.state)) this.lastManual = null;
-    // The indicator says "2 to get": no notice repeats it.
+    const discovered = result.available && !this.updatesAvailable;
     this.updatesAvailable = result.available;
-    this.noteWaiting(dir);
+    if (!result.available) this.deps.toast()?.dismissKey?.(NEW_ONLINE_KEY);
+    if (discovered) {
+      const t = this.deps.toast();
+      const message = "New changes are online for this book.";
+      if (t?.show) t.show(message, "info", 0, { label: "Get latest", onClick: () => void this.handleGetLatest() }, NEW_ONLINE_KEY);
+      else t?.info?.(`${message} Click the status at the bottom left to get them.`);
+    }
     // On another draft, the same check looks at the Main draft (#524): when it has
     // moved, one online check counts what it has that this draft has not.
     if (result.mainDraftMoved && this.deps.mainDraftAhead) {
@@ -484,7 +315,7 @@ export class SyncController {
 
   /**
    * What the online Main draft has that the open draft has not (#524): prompt
-   * once when it grows,
+   * once when it grows, as "New changes are online" does on the Main draft,
    * and drop the prompt once nothing is waiting. Never for a reader.
    */
   private noteMainDraft(count: number): void {
@@ -501,19 +332,23 @@ export class SyncController {
     else t?.info?.(message);
   }
 
-  /** The files the last pass found waiting for a choice, for `noteChoices`. */
+  /** The files the prompt on screen is about, for `noteChoices`. */
   private choicesNoted = 0;
 
   /**
    * Files changed in the same place here and online: nothing is combined or
-   * sent until the author chooses. The indicator says so ("3 to choose"); the
-   * files are read again whenever more join them, so its count and the Choose
-   * sheet are about what waits now.
+   * sent until the author chooses. Said once, and again only when more join
+   * them (every automatic pass finds them anew); taken away once none wait.
    */
   private noteChoices(count: number): void {
     const more = count > this.choicesNoted;
     this.choicesNoted = count;
-    if (more && !this.deps.isReader?.()) void this.loadReview();
+    const t = this.deps.toast();
+    if (count === 0) t?.dismissKey?.(CHOOSE_KEY);
+    if (!more || this.deps.isReader?.()) return;
+    const message = `${count === 1 ? "1 file" : `${count} files`} changed in the same place here and online. Choose what to keep.`;
+    if (t?.show) t.show(message, "info", 0, this.deps.onChoose && { label: "Choose", onClick: this.deps.onChoose }, CHOOSE_KEY);
+    else t?.info?.(message);
   }
 
   /**
@@ -544,63 +379,58 @@ export class SyncController {
     else t.error(message);
   }
 
+  /** A pass finished fine: the "new changes online" prompt is stale now. */
+  private clearNewOnline(): void {
+    this.deps.toast()?.dismissKey?.(NEW_ONLINE_KEY);
+  }
+
   /**
    * "Get latest": bring in the online changes without sending anything back.
    * The lib's own pass with `push: false` (the one PDF export uses): edits not
    * in a version yet are kept (it saves a version first when it has something
-   * to combine). `choices`: what the author picked in the Choose or By hand sheet.
+   * to combine). `choices`: what the author picked on the Online tab.
    */
-  async handleGetLatest(choices?: FileChoice[], inline = false): Promise<SendResult> {
+  async handleGetLatest(choices?: FileChoice[]): Promise<void> {
     const dir = this.deps.currentDir();
-    if (!dir || this.gettingLatest || this.forceSyncing) return { done: false };
-    this.passStarts(dir);
+    if (!dir || this.gettingLatest || this.forceSyncing) return;
     this.gettingLatest = true;
     const failed = "Couldn't get the latest changes. Your work is saved on this computer — try again when you're ready.";
-    // `inline`: the screen that asked says what went wrong, so no toast does.
-    const fail = (kind: "info" | "error", message: string): SendResult => {
-      if (!inline) this.notify(kind, message);
-      return { done: false, message };
-    };
     try {
       const outcome = await this.deps.getLatest(dir, choices);
-      if (this.deps.currentDir() !== dir) return { done: false };
+      if (this.deps.currentDir() !== dir) return;
       if (outcome.filesChanged) this.filesChanged();
       if (outcome.status === "synced" || outcome.status === "up-to-date") {
         this.arrived(dir, outcome);
         if (outcome.filesChanged) this.notify("success", "Got the changes from the online copy.");
         else this.notify("info", "Already up to date — nothing new online.");
-        return { done: true };
-      }
-      if (outcome.status === "needs-choice") {
+      } else if (outcome.status === "needs-choice") {
         this.waitForChoices(dir, outcome.files.length);
-        return { done: false, choose: true };
+      } else if (outcome.status === "auth") {
+        this.notify("error", NOT_SIGNED_IN);
+      } else if (outcome.status === "offline") {
+        this.notify("info", OFFLINE);
+      } else {
+        this.notify("error", outcome.message || failed);
       }
-      if (outcome.status === "auth") return fail("error", NOT_SIGNED_IN);
-      if (outcome.status === "offline") return fail("info", OFFLINE);
-      return fail("error", outcome.message || failed);
     } catch {
-      return fail("error", failed);
+      this.notify("error", failed);
     } finally {
-      if (this.deps.currentDir() === dir) this.gettingLatest = false;
-      this.passEnds();
+        if (this.deps.currentDir() === dir) this.gettingLatest = false;
     }
   }
 
   /** A pass brought in everything that is online: nothing is new there, and nothing waits for a choice. */
   private arrived(dir: string, outcome: SyncOutcome): void {
     this.updatesAvailable = false;
+    this.clearNewOnline();
     this.noteChoices(0);
-    const state = outcomeState(outcome);
-    this.recordManual(dir, state);
-    if (state === "synced") this.noteSent(dir);
-    if (outcome.filesChanged) void this.readIncoming(dir);
-    this.noteWaiting(dir);
+    this.recordManual(dir, outcomeState(outcome));
   }
 
   /** A pass found files only the author can settle: the status says so until they do. */
   private waitForChoices(dir: string, files: number): void {
     this.recordManual(dir, "unsent", undefined, files);
-    // Read again, even when as many waited before: they may be other places now.
+    // They asked for this pass, so they are told even when the prompt was up before.
     this.choicesNoted = 0;
     this.noteChoices(files);
   }
@@ -609,58 +439,52 @@ export class SyncController {
    * Send now: get the latest changes from the online copy, then send this
    * computer's. One full pass, the same syncChanges() path the
    * auto-orchestrator uses, whatever "Send changes automatically" says.
-   * Only offered when the project canSync (the Problem, By hand and Choose
-   * sheets). `choices`: as in {@link handleGetLatest}.
+   * Only offered when the project canSync (StatusBar's showManualSync, the
+   * Online tab's ready state). `choices`: as in {@link handleGetLatest}.
    */
-  async handleForceSync(choices?: FileChoice[], inline = false): Promise<SendResult> {
+  async handleForceSync(choices?: FileChoice[]): Promise<void> {
     const dir = this.deps.currentDir();
-    if (!dir || this.forceSyncing || this.gettingLatest) return { done: false };
-    this.passStarts(dir);
+    if (!dir || this.forceSyncing || this.gettingLatest) return;
     this.forceSyncing = true;
     const retry = (this.deps.autoBackup?.() ?? true)
       ? "we'll try again later."
       : "try again when you're ready.";
     const failed = `Couldn't finish sending. Your work is saved on this computer — ${retry}`;
-    // `inline`: the screen that asked says what went wrong, so no toast does.
-    const fail = (kind: "info" | "error", message: string): SendResult => {
-      if (!inline) this.notify(kind, message);
-      return { done: false, message };
-    };
     try {
       const outcome = await this.deps.syncChanges(dir, choices);
-      if (this.deps.currentDir() !== dir) return { done: false }; // Project switched mid-sync.
+      if (this.deps.currentDir() !== dir) return; // Project switched mid-sync.
       if (outcome.status === "synced") {
         this.arrived(dir, outcome);
         this.completed(outcome.mergedRemoteChanges, outcome.filesChanged === true, false);
-        return { done: true };
+        return;
       }
       if (outcome.status === "up-to-date") {
         this.arrived(dir, outcome);
         if (outcome.filesChanged) this.completed(false, true, false);
         else this.notify("info", "Already up to date — nothing new to send.");
-        return { done: true };
+        return;
       }
       if (outcome.filesChanged) this.filesChanged();
-      if (outcome.status === "needs-choice") {
-        this.waitForChoices(dir, outcome.files.length);
-        return { done: false, choose: true };
-      }
+      if (outcome.status === "needs-choice") return this.waitForChoices(dir, outcome.files.length);
       this.recordManual(dir, outcomeState(outcome));
-      if (outcome.status === "auth") return fail("error", NOT_SIGNED_IN);
-      if (outcome.status === "offline") return fail("info", OFFLINE);
-      // Error state. The lib's error-arm messages are ALL authored writer
-      // copy (the MSG_* constants or an authored generic — transport.ts
-      // failureOutcome; never raw git text), and some carry the actual fix
-      // ("Check the book's online address"), so show them. The fixed
-      // fallback covers an empty message and keeps stating what remains
-      // safe (a failure must state what remains safe).
-      return fail("error", outcome.message || failed);
+      if (outcome.status === "auth") {
+        this.notify("error", NOT_SIGNED_IN);
+      } else if (outcome.status === "offline") {
+        this.notify("info", OFFLINE);
+      } else {
+        // Error state. The lib's error-arm messages are ALL authored writer
+        // copy (the MSG_* constants or an authored generic — transport.ts
+        // failureOutcome; never raw git text), and some carry the actual fix
+        // ("Check the book's online address"), so show them. The fixed
+        // fallback covers an empty message and keeps stating what remains
+        // safe (a failure must state what remains safe).
+        this.notify("error", outcome.message || failed);
+      }
     } catch {
       if (this.deps.currentDir() === dir) this.recordManual(dir, "error");
-      return fail("error", failed);
+      this.notify("error", failed);
     } finally {
-      if (this.deps.currentDir() === dir) this.forceSyncing = false;
-      this.passEnds();
+        if (this.deps.currentDir() === dir) this.forceSyncing = false;
     }
   }
 
@@ -675,7 +499,6 @@ export class SyncController {
   }
 
   private recordManual(dir: string, state: SyncState | "not-found", host?: string, decide?: number): void {
-    this.countOutcome(dir, state);
     this.lastManual = { dir, state, at: new Date().toISOString(), ...(host ? { host } : {}), ...(decide ? { decide } : {}) };
   }
 
@@ -698,7 +521,7 @@ export class SyncController {
         return null;
       }
       const n = restoredFiles.length;
-      this.noteSent(dir);
+      this.clearNewOnline();
       this.notify(
         "success",
         n > 0

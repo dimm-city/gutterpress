@@ -46,9 +46,8 @@ support information; the log is not an anonymous report.
 
 - `snapshot=none` means this attempt did not create a new snapshot. Older local
   commits may still need uploading.
-- `status=needs-choice` is not a failure: the same sentence or picture changed on both
-  sides, and nothing was changed or sent. The author chooses in the Choose sheet
-  (the status bar's "2 to choose").
+- `status=needs-choice` is not a failure: the same passage or picture changed on both
+  sides, and nothing was changed or sent. The author chooses on the Online tab.
 - A pull-only result can leave local commits waiting for the scheduled push.
   Look for `push=false` and `push deferred`.
 - Repeated `sync pass 1/3` entries are separate attempts. Only a non-fast-forward

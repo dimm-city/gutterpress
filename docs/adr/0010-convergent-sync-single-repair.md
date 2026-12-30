@@ -17,12 +17,10 @@ The snapshot-first invariant of D5 is unchanged and remains binding.
 > **Decision 1 was amended on 2026-12-30** (owner request: the author
 > must be able to choose which changes to keep, and to undo their own). Sync still combines by itself whatever does not
 > overlap, and an edit still survives a deletion. Where both sides changed the
-> **same sentence or the same picture**, it no longer writes both into the book:
+> **same passage or the same picture**, it no longer writes both into the book:
 > `syncProject` answers `needs-choice` with the files, having changed nothing
 > and sent nothing, and the next pass carries the author's choices
-> (`FileChoice`: mine, online or both, per file or per passage). Lines that
-> overlap are compared again sentence by sentence first, so two authors in one
-> paragraph are asked only about a sentence they both changed. A choice names
+> (`FileChoice`: mine, online or both, per file or per passage). A choice names
 > the content it was made for, so one made against a file that has since
 > changed is asked again: the stale-id dead end below cannot return. The merge
 > is worked out from version to version and the files are written before the

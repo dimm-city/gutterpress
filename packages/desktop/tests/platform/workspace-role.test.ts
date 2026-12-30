@@ -61,10 +61,9 @@ describe("a Reader's toolbar", () => {
 });
 
 describe("a Reader's status bar and online copy", () => {
-  test("has no indicator: the page works out none for a reader", () => {
-    expect(statusBar).toContain("{#if indicator}");
-    expect(page).toContain('if (!lifecycle.currentDir || lifecycle.sourceMode !== "folder" || readerMode) return null;');
-    expect(page).toMatch(/<StatusBar[\s\S]*?indicator=\{syncIndicator\}[\s\S]*?\/>/);
+  test("has no status control, and the flag reaches it", () => {
+    expect(statusBar).toContain('let showStatus = $derived(!!projectDir && sourceMode === "folder" && !readerMode);');
+    expect(page).toMatch(/<StatusBar[\s\S]*?\{readerMode\}[\s\S]*?\/>/);
   });
 
   test("hears no online toast: no new-changes prompt, no prompt to choose", () => {

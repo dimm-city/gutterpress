@@ -98,7 +98,7 @@ describe("#507 builds refuse while a switch is unresolved", () => {
     fs.writeFileSync(journal(dir), "{}");
     const app = (await unfinishedSwitchMessage(dir))!;
     expect(app).toContain("part-way through switching revisions");
-    expect(app).toContain("Saving is paused at the bottom left of the window");
+    expect(app).toContain("Book setup");
     expect(app).not.toContain("refs/");
     expect((await unfinishedSwitchState(dir))!.copy).toBeUndefined(); // an unreadable journal names no copy
     const from = await git.resolveRef({ fs, dir, ref: "HEAD" });

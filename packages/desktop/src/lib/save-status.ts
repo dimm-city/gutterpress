@@ -1,11 +1,12 @@
 /**
  * save-status.ts — the pure state → words mapping behind the status bar's one
- * indicator: `statusLine` reads the save and the online copy's state by
- * precedence, and `indicator` turns it into the pill (or the quiet cloud) and
- * the sheet a click opens.
+ * status control, and the "Saved · last version 10 minutes ago" line in Book
+ * setup → Online copy.
  *
- * One status shows, unsaved work and failures over online-copy news. A shape
- * carries the tone, never colour alone. Vocabulary: docs/ux-design-contract.md.
+ * The control shows one status, prioritising unsaved work and failures over
+ * online-copy news. Local-save context stays in the tooltip and popover.
+ * A shape carries the tone, never colour alone. Vocabulary:
+ * docs/ux-design-contract.md.
  *
  * Pure: no DOM, no host imports, no clock reads (callers pass `now`). Never
  * claims a fact it wasn't given.
@@ -67,7 +68,7 @@ export interface StatusLineInput {
   checked?: boolean;
   /** Passages with two takes (counted from the Problems list). */
   decide?: number;
-  /** A revision switch is unresolved: saving is paused until it is settled (the Problem sheet). */
+  /** A revision switch is unresolved: saving is paused until it is settled in Drafts. */
   switchPaused?: boolean;
   /** Clock, for "3 minutes ago". */
   now?: number;
@@ -97,15 +98,50 @@ export type StatusKey =
   | "no-history"
   | "unknown";
 
+/**
+ * What a button in the status popover does. The page maps each to a handler.
+ * A click on the status itself only ever opens the popover: what it offers
+ * changes with the state, the click does not, so nothing happens that the
+ * author did not pick.
+ */
+export type StatusActionId =
+  | "save"
+  | "back-up"
+  | "get-changes"
+  | "update"
+  | "try-again"
+  | "open-backup"
+  | "open-drafts"
+  | "turn-on-history"
+  | "save-version"
+  | "open-problems";
+
+export interface StatusAction {
+  id: StatusActionId;
+  label: string;
+}
+
 export interface StatusLine {
   key: StatusKey;
   /** The single status message, such as "Backed up 3 minutes ago". */
   text: string;
+  /** The same line without a time, so a minute ticking over is not announced. */
+  announce: string;
+  /** The popover's short headline: a sentence-case line, not an echo of the bar. */
+  headline: string;
   /** The tooltip: what it means and what a click does. */
   title: string;
+  /** The popover's sentence. */
+  detail: string;
   icon: "circle-check" | "refresh-cw" | "pen-line" | "cloud-upload" | "triangle-alert" | "circle-x" | "cloud" | "cloud-download" | "cloud-off" | "key-round" | "laptop" | "history";
   /** `pending` is in flight (a spinner); `warn` needs the author; `error` is a failed save; `plain` is information. */
   tone: "ok" | "pending" | "warn" | "error" | "plain";
+  /** The popover's one primary action, if any. */
+  primary?: StatusAction;
+  /** The primary is a quiet outline button: nothing is wrong, the action is optional. */
+  primaryQuiet?: boolean;
+  /** A second, quieter popover action. */
+  secondary?: StatusAction;
 }
 
 const SAVED = "Saved";
@@ -113,14 +149,32 @@ const SAVED = "Saved";
 interface Spec {
   key: StatusKey;
   right: string;
+  announce?: string;
+  headline?: string;
   title: string;
+  detail?: string;
   icon: StatusLine["icon"];
   tone: StatusLine["tone"];
+  primary?: StatusAction;
+  primaryQuiet?: boolean;
+  secondary?: StatusAction;
 }
 
 function make(s: Spec): StatusLine {
   const text = s.right;
-  return { key: s.key, text, title: s.title, icon: s.icon, tone: s.tone };
+  return {
+    key: s.key,
+    text,
+    announce: s.announce ?? text,
+    headline: s.headline ?? s.right,
+    title: s.title,
+    detail: s.detail ?? s.title,
+    icon: s.icon,
+    tone: s.tone,
+    ...(s.primary ? { primary: s.primary } : {}),
+    ...(s.primaryQuiet ? { primaryQuiet: true } : {}),
+    ...(s.secondary ? { secondary: s.secondary } : {}),
+  };
 }
 
 const plural = (n: number, one: string, many: string): string => `${n} ${n === 1 ? one : many}`;
@@ -142,6 +196,11 @@ export function ago(ms: number, now: number): string {
 }
 
 const SAFE = "Your work is safe on this computer.";
+
+/** A pause the author can't clear by waiting: not a dropped connection or a busy server. */
+function isTransient(message: string | undefined): boolean {
+  return !message || /try again|timed? ?out|temporar|network|connection|busy|reach|unavailable/i.test(message);
+}
 
 /**
  * The one line in the status bar, by precedence:
@@ -168,18 +227,22 @@ export function statusLine(i: StatusLineInput): StatusLine {
       key: "save-failed",
       right: "Couldn't save",
       title: "Your latest changes couldn't be saved to this computer. Click to see why and try again.",
+      detail: i.saveError ? `${i.saveError}` : "Your latest changes couldn't be saved to this computer.",
       icon: "circle-x",
       tone: "error",
+      primary: { id: "save", label: "Try again" },
     });
   }
   // An unfinished revision switch pauses saving: above every backup state, below a failed save.
   if (i.switchPaused) {
     return make({
       key: "switch-paused",
-      right: "Saving is paused",
+      right: "Saving is paused — see Drafts",
       title: "Switching drafts didn't finish, so saving is paused. Click for what you can do.",
+      detail: "Switching drafts didn't finish, so saving and building are paused. Book setup → Drafts lets you put the book back, or keep the files as they are.",
       icon: "triangle-alert",
       tone: "warn",
+      primary: { id: "open-drafts", label: "Open Drafts" },
     });
   }
   // 2. Autosave off: the author's own Save is the fix.
@@ -188,9 +251,13 @@ export function statusLine(i: StatusLineInput): StatusLine {
     return make({
       key: "unsaved",
       right: "Unsaved changes",
+      announce: "Unsaved changes",
+      headline: "Unsaved changes",
       title: `Your changes aren't saved to this computer yet. Click for details, or press ${key} to save.`,
+      detail: `Your changes aren't saved to this computer yet. ${key} saves them too.`,
       icon: "pen-line",
       tone: "warn",
+      primary: { id: "save", label: "Save now" },
     });
   }
   // 1. Typing, autosave on.
@@ -209,8 +276,10 @@ export function statusLine(i: StatusLineInput): StatusLine {
       key: "versions-failing",
       right: "Versions need attention",
       title: i.versionsProblem.message || "Earlier versions aren't being saved automatically. Click to see what you can do.",
+      detail: i.versionsProblem.message || "Earlier versions aren't being saved automatically.",
       icon: "triangle-alert",
       tone: "warn",
+      primary: { id: "save-version", label: "Save a version" },
     });
   }
   // 12. Two takes of a passage in the book's own text: stays until decided, over any backup news.
@@ -220,8 +289,10 @@ export function statusLine(i: StatusLineInput): StatusLine {
       key: "decide",
       right: `${plural(decide, "passage", "passages")} to decide`,
       title: `${plural(decide, "passage was", "passages were")} changed in both places, and the book holds both. Click for details.`,
+      detail: `${plural(decide, "passage was", "passages were")} changed in both places, and the book holds both until you choose which to keep.`,
       icon: "triangle-alert",
       tone: "warn",
+      primary: { id: "open-problems", label: "Choose which to keep" },
     });
   }
   // The same place changed here and online: nothing is combined or sent until the author chooses.
@@ -229,10 +300,12 @@ export function statusLine(i: StatusLineInput): StatusLine {
   if (choose > 0 && !i.backingUp && !i.gettingLatest) {
     return make({
       key: "choose",
-      right: "Choose what to keep",
-      title: "You and someone online changed the same words. Click to choose what to keep.",
+      right: `Choose what to keep in ${plural(choose, "file", "files")}`,
+      title: `${plural(choose, "file", "files")} changed in the same place here and online. Click for details.`,
+      detail: `${plural(choose, "file", "files")} changed in the same place here and online. Nothing is combined or sent until you choose what to keep.`,
       icon: "triangle-alert",
       tone: "warn",
+      primary: { id: "open-backup", label: "Choose" },
     });
   }
 
@@ -240,6 +313,7 @@ export function statusLine(i: StatusLineInput): StatusLine {
   const behind = !!b?.behind || !!i.updatesAvailable;
   const ahead = (b?.ahead ?? 0) > 0 || st === "unsent";
   const hasOnline = i.hasRemote || (st !== null && st !== "local");
+  const sinceBackup = lastKnown === null ? "" : `Last sent ${ago(lastKnown, now)}.`;
 
   if (hasOnline && !inFlight) {
     // 13-16. Something is stopping the online copy.
@@ -247,9 +321,12 @@ export function statusLine(i: StatusLineInput): StatusLine {
       return make({
         key: "offline",
         right: "Offline — will send when you're back",
+        headline: "You're offline",
         title: `${SAFE} It will send online when you're connected again. Click for options.`,
+        detail: `${SAFE} It will send online when you're connected again.`,
         icon: "cloud-off",
         tone: "plain",
+        primary: { id: "try-again", label: "Try again" },
       });
     }
     if (st === "auth" || st === "connect" || (st === null && i.remoteNeeds === "sign-in")) {
@@ -257,26 +334,37 @@ export function statusLine(i: StatusLineInput): StatusLine {
         key: "sign-in",
         right: "Sign in to send",
         title: "The online copy needs you to sign in. Click for details.",
+        detail: "The online copy needs you to sign in before it can send. " + SAFE,
         icon: "key-round",
         tone: "warn",
+        primary: { id: "open-backup", label: "Sign in" },
       });
     }
     if (st === "not-found") {
+      const github = b?.host === "github";
       return make({
         key: "not-found",
         right: "Can't find the online copy",
         title: "Gutterpress can't find the online copy. It may have been renamed or deleted, or your account may no longer have access. Click for options.",
+        detail: `Gutterpress can't find the online copy. It may have been renamed or deleted, or your account may no longer have access.${github ? " On GitHub that often means Gutterpress needs you to sign in again." : ""} ${SAFE}`,
         icon: "triangle-alert",
         tone: "warn",
+        primary: { id: "open-backup", label: "Check the online link" },
+        ...(github ? { secondary: { id: "open-backup", label: "Sign in again" } as const } : {}),
       });
     }
     if (st === "error") {
+      const transient = isTransient(b?.message);
       return make({
         key: "paused",
         right: "Sending paused",
         title: b?.message || "Sending is paused. Click to see why.",
+        // A dropped connection says nothing the author can act on; anything else shows the host's own words.
+        detail: transient ? `Sending stopped for now. ${SAFE}` : `${b?.message || "Sending is paused."} ${SAFE}`,
         icon: "triangle-alert",
         tone: "warn",
+        primary: transient ? { id: "try-again", label: "Try again" } : { id: "open-backup", label: "Open Online" },
+        ...(transient ? { secondary: { id: "open-backup", label: "Open Online" } as const } : {}),
       });
     }
     // 9-11. Out of step with the online copy.
@@ -285,8 +373,10 @@ export function statusLine(i: StatusLineInput): StatusLine {
         key: "behind-ahead",
         right: "Changes here and online",
         title: "Both this computer and the online copy have changes the other lacks. Click for details.",
+        detail: "Both this computer and the online copy have changes the other lacks. Updating gets theirs, then sends yours.",
         icon: "cloud",
         tone: "plain",
+        primary: { id: "update", label: "Get latest and send" },
       });
     }
     if (behind) {
@@ -294,8 +384,10 @@ export function statusLine(i: StatusLineInput): StatusLine {
         key: "behind",
         right: "New changes online",
         title: "Someone, or another computer, changed this book online. Click for details.",
+        detail: "Someone, or another computer, changed this book online. Getting the changes leaves your own as they are.",
         icon: "cloud-download",
         tone: "plain",
+        primary: { id: "get-changes", label: "Get latest" },
       });
     }
     if (ahead) {
@@ -305,8 +397,10 @@ export function statusLine(i: StatusLineInput): StatusLine {
         key: "ahead",
         right,
         title: `${n > 0 ? `${plural(n, "version is", "versions are")}` : "Your latest changes are"} saved on this computer but not in the online copy yet. Click for details.`,
+        detail: `${n > 0 ? `${plural(n, "version is", "versions are")}` : "Your latest changes are"} saved on this computer but not in the online copy yet.`,
         icon: "cloud-upload",
         tone: "warn",
+        primary: { id: "back-up", label: "Send now" },
       });
     }
   }
@@ -317,6 +411,7 @@ export function statusLine(i: StatusLineInput): StatusLine {
       key: "backing-up",
       right: gettingOnly ? "Getting the latest…" : "Sending…",
       title: "Gutterpress is talking to the online copy. Your work is safe on this computer. Click for details.",
+      detail: "Gutterpress is talking to the online copy. Your work is safe on this computer.",
       icon: "refresh-cw",
       tone: "pending",
     });
@@ -327,9 +422,11 @@ export function statusLine(i: StatusLineInput): StatusLine {
       return make({
         key: "own-tools",
         right: "Online copy managed outside Gutterpress",
+        headline: "Managed outside Gutterpress",
         title: "This book's online copy is managed outside Gutterpress, so Gutterpress doesn't send it or check it. Click for details.",
         icon: "cloud",
         tone: "plain",
+        primary: { id: "open-backup", label: "Open Online" },
       });
     }
     // 6. No real answer yet: say so, never a bare "Saved".
@@ -338,6 +435,7 @@ export function statusLine(i: StatusLineInput): StatusLine {
         key: "checking",
         right: "Checking online…",
         title: "Checking whether the online copy is up to date. Your work is safe on this computer. Click for details.",
+        detail: `Checking whether the online copy is up to date. ${sinceBackup || "Nothing is known about it yet."} ${SAFE}`,
         icon: "refresh-cw",
         tone: "pending",
       });
@@ -348,7 +446,10 @@ export function statusLine(i: StatusLineInput): StatusLine {
       return make({
         key: "backed-up",
         right: `Sent${when}`,
+        headline: `Sent${when}`,
+        announce: "Sent",
         title: `Your latest work is in the online copy${lastKnown === null ? "" : ` (last sent ${ago(lastKnown, now)})`}.${b?.local ? " Checking online in the background." : ""} Click for details.`,
+        detail: "Your latest work is in the online copy.",
         icon: "circle-check",
         tone: "ok",
       });
@@ -358,8 +459,11 @@ export function statusLine(i: StatusLineInput): StatusLine {
       key: "nothing-new",
       right: "Nothing new online",
       title: "Nothing new in the online copy. Click for details.",
+      detail: "There is nothing new in the online copy.",
       icon: "circle-check",
       tone: "ok",
+      primary: { id: "back-up", label: "Send now" },
+      primaryQuiet: true,
     });
   }
   // 4. A plain folder.
@@ -368,8 +472,10 @@ export function statusLine(i: StatusLineInput): StatusLine {
       key: "no-history",
       right: "No version history",
       title: "Nothing is keeping earlier versions of this book, so you can't go back. Click for details.",
+      detail: "Nothing is keeping earlier versions of this book, so you can't go back. Turning it on keeps them on this computer. Nothing is uploaded.",
       icon: "history",
       tone: "plain",
+      primary: { id: "turn-on-history", label: "Turn on version history" },
     });
   }
   // 5. Versions, but no online copy.
@@ -378,8 +484,10 @@ export function statusLine(i: StatusLineInput): StatusLine {
       key: "no-online",
       right: "Not online yet",
       title: "Your book is saved on this computer only. Click for details.",
+      detail: "Your book is saved on this computer only. If this computer is lost or broken, so is your book.",
       icon: "laptop",
       tone: "plain",
+      primary: { id: "open-backup", label: "Put this book online…" },
     });
   }
   // Not classified yet: claim nothing beyond what was written.
@@ -406,130 +514,3 @@ export function saveFailureReason(raw: string): string {
 }
 
 export const NOTHING_NEW_NOTICE = "Nothing new to save — your last version already has everything.";
-
-// ── The status bar's one indicator (SyncIndicator) ─────────────────────────
-
-/** The sheet a click on the indicator opens (SyncSheet's contents). */
-export type SheetKind = "choose" | "problem" | "protect" | "by-hand" | "drafts" | "quiet";
-
-/** What the Problem sheet is about: one cause, one fix. */
-export type ProblemCause = "save-failed" | "switch-paused" | "versions" | "sign-in" | "not-found" | "failing" | "offline";
-
-export interface IndicatorInput extends StatusLineInput {
-  /** Settings → "Send changes automatically". */
-  autoSync: boolean;
-  /** Places (sentences and pictures) both sides changed, when the files were compared; else the host's file count stands in. */
-  places?: number;
-  /** Of those, the places the author has not answered yet (their picks are kept); absent: all of them. */
-  left?: number;
-  /** Drafts other than the open one that are only on this computer, while the book has an online copy. */
-  unsentDrafts?: string[];
-  /** Files changed here and not sent, and files changed online and not got, when the files were compared. */
-  up?: number;
-  down?: number;
-  /** The open draft's name, when it is not the Main draft. */
-  draft?: string | null;
-  /** When this book was last sent successfully (ms), when known. */
-  lastSentAt?: number | null;
-  /** The newest change that came in: "Grace Ito changed Low Water at 10:42." */
-  incoming?: string | null;
-  /** Who changed the same words online, once the files were compared: "Grace", or "others". */
-  chooseWith?: string | null;
-}
-
-export interface Indicator {
-  /** The state, for tests and `data-state`. */
-  key: "decide" | "choose" | "problem" | "only-here" | "unsaved" | "by-hand" | "draft" | "quiet";
-  /** What a click opens; null: it acts instead (`action`). */
-  sheet: SheetKind | null;
-  action?: "save" | "open-problems";
-  cause?: ProblemCause;
-  /** The pill's words; empty: only the icon shows (quiet). */
-  text: string;
-  /** The tooltip and accessible name. */
-  title: string;
-  /** The Quiet sheet's title ("Everything is sent"). */
-  headline: string;
-  tone: "warn" | "error" | "quiet-warn" | "neutral" | "quiet";
-  icon: StatusLine["icon"] | "files" | "git-merge";
-}
-
-const DAY = 24 * 60 * 60_000;
-
-/**
- * The one control at the bottom left, by precedence: a failed save > something to choose > broken >
- * only on this computer > unsaved (autosave off) > sending by hand with something waiting > another
- * draft > quiet. Quiet shows only the cloud; its tooltip says what is true, and the plain cloud means
- * exactly "everything is sent" (work still on its way shows the upload cloud, without words).
- */
-export function indicator(i: IndicatorInput): Indicator {
-  const line = statusLine(i);
-  const now = i.now ?? Date.now();
-  const b = i.backup;
-  const waiting = (i.up ?? 0) > 0 || (b?.ahead ?? 0) > 0 || b?.state === "unsent";
-  const quiet = (title: string, headline: string, icon: Indicator["icon"] = "cloud"): Indicator => ({
-    key: "quiet", sheet: "quiet", text: "", title, headline, tone: "quiet", icon,
-  });
-  const problem = (cause: ProblemCause, text: string, icon: Indicator["icon"] = "cloud-off", tone: Indicator["tone"] = "error"): Indicator => {
-    // Work waiting that has not gone for over a day says how long: the risk, in the author's terms.
-    const days = i.lastSentAt ? Math.floor((now - i.lastSentAt) / DAY) : 0;
-    const said = cause !== "offline" && cause !== "save-failed" && waiting && days >= 1 ? `Not sent for ${plural(days, "day", "days")}` : text;
-    return { key: "problem", sheet: "problem", cause, text: said, title: `${line.title.replace(/ Click.*$/, "")}`, headline: said, tone, icon };
-  };
-
-  if (line.key === "save-failed") return problem("save-failed", "Couldn't save", "circle-x");
-  if (line.key === "decide") {
-    return { key: "decide", sheet: null, action: "open-problems", text: line.text, title: line.title, headline: line.text, tone: "warn", icon: "triangle-alert" };
-  }
-  const places = i.places || b?.decide || 0;
-  if (line.key === "choose" || (places > 0 && !i.backingUp && !i.gettingLatest)) {
-    // The count the Choose sheet's footer says: what is still to answer. All answered, it waits to be applied.
-    const open = i.places ? (i.left ?? places) : places || 1;
-    const text = open > 0 ? `${open} to choose` : "Ready to apply";
-    const who = i.chooseWith || "someone online";
-    const title = open > 0 ? `You and ${who} changed the same words. Click to choose what to keep.` : "Every place has an answer. Click to apply your choices.";
-    return { key: "choose", sheet: "choose", text, title, headline: text, tone: "warn", icon: "git-merge" };
-  }
-  switch (line.key) {
-    case "switch-paused": return problem("switch-paused", "Saving is paused", "triangle-alert");
-    case "versions-failing": return problem("versions", "Versions need attention", "triangle-alert");
-    case "sign-in": return problem("sign-in", "Sign in again", "key-round");
-    case "not-found": return problem("not-found", "Can't send");
-    case "paused": return problem("failing", "Can't send");
-    case "offline":
-      if (waiting) return problem("offline", line.text, "cloud-off", "neutral");
-      return quiet("You're offline. Nothing is waiting to be sent.", "Everything is sent", "cloud-off");
-    case "no-online":
-    case "no-history":
-      return { key: "only-here", sheet: "protect", text: "Only on this computer", title: "Your book is only on this computer. Click to keep a copy online.", headline: "Only on this computer", tone: "quiet-warn", icon: "laptop" };
-    case "unsaved":
-      return { key: "unsaved", sheet: null, action: "save", text: line.text, title: line.title.replace(/Click for details, or press/, "Click or press"), headline: line.text, tone: "neutral", icon: "pen-line" };
-  }
-  if (!i.autoSync && (line.key === "ahead" || line.key === "behind" || line.key === "behind-ahead" || (i.up ?? 0) > 0 || (i.down ?? 0) > 0)) {
-    const up = i.up ?? 0, down = i.down ?? 0;
-    const text = up > 0 ? `${up} not sent` : down > 0 ? `${down} to get` : line.key === "behind" ? "Changes to get" : "Not sent";
-    return { key: "by-hand", sheet: "by-hand", text, title: `${text}. Click to send or get changes.`, headline: text, tone: "neutral", icon: up > 0 || line.key !== "behind" ? "cloud-upload" : "cloud-download" };
-  }
-  if (i.draft) {
-    return { key: "draft", sheet: "drafts", text: i.draft, title: `You are writing in ${i.draft}. Click for drafts.`, headline: i.draft, tone: "neutral", icon: "files" };
-  }
-  const incoming = i.incoming ? ` ${i.incoming}` : "";
-  switch (line.key) {
-    case "saving": return quiet("Saving…", "Saving…");
-    case "backing-up": return quiet(line.text, line.text, "cloud-upload");
-    case "checking": return quiet("Checking online…", "Checking online…");
-    case "own-tools": return quiet("This book's online copy is managed outside Gutterpress.", "Managed outside Gutterpress");
-    case "unknown": return quiet("Saved on this computer.", "Saved on this computer");
-    case "ahead":
-    case "behind-ahead":
-      // Sending automatically: on its way, not yet there. The plain cloud would claim more.
-      return quiet(`Your latest changes go online in a few minutes.${incoming}`, "Sending soon", "cloud-upload");
-  }
-  // Another draft that never went online is not "everything": say which, without a pill (nothing is wrong).
-  const drafts = i.unsentDrafts ?? [];
-  if (drafts.length) {
-    const which = drafts.length === 1 ? `${drafts[0]} is` : drafts.length === 2 ? `${drafts[0]} and ${drafts[1]} are` : `${drafts.length} other drafts are`;
-    return quiet(`This draft is sent. ${which} only on this computer.${incoming}`, "This draft is sent");
-  }
-  return quiet(`Everything is sent.${incoming}`, "Everything is sent");
-}

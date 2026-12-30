@@ -1,63 +1,89 @@
 #!/usr/bin/env node
 /**
- * Online copy and drafts end-to-end check (#448, the status-bar sheet), driven
- * over raw CDP (launch pattern of problems-panel.pw.mjs: xvfb when headless,
- * throwaway HOME, --remote-debugging-port).
+ * Online copy end-to-end check (#448), driven over raw CDP (launch pattern of
+ * problems-panel.pw.mjs: xvfb when headless, throwaway HOME,
+ * --remote-debugging-port).
  *
  * What it verifies against the BUILT app (out/main/main.js or a packaged exe):
  *   1. An author opens a temp git book whose online copy is on GitHub. The
- *      status bar has ONE indicator (`.online-indicator`) and no status
- *      control, draft picker, save indicator or sync pill. Not signed in, it is
- *      the "Sign in again" pill; a click opens the Problem sheet beside the
- *      preview (not modal, focus inside), Escape closes it and focus goes back
- *      to the indicator. Book setup has no Online or Drafts tab.
- *   2. The revision calls are STUBBED in the page (the routes live in the host
- *      and have their own tests), and so are the diagnosis (ready to send), the
- *      update check, what differs from the online copy and the passes. Quiet,
- *      the indicator is only the cloud: its tooltip says "Everything is sent."
- *      Its sheet says where the online copy is, lists the drafts (the open one
- *      marked, every other row with a visible Switch cue, Find a draft past
- *      five, no drafts match), the menus the design allows, Version history and
- *      the Send changes automatically switch.
- *   3. Version history, from a draft's menu, is a screen of its own (the sheet
- *      closes first, the editor pane untouched), on the newest version with its
- *      changed file already compared and nothing rendered; rows name what they
- *      changed, loaded as they come into view; a search finds versions by a
- *      file; Down moves the selection; the versions online and not here yet are
- *      one banner row with Get latest; Pages renders only when asked; Restore
- *      asks once; × and Escape close it.
- *   4. New draft asks in the sheet (Escape closes the question, not the sheet),
- *      creates it and switches: the indicator becomes the draft's name, and a
- *      click opens the Drafts sheet. Rename… says when it renames online too;
- *      Delete… asks in the row, says how many versions only that draft has, and
- *      an online draft offers "this computer only" and "everywhere". The Main
- *      draft notice's Bring in… opens bringing it in, in the sheet, running
- *      nothing. Switching back to the Main draft makes the indicator quiet.
- *   5. Sending by hand (automatic sending off): two places both changed are
- *      "2 to choose"; the Choose sheet shows them as prose with a radio per
- *      side, "2 left" and Apply disabled until both are answered; the choices
- *      stay when the sheet is closed and opened again; Apply runs Get latest
- *      (`push: false`) with them. Then "1 not sent": the By-hand sheet lists
- *      what comes in (a tick each) and what goes; an opened chapter has Undo,
- *      which asks first; an unticked file goes with Get only; Send and get runs
- *      one full pass. A pass that fails turns the sheet into the Problem sheet:
- *      Other fixes… (a menu: Check the connection, Sign in again, Repair…, Start over…),
- *      Repair asks first; a failed Try again keeps the sheet and says why; once
- *      it works the Quiet sheet takes its place. Escape still closes a sheet
- *      after its clicked button disabled itself (focus on <body>, #448/#451).
- *   6. No second button gets or sends, with automatic sending on or off; no
- *      notice says what the indicator says; the bar fits at 700px and 260px and
- *      the sheet is a bottom sheet at 390px.
+ *      status bar has ONE status control ("Saved · …"), no second save
+ *      indicator or sync pill, and clicking it opens Book setup on the
+ *      Online tab: the answer with its one action, and the online copy.
+ *   2. The Drafts tab lists the book's drafts. The
+ *      four revision calls are STUBBED in the page (the
+ *      list/create/rename/delete routes live in the host and are covered by
+ *      their own tests): the open revision is first, the rest by name; each
+ *      row says where it is kept and offers exactly the actions the design
+ *      allows (never Delete on the open one; Switch and Delete… on an
+ *      online-only one). Past five revisions the list scrolls in its own box
+ *      and offers "Find a revision" (case-insensitive; "No revisions match.").
+ *   3. Version history, on every draft, opens a screen of its own over Book
+ *      setup (the editor pane untouched), on the newest version with its
+ *      changed file already compared and nothing rendered. Versions are rows
+ *      that name what they changed, loaded as they come into view; a search
+ *      finds versions by a file they changed; Down moves the selection. The
+ *      versions in the online copy and not on this computer yet are one
+ *      banner row with Get latest (the online-versions call is STUBBED in the
+ *      page); opened, they can be selected, compared only once here, never
+ *      restored. Pages renders the selected version only when asked, and
+ *      selecting another closes them. Restoring the whole book asks once; ×
+ *      and Escape return to Book setup.
+ *   4. New draft (Escape in its dialog cancels the
+ *      dialog, not Book setup) previews the name, creates it and lists it; Rename… of an online
+ *      revision shows the "also renames it in the online copy" note; Delete…
+ *      asks once: the dialog already says how many versions are found nowhere
+ *      else, and an online revision offers "this computer only" and
+ *      "everywhere".
+ *   5. Once sending can work (the diagnosis is stubbed as ready), Check the
+ *      connection, Sign in again, Repair and Start over are in plain view.
+ *      With automatic sending ON and changes on both sides (what differs from
+ *      the online copy is STUBBED in the page), the tab asks about the two
+ *      passages both sides changed, one at a time and nothing else on the
+ *      page. "All changes" puts that off: the list then offers Choose, and
+ *      nothing to get or send. All answered, the files are listed by name in
+ *      three groups: both places, the author's own, new online; a name opens
+ *      the file with its changes marked.
+ *      Undo puts a file back and Bring them back undoes that; an online change
+ *      can be left out. Get latest (#485) runs the pass with `push: false`,
+ *      carries what was chosen, and sends
+ *      nothing; Send now runs one full pass; once nothing is waiting it
+ *      says the book is safe online and the list goes, with no Send now. Send now, clicked like a
+ *      person does, disables itself while it sends, which drops focus to
+ *      <body>; Escape pressed then still closes Book setup (the original #448
+ *      bug, fixed by dialogBehavior in #451).
+ *   6. For a book that can back up (closing Accounts makes the app look at its
+ *      online copy again, stubbed as ready) the status bar has one control for
+ *      the online copy, the status itself, with automatic backing up on or off:
+ *      no second button to get or send. New changes online raise a toast whose
+ *      action is Get latest, the bar reads "New changes online", and a click
+ *      on the status gets them (a pass with `push: false`); both clear once the
+ *      changes are in. Online then still offers Back up
+ *      now. The bar still fits with one status message and a quick Drafts picker,
+ *      at 700px and 260px.
  *   7. The Settings, Accounts and Open from GitHub controls 0.11.22 had are
- *      back (#481), as before.
- *   8. A Reader sees no indicator, and no notice even with new changes online.
+ *      back (#481). Settings is How you use Gutterpress, Appearance, Preview,
+ *      Editor, Saving and Accounts, with a Reset on each group of settings.
+ *      Preview background, Default zoom (the preview follows it), Print overlay
+ *      strength and each overlay colour save their 0.11.22 keys at once. With
+ *      the right-click menu off, neither a right-click on a block nor Shift+F10
+ *      opens it (both do before, as a control); Preview's Reset puts the whole
+ *      section back and the menu works again; Appearance's, Editor's and
+ *      Saving's Resets do the same for theirs. Open from GitHub links to
+ *      Accounts ("Open Accounts", which closes the dialog), where Your name and
+ *      email has its Reset and typing a Gitea server's address links to that
+ *      server's own token page (an unknown one, to the guide). Troubleshooting
+ *      is pictured as it is.
+ *   8. A Reader sees no status control or new-changes toast,
+ *      even in that state.
  *
- * Screenshots: <os tmpdir>/online-copy-*.png.
+ * Screenshots: <os tmpdir>/online-copy-{bar,bar-auto,bar-sync,bar-get-latest,
+ * bar-sync-updates,bar-narrow,tab,tab-auto,tab-manual,filter,history,history-online,compare,
+ * history-pages,rename,delete,delete-online,failing,settings-preview,
+ * troubleshooting,github-dialog,accounts-token-link,reader}.png.
  *
  * Usage: node tests/integration/online-copy.pw.mjs [exe-or-main-js] [fixture-dir]
- * GUTTERPRESS_DRAFT_PICKER_ONLY=1 runs the real draft-action scene without the fakes, in the Quiet
- * sheet's Drafts list: switch (by keyboard too), create, a duplicate name, another draft's history,
- * bringing one draft into another with a choice, and delete.
+ * GUTTERPRESS_DRAFT_PICKER_ONLY=1 runs the real draft-action scene without the Online-copy fakes:
+ * switch, create, another draft's history, bringing one draft into another with a choice, and delete.
  * Exit 0 on pass, 1 on fail.
  */
 import { execFileSync, spawn } from "node:child_process";
@@ -133,9 +159,7 @@ git("commit", "-q", "--allow-empty", "-m", "Checked the proofs");
 // The newest version, so the screen has another one to select.
 writeFileSync(join(bookDir, "02-beta.md"), readFileSync(join(bookDir, "02-beta.md"), "utf8").replace("Beta opening paragraph.", "A tighter beta opening."));
 git("commit", "-q", "-am", "Tightened the opening");
-// The drafts scene: an SSH address, which Gutterpress leaves to the author's own tools, so the
-// indicator is quiet and no fake is needed. The online scene: GitHub, not signed in.
-git("remote", "add", "origin", draftsOnly ? "git@github.com:ada/harbor-lights.git" : "https://github.com/ada/harbor-lights.git");
+git("remote", "add", "origin", "https://github.com/ada/harbor-lights.git");
 log(`seeded book: ${bookDir}`);
 
 // ── 2. launch the built app, as an author ────────────────────────────────────
@@ -146,8 +170,7 @@ const electronBin = isMainJs ? require_("electron") : target;
 fakeHome = mkdtempSync(join(tmpdir(), "gutterpress-online-copy-home-"));
 const userDataDir = join(fakeHome, "user-data");
 mkdirSync(userDataDir, { recursive: true });
-// The online scene's author is Sam: Ada's versions are someone else's, so the quiet cloud says who changed what last.
-writeFileSync(join(userDataDir, "app-settings.json"), JSON.stringify({ workspace: { role: "author" }, ...(draftsOnly ? {} : { gitIdentity: { authorName: "Sam", authorEmail: "sam@example.com" } }) }));
+writeFileSync(join(userDataDir, "app-settings.json"), JSON.stringify({ workspace: { role: "author" } }));
 const appArgv = [...(isMainJs ? [target] : []), `--remote-debugging-port=${PORT}`, `--user-data-dir=${userDataDir}`, "--no-sandbox"];
 const useXvfb = process.platform === "linux" && !process.env.DISPLAY;
 const cmd = useXvfb ? "xvfb-run" : electronBin;
@@ -276,110 +299,80 @@ await evalJs(`(async () => {
 })()`);
 check(await waitFor(`!!(document.querySelector('.toc-item') || document.querySelector('.file-item'))`, 120000), "the book opened");
 
-// ── the indicator and its sheet ──────────────────────────────────────────────
-const ind = ".status-bar .online-indicator";
-const indState = `document.querySelector('${ind}')?.dataset.state`;
-const indText = `(document.querySelector('${ind}')?.textContent.trim() ?? null)`;
-const sheet = ".side-sheet";
-const sheetTitle = `(document.querySelector('${sheet} h2')?.textContent.trim() ?? null)`;
-const focusInSheet = `!!document.activeElement?.closest('${sheet}')`;
-const focusOnIndicator = `document.activeElement === document.querySelector('${ind}')`;
-async function openSheet(what) {
-  await waitFor(`!document.querySelector('.toast')`, 8000);
-  await click(ind);
-  check(await waitFor(`!!document.querySelector('${sheet}')`), `${what}: a click on the indicator opens its sheet`);
-}
-async function escapeSheet(what) {
-  await press("Escape", "Escape", 27);
-  check(await waitFor(`!document.querySelector('${sheet}')`, 3000) && (await waitFor(focusOnIndicator, 3000)), `${what}: Escape closes the sheet and focus goes back to the indicator`);
-}
-const draftNames = `[...document.querySelectorAll('${sheet} .drafts li[data-draft] .name')].map((e) => e.textContent.trim())`;
-/** Open "Other fixes…" in the Problem sheet; returns its items, then closes it unless one is picked. */
-async function otherFixes(item) {
-  await click(`${sheet} button[aria-haspopup="menu"]`);
-  await waitFor(`!!document.querySelector('.sheet-menu [role="menuitem"]')`, 3000);
-  const items = await evalJs(`[...document.querySelectorAll('.sheet-menu [role="menuitem"]')].map((b) => b.textContent.trim()).join('|')`);
-  if (item) await click('.sheet-menu [role="menuitem"]', item);
-  else await press("Escape", "Escape", 27);
-  await waitFor(`!document.querySelector('.sheet-menu')`, 3000);
-  return items;
-}
-/** Open a draft row's menu and pick an item; returns the menu's items. */
-async function draftMenu(name, item) {
-  await click(`${sheet} button[aria-label="More for ${name}"]`);
-  await waitFor(`!!document.querySelector('.sheet-menu [role="menuitem"]')`, 3000);
-  const items = await evalJs(`[...document.querySelectorAll('.sheet-menu [role="menuitem"]')].map((b) => b.textContent.trim()).join('|')`);
-  if (item) await click('.sheet-menu [role="menuitem"]', item);
-  else await press("Escape", "Escape", 27);
-  return items;
-}
-const branch = () => execFileSync("git", ["branch", "--show-current"], { cwd: bookDir, encoding: "utf8" }).trim();
+const draftToggle = '.status-bar .draft-toggle';
 
 // Real actions are a separate scene: its host status must not race the online scene's fakes.
 if (draftsOnly) {
+  // Quick Drafts picker: real host routes and real working-tree changes, before the fakes.
   await waitFor(`!document.querySelector('.toast')`, 10000);
-  check(await waitFor(`${indState} === 'quiet'`, 30000), `an online copy Gutterpress leaves to the author's own tools: the indicator is quiet (${await evalJs(indState)})`);
-  check(await evalJs(`${indText} === '' && !document.querySelector('.status-bar .draft-toggle, .status-bar .status-control')`), "only the cloud, and no separate draft picker or status control");
-  await openSheet("quiet");
-  check(await waitFor(`${draftNames}.join('|') === 'Main draft|alternate draft|rewrite'`), `the Quiet sheet lists the drafts, the open one first (${await evalJs(draftNames)})`);
-  check(await evalJs(focusInSheet), "focus moves into the sheet");
-  check(await evalJs(`document.querySelector('${ind}').getAttribute('aria-expanded') === 'true'`), "the indicator says its sheet is open");
-  check(await evalJs(`(() => {
-    const open = document.querySelector('${sheet} li[data-draft="main"] .draft');
-    const other = document.querySelector('${sheet} li[data-draft="alternate-draft"] .draft');
-    return open.getAttribute('aria-current') === 'true' && !open.querySelector('.cue') && other.querySelector('.cue')?.textContent.trim() === 'Switch';
-  })()`), "the open draft is marked; every other row shows Switch before any hover");
-  await screenshot(join(tmpdir(), "draft-sheet-list.png"));
-  for (const width of [700, 390]) {
-    await send("Emulation.setDeviceMetricsOverride", { width, height: 844, deviceScaleFactor: 1, mobile: false });
-    await sleep(400);
-    const b = await evalJs(`(() => { const r = document.querySelector('${sheet}').getBoundingClientRect(); return { left: r.left, right: r.right, bottom: r.bottom, width: r.width, h: innerHeight }; })()`);
-    check(b.left >= 0 && b.right <= width + 0.5 && b.bottom <= b.h + 0.5 && b.width >= width - 1, `below 900px the sheet takes the window's width (${width}px: ${JSON.stringify(b)})`);
-    if (width === 390) await screenshot(join(tmpdir(), "draft-sheet-390.png"));
+  check(await waitFor(`document.querySelector('${draftToggle}')?.textContent.includes('Main draft')`), "the status bar names the checked-out Main draft");
+  await click(draftToggle);
+  check(await waitFor(`!!document.querySelector('.draft-panel input[type="search"]')`), "the name opens the quick Drafts picker");
+  check(await evalJs(`document.activeElement === document.querySelector('.draft-panel input')`), "opening the picker focuses its search field");
+  await screenshot(join(tmpdir(), 'draft-picker-list.png'));
+  for (const width of [700, 260]) {
+    await send('Emulation.setDeviceMetricsOverride', { width, height: 900, deviceScaleFactor: 1, mobile: false });
+    await sleep(300);
+    const bounds = await evalJs(`(() => { const p = document.querySelector('.draft-panel').getBoundingClientRect(); return { left:p.left, right:p.right, bottom:p.bottom, height:innerHeight }; })()`);
+    check(bounds.left >= 0 && bounds.right <= width && bounds.bottom <= bounds.height, `the quick picker stays inside a ${width}px window`);
+    if (width === 260) await screenshot(join(tmpdir(), 'draft-picker-narrow.png'));
   }
-  await send("Emulation.clearDeviceMetricsOverride");
-  await sleep(400);
+  await send('Emulation.clearDeviceMetricsOverride');
+  await sleep(300);
 
-  // Switch with the keyboard: the row is a button.
-  await evalJs(`document.querySelector('${sheet} button[aria-label="Switch to alternate draft"]').focus(); true`);
-  await press("Enter", "Enter", 13);
-  const switched = await waitFor(`${indText} === 'alternate draft' && ${indState} === 'draft'`, 20000);
-  if (!switched) await screenshot(join(tmpdir(), "draft-sheet-failure.png"));
-  check(switched, `Enter on a row switches, and the indicator shows the draft's name (${await evalJs(indText)})`);
-  check(branch() === "alternate-draft", "the actual checked-out draft changed");
-  check(readFileSync(join(bookDir, "02-beta.md"), "utf8").includes("Beta opening paragraph."), "switching brings in the selected draft's actual files");
+  await type('.find-draft', 'alternate');
+  check(await waitFor(`document.querySelectorAll('.draft-option').length === 1`), "the picker filters draft names");
+  await press('ArrowDown', 'ArrowDown', 40);
+  check(await evalJs(`document.activeElement?.classList.contains('draft-option')`), "ArrowDown selects the matching draft");
+  await press('Enter', 'Enter', 13);
+  const switchedDraft = await waitFor(`!document.querySelector('.draft-panel') && document.querySelector('${draftToggle}')?.textContent.includes('alternate draft')`);
+  if (!switchedDraft) {
+    log('draft switch diagnostic: ' + JSON.stringify(await evalJs(`({panel:document.querySelector('.draft-panel')?.innerText,toggle:document.querySelector('${draftToggle}')?.textContent,focus:document.activeElement?.outerHTML})`)));
+    await screenshot(join(tmpdir(), 'draft-picker-failure.png'));
+  }
+  check(switchedDraft, "the keyboard switches drafts and updates the displayed name");
+  check(execFileSync('git', ['branch', '--show-current'], { cwd: bookDir, encoding: 'utf8' }).trim() === 'alternate-draft', "the actual checked-out draft changed");
+  check(readFileSync(join(bookDir, '02-beta.md'), 'utf8').includes('Beta opening paragraph.'), "switching brings in the selected draft's actual files");
+  await click(draftToggle);
+  await click('.draft-panel .new-draft');
+  check(await waitFor(`!!document.querySelector('.draft-panel form input')`), "New draft opens a name field in the quick picker");
+  check(await evalJs(`document.querySelector('.draft-panel button[type="submit"]').disabled`), "an empty name cannot create a draft");
+  await type('.draft-panel form input', 'Second proof');
+  await screenshot(join(tmpdir(), 'draft-picker-new.png'));
+  await click('.draft-panel button[type="submit"]');
+  check(await waitFor(`!document.querySelector('.draft-panel') && document.querySelector('${draftToggle}')?.textContent.includes('Second proof')`), "creating a draft switches to it and shows its name");
+  check(execFileSync('git', ['branch', '--show-current'], { cwd: bookDir, encoding: 'utf8' }).trim() === 'Second-proof', "the new draft really exists and is checked out");
+  await click(draftToggle);
+  await type('.find-draft', 'Main draft');
+  check(await waitFor(`document.querySelectorAll('.draft-option').length === 1`), "Main draft is found by its friendly name");
+  await click('.draft-option');
+  check(await waitFor(`!document.querySelector('.draft-panel') && document.querySelector('${draftToggle}')?.textContent.includes('Main draft')`), "switching back returns to the Main draft");
+  check(readFileSync(join(bookDir, '02-beta.md'), 'utf8').includes('A tighter beta opening.'), "switching back restores the Main draft's file content");
+  await click(draftToggle);
+  await click('.draft-panel .new-draft');
+  await type('.draft-panel form input', 'Second proof');
+  await click('.draft-panel button[type="submit"]');
+  check(await waitFor(`!!document.querySelector('.draft-panel [role="alert"]')`), "a duplicate name shows the host's error in the picker");
+  check(execFileSync('git', ['branch', '--show-current'], { cwd: bookDir, encoding: 'utf8' }).trim() === 'main', "a failed action leaves the actual draft unchanged");
+  await click('.draft-panel button[type="button"]', 'Cancel');
+  await press('Escape', 'Escape', 27);
 
-  // New draft: a name asked in the sheet.
-  await click(`${sheet} .new-draft`);
-  check(await waitFor(`!!document.querySelector('${sheet} form[aria-label="New draft"] input')`), "New draft asks for a name in the sheet");
-  check(await evalJs(`document.querySelector('${sheet} form[aria-label="New draft"] button[type="submit"]').disabled`), "an empty name cannot create a draft");
-  await type(`${sheet} form[aria-label="New draft"] input`, "Second proof");
-  await screenshot(join(tmpdir(), "draft-sheet-new.png"));
-  await click(`${sheet} form[aria-label="New draft"] button[type="submit"]`);
-  check(await waitFor(`${indText} === 'Second proof'`, 20000), "creating a draft switches to it and the indicator shows its name");
-  check(branch() === "Second-proof", "the new draft really exists and is checked out");
-  await click(`${sheet} button[aria-label="Switch to Main draft"]`);
-  check(await waitFor(`${indState} === 'quiet'`, 20000), "switching back to the Main draft makes the indicator quiet again");
-  check(readFileSync(join(bookDir, "02-beta.md"), "utf8").includes("A tighter beta opening."), "switching back restores the Main draft's files");
-  await click(`${sheet} .new-draft`);
-  await type(`${sheet} form[aria-label="New draft"] input`, "Second proof");
-  await click(`${sheet} form[aria-label="New draft"] button[type="submit"]`);
-  check(await waitFor(`!!document.querySelector('${sheet} [role="alert"]')`), "a duplicate name shows the host's error in the sheet");
-  check(branch() === "main", "a failed action leaves the actual draft unchanged");
-  await press("Escape", "Escape", 27);
-  check(await waitFor(`!document.querySelector('${sheet} form[aria-label="New draft"]') && !!document.querySelector('${sheet}')`, 3000), "Escape closes the question, not the sheet");
-  await escapeSheet("drafts");
+  await click(draftToggle);
+  await press('Escape', 'Escape', 27);
+  check(await evalJs(`!document.querySelector('.draft-panel') && document.activeElement === document.querySelector('${draftToggle}')`), "Escape closes the picker and returns focus to the draft name");
+
+  await click(draftToggle);
+  await click('.draft-panel .manage');
+  check(await waitFor(`!!document.querySelector('#project-settings-panel .revisions') && document.querySelector('#project-settings-tab-drafts')?.getAttribute('aria-selected') === 'true'`), "Manage drafts opens Drafts in Book setup");
 
   // Another draft's Version history, without switching to it: real host routes, the Main draft stays open.
-  const headBefore = readFileSync(join(bookDir, ".git", "HEAD"), "utf8");
-  const betaBefore = readFileSync(join(bookDir, "02-beta.md"), "utf8");
+  const headBefore = readFileSync(join(bookDir, '.git', 'HEAD'), 'utf8');
+  const betaBefore = readFileSync(join(bookDir, '02-beta.md'), 'utf8');
   const versionTitles = `[...document.querySelectorAll('.vh .row:not(.skeleton) .t')].map((e) => e.textContent.trim())`;
-  await openSheet("quiet");
-  await waitFor(`!!document.querySelector('${sheet} button[aria-label="More for alternate draft"]')`);
-  const otherMenu = await draftMenu("alternate draft", "Version history");
-  check(otherMenu === "Bring into Main draft…|Version history|Rename…|Delete…", `another draft's menu: Bring into Main draft…, Version history, Rename…, Delete… (${otherMenu})`);
-  check(await waitFor(`!!document.querySelector('.vh .row:not(.skeleton)') && !document.querySelector('${sheet}')`), "another draft's Version history opens, in place of the sheet");
-  check(await waitFor(`!!document.activeElement?.closest('.vh')`, 3000), "and takes focus");
+  await click('#project-settings-panel button[aria-label="More for alternate draft"]');
+  await waitFor(`!!document.querySelector('#project-settings-panel .menu [role="menuitem"]')`, 3000);
+  await click('#project-settings-panel .menu [role="menuitem"]', "Version history");
+  check(await waitFor(`!!document.querySelector('.vh .row:not(.skeleton)')`), "another draft's Version history opens");
   const other = await evalJs(`({ title: document.querySelector('#vh-title').textContent.trim(), versions: ${versionTitles}, restore: !!document.querySelector('.vh .restore'), text: document.querySelector('.vh .dhead').textContent.replace(/\\s+/g, ' ') })`);
   log(`another draft's history: ${JSON.stringify(other)}`);
   check(other.title === "Version history: alternate draft", "the screen says whose history it is");
@@ -392,131 +385,46 @@ if (draftsOnly) {
   await sleep(2500);
   await screenshot(join(tmpdir(), "draft-history-other-pages.png"));
   await press("Escape", "Escape", 27);
-  check(await waitFor(`!document.querySelector('.vh')`), "Escape closes Version history");
-  check(await waitFor(focusOnIndicator, 3000), "and focus goes back to the indicator");
-  check(readFileSync(join(bookDir, ".git", "HEAD"), "utf8") === headBefore && readFileSync(join(bookDir, "02-beta.md"), "utf8") === betaBefore, "the open draft and its files never changed");
-  await openSheet("quiet");
-  await waitFor(`!!document.querySelector('${sheet} button[aria-label="More for Main draft"]')`);
-  const openMenu = await draftMenu("Main draft", "Version history");
-  check(openMenu === "Version history|Rename…", `the open Main draft's menu: no Delete, no Bring in (${openMenu})`);
+  check(await waitFor(`!document.querySelector('.vh') && !!document.querySelector('#project-settings-panel .revisions')`), "Escape returns to Drafts");
+  check(readFileSync(join(bookDir, '.git', 'HEAD'), 'utf8') === headBefore && readFileSync(join(bookDir, '02-beta.md'), 'utf8') === betaBefore, "the open draft and its files never changed");
+  await click('#project-settings-panel button[aria-label="Version history of Main draft"]');
   check(await waitFor(`${versionTitles}.includes("Tightened the opening") && !!document.querySelector('.vh .restore > button')`), "the open draft's own history still offers Restore");
   check(await evalJs(`document.querySelector('#vh-title').textContent.trim() === "Version history"`), "and needs no name");
   await press("Escape", "Escape", 27);
-  await waitFor(`!document.querySelector('.vh')`);
 
   // Bring one draft into another, choosing what to keep: real host routes, real files.
   const beta = () => readFileSync(join(bookDir, "02-beta.md"), "utf8");
   const tip = (name) => execFileSync("git", ["rev-parse", name], { cwd: bookDir, encoding: "utf8" }).trim();
   const rewriteBefore = tip("rewrite");
-  await openSheet("quiet");
-  await waitFor(`!!document.querySelector('${sheet} button[aria-label="More for rewrite"]')`);
-  await draftMenu("rewrite", "Bring into Main draft…");
-  check(await waitFor(`${sheetTitle} === 'Bring into Main draft' && !!document.querySelector('${sheet} .review-files')`, 20000), `bringing in opens in the sheet, with the chapters that come in (${await evalJs(sheetTitle)})`);
-  const foot = `document.querySelector('${sheet} .sheet-foot')?.innerText.replace(/\\s+/g, ' ').trim()`;
-  check(await waitFor(`${foot} === '1 left Bring in'`), `a sentence both drafts changed is chosen first, in the same sheet (${await evalJs(foot)})`);
+  check(await waitFor(`!!document.querySelector('#project-settings-panel button[aria-label="Bring in rewrite"]')`), "each other draft offers Bring in…");
+  await click('#project-settings-panel button[aria-label="Bring in rewrite"]');
+  const sides = `[...document.querySelectorAll('.one .side')].map((s) => s.querySelector('.text')?.textContent ?? '')`;
+  check(await waitFor(`/A tighter beta opening\\./.test(${sides}[0] ?? '') && /A rewritten beta opening\\./.test(${sides}[1] ?? '')`), "it asks first: the passage as both drafts have it, side by side");
+  await click('.one button[aria-label="Keep this one: rewrite"]');
+  check(await waitFor(`document.querySelector('#draft-review-title')?.textContent.trim() === 'Bring “rewrite” into Main draft' && document.querySelector('.draft-review .app-btn-primary')?.textContent.trim() === 'Bring in'`), "the choice made, it can be brought in");
   await screenshot(join(tmpdir(), "draft-bring-in.png"));
-  const rows = `[...document.querySelectorAll('${sheet} .choose .row')].map((r) => r.innerText.replace(/\\s+/g, ' ').trim())`;
-  check(await waitFor(`${rows}.join('|') === 'Main draft A tighter beta opening.|rewrite A rewritten beta opening.'`), `the sentence as each draft has it, named by the drafts (${await evalJs(rows)})`);
-  check(await evalJs(`document.querySelector('${sheet} .sheet-foot .app-btn-primary').disabled && document.querySelector('${sheet} .foot-note').textContent.trim() === '1 left'`), "nothing is brought in before it has an answer");
-  await evalJs(`document.querySelectorAll('${sheet} .choose .row input[type="radio"]')[1].click(); true`);
-  check(await waitFor(`!document.querySelector('${sheet} .sheet-foot .app-btn-primary').disabled && document.querySelector('${sheet} .sheet-foot .app-btn-primary').textContent.trim() === 'Bring in'`), "the choice made, it can be brought in");
-  await screenshot(join(tmpdir(), "draft-bring-in-choose.png"));
-  await click(`${sheet} .sheet-foot .app-btn-primary`);
-  check(await waitFor(`${sheetTitle} === 'rewrite is in Main draft'`, 20000), `it says what it did (${await evalJs(sheetTitle)})`);
+  await click(".draft-review .app-btn-primary");
+  check(await waitFor(`document.querySelector('#draft-review-title')?.textContent.trim() === '“rewrite” is in Main draft'`, 20000), "it says what it did");
   check(beta().includes("A rewritten beta opening.") && !beta().includes("A tighter beta opening."), "the passage is the one chosen");
   check(readFileSync(join(bookDir, "04-delta.md"), "utf8").includes("Only in the rewrite."), "the other draft's own chapter came in");
   check(readFileSync(join(bookDir, "01-alpha.md"), "utf8").includes("Alpha revision 24."), "and the open draft's own work is still there");
   check(tip("rewrite") === rewriteBefore, "the other draft is as it was");
 
-  // Delete it: one question in the row, which already says whether anything would be lost.
-  await click(`${sheet} .sheet-foot button`, "All drafts");
-  check(await waitFor(`!!document.querySelector('${sheet} button[aria-label="More for rewrite"]')`), "All drafts goes back to the list");
-  await draftMenu("rewrite", "Delete…");
-  const asks = `document.querySelector('${sheet} [role="group"][aria-label="Delete rewrite"]')`;
-  check(await waitFor(`/so none is lost/.test(${asks}?.textContent ?? '')`), "Delete… asks in the row and says nothing is lost: it was all brought in");
-  check(await evalJs(`!document.querySelector('[aria-modal="true"], .dlg-shell')`), "never in a dialog");
-  await evalJs(`[...${asks}.querySelectorAll('button')].find((b) => b.textContent.trim() === 'Delete')?.click(); true`);
-  check(await waitFor(`!(${asks}) && !document.querySelector('${sheet} button[aria-label="More for rewrite"]')`), "one click on Delete deletes it");
+  // Delete it: one question, which already says whether anything would be lost.
+  await click(".draft-review .back");
+  await waitFor(`!!document.querySelector('#project-settings-panel button[aria-label="More for rewrite"]')`);
+  await click('#project-settings-panel button[aria-label="More for rewrite"]');
+  await click('#project-settings-panel .menu [role="menuitem"]', "Delete…");
+  check(await waitFor(`/so none is lost/.test(document.querySelector('form.rev-dialog')?.textContent ?? '')`), "Delete… says nothing is lost: it was all brought in");
+  await click("form.rev-dialog .dlg-actions button", "Delete");
+  check(await waitFor(`!document.querySelector('form.rev-dialog') && !document.querySelector('#project-settings-panel button[aria-label="More for rewrite"]')`), "one click on Delete deletes it");
   check(!execFileSync("git", ["branch"], { cwd: bookDir, encoding: "utf8" }).includes("rewrite"), "and it is really gone");
-  log("PASS: the quiet indicator and its Drafts list, keyboard switch, real files, create, duplicate-name failure, Escape, narrow widths, another draft's Version history without switching, bringing a draft in with a choice, and deleting it in one step verified");
+  log("PASS: current draft, filtering, keyboard switch, real files, create, duplicate-name failure, Escape and narrow picker, another draft's Version history without switching, bringing a draft in with a choice, and deleting it in one step verified");
   cleanup();
   process.exit(0);
 }
 
-// ── the online scene: not signed in, then the revision calls and the passes stubbed in the page ──
-const settingsFile = () => JSON.parse(readFileSync(join(userDataDir, "app-settings.json"), "utf8"));
-/** Wait until the settings file on disk says what `pick` looks for (the app saves each change at once). */
-async function saved(pick, want, ms = 8000) {
-  const deadline = Date.now() + ms;
-  let got;
-  while (Date.now() < deadline) {
-    try { got = pick(settingsFile()); } catch { got = undefined; }
-    if (JSON.stringify(got) === JSON.stringify(want)) return true;
-    await sleep(200);
-  }
-  log(`settings file has ${JSON.stringify(got)}, wanted ${JSON.stringify(want)}`);
-  return false;
-}
-const openSettings = async () => {
-  await click('.status-bar button[aria-label="Settings"]');
-  check(await waitFor(`!!document.querySelector('#settings-autosync')`), "Settings opened");
-};
-const closeSettings = async () => {
-  await click('button[aria-label="Close settings"]');
-  check(await waitFor(`!document.querySelector('#settings-autosync')`), "Settings closed");
-};
-const footButtons = () => evalJs(`[...document.querySelectorAll('${sheet} .sheet-foot .foot-actions button')].map((b) => b.textContent.trim() + (b.disabled ? '*' : '')).join('|')`);
-const footClick = (label) => click(`${sheet} .sheet-foot .foot-actions button`, label);
-const prompt = `[...document.querySelectorAll('.toast')].find((t) => /New changes are online/.test(t.querySelector('.toast-message')?.textContent ?? ''))`;
-
-// ── 1. one indicator; not signed in, the Problem sheet ───────────────────────
-check(await waitFor(`!!document.querySelector('${ind}')`, 30000), "the status bar has the indicator");
-const bar = await evalJs(`(() => ({
-  indicators: document.querySelectorAll('.status-bar .online-indicator').length,
-  old: [...document.querySelectorAll('.status-bar .status-control, .status-bar .draft-toggle, .status-bar .save-indicator, .status-bar .sync-pill')].map((e) => e.className),
-}))()`);
-check(bar.indicators === 1 && bar.old.length === 0, `exactly one indicator: no status control, draft picker, save indicator or sync pill (${JSON.stringify(bar)})`);
-check(await waitFor(`${indState} === 'problem' && ${indText} === 'Sign in again'`, 20000), `not signed in to GitHub, the indicator is the "Sign in again" pill (${await evalJs(indText)})`);
-const signInTitle = await evalJs(`document.querySelector('${ind}').title`);
-check(/sign in/i.test(signInTitle) && !/Click for details/.test(signInTitle), `its tooltip says what is wrong (${signInTitle})`);
-await screenshot(join(tmpdir(), "online-copy-bar.png"));
-
-// Book setup has no Online or Drafts tab any more.
-await click('button[aria-label="Book setup"]');
-check(await waitFor(`!!document.querySelector('#project-settings-panel')`), "Book setup opened");
-const setupTabs = await evalJs(`[...document.querySelectorAll('[id^="project-settings-tab-"]')].map((t) => t.textContent.trim()).join('|')`);
-check(setupTabs === "Book|Look|Extensions|Advanced" && !(await evalJs(`!!document.querySelector('#project-settings-tab-online-copy, #project-settings-tab-drafts')`)), `Book setup: Book, Look, Extensions, Advanced; no Online or Drafts (${setupTabs})`);
-await evalJs(`document.querySelector('[role="dialog"]')?.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })); true`);
-check(await waitFor(`!document.querySelector('#project-settings-panel')`), "Book setup closed");
-
-await openSheet("sign in");
-const problem = await evalJs(`(() => {
-  const s = document.querySelector('${sheet}');
-  return {
-    modal: s.getAttribute('aria-modal'), role: s.getAttribute('role'),
-    title: s.querySelector('h2')?.textContent.trim(), lead: s.querySelector('.lead')?.textContent.trim(),
-    editor: !!document.querySelector('.editor-pane'), preview: document.querySelector('.preview-pane')?.getBoundingClientRect().width ?? 0,
-    expanded: document.querySelector('${ind}').getAttribute('aria-expanded'),
-  };
-})()`);
-log(`problem sheet: ${JSON.stringify(problem)}`);
-check(problem.role === "dialog" && problem.modal === "false" && problem.preview > 200, "the sheet sits beside the preview, not modal");
-check(await evalJs(focusInSheet) && problem.expanded === "true", "focus moves into it, and the indicator says it is open");
-check(problem.title === "Sign in to GitHub" && /needs you to sign in/.test(problem.lead ?? ""), `it says what is wrong, plainly (${problem.title}: ${problem.lead})`);
-check((await footButtons()) === "Sign in to GitHub", `with the one fix (${await footButtons()})`);
-const signInFixes = await otherFixes();
-check(signInFixes === "Check the connection|Repair…|Start over…", `Other fixes…: Check the connection, Repair…, Start over… (${signInFixes})`);
-await screenshot(join(tmpdir(), "online-copy-problem.png"));
-await otherFixes("Repair…");
-check(await waitFor(`${sheetTitle} === 'Repair the online copy?'`), "Repair… says what it will do before it does it");
-check(await waitFor(`/Nothing you wrote is deleted/.test(document.querySelector('${sheet} .sheet-body')?.textContent ?? '')`), "and that nothing written is deleted");
-await sleep(300);
-await screenshot(join(tmpdir(), "online-copy-repair.png"));
-await footClick("Cancel");
-check(await waitFor(`${sheetTitle} === 'Sign in to GitHub'`), "Cancel goes back, with nothing changed");
-await escapeSheet("sign in");
-
-// ── 2. the revision calls, stubbed in the page ───────────────────────────────
+// ── 5. the revision calls, stubbed in the page ───────────────────────────────
 await evalJs(`(() => {
   const state = {
     calls: [],
@@ -547,58 +455,20 @@ await evalJs(`(() => {
       },
     ],
   };
-  // The passes and the update check: each /api/remote/sync call is kept (its body says whether it
-  // may send) and waits for release(), which answers as the lib does (a push: false pass is
-  // "up-to-date"), or with window.__sync.fail.
-  window.__sync = { calls: [], putBack: [], release: null, updatesOnline: false, mainDraftMoved: false, fail: null, diagnosed: 0 };
-  const changed = (n) => ({ kind: "changed", hint: \`\${n} paragraph\${n === 1 ? "" : "s"} changed\` });
-  window.__files = {
-    alpha: { path: "01-alpha.md", text: true, mine: changed(1), ids: { mine: "a".repeat(40), theirs: "b".repeat(40) } },
-    gamma: { path: "03-gamma.md", text: true, clash: 2, mine: changed(2), theirs: { ...changed(2), author: "Grace Ito", at: minutesAgo(5), message: "Wrote the gamma ending" }, ids: { mine: "c".repeat(40), theirs: "d".repeat(40) } },
-    plate: { path: "art/plate-1.png", text: false, theirs: { kind: "added", hint: "added", author: "Grace Ito", at: minutesAgo(20), message: "Automatic version" }, ids: { mine: null, theirs: "e".repeat(40) } },
-  };
-  window.__review = { files: [] };
   const real = window.fetch.bind(window);
   const json = (v) => new Response(JSON.stringify(v), { status: 200, headers: { "content-type": "application/json" } });
   const current = () => state.revisions.find((r) => r.current)?.name ?? null;
   window.fetch = async (input, init) => {
     const path = new URL(typeof input === "string" ? input : input.url, location.href).pathname;
-    if (path === "/api/remote/diagnose-project") {
-      window.__sync.diagnosed++;
+    if (window.__diagnoseReady && path === "/api/remote/diagnose-project") {
       return json({
         classification: { type: "local-git-folder", path: "/book", repoRoot: "/book", subPath: "", hasRemote: true },
         remoteUrl: "https://github.com/ada/harbor-lights.git", remoteHost: "github.com", remoteProtocol: "https",
         credentialPresent: true, provider: "github", tokenSettingsUrl: null, canSync: true, guidance: "ready-to-sync",
       });
     }
-    // What the host last said about this book is about the real, signed-out online copy: not this one.
-    if (path === "/api/sync/status") return json(null);
-    if (path === "/api/remote/check-updates") return json({ available: window.__sync.updatesOnline, mainDraftMoved: window.__sync.mainDraftMoved });
     if (path === "/api/vcs/online-versions") return json(window.__online);
     if (path === "/api/vcs/version-changes") state.changesAsked.push(JSON.parse(init.body).id);
-    // What differs from the online copy, by file; one file as both sides have it; and putting files back.
-    if (path === "/api/vcs/review-online") return json(window.__review);
-    if (path === "/api/vcs/review-file") {
-      const take = (yours, online) => "<<<<<<< your version\\n" + yours + "\\n=======\\n" + online + "\\n>>>>>>> online version\\n";
-      return json({ binary: false, mine: "Mine.\\n", theirs: "Theirs.\\n", combined: "# Gamma\\n\\n" + take("The storm broke early.", "The storm broke late.") + "\\nBetween them.\\n\\n" + take("She stayed.", "She left.") });
-    }
-    if (path === "/api/vcs/put-files-back") {
-      const body = JSON.parse(init.body);
-      window.__sync.putBack.push(body);
-      window.__review = { files: window.__review.files.filter((f) => !body.files.includes(f.path)) };
-      return json({ before: "f".repeat(40) });
-    }
-    if (path === "/api/remote/sync") {
-      const body = JSON.parse(init.body);
-      window.__sync.calls.push(body);
-      return new Promise((resolve) => {
-        window.__sync.release = () => {
-          const outcome = window.__sync.fail ? { status: "error", message: window.__sync.fail }
-            : body.push === false ? { status: "up-to-date", message: "" } : { status: "synced", message: "", mergedRemoteChanges: false };
-          resolve(json(outcome));
-        };
-      });
-    }
     if (!/^\\/api\\/vcs\\/(list-revisions|create-revision|rename-revision|delete-revision|versions-lost|switch-branch)$/.test(path)) return real(input, init);
     const body = init?.body ? JSON.parse(init.body) : {};
     state.calls.push({ path: path.slice("/api/vcs/".length), body });
@@ -630,70 +500,130 @@ await evalJs(`(() => {
   };
   return true;
 })()`);
-// Closing Accounts makes the app look at the online copy again: now ready to send.
-await openSettings();
-await click("button", "Accounts…");
-check(await waitFor(`!!document.querySelector('button[aria-label="Close accounts"]')`), "Accounts opened over Settings");
-await click('button[aria-label="Close accounts"]');
-check(await waitFor(`window.__sync.diagnosed > 0`), "closing Accounts made the app look at the online copy again");
-await closeSettings();
-check(await waitFor(`${indState} === 'quiet' && ${indText} === ''`, 20000), `ready to send, nothing waiting: the indicator is only the cloud (${await evalJs(indState)} ${await evalJs(indText)})`);
 
-// ── 3. the Quiet sheet: where the online copy is, the drafts, Version history, the switch ─
-await openSheet("quiet");
-check(await waitFor(`${draftNames}.length === 7`), `the Quiet sheet lists the drafts (${await evalJs(draftNames)})`);
-await sleep(400);
-await screenshot(join(tmpdir(), "online-copy-quiet.png"));
-const quiet = await evalJs(`(() => {
-  const s = document.querySelector('${sheet}');
-  const rows = [...s.querySelectorAll('.drafts li[data-draft]')];
+// Open Book setup on Online copy from the status bar. A click on the status always opens
+// its popover; its "Online…" link goes there (or, when signing in is the fix, Sign in).
+async function openTabFromBar() {
+  await click(".status-bar .status-control");
+  check(await waitFor(`!!document.querySelector('.status-popover')`), "a click on the status opens its popover");
+  if (!(await click(".status-popover button", "Online…"))) await click(".status-popover button", "Sign in");
+}
+
+await click(draftToggle);
+const pickerRefreshed = await waitFor(`document.querySelectorAll('.draft-option').length === 7`);
+if (!pickerRefreshed) log('picker refresh diagnostic: ' + JSON.stringify(await evalJs(`({open:document.querySelector('.draft-toggle')?.getAttribute('aria-expanded'),panel:document.querySelector('.draft-panel')?.innerText,find:document.querySelector('.find-draft')?.value,rows:document.querySelectorAll('.draft-option').length,calls:window.__revisions.calls})`)));
+check(pickerRefreshed, "the picker refreshes its list when reopened");
+await press('Escape', 'Escape', 27);
+
+// ── 6. one status control, which opens Book setup on Online copy ─────────────
+check(await waitFor(`!!document.querySelector('.status-bar .status-control')`), "the status bar has a status control");
+const bar = await evalJs(`(() => ({
+  controls: document.querySelectorAll('.status-bar .status-control').length,
+  text: document.querySelector('.status-bar .status-control')?.innerText.replace(/\\s+/g, ' ').trim(),
+  oldIndicator: !!document.querySelector('.status-bar .save-indicator, .status-bar .sync-pill'),
+}))()`);
+check(bar.controls === 1 && !bar.oldIndicator, `exactly one status control, no save indicator or sync pill (${JSON.stringify(bar)})`);
+check(!bar.text.includes("Saved here") && !bar.text.includes(" · "), `one status message replaces the duplicated saved status (${bar.text})`);
+await screenshot(join(tmpdir(), "online-copy-bar.png"));
+await openTabFromBar();
+check(await waitFor(`document.querySelector('#project-settings-tab-online-copy')?.getAttribute('aria-selected') === 'true'`), "clicking it (or its popover's Online link) opens Book setup on the Online tab");
+
+// ── 7. Online: the answer and the online copy; then the Drafts tab ───────────
+check(await waitFor(`!!document.querySelector('#project-settings-panel .where')`), "the tab names the online copy");
+const tab = await evalJs(`(() => {
+  const panel = document.querySelector('#project-settings-panel');
   return {
-    note: s.querySelector('.note')?.textContent.trim(),
-    sections: [...s.querySelectorAll('.sheet-body section h3')].map((h) => h.textContent.trim()),
-    find: !!s.querySelector('input.find[aria-label="Find a draft"]'),
-    names: rows.map((li) => li.querySelector('.name').textContent.trim()),
-    meta: Object.fromEntries(rows.map((li) => [li.querySelector('.name').textContent.trim(), li.querySelector('.meta')?.textContent.trim() ?? ''])),
-    cues: rows.filter((li) => li.querySelector('.cue')?.textContent.trim() === 'Switch').length,
-    note2: [...s.querySelectorAll('.drafts-sheet > p.muted')].map((p) => p.textContent.trim()).join(' '),
-    autoSwitch: s.querySelector('.sheet-body input[role="switch"]')?.checked,
-    history: [...s.querySelectorAll('.sheet-body .row-btn')].some((b) => b.textContent.trim() === 'Version history…'),
+    title: panel.querySelector('h3')?.textContent.trim(),
+    headings: panel.querySelectorAll('h3').length,
+    where: panel.querySelector('.where')?.textContent.trim(),
+    signIn: [...panel.querySelectorAll('.status button')].some((b) => /Sign in/.test(b.textContent)),
+    fixes: !!panel.querySelector('.fixes'),
+    drafts: !!panel.querySelector('.revisions'),
   };
 })()`);
-log(`quiet sheet: ${JSON.stringify(quiet)}`);
-check(/^Online at github\.com\/ada\/harbor-lights\./.test(quiet.note ?? ""), `it says where the online copy is (${quiet.note})`);
-check(quiet.sections.join("|") === "Drafts", `one section, Drafts, then Version history… as a row (${quiet.sections})`);
-check(quiet.names[0] === "Main draft" && quiet.cues === 6, `the open draft first, every other row with a Switch cue (${quiet.names})`);
-check(quiet.find, "more than five drafts offer Find a draft");
-check(/Not online yet/.test(quiet.meta.appendix) && !/Not online yet/.test(quiet.meta["editors pass"]), `a draft only on this computer says it isn't online yet (${JSON.stringify(quiet.meta)})`);
-check(/drafts made elsewhere may be missing/.test(quiet.note2), "an online copy that could not be checked says so, once");
-check(quiet.autoSwitch === true && quiet.history, "Version history…, and the Send changes automatically switch (on)");
+log(`online: ${JSON.stringify(tab)}`);
+check(tab.title === "Sign in to send" && tab.headings === 1 && tab.signIn, "one statement, and Sign in");
+check(tab.where === "ada/harbor-lights on GitHub", "where the online copy is");
+check(!tab.fixes && !tab.drafts, "no fixes until sending can work, and no drafts");
+await sleep(400);
+await screenshot(join(tmpdir(), "online-copy-tab.png"));
 
-// The menus: the open draft can be renamed, every other one brought in, renamed or deleted.
-const mainMenu = await draftMenu("Main draft");
-check(mainMenu === "Version history|Rename…", `the open draft's menu: Version history, Rename… (${mainMenu})`);
-const passMenu = await draftMenu("editors pass");
-check(passMenu === "Bring into Main draft…|Version history|Rename…|Delete…", `another draft's menu (${passMenu})`);
+await click("#project-settings-tab-drafts");
+check(await waitFor(`!!document.querySelector('#project-settings-panel .revisions .rev-list li.rev')`), "the Drafts tab lists the drafts");
+await sleep(400);
+await screenshot(join(tmpdir(), "online-copy-drafts.png"));
+const drafts = await evalJs(`(() => {
+  const panel = document.querySelector('#project-settings-panel');
+  const list = panel.querySelector('.revisions .rev-list');
+  return {
+    open: panel.querySelector('.open-draft')?.innerText.replace(/\\s+/g, ' ').trim(),
+    find: !!panel.querySelector('.revisions input[aria-label="Find a draft"]'),
+    showAll: panel.querySelector('.revisions .list-foot button')?.textContent.trim(),
+    note: panel.querySelector('.revisions > .hint')?.textContent.trim(),
+    innerScroll: list.scrollHeight > list.clientHeight + 1,
+    rows: [...list.querySelectorAll('li.rev')].map((li) => ({
+      name: li.querySelector('.rev-name')?.textContent.trim(),
+      saved: li.querySelector('.saved')?.textContent.trim(),
+      buttons: [...li.querySelectorAll('.rev-actions > button')].map((b) => b.textContent.trim()),
+      more: !!li.querySelector('button[aria-label^="More for"]'),
+    })),
+  };
+})()`);
+log(`drafts: ${JSON.stringify(drafts)}`);
+const row = (n) => drafts.rows.find((r) => r.name === n) ?? {};
+check(/^You are in Main draft Not online yet Version history$/.test(drafts.open), `the open draft stands on top, with its Version history (${drafts.open})`);
+check(drafts.find, "more than five drafts offer Find a draft");
+check(drafts.rows.map((r) => r.name).join(",") === "appendix,editors pass,late draft,release 1,second edition", `the first five of the others show (${drafts.rows.map((r) => r.name)})`);
+check(drafts.showAll === "Show all 6 drafts" && !drafts.innerScroll, "the rest are one click away (Show all), with no box scrolling inside the page");
+check(row("editors pass").buttons.join("|") === "Bring in…|Switch" && row("editors pass").more && !/not online yet/i.test(row("editors pass").saved), "another draft: Bring in…, Switch and its menu");
+check(/^Not online yet$/.test(row("appendix").saved), `a draft only on this computer says it isn't online yet (${row("appendix").saved})`);
+check(/drafts made elsewhere may be missing/.test(drafts.note ?? ""), "an online copy that could not be checked says so, once");
 
-// Find a draft.
-const find = `${sheet} input.find`;
-await type(find, "A");
-await sleep(150);
-check((await evalJs(draftNames)).join(",") === "Main draft,appendix,editors pass,late draft,release 1", `the filter ignores case (${await evalJs(draftNames)})`);
-await type(find, "PASS");
-await sleep(150);
-check((await evalJs(draftNames)).join(",") === "editors pass", `and matches names anywhere (${await evalJs(draftNames)})`);
-await type(find, "zzz");
-await sleep(150);
-check(await evalJs(`document.querySelector('${sheet} .drafts')?.textContent.includes('No drafts match.')`), "a filter that matches nothing says so");
-await type(find, "");
-await sleep(150);
-check((await evalJs(draftNames)).length === 7, "cleared, every draft is listed again");
+/** Open a row's "more" menu and choose an item. */
+const menuAction = async (name, label) => {
+  await click(`#project-settings-panel button[aria-label="More for ${name}"]`);
+  await waitFor(`!!document.querySelector('#project-settings-panel .menu [role="menuitem"]')`, 3000);
+  const items = await evalJs(`[...document.querySelectorAll('#project-settings-panel .menu [role="menuitem"]')].map((b) => b.textContent.trim()).join('|')`);
+  const ok = await click(`#project-settings-panel .menu [role="menuitem"]`, label);
+  return { ok, items };
+};
+const names = () => evalJs(`[...document.querySelectorAll('#project-settings-panel .revisions .rev-list > li .rev-name')].map((e) => e.textContent.trim()).join(',')`);
+const dialogText = () => evalJs(`document.querySelector('form.rev-dialog')?.textContent.replace(/\\s+/g, ' ').trim() ?? ''`);
+const dialogButtons = () => evalJs(`[...document.querySelectorAll('form.rev-dialog .dlg-actions button')].map((b) => b.textContent.trim()).join('|')`);
+const dialogClick = (label) => click("form.rev-dialog .dlg-actions button", label);
 
-// ── 4. Version history: a screen of its own, in place of the sheet ───────────
+// Every revision can be renamed; every one but the open one can be deleted.
+const openMenu = await menuAction("Main draft", "Rename…");
+check(openMenu.items === "Rename…", `the open revision's menu: Rename… only (${openMenu.items})`);
+await dialogClick("Cancel");
+const onlineOnlyMenu = await menuAction("editors pass", "Rename…");
+check(onlineOnlyMenu.items === "Version history|Rename…|Delete…", `another draft's menu: Version history, Rename… and Delete… (${onlineOnlyMenu.items})`);
+await dialogClick("Cancel");
+check(await waitFor(`!document.querySelector('form.rev-dialog')`, 3000), "Cancel closes the dialog");
+
+// ── 7b. Find a revision ──────────────────────────────────────────────────────
+await type('.revisions input[aria-label="Find a draft"]', "A");
+await sleep(100);
+check((await names()) === "appendix,editors pass,late draft,release 1", `the filter ignores case (${await names()})`);
+await type('.revisions input[aria-label="Find a draft"]', "PASS");
+await sleep(100);
+check((await names()) === "editors pass", `matches names anywhere (${await names()})`);
+await screenshot(join(tmpdir(), "online-copy-filter.png"));
+await type('.revisions input[aria-label="Find a draft"]', "zzz");
+await sleep(100);
+check(await evalJs(`document.querySelector('#project-settings-panel .revisions .rev-list')?.textContent.includes('No drafts match.')`), "a filter that matches nothing says so");
+await type('.revisions input[aria-label="Find a draft"]', "");
+await click("#project-settings-panel .revisions .list-foot button", "Show all 6 drafts");
+await sleep(100);
+check((await names()).split(",").length === 6, "Show all lists every other draft");
+
+// ── 7c. Version history: a screen of its own, over Book setup ────────────────
+const openHistory = `[...document.querySelectorAll('#project-settings-panel .rev-actions > button')].find((b) => b.textContent.trim() === 'Version history')`;
+// A notice in the corner can cover the button for a moment, as it would for a person.
 await waitFor(`!document.querySelector('.toast')`);
-await click(`${sheet} .row-btn`, "Version history…");
-check(await waitFor(`!!document.querySelector('.vh .row') && !document.querySelector('${sheet}')`), "Version history… closes the sheet and opens the Version history screen");
-check(await waitFor(`!!document.activeElement?.closest('.vh')`, 3000), "it takes focus");
+check(await mouseClick(openHistory), "Version history, clicked");
+check(await waitFor(`!!document.querySelector('.vh .row')`), "it opens the Version history screen");
+// It opens on the newest version, already showing what it changed: no empty "choose a version" pane.
 check(await waitFor(`!!document.querySelector('.vh .compare-view .cm-editor')`, 15000), "it opens on the newest version with its changed file already compared");
 const vh = await evalJs(`(() => {
   const root = document.querySelector('.vh');
@@ -706,17 +636,19 @@ const vh = await evalJs(`(() => {
     restore: root.querySelector('.restore > button')?.textContent.trim(),
     chips: [...root.querySelectorAll('.files .file')].map((b) => b.textContent.replace(/\\s+/g, ' ').trim()),
     tabs: [...root.querySelectorAll('.tabs [role="tab"]')].map((b) => b.textContent.trim()),
+    bookSetupUnder: !!document.querySelector('#project-settings-panel'),
     inEditorPane: !!document.querySelector('.editor-pane .vh, .editor-pane .row'),
   };
 })()`);
 log(`version history: ${JSON.stringify(vh)}`);
-check(vh.title === "Version history" && !vh.inEditorPane, "it is its own screen, not in the editor");
+check(vh.title === "Version history" && vh.bookSetupUnder && !vh.inEditorPane, "it is its own screen, over Book setup, not in the editor");
 check(vh.selected === 1 && vh.firstSelected && vh.head === "Tightened the opening", `the newest version is selected and named at the top (${vh.head})`);
 check(vh.chips.join("|") === "02-beta.md 1 paragraph", `its changed files are chips (${vh.chips.join(" | ")})`);
 check(vh.restore === "Restore the whole book to this version…", `restoring says what it restores (${vh.restore})`);
 check(vh.tabs.join("|") === "Changes|Pages" && !(await evalJs(`!!document.querySelector('.vh .pages, .vh iframe')`)), `Changes is shown and no pages are rendered (${vh.tabs.join(", ")})`);
 await sleep(400);
 await screenshot(join(tmpdir(), "online-copy-history.png"));
+
 // The versions in the online copy and not here yet: one banner row, opened on request (#484).
 check(await waitFor(`!!document.querySelector('.vh .banner')`), "the versions in the online copy and not on this computer yet are announced");
 const banner = await evalJs(`(() => {
@@ -791,317 +723,367 @@ check(await waitFor(`/saved as a version first/.test(document.querySelector('.vh
 check((await evalJs(`[...document.querySelectorAll('.vh .confirm button')].map((b) => b.textContent.trim()).join('|')`)) === "Cancel|Restore the whole book", "and asks Cancel or Restore the whole book");
 await click(".vh .confirm button", "Cancel");
 
-// Closing gives focus back to the indicator; Escape closes it too.
+// Closing returns to Book setup, where it was opened.
 await click('.vh .vh-icon[aria-label="Close version history"]');
-check(await waitFor(`!document.querySelector('.vh')`) && (await waitFor(focusOnIndicator, 3000)), "× closes Version history, and focus goes back to the indicator");
-await openSheet("quiet");
-await click(`${sheet} .row-btn`, "Version history…");
-check(await waitFor(`!!document.querySelector('.vh .row.selected')`), "opened again, it is on the newest version");
-await press("Escape", "Escape", 27);
-check(await waitFor(`!document.querySelector('.vh')`) && (await waitFor(focusOnIndicator, 3000)), "Escape closes Version history, and focus goes back to the indicator");
+check(await waitFor(`!document.querySelector('.vh') && !!document.querySelector('#project-settings-panel .revisions .rev-list li.rev')`), "closing Version history returns to Drafts");
 
-// ── 5. New draft, asked in the sheet ─────────────────────────────────────────
-await openSheet("quiet");
-const newForm = `${sheet} form[aria-label="New draft"]`;
-await click(`${sheet} .new-draft`);
-check(await waitFor(`!!document.querySelector('${newForm} input')`, 3000), "New draft asks for a name in the sheet");
-check(await waitFor(`document.activeElement === document.querySelector('${newForm} input')`, 3000), "the name field has focus");
+// Escape closes it too.
+check(await mouseClick(openHistory), "Version history, clicked again");
+check(await waitFor(`!!document.querySelector('.vh .row.selected')`), "it opens on the newest version");
 await press("Escape", "Escape", 27);
-check(await waitFor(`!document.querySelector('${newForm}')`, 3000) && (await evalJs(`!!document.querySelector('${sheet}')`)), "Escape closes the question, not the sheet");
-await click(`${sheet} .new-draft`);
-await waitFor(`!!document.querySelector('${newForm} input')`, 3000);
-await type(`${newForm} input`, "Third edition");
+check(await waitFor(`!document.querySelector('.vh') && !!document.querySelector('#project-settings-panel')`), "Escape closes Version history and leaves Book setup open");
+
+// ── 8. New revision (a dialog) ───────────────────────────────────────────────
+await click("#project-settings-panel .others header button", "New draft");
+check(await waitFor(`!!document.querySelector('form.rev-dialog input')`, 3000), "New draft opens a dialog with a name field");
+check(await evalJs(`document.activeElement === document.querySelector('form.rev-dialog input')`), "the name field has focus");
+// Escape cancels the dialog only: Book setup stays open.
+await press("Escape", "Escape", 27);
+check(await waitFor(`!document.querySelector('form.rev-dialog')`, 3000), "Escape cancels the dialog");
+check(await evalJs(`!!document.querySelector('#project-settings-panel .revisions')`), "and leaves Book setup open");
+await click("#project-settings-panel .others header button", "New draft");
+await waitFor(`!!document.querySelector('form.rev-dialog input')`, 3000);
+await type("form.rev-dialog input", "Third edition");
 await sleep(100);
-const newText = await evalJs(`document.querySelector('${newForm}').textContent.replace(/\\s+/g, ' ')`);
-check(!newText.includes("It will be called") && newText.includes("It starts as a copy of Main draft, and you switch to it."), `it says what it does, and nothing about hyphens (${newText})`);
+const newText = await dialogText();
+check(!newText.includes("It will be called"), `the dialog does not talk about hyphens (${newText})`);
+check(newText.includes("It starts as a copy of your book as it is now, and you switch to it."), "and says what it does");
 await screenshot(join(tmpdir(), "online-copy-new.png"));
-await click(`${newForm} button[type="submit"]`);
-check(await waitFor(`${indState} === 'draft' && ${indText} === 'Third edition'`, 15000), `the new draft is open: the indicator is its name (${await evalJs(indText)})`);
-const draftTitle = await evalJs(`document.querySelector('${ind}').title`);
-check(draftTitle === "You are writing in Third edition. Click for drafts.", `its tooltip (${draftTitle})`);
+await dialogClick("Create draft");
+check(await waitFor(`!document.querySelector('form.rev-dialog') && document.querySelector('#project-settings-panel .open-draft h3')?.textContent.trim() === 'Third edition'`), "the new draft is created, open, and listed");
 const created = await evalJs(`window.__revisions.calls.find((c) => c.path === 'create-revision')?.body`);
 check(created?.name === "Third edition", "the typed name went to the host (it normalises it)");
-await press("Escape", "Escape", 27);
-await waitFor(`!document.querySelector('${sheet}')`, 3000);
-await openSheet("draft");
-check(await waitFor(`${sheetTitle} === 'Drafts' && ${draftNames}[0] === 'Third edition' && ${draftNames}[1] === 'Main draft'`), `the draft pill opens the Drafts sheet: the open draft, then the Main draft (${await evalJs(draftNames)})`);
-check(!(await evalJs(`!!document.querySelector('${sheet} input[role="switch"]')`)), "with no switch in it");
-await screenshot(join(tmpdir(), "online-copy-drafts.png"));
+check((await names()).startsWith("Main draft,") && !(await names()).includes("Third edition"), `and the Main draft is now first of the others (${await names()})`);
 
-// ── 6. Rename… (an online draft, and one only online) ────────────────────────
-const askText = (sel) => evalJs(`document.querySelector(${JSON.stringify(sel)})?.textContent.replace(/\\s+/g, ' ').trim() ?? ''`);
-await draftMenu("release 1", "Rename…");
-const renameForm = `${sheet} form.rename`;
-check(await waitFor(`!!document.querySelector('${renameForm} input')`), "Rename… asks in the row");
-await type(`${renameForm} input`, "first edition");
+// ── 9. Rename… (an online revision, and one only online) ─────────────────────
+await menuAction("Main draft", "Rename…");
+await type("form.rev-dialog input", "first edition");
 await sleep(100);
-check((await askText(renameForm)).includes("This also renames it in the online copy. Anyone else working on it keeps the old name until they switch to the new one."), "an online rename says it renames online too");
+check((await dialogText()).includes('This also renames it in the online copy. Anyone else working on "Main draft" keeps the old name until they switch to the new one.'), "an online rename says it renames online too");
 await screenshot(join(tmpdir(), "online-copy-rename.png"));
-await click(`${renameForm} button[type="submit"]`);
-check(await waitFor(`!document.querySelector('${renameForm}') && ${draftNames}.includes('first edition')`), "the draft is renamed");
-await draftMenu("editors pass", "Rename…");
-await waitFor(`!!document.querySelector('${renameForm} input')`);
-await type(`${renameForm} input`, "editors final");
+await dialogClick("Rename");
+check(await waitFor(`!document.querySelector('form.rev-dialog') && [...document.querySelectorAll('#project-settings-panel .rev-name')].some((e) => e.textContent.trim() === 'first edition')`), "the draft is renamed");
+await menuAction("editors pass", "Rename…");
+await type("form.rev-dialog input", "editors final");
 await sleep(100);
-check((await askText(renameForm)).includes("It is renamed in the online copy."), "an online-only rename says where it happens");
-await click(`${renameForm} button[type="submit"]`);
-check(await waitFor(`${draftNames}.includes('editors final')`), "the online-only draft is renamed");
+check((await dialogText()).includes("It is renamed in the online copy. It isn't on this computer."), "an online-only rename says where it happens");
+await dialogClick("Rename");
+check(await waitFor(`[...document.querySelectorAll('#project-settings-panel .rev-name')].some((e) => e.textContent.trim() === 'editors final')`), "the online-only draft is renamed");
 check(await evalJs(`window.__revisions.calls.some((c) => c.path === 'rename-revision' && c.body.from === 'editors-pass' && c.body.to === 'editors final')`), "the host was asked to rename it");
 
-// ── 7. Delete… (one question in the row, one confirmation) ───────────────────
-const deleteAsk = (name) => `${sheet} [role="group"][aria-label="Delete ${name}"]`;
-const askButtons = (name) => evalJs(`[...document.querySelectorAll('${deleteAsk(name)} button')].map((b) => b.textContent.trim()).join('|')`);
-const askReady = (name) => waitFor(`(() => { const b = [...document.querySelectorAll('${deleteAsk(name)} button')]; return b.length > 1 && b.every((x) => !x.disabled); })()`);
-const askClick = (name, label) => click(`${deleteAsk(name)} button`, label);
-const gone = (name) => waitFor(`!document.querySelector('${deleteAsk(name)}') && !${draftNames}.includes(${JSON.stringify(name)})`);
+// ── 10. Delete… (one dialog, one confirmation) ───────────────────────────────
+const deletable = `[...document.querySelectorAll('form.rev-dialog .dlg-actions button:not(.dlg-ghost)')].every((b) => !b.disabled)`;
+const gone = (name) => waitFor(`!document.querySelector('form.rev-dialog') && ![...document.querySelectorAll('#project-settings-panel .rev-name')].some((e) => e.textContent.trim() === ${JSON.stringify(name)})`);
 const deleteCalls = (name) => evalJs(`JSON.stringify(window.__revisions.calls.filter((c) => c.path === 'delete-revision' && c.body.name === ${JSON.stringify(name)}).map((c) => ({ everywhere: !!c.body.everywhere, discard: !!c.body.discard })))`);
 
-await draftMenu("first edition", "Delete…");
-check(await askReady("first edition"), "Delete… asks once, in the row");
-check((await askButtons("first edition")) === "Cancel|Delete on this computer only|Delete everywhere", `an online draft offers this computer only, or everywhere (${await askButtons("first edition")})`);
-check((await askText(deleteAsk("first edition"))).includes("Every version in it is also in another draft, so none is lost."), "and says nothing is lost");
-check(await evalJs(`!document.querySelector('[aria-modal="true"]')`), "never in a dialog");
-await askClick("first edition", "Delete everywhere");
-check(await gone("first edition"), "deleted everywhere");
-check((await deleteCalls("first-edition")) === '[{"everywhere":true,"discard":false}]', `the host was asked once, to delete it everywhere (${await deleteCalls("first-edition")})`);
+await menuAction("release 1", "Delete…");
+check(await waitFor(deletable), "Delete… opens one dialog");
+check((await dialogButtons()) === "Cancel|Delete on this computer only|Delete everywhere", `an online revision offers this computer only, or everywhere (${await dialogButtons()})`);
+check((await dialogText()).includes("Every version in it is also in another draft, so none is lost."), "and says nothing is lost");
+await dialogClick("Delete everywhere");
+check(await gone("release 1"), "deleted everywhere");
+check((await deleteCalls("release-1")) === '[{"everywhere":true,"discard":false}]', `the host was asked once, to delete it everywhere (${await deleteCalls("release-1")})`);
 
-await draftMenu("second edition", "Delete…");
-check(await waitFor(`/2 versions aren't in any other draft\\. Deleting it loses them for good/.test(document.querySelector('${deleteAsk("second edition")} .warn')?.textContent.replace(/\\s+/g, ' ') ?? '')`), "a draft holding versions found nowhere else says so in the one question, naming how many");
+await menuAction("second edition", "Delete…");
+check(await waitFor(`/2 versions aren't in any other draft\\. Deleting it loses them for good/.test(document.querySelector('form.rev-dialog .warn')?.textContent.replace(/\\s+/g, ' ') ?? '')`), "a revision holding versions found nowhere else says so in the one dialog, naming how many");
 await screenshot(join(tmpdir(), "online-copy-delete.png"));
-await askReady("second edition");
-await askClick("second edition", "Delete");
+await dialogClick("Delete");
 check(await gone("second edition"), "and one click on Delete deletes it");
 check((await deleteCalls("second-edition")) === '[{"everywhere":false,"discard":true}]', `with one call, which says the loss was agreed to (${await deleteCalls("second-edition")})`);
 
-await draftMenu("late draft", "Delete…");
-check(await askReady("late draft") && (await askText(deleteAsk("late draft"))).includes("It is only in the online copy.") && (await askButtons("late draft")) === "Cancel|Delete", "an online-only draft says where it is, with one Delete");
-await askClick("late draft", "Delete");
-check(await gone("late draft"), "the online-only draft is gone");
+await menuAction("late draft", "Delete…");
+check(await waitFor(deletable) && (await dialogText()).includes("It is only in the online copy.") && (await dialogButtons()) === "Cancel|Delete", "an online-only revision says where it is, with one Delete");
+await screenshot(join(tmpdir(), "online-copy-delete-online.png"));
+await dialogClick("Delete");
+check(await gone("late draft"), "the online-only revision is gone");
 check((await deleteCalls("late-draft")) === '[{"everywhere":true,"discard":false}]', "the host was asked to delete it from the online copy");
 
-await draftMenu("side project", "Delete…");
-check(await waitFor(`/3 versions/.test(document.querySelector('${deleteAsk("side project")} .warn')?.textContent ?? '')`), "an online-only draft holding versions found nowhere else says so too");
-await askReady("side project");
-await askClick("side project", "Delete");
+await menuAction("side project", "Delete…");
+check(await waitFor(`/3 versions/.test(document.querySelector('form.rev-dialog .warn')?.textContent ?? '')`), "an online-only revision holding versions found nowhere else says so too");
+await dialogClick("Delete");
 check(await gone("side project"), "and is deleted in one step");
-check(await evalJs(`${draftNames}.length === 4 && !document.querySelector('${sheet} input.find')`), "five drafts or fewer: no Find");
 
-// ── 8. Switch ────────────────────────────────────────────────────────────────
-await click(`${sheet} button[aria-label="Switch to editors final"]`);
-check(await waitFor(`${indText} === 'editors final' && ${draftNames}[0] === 'editors final'`, 15000), "Switch opens an online-only draft, and the indicator follows");
-await click(`${sheet} button[aria-label="Switch to Main draft"]`);
-check(await waitFor(`${indState} === 'quiet' && ${indText} === ''`, 15000), "back on the Main draft, the indicator is the quiet cloud again");
-await escapeSheet("drafts");
+// Down to three others: no filter, no Show all.
+check(await evalJs(`document.querySelectorAll('#project-settings-panel .revisions .rev-list > li.rev').length === 3 && !document.querySelector('#project-settings-panel .revisions input[aria-label="Find a draft"]') && !document.querySelector('#project-settings-panel .revisions .list-foot')`), "five others or fewer: no filter and no Show all");
 
-// ── 9. sending by hand: the switch in the Quiet sheet, then the quiet cloud's tooltip ─
-await openSheet("quiet");
-await click(`${sheet} .sheet-body input[role="switch"]`);
-check(await saved((s) => s.versionHistory.autoSync, false), "turning the switch off in the Quiet sheet saves it");
-await escapeSheet("quiet");
-await evalJs(`window.dispatchEvent(new Event('focus')); true`);
-const quietTitle = `document.querySelector('${ind}').title`;
-// Two drafts were never sent: the cloud does not say "Everything is sent".
-check(await waitFor(`/^This draft is sent\\. appendix and Third edition are only on this computer\\. Ada changed Beta Chapter (at|on) /.test(${quietTitle})`, 15000), `checked, nothing waiting: the cloud's tooltip says this draft is sent, which drafts are only here, and who changed what last (${await evalJs(quietTitle)})`);
-check(await evalJs(`document.querySelector('${ind}').getAttribute('aria-label') === ${quietTitle}`), "the same words for a screen reader");
-await screenshot(join(tmpdir(), "online-copy-bar-quiet.png"));
-await openSheet("quiet");
-check(/^Online at github\.com\/ada\/harbor-lights\. Ada changed Beta Chapter/.test((await evalJs(`document.querySelector('${sheet} .note')?.textContent.trim()`)) ?? ""), "the Quiet sheet says it too, under where the online copy is");
-check(await evalJs(`document.querySelector('${sheet} .sheet-body input[role="switch"]').checked === false`), "and the switch shows sending by hand");
-await escapeSheet("quiet");
+// ── 11. Switch ───────────────────────────────────────────────────────────────
+await click('#project-settings-panel button[aria-label="Switch to editors final"]');
+check(await waitFor(`document.querySelector('#project-settings-panel .open-draft h3')?.textContent.trim() === 'editors final'`), "Switch opens an online-only revision");
 
-// ── 10. two places both changed: "2 to choose", and the Choose sheet ─────────
-await evalJs(`window.__review = { files: Object.values(window.__files) }; window.__sync.updatesOnline = true; window.dispatchEvent(new Event('focus')); true`);
-check(await waitFor(`${indState} === 'choose' && ${indText} === '2 to choose'`, 15000), `a file changed in the same two places on both sides: "2 to choose" (${await evalJs(indText)})`);
-const chooseTitle = await evalJs(`document.querySelector('${ind}').title`);
-check(chooseTitle === "You and Grace changed the same words. Click to choose what to keep.", `its tooltip names who, by first name (${chooseTitle})`);
-await sleep(1500);
-check(!(await evalJs(`!!(${prompt})`)), "no notice says what the indicator says (no new-changes toast)");
-await openSheet("choose");
-const places = `[...document.querySelectorAll('${sheet} .choose fieldset.place')]`;
-const answers = () => evalJs(`${places}.map((f) => [...f.querySelectorAll('input[type="radio"]')].map((r) => (r.checked ? 'x' : '-')).join('')).join('|')`);
-check(await waitFor(`${places}.length === 2 && ${places}.every((f) => f.querySelectorAll('.row').length === 2)`), "both places are in the sheet, each with its two sides");
-const choose = await evalJs(`(() => {
-  const s = document.querySelector('${sheet}');
-  return {
-    title: s.querySelector('h2').textContent.trim(), note: s.querySelector('.note')?.textContent.trim(),
-    first: [...s.querySelectorAll('fieldset.place')][0].innerText.replace(/\\s+/g, ' ').trim(),
-    left: s.querySelector('.foot-note')?.textContent.trim(),
-    primary: s.querySelector('.sheet-foot .app-btn-primary')?.textContent.trim(), disabled: s.querySelector('.sheet-foot .app-btn-primary')?.disabled,
+// ── 12. once sending can work: the fixes, and what to do with each change ────
+const closeDialog = () => evalJs(`document.querySelector('[role="dialog"]')?.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })); true`);
+await closeDialog();
+check(await waitFor(`!document.querySelector('#project-settings-panel')`), "Book setup closed");
+await evalJs(`window.__diagnoseReady = true; true`);
+// The passes and the update check, stubbed in the page: each /api/remote/sync call is
+// kept (its body says whether it may send) and waits for release(), which answers as
+// the lib does (a push: false pass is always "up-to-date").
+await evalJs(`(() => {
+  const real = window.fetch.bind(window);
+  const json = (v) => new Response(JSON.stringify(v), { status: 200, headers: { "content-type": "application/json" } });
+  window.__sync = { calls: [], putBack: [], release: null, updatesOnline: false, diagnosed: 0 };
+  // What is waiting: an edit here, a file Grace changed too (two passages the same), and a picture she added.
+  const minutesAgo = (n) => Date.now() - n * 60000;
+  const changed = (n) => ({ kind: "changed", hint: \`\${n} paragraph\${n === 1 ? "" : "s"} changed\` });
+  window.__files = {
+    alpha: { path: "01-alpha.md", text: true, mine: changed(1), ids: { mine: "a".repeat(40), theirs: "b".repeat(40) } },
+    gamma: { path: "03-gamma.md", text: true, clash: 2, mine: changed(2), theirs: { ...changed(2), author: "Grace", at: minutesAgo(5), message: "Wrote the gamma ending" }, ids: { mine: "c".repeat(40), theirs: "d".repeat(40) } },
+    plate: { path: "art/plate-1.png", text: false, theirs: { kind: "added", hint: "added", author: "Grace", at: minutesAgo(20), message: "Automatic version" }, ids: { mine: null, theirs: "e".repeat(40) } },
   };
+  window.__review = { files: Object.values(window.__files) };
+  window.fetch = (input, init) => {
+    const path = new URL(typeof input === "string" ? input : input.url, location.href).pathname;
+    if (path === "/api/remote/diagnose-project") window.__sync.diagnosed++;
+    if (path === "/api/remote/check-updates") return Promise.resolve(json({ available: window.__sync.updatesOnline }));
+    // What differs from the online copy, by file; one file as both sides have it; and putting files back.
+    if (path === "/api/vcs/review-online") return Promise.resolve(json(window.__review));
+    if (path === "/api/vcs/review-file") {
+      const take = (yours, online) => "<<<<<<< your version\\n" + yours + "\\n=======\\n" + online + "\\n>>>>>>> online version\\n";
+      return Promise.resolve(json({ binary: false, mine: "Mine.\\n", theirs: "Theirs.\\n", combined: "# Gamma\\n\\n" + take("The storm broke early.", "The storm broke late.") + "\\nBetween them.\\n\\n" + take("She stayed.", "She left.") }));
+    }
+    if (path === "/api/vcs/put-files-back") {
+      const body = JSON.parse(init.body);
+      window.__sync.putBack.push(body);
+      const alpha = window.__files.alpha;
+      window.__review = { files: body.from ? [...window.__review.files, alpha] : window.__review.files.filter((f) => !body.files.includes(f.path)) };
+      return Promise.resolve(json({ before: "f".repeat(40) }));
+    }
+    if (path === "/api/remote/sync") {
+      const body = JSON.parse(init.body);
+      window.__sync.calls.push(body);
+      const outcome = body.push === false ? { status: "up-to-date", message: "" } : { status: "synced", message: "", mergedRemoteChanges: false };
+      return new Promise((resolve) => { window.__sync.release = () => resolve(json(outcome)); });
+    }
+    return real(input, init);
+  };
+  return true;
 })()`);
-log(`choose sheet: ${JSON.stringify(choose)}`);
-check(choose.title === "You and Grace both changed Gamma Chapter" && choose.note === "Grace gets what you keep when you send.", `it says who changed what, and who gets the answer (${choose.title} / ${choose.note})`);
-check(choose.first.includes("You The storm broke early. Grace The storm broke late."), `each side as prose, named (${choose.first})`);
-check(choose.left === "2 left" && choose.disabled && choose.primary === "Apply 2 choices", `nothing applies before each has an answer; the button says what it will apply (${choose.left}, ${choose.primary})`);
-check((await answers()) === "--|--", "no side is picked for the author");
-await screenshot(join(tmpdir(), "online-copy-choose.png"));
-await evalJs(`${places}[0].querySelectorAll('input[type="radio"]')[1].click(); true`);
-check(await waitFor(`document.querySelector('${sheet} .foot-note')?.textContent.trim() === '1 left'`), `one answered: "1 left" (${await answers()})`);
-check(await evalJs(`!!${places}[0].querySelector('.row.chosen .edit[aria-label="Edit"]')`), "the side kept can be edited (the pencil)");
-// Closed and opened again, the answer is still there.
-await escapeSheet("choose");
-await openSheet("choose");
-check(await waitFor(`${places}.length === 2`) && (await answers()) === "-x|--", `the choice made is kept across closing the sheet (${await answers()})`);
-check(await evalJs(`document.querySelector('${sheet} .foot-note')?.textContent.trim() === '1 left'`), "and so is what is left");
-await evalJs(`${places}[1].querySelectorAll('input[type="radio"]')[0].click(); true`);
-check(await waitFor(`(() => { const b = document.querySelector('${sheet} .sheet-foot .app-btn-primary'); return !b.disabled && b.textContent.trim() === 'Apply 2 choices'; })()`), "all answered, Apply 2 choices");
-const passesBefore = await evalJs(`window.__sync.calls.length`);
-await click(`${sheet} .sheet-foot .app-btn-primary`);
-check(await waitFor(`window.__sync.calls.length === ${passesBefore + 1}`), "Apply runs one pass");
-const applied = await evalJs(`window.__sync.calls.at(-1)`);
-check(applied.push === false && JSON.stringify(applied.choices.map((c) => [c.path, c.use])) === '[["03-gamma.md",["online","mine"]]]', `sending by hand, it is Get latest (push: false) with what the author chose (${JSON.stringify(applied)})`);
-check(await waitFor(`document.querySelector('${sheet} .sheet-foot .app-btn-primary')?.textContent.trim() === 'Applying…'`), "Apply reads Applying… while it runs");
-// Grace's changes are in; this computer's change and her picture wait.
-await evalJs(`window.__review = { files: [window.__files.alpha, window.__files.plate] }; window.__sync.updatesOnline = false; window.__sync.release(); true`);
-check(await waitFor(`!document.querySelector('${sheet}')`, 10000), "nothing left to choose: the sheet closes");
-
-// ── 11. "1 not sent": the By-hand sheet ──────────────────────────────────────
-check(await waitFor(`${indState} === 'by-hand' && ${indText} === '1 not sent'`, 10000), `what is left to send: "1 not sent" (${await evalJs(indText)})`);
-check((await evalJs(`document.querySelector('${ind}').title`)) === "1 not sent. Click to send or get changes.", "its tooltip says a click sends or gets");
-await openSheet("by-hand");
-const groupsText = `[...document.querySelectorAll('${sheet} .review-files section')].map((g) => g.querySelector('h4').textContent.trim() + ': ' + [...g.querySelectorAll('.file .name')].map((n) => n.textContent.trim()).join(', ')).join(' | ')`;
-check(await waitFor(`${groupsText} === 'Coming in from Grace Ito: plate-1 | Going online: Alpha Chapter'`), `it lists what comes in and what goes, by name (${await evalJs(groupsText)})`);
-check((await evalJs(sheetTitle)) === "Changes to send and get" && (await footButtons()) === "Get only|Send and get", `Get only and Send and get (${await evalJs(sheetTitle)}: ${await footButtons()})`);
-await screenshot(join(tmpdir(), "online-copy-by-hand.png"));
-// A name opens the chapter: who changed it, and Undo, which asks first.
-await click(`${sheet} .file[data-path="01-alpha.md"]`);
-check(await waitFor(`${sheetTitle} === 'Alpha Chapter' && document.querySelector('${sheet} .head .in')?.textContent.trim() === 'You changed 1 paragraph'`), "a name opens the chapter, with who changed it");
-check(await evalJs(`!!document.querySelector('${sheet} .sheet-head button[aria-label="All changes"]')`), "and the way back to all changes");
-await click(`${sheet} .head .act button`, "Undo");
-check(await waitFor(`/Your changes will be lost/.test(document.querySelector('${sheet} .head.ask')?.textContent ?? '')`), "Undo asks first, saying what is lost");
-await click(`${sheet} .head.ask button`, "Cancel");
-check(await waitFor(`!document.querySelector('${sheet} .head.ask')`) && (await evalJs(`window.__sync.putBack.length === 0`)), "Cancel undoes nothing");
-await click(`${sheet} .head .act button`, "Undo");
-await waitFor(`!!document.querySelector('${sheet} .head.ask')`);
-await click(`${sheet} .head.ask button`, "Undo changes");
-check(await waitFor(`window.__sync.putBack.length === 1`) && (await evalJs(`JSON.stringify(window.__sync.putBack[0].files) === '["01-alpha.md"]'`)), "Undo changes puts only that chapter back");
-check(await waitFor(`${groupsText} === 'Coming in from Grace Ito: plate-1' && /^Undid your changes to Alpha Chapter/.test(document.querySelector('${sheet} .said')?.textContent.trim() ?? '')`), `it leaves the list, and the sheet says what it did (${await evalJs(groupsText)})`);
-// Leave out the picture, then get only: what was chosen goes with the pass.
-await click(`${sheet} input.take[aria-label="Take plate-1"]`);
-check(await waitFor(`!document.querySelector('${sheet} input.take').checked && /What you leave out is undone online too/.test(document.querySelector('${sheet} .review-files')?.textContent ?? '')`), "an incoming change can be left out, and the sheet says what that means");
-await footClick("Get only");
-check(await waitFor(`window.__sync.calls.length === ${passesBefore + 2}`), "Get only runs one pass");
-check(await waitFor(`document.querySelector('${sheet} .sheet-foot .foot-actions button')?.textContent.trim() === 'Getting…'`), `Get only reads Getting… while it runs (${await footButtons()})`);
-const gotOnly = await evalJs(`window.__sync.calls.at(-1)`);
-check(gotOnly.push === false && JSON.stringify(gotOnly.choices.map((c) => [c.path, c.use])) === '[["art/plate-1.png","mine"]]', `it sends nothing (push: false), and leaves the picture out (${JSON.stringify(gotOnly.choices)})`);
-// The author writes on: one chapter to send.
-await evalJs(`window.__review = { files: [window.__files.alpha] }; window.__sync.release(); true`);
-check(await waitFor(`${groupsText} === 'Going online: Alpha Chapter' && ${sheetTitle} === '1 not sent'`, 10000), `then only what goes is listed (${await evalJs(groupsText)})`);
-check((await footButtons()) === "Get only|Send and get", `the buttons stay put with nothing to get: Get only and Send and get (${await footButtons()})`);
-
-// ── 12. a send that fails: the Problem sheet takes the By-hand sheet's place ─
-await evalJs(`window.__sync.fail = "The online copy refused the changes."; true`);
-await footClick("Send and get");
-check(await waitFor(`window.__sync.calls.length === ${passesBefore + 3} && window.__sync.calls.at(-1).push === undefined`), "Send and get runs one full pass");
-check(await waitFor(`document.querySelector('${sheet} .sheet-foot .foot-actions .app-btn-primary')?.textContent.trim() === 'Sending…'`), "it reads Sending… while it runs");
-await evalJs(`window.__sync.release(); true`);
-check(await waitFor(`${indState} === 'problem' && ${indText} === "Can't send"`, 10000), `the indicator says it can't send (${await evalJs(indText)})`);
-check(await waitFor(`${sheetTitle} === "Can't send to the online copy"`, 5000), `the open sheet becomes the Problem sheet (${await evalJs(sheetTitle)})`);
-await sleep(800);
-check(!(await evalJs(`[...document.querySelectorAll('.toast')].some((t) => /refused|Couldn't finish sending/.test(t.textContent))`)), "and no notice repeats what the sheet says");
-const waitingLine = `document.querySelector('${sheet} .waiting')?.textContent.replace(/\\s+/g, ' ').trim()`;
-check(await waitFor(`${waitingLine} === 'Waiting to go: Alpha Chapter'`), `it names what is waiting to go, on one line (${await evalJs(waitingLine)})`);
+await openTabFromBar();
+// Automatic sending is on (the default). A file changed in the same place comes first: one
+// question at a time. Then the answer says what is waiting, by file, with Get latest and send
+// and, for getting alone, a quiet Get latest beside it (#485).
+const statusActions = `[...document.querySelectorAll('#project-settings-panel .status-action button')]`;
+const cardButtons = () => evalJs(`${statusActions}.map((b) => b.textContent.trim() + (b.disabled ? ' (disabled)' : '')).join('|')`);
+const cardTitle = () => evalJs(`document.querySelector('#project-settings-panel h3')?.textContent.trim()`);
+const side = (i) => `document.querySelectorAll('#project-settings-panel .one .side')[${i}]`;
+const nth = `document.querySelector('#project-settings-panel .one .nth')?.textContent.trim()`;
+const keepThis = (which) => click(`#project-settings-panel .one button[aria-label="Keep this one: ${which}"]`);
+check(await waitFor(`${nth} === '1 of 2' && !!${side(0)}?.querySelector('.text')?.textContent.trim()`), `a file changed in the same place on both sides: the tab asks about the first of two passages (${await evalJs(nth)})`);
+check(await evalJs(`${side(1)}.querySelector('.who').textContent.includes('Grace') && !document.querySelector('#project-settings-panel .group, #project-settings-panel .status, #project-settings-panel .fixes')`), "with who changed it online, and nothing else on the page");
+await screenshot(join(tmpdir(), "online-copy-ask.png"));
+await keepThis("On this computer");
+check(await waitFor(`${nth} === '2 of 2'`), "an answer goes on to the next passage");
+await click("#project-settings-panel .one .top .link", "All changes");
+check(await waitFor(`document.querySelector('#project-settings-panel h3')?.textContent.trim() === "Choose what to keep in 1 file"`), `put off, the list says a file waits for a choice (${await cardTitle()})`);
+check((await cardButtons()) === "Choose", `and until then there is nothing to get or send (${await cardButtons()})`);
+const fixes = `[...document.querySelectorAll('#project-settings-panel .fixes button')].map((b) => b.textContent.trim()).join('|')`;
+check(await waitFor(`${fixes} === 'Check the connection|Sign in again|Repair…|Start over…'`), `the fixes are in plain view once sending can work (${await evalJs(fixes)})`);
+await click("#project-settings-panel .fixes button", "Repair…");
+check(await waitFor(`document.querySelector('#fix-title')?.textContent.trim() === 'Repair the online copy?'`), "Repair… says what it will do before it does it");
+await sleep(200);
 await screenshot(join(tmpdir(), "online-copy-failing.png"));
-const fixes = await otherFixes();
-check(fixes === "Check the connection|Sign in again|Repair…|Start over…", `Other fixes…, once sending can work (${fixes})`);
-check((await footButtons()).endsWith("Try again"), `and Try again (${await footButtons()})`);
-// Try again, clicked the way a person does: the button disables itself and focus drops to <body>.
-const tryAgain = `[...document.querySelectorAll('${sheet} .sheet-foot .foot-actions button')].find((b) => /Try again|Sending…/.test(b.textContent))`;
-check(await mouseClick(tryAgain), "Try again, clicked");
-check(await waitFor(`!!(${tryAgain})?.disabled`), "it is disabled while it sends");
-await evalJs(`window.__sync.release(); true`);
-check(await waitFor(`/couldn't|refused|Still/i.test(document.querySelector('${sheet} .said[role="alert"]')?.textContent ?? '') && ${sheetTitle} === "Can't send to the online copy"`, 10000), `a failed Try again keeps the sheet, and says why (${await evalJs(`document.querySelector('${sheet} .said')?.textContent.trim()`)})`);
-const focusAfter = await evalJs(`document.activeElement === document.body ? "body" : document.activeElement?.closest('${sheet}') ? "in the sheet" : String(document.activeElement?.tagName)`);
-log(`focus after Try again: ${focusAfter}`);
-await press("Escape", "Escape", 27);
-check(await waitFor(`!document.querySelector('${sheet}')`, 3000), `Escape after Try again still closes the sheet (focus was ${focusAfter})`);
-// It works now.
-await evalJs(`window.__sync.fail = null; window.__review = { files: [] }; true`);
-await openSheet("problem");
-const passesNow = await evalJs(`window.__sync.calls.length`);
-await mouseClick(tryAgain);
-check(await waitFor(`window.__sync.calls.length === ${passesNow + 1}`), "Try again, once more, runs one pass");
-await evalJs(`window.__sync.release(); true`);
-check(await waitFor(`${indState} === 'quiet' && ${sheetTitle} === 'This draft is sent'`, 10000), `once it works, the Quiet sheet takes the Problem sheet's place (${await evalJs(sheetTitle)})`);
-await escapeSheet("quiet");
+await click(".fix-dialog button", "Cancel");
+check(await waitFor(`!document.querySelector('#fix-title') && !!document.querySelector('#project-settings-panel')`), "Cancel leaves everything as it was");
+await click("#project-settings-panel .status-action button", "Choose");
+check(await waitFor(`${nth} === '2 of 2'`), "Choose asks what is left");
+await keepThis("Online");
+check(await waitFor(`document.querySelector('#project-settings-panel h3')?.textContent.trim() === "New changes here and online"`), `all answered, the answer is what is waiting (${await cardTitle()})`);
+check((await cardButtons()) === "Get latest|Get latest and send", `and both ways to go on are there (${await cardButtons()})`);
+check(await evalJs(`!!document.querySelector('#project-settings-panel label.setting input[role="switch"]:checked')`), "the Send changes automatically switch is on");
+const files = await evalJs(`[...document.querySelectorAll('#project-settings-panel .group')].map((g) => g.querySelector('h4').textContent.trim() + ': ' + [...g.querySelectorAll('.file')].map((r) => r.innerText.replace(/\\s+/g, ' ').trim()).join(', ')).join(' | ')`);
+check(files === "Changed in both places: Gamma Chapter Keeping some of each | Your changes: Alpha Chapter | New online: plate-1.png new", `three groups of names (${files})`);
+await screenshot(join(tmpdir(), "online-copy-tab-auto.png"));
 
-// ── 13. another draft (#524): the Main draft has work this draft lacks ───────
-await openSheet("quiet");
-await click(`${sheet} button[aria-label="Switch to appendix"]`);
-check(await waitFor(`${indText} === 'appendix'`, 15000), "on another draft, the indicator is its name");
-await escapeSheet("drafts");
-await evalJs(`window.__online.mainDraft = { count: 4 }; window.__sync.mainDraftMoved = true; window.dispatchEvent(new Event('focus')); true`);
-const mainNotice = `[...document.querySelectorAll('.toast')].find((t) => t.querySelector('.toast-message')?.textContent.trim() === "The Main draft has 4 changes this draft doesn't have yet.")`;
-check(await waitFor(`!!(${mainNotice})`, 15000), "the next online check says the Main draft has 4 changes this draft doesn't have yet");
+// A name opens the file: who changed it, and the text with its changes marked.
+await click("#project-settings-panel .group:nth-of-type(3) .file");
+check(await waitFor(`document.querySelector('#project-settings-panel .one h3')?.textContent.trim() === 'Alpha Chapter' && document.querySelector('#project-settings-panel .one .head .in')?.textContent.trim() === 'You changed 1 paragraph'`), "a name opens the file, with who changed it");
+await click("#project-settings-panel .one .top .link", "All changes");
+
+// Undo the author's own change to one file, and bring it back.
+await waitFor(`!document.querySelector('.toast')`);
+await click('#project-settings-panel button[aria-label="Undo your changes to Alpha Chapter"]');
+check(await waitFor(`[...document.querySelectorAll('#project-settings-panel .group h4')].map((h) => h.textContent.trim()).join('|') === 'Changed in both places|New online'`), "Undo puts the file back, and it leaves the list");
+check(await evalJs(`JSON.stringify(window.__sync.putBack) === JSON.stringify([{ projectDir: window.__sync.putBack[0].projectDir, files: ['01-alpha.md'] }])`), "only that file was put back");
+await click("#project-settings-panel .status button", "Bring them back");
+check(await waitFor(`!!document.querySelector('#project-settings-panel button[aria-label="Undo your changes to Alpha Chapter"]')`), "Bring them back returns it");
+check(await evalJs(`window.__sync.putBack[1]?.from === 'f'.repeat(40)`), "from the version the undo saved");
+
+// Leave out an online change, then get the rest: what was chosen goes with the pass.
+await click('#project-settings-panel button[aria-label="Leave out plate-1.png"]');
+check(await waitFor(`!!document.querySelector('#project-settings-panel button[aria-label="Take plate-1.png"]')`), "an online change can be left out, and taken after all");
+await click("#project-settings-panel .status-action button", "Get latest");
+check(await waitFor(`${statusActions}.map((b) => b.textContent.trim() + (b.disabled ? '*' : '')).join('|') === 'Getting the latest…*|Get latest and send*'`), `Get latest reads Getting the latest… while it runs (${await cardButtons()})`);
+check(await evalJs(`window.__sync.calls.length === 1 && window.__sync.calls[0].push === false`), "Get latest asked for the pass that sends nothing (push: false)");
+check(await evalJs(`JSON.stringify(window.__sync.calls[0].choices.map((c) => [c.path, c.use])) === '[["03-gamma.md",["mine","online"]],["art/plate-1.png","mine"]]'`), `with what the author chose (${JSON.stringify(await evalJs(`window.__sync.calls[0].choices`))})`);
+// Grace's changes are in now; this computer's are still to send.
+await evalJs(`window.__review = { files: [window.__files.alpha] }; window.__sync.release(); true`);
+check(await waitFor(`${statusActions}.map((b) => b.textContent.trim()).join('|') === 'Send now'`), `with nothing left to get, Send now is the one button (${await cardButtons()})`);
+check(await waitFor(`document.querySelector('#project-settings-panel h3')?.textContent.trim() === "Your latest changes aren't online yet"`), `the answer is what is left to send (${await cardTitle()})`);
+await click("#project-settings-panel .status-action button", "Send now");
+check(await waitFor(`${statusActions}.map((b) => b.textContent.trim() + (b.disabled ? '*' : '')).join('|') === 'Sending…*'`), "Send now reads Sending… while it runs");
+check(await evalJs(`window.__sync.calls.length === 2 && window.__sync.calls[1].push === undefined`), "Send now ran one full pass, with automatic sending on");
+// The pass sends everything: the open draft is online and nothing is waiting.
+await evalJs(`window.__revisions.revisions.forEach((r) => { if (r.current) { r.where = 'online'; r.notBackedUp = false; } }); window.__review = { files: [] }; window.__sync.release(); true`);
+check(await waitFor(`document.querySelector('#project-settings-panel h3')?.textContent.trim() === 'Your book is safe online' && !document.querySelector('#project-settings-panel .group')`), `it then says the book is safe online, and the list goes (${await cardTitle()})`);
+check((await cardButtons()) === "", `safe online, there is nothing to send and no button (${await cardButtons()})`);
+check(await evalJs(`!!document.querySelector('#project-settings-panel label.setting input[role="switch"]')`), "the Send changes automatically switch stays");
+await screenshot(join(tmpdir(), "online-copy-tab-safe.png"));
+
+// Another draft (#524): the online check says the Main draft has work this draft lacks;
+// Bring in… shows it file by file on the Drafts tab, and brings nothing in by itself.
+const fromMainCard = `document.querySelector('#project-settings-panel .line')`;
+check(await evalJs(`!${fromMainCard}`), "with nothing new on the Main draft, there is no Main draft line");
+await evalJs(`window.__review = { files: [], mainDraft: { count: 4, authors: ["Hern"], latestAt: Date.now() - 86400000 } }; true`);
+// Safe online there is no Send now to run a pass, so the author comes back to the tab: it checks again.
+await closeDialog();
+check(await waitFor(`!document.querySelector('#project-settings-panel')`), "Book setup closed");
+await openTabFromBar();
+check(await waitFor(`${fromMainCard}?.querySelector('span')?.textContent.trim() === "The Main draft has 4 changes by Hern this draft doesn't have yet."`), "the next online check says the Main draft has 4 changes this draft doesn't have yet, and who made them");
 await screenshot(join(tmpdir(), "online-copy-from-main.png"));
-const passesBeforeMain = await evalJs(`window.__sync.calls.length`);
-await evalJs(`(${mainNotice}).querySelector('.toast-action')?.click(); true`);
-check(await waitFor(`/^Bring into appendix$/.test(${sheetTitle} ?? '')`), `Bring in… opens bringing it in, in the sheet (${await evalJs(sheetTitle)})`);
-check((await evalJs(`window.__sync.calls.length`)) === passesBeforeMain, "and nothing ran");
+const passesBefore = await evalJs(`window.__sync.calls.length`);
+await click("#project-settings-panel .line button", "Bring in…");
+check(await waitFor(`document.querySelector('#project-settings-tab-drafts')?.getAttribute('aria-selected') === 'true' && !!document.querySelector('#draft-review-title')`), "Bring in… opens what the Main draft has, on the Drafts tab");
+check((await evalJs(`window.__sync.calls.length`)) === passesBefore, "and nothing ran");
+await evalJs(`window.__review = { files: [] }; true`);
+
+// Send now, then Escape: the button is disabled while it sends, so the focus a click gave
+// it drops to <body>, outside Book setup. Escape must still close Book setup (#448, #451).
+// A file waiting to go, so there is a Send now: the tab, opened again, checks.
+await evalJs(`window.__review = { files: [window.__files.alpha] }; true`);
+await closeDialog();
+check(await waitFor(`!document.querySelector('#project-settings-panel')`), "Book setup closed");
+await openTabFromBar();
+check(await waitFor(`${statusActions}.some((b) => b.textContent.trim() === 'Send now')`), `with a file waiting to go, the tab offers Send now (${await cardButtons()})`);
+const sendNowBtn = `${statusActions}.find((b) => b.textContent.trim() === 'Send now')`;
+check(await mouseClick(sendNowBtn), "Send now, clicked");
+check(await waitFor(`${statusActions}.some((b) => b.disabled)`), "it is disabled while it sends");
+await evalJs(`window.__sync.release(); true`);
+check(await waitFor(`!!(${sendNowBtn}) && !(${sendNowBtn}).disabled`, 20000), "Send now finished and is ready again");
+const focusAfterSend = await evalJs(`document.activeElement === document.body ? "body" : document.activeElement?.closest('#project-settings-panel') ? "in Book setup" : String(document.activeElement?.tagName)`);
+log(`focus after Send now: ${focusAfterSend}`);
 await press("Escape", "Escape", 27);
-await waitFor(`!document.querySelector('${sheet}')`, 3000);
-await evalJs(`window.__sync.mainDraftMoved = false; delete window.__online.mainDraft; true`);
-await openSheet("draft");
-await click(`${sheet} button[aria-label="Switch to Main draft"]`);
-check(await waitFor(`${indState} === 'quiet'`, 15000), "back on the Main draft");
-await escapeSheet("drafts");
+check(await waitFor(`!document.querySelector('#project-settings-panel')`, 3000), `Escape after Send now closes Book setup (focus was ${focusAfterSend})`);
 
-// ── 14. no second button gets or sends; automatic sending on or off ─────────
-const barButtons = `[...document.querySelectorAll('.status-bar .status-left button')].map((b) => (b.querySelector('.text')?.textContent.trim() || b.getAttribute('aria-label') || b.textContent.trim()))`;
-const onlyIndicator = async (what) => {
-  const labels = await evalJs(barButtons);
-  check(!labels.some((l) => /^(Update|Updating…|Get changes|Send now|Get latest|Send and get|Get only|Sync)$/.test(l)), `${what}: no second button to get or send (${labels.join(", ")})`);
+// ── 12b. the status is the one control for the online copy ──────────────────
+// The passes and the update check are still stubbed (step 12). Closing Accounts makes
+// the app look at the online copy again (stubbed as ready), so the book can back up.
+// With automatic backing up on or off there is no second button to get or send: the
+// status says what is waiting and a click on it does it.
+await evalJs(`window.__sync.calls = []; window.__sync.diagnosed = 0; true`);
+const openSettings = async () => {
+  await click('.status-bar button[aria-label="Settings"]');
+  check(await waitFor(`!!document.querySelector('#settings-autosync')`), "Settings opened");
 };
-await onlyIndicator("automatic sending off");
+const closeSettings = async () => {
+  await click('button[aria-label="Close settings"]');
+  check(await waitFor(`!document.querySelector('#settings-autosync')`), "Settings closed");
+};
 await openSettings();
-await evalJs(`(() => { const sw = document.querySelector('#settings-autosync'); sw.checked = true; sw.dispatchEvent(new Event('change', { bubbles: true })); return true; })()`);
-check(await saved((s) => s.versionHistory.autoSync, true), "Settings turns automatic sending back on");
+await click("button", "Accounts…");
+check(await waitFor(`!!document.querySelector('button[aria-label="Close accounts"]')`), "Accounts opened over Settings");
+await click('button[aria-label="Close accounts"]');
+check(await waitFor(`window.__sync.diagnosed > 0`), "closing Accounts made the app look at the online copy again");
 await closeSettings();
-await openSheet("quiet");
-check(await evalJs(`document.querySelector('${sheet} .sheet-body input[role="switch"]').checked`), "the Quiet sheet's switch follows Settings");
-await escapeSheet("quiet");
-await onlyIndicator("automatic sending on");
+await sleep(500);
+const barButtons = `[...document.querySelectorAll('.status-bar .status-left button')].map((b) => b.getAttribute('aria-label') ?? b.textContent.trim())`;
+const onlyStatus = async (what) => {
+  const labels = await evalJs(barButtons);
+  check(!labels.some((l) => /^(Update|Updating…|Get changes|Send now|Get latest|Sync)$/.test(l)), `${what}: no second button to get or send (${labels.join(", ")})`);
+};
+await onlyStatus("automatic sending on");
 await screenshot(join(tmpdir(), "online-copy-bar-auto.png"));
-
-// ── 15. narrow: the bar still fits; the sheet is a bottom sheet ──────────────
-await evalJs(`window.__review = { files: [window.__files.alpha, window.__files.plate] }; window.__sync.updatesOnline = true; true`);
 await openSettings();
 await evalJs(`(() => { const sw = document.querySelector('#settings-autosync'); sw.checked = false; sw.dispatchEvent(new Event('change', { bubbles: true })); return true; })()`);
-check(await saved((s) => s.versionHistory.autoSync, false), "(sending by hand again, so there is a pill to fit)");
 await closeSettings();
-await evalJs(`window.dispatchEvent(new Event('focus')); true`);
-check(await waitFor(`${indText} === '1 not sent'`, 10000), `a pill: "1 not sent" (${await evalJs(indText)})`);
+await sleep(500);
+await onlyStatus("automatic sending off");
+
+// Changes online: the toast names the action, the status says so, and its popover gets them.
+await evalJs(`window.__sync.updatesOnline = true; window.dispatchEvent(new Event('focus')); true`);
+const prompt = `[...document.querySelectorAll('.toast')].find((t) => t.querySelector('.toast-message')?.textContent.trim() === 'New changes are online for this book.')`;
+const statusText = `document.querySelector('.status-bar .status-control').innerText.replace(/\\s+/g, ' ').trim()`;
+const newsReady = await waitFor(`!!(${prompt}) && ${statusText} === 'New changes online'`);
+if (!newsReady) log('online news diagnostic: ' + JSON.stringify(await evalJs(`({state:document.querySelector('.status-control')?.dataset.state,text:document.querySelector('.status-control')?.textContent,toasts:[...document.querySelectorAll('.toast')].map(t=>t.textContent),sync:window.__sync})`)));
+check(newsReady, "new changes online raise the toast and the status says so");
+const shape = await evalJs(`(() => {
+  const control = document.querySelector('.status-bar .status-control');
+  return {
+    title: control.title,
+    action: (${prompt}).querySelector('.toast-action')?.textContent.trim(),
+  };
+})()`);
+log(`status with news: ${JSON.stringify(shape)}`);
+check(shape.action === "Get latest", `the toast names the action (${shape.action})`);
+check(/Click for details/.test(shape.title) && !/Click to/.test(shape.title), `the status's tooltip says a click shows details, not that it acts (${shape.title})`);
+await onlyStatus("new changes online");
+await sleep(600); // let the toast finish fading in
+await screenshot(join(tmpdir(), "online-copy-bar-sync-updates.png"));
+await click(".status-bar .status-control");
+check(await waitFor(`!!document.querySelector('.status-popover')`), "a click on New changes online opens the popover");
+await sleep(300);
+check(await evalJs(`window.__sync.calls.length === 0`), "the click alone gets nothing: it only opens the popover");
+check(await click(".status-popover button", "Get latest"), "the popover offers Get latest");
+check(await waitFor(`${statusText} === 'Getting the latest…'`), "while it runs the status reads Getting the latest…");
+check(await evalJs(`window.__sync.calls.length === 1 && window.__sync.calls[0].push === false`), "Get latest asked for the pass that sends nothing (push: false)");
+await evalJs(`window.__sync.release(); true`);
+check(await waitFor(`!(${prompt}) && /^(?!New changes)/.test(${statusText})`), "the cue and the stale toast clear once the changes are in");
+
+// Online, with automatic backing up off: the same Send now (#485), and the switch says off.
+await evalJs(`window.__review = { files: [window.__files.alpha] }; true`);
+await openTabFromBar();
+check(await waitFor(`${statusActions}.map((b) => b.textContent.trim()).join('|') === 'Send now'`), `with automatic sending off, the tab still offers Send now (${await cardButtons()})`);
+check(await evalJs(`!!document.querySelector('#project-settings-panel label.setting input[role="switch"]:not(:checked)')`), "the switch shows sending automatically is off");
+await screenshot(join(tmpdir(), "online-copy-tab-manual.png"));
+await click("#project-settings-panel .status-action button", "Send now");
+check(await waitFor(`${statusActions}.some((b) => b.textContent.trim() === 'Sending…')`), "Send now reads Sending… while it runs");
+check(await evalJs(`window.__sync.calls.length === 2 && window.__sync.calls[1].push === undefined`), "Send now is the full pass");
+await evalJs(`window.__sync.release(); true`);
+check(await waitFor(`${statusActions}.map((b) => b.textContent.trim()).join('|') === 'Send now'`), "and it is ready again");
+await closeDialog();
+check(await waitFor(`!document.querySelector('#project-settings-panel')`), "Book setup closed");
+
+// Narrow: the single message gives way (ellipsis); the draft and action controls still fit.
 for (const width of [700, 260]) {
   await send("Emulation.setDeviceMetricsOverride", { width, height: 900, deviceScaleFactor: 1, mobile: false });
   await sleep(800);
   const narrow = await evalJs(`(() => {
     const bar = document.querySelector('.status-bar').getBoundingClientRect();
-    const pill = document.querySelector('${ind}');
-    const text = pill.querySelector('.text');
+    const control = document.querySelector('.status-bar .status-control');
+    const text = document.querySelector('.status-bar .status-text');
+    const here = control.querySelector('.here');
     const rects = [...document.querySelectorAll('.status-bar button')].map((b) => b.getBoundingClientRect());
     return {
       spill: rects.some((r) => r.right > bar.right + 1 || r.left < bar.left - 1),
-      tooltip: pill.title.length > pill.textContent.trim().length,
-      ellipsis: !text || (getComputedStyle(text).textOverflow === 'ellipsis' && getComputedStyle(text).overflow === 'hidden'),
-      beforeSettings: pill.getBoundingClientRect().right <= document.querySelector('.status-bar button[aria-label="Settings"]').getBoundingClientRect().left,
+      hereHidden: !here || here.getClientRects().length === 0,
+      tooltipHasContext: control.title.length > control.textContent.trim().length,
+      ellipsis: getComputedStyle(text).textOverflow === 'ellipsis' && getComputedStyle(text).overflow === 'hidden',
+      updateBeforeSettings: control.getBoundingClientRect().right <= document.querySelector('.status-bar button[aria-label="Settings"]').getBoundingClientRect().left,
     };
   })()`);
-  check(!narrow.spill && narrow.tooltip && narrow.ellipsis && narrow.beforeSettings, `at ${width}px the bar still fits, the pill before Settings, with its full sentence in the tooltip (${JSON.stringify(narrow)})`);
+  check(!narrow.spill && narrow.hereHidden && narrow.tooltipHasContext && narrow.ellipsis && narrow.updateBeforeSettings, `at ${width}px it still fits, with one message and its explanatory tooltip (${JSON.stringify(narrow)})`);
   if (width === 260) await screenshot(join(tmpdir(), "online-copy-bar-narrow.png"));
 }
-await send("Emulation.setDeviceMetricsOverride", { width: 390, height: 844, deviceScaleFactor: 1, mobile: false });
-await sleep(800);
-await openSheet("by-hand, 390px");
-await sleep(400);
-const bottom = await evalJs(`(() => { const r = document.querySelector('${sheet}').getBoundingClientRect(); const s = document.querySelector('.status-bar').getBoundingClientRect(); return { left: r.left, right: r.right, width: r.width, bottom: r.bottom, barTop: s.top }; })()`);
-check(bottom.left >= 0 && bottom.width >= 389 && bottom.bottom <= bottom.barTop + 1, `at 390px the sheet is a bottom sheet across the window, above the bar (${JSON.stringify(bottom)})`);
-await screenshot(join(tmpdir(), "online-copy-sheet-390.png"));
-await escapeSheet("by-hand, 390px");
 await send("Emulation.clearDeviceMetricsOverride");
 await sleep(500);
 
-// ── 16. the Settings, Accounts and Open from GitHub controls 0.11.22 had (#481) ─
-check(!(await evalJs(`!!(${prompt})`)), "(no new-changes toast)");
+// ── 12c. the Settings, Accounts and Open from GitHub controls 0.11.22 had (#481) ─
+// 12b is done with new changes online: no more, and its toast goes, so none is
+// left over (or raised while an Author here) when the Reader check below asks.
+await evalJs(`window.__sync.updatesOnline = false; [...document.querySelectorAll('.toast')].filter((t) => t.querySelector('.toast-message')?.textContent.trim() === 'New changes are online for this book.').forEach((t) => t.querySelector('.toast-close')?.click()); true`);
+check(await waitFor(`!(${prompt})`, 5000), "(no new-changes toast left from 12b)");
+const settingsFile = () => JSON.parse(readFileSync(join(userDataDir, "app-settings.json"), "utf8"));
+/** Wait until the settings file on disk says what `pick` looks for (the app saves each change at once). */
+async function saved(pick, want, ms = 8000) {
+  const deadline = Date.now() + ms;
+  let got;
+  while (Date.now() < deadline) {
+    try { got = pick(settingsFile()); } catch { got = undefined; }
+    if (JSON.stringify(got) === JSON.stringify(want)) return true;
+    await sleep(200);
+  }
+  log(`settings file has ${JSON.stringify(got)}, wanted ${JSON.stringify(want)}`);
+  return false;
+}
 /** Set a field's value and fire the event the page listens for. */
 const setField = (selector, value, event) =>
   evalJs(`(() => {
@@ -1247,7 +1229,7 @@ await evalJs(`(() => { const sw = document.querySelector('#settings-problems'); 
 check(await saved((s) => s.editor.highlightProblems, false), "Mark problems in the editor, off");
 await evalJs(`(${resetIn("settings-editor")}).click(); true`);
 check(await saved((s) => s.editor.highlightProblems, true), "Reset (Editor) turns it back on");
-// Saving's Reset turns automatic sending back on (it was off); the Reader check below wants it off again.
+// Saving's Reset turns automatic backing up back on (12b turned it off); the Reader check below wants it off again.
 await evalJs(`(${resetIn("settings-saving")}).click(); true`);
 check(await saved((s) => s.versionHistory.autoSync, true), "Reset (Saving) puts Send changes online automatically back on");
 check(await evalJs(`document.querySelector('#settings-autosync').checked`), "and the switch shows it");
@@ -1303,24 +1285,25 @@ check(await waitFor(`!document.querySelector('#landing-tab-troubleshooting')`), 
 
 check(!(await evalJs(`!!(${prompt})`)), "(and none raised while Settings and Accounts were open)");
 
-// ── 17. a Reader sees none of it ─────────────────────────────────────────────
+// ── 13. a Reader sees none of it ─────────────────────────────────────────────
 await click('.status-bar button[aria-label="Settings"]');
 check(await waitFor(`!!document.querySelector('input[name="settings-role"][value="reader"]')`), "Settings opened");
 await click('input[name="settings-role"][value="reader"]');
 await evalJs(`document.querySelector('input[name="settings-role"][value="reader"]').dispatchEvent(new Event('change', { bubbles: true })); true`);
-await evalJs(`document.querySelector('[role="dialog"]')?.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })); true`);
+await closeDialog();
 check(await waitFor(`!document.querySelector('input[name="settings-role"]')`), "Settings closed");
-check(await waitFor(`!document.querySelector('${ind}')`), "a Reader has no indicator");
+check(await waitFor(`!document.querySelector('.status-bar .status-control')`), "a Reader has no status control");
+check(await evalJs(`!document.querySelector('.status-bar .draft-toggle')`), "a Reader has no Drafts picker");
 const readerBar = await evalJs(`[...document.querySelectorAll('.status-bar button')].map((b) => b.getAttribute('aria-label') ?? b.textContent.trim())`);
-check(!readerBar.some((l) => /Sync|Get latest|Send now|Send and get|Get only|Back up now|Drafts/.test(l)), `a Reader has no Get latest, Send, Sync or Drafts, even with automatic sending off (${readerBar.join(", ")})`);
+check(!readerBar.some((l) => /Sync|Get latest|Send now|Back up now/.test(l)), `a Reader has no Get latest, Sync, Send now or Back up now, even with automatic sending off (${readerBar.join(", ")})`);
 // New changes online again: a Reader is never asked (they get the latest on their own).
 const checksBefore = await evalJs(`window.__sync.calls.length`);
-await evalJs(`window.__sync.updatesOnline = true; window.__review = { files: Object.values(window.__files) }; window.dispatchEvent(new Event('focus')); true`);
+await evalJs(`window.__sync.updatesOnline = true; window.dispatchEvent(new Event('focus')); true`);
 await sleep(1500);
-check(!(await evalJs(`!!(${prompt})`)) && !(await evalJs(`!!document.querySelector('${ind}, ${sheet}')`)), "a Reader hears no notice, and sees no indicator or sheet");
+check(!(await evalJs(`!!(${prompt})`)), "a Reader hears no new-changes toast");
 check((await evalJs(`window.__sync.calls.length`)) === checksBefore, "and nothing ran a pass for them from the page");
 await screenshot(join(tmpdir(), "online-copy-reader.png"));
 
-log("PASS: one indicator; the Problem sheet when not signed in; the Quiet sheet with its drafts, Version history and switch; drafts (find, new, rename, delete, switch) and the Main draft notice; the quiet cloud's tooltip; Choose with choices kept across closing; the By-hand sheet (open, Undo, leave out, Get only, Send and get); a failed send in the Problem sheet with Other fixes and Escape; narrow widths; the Settings, Accounts and Open from GitHub controls of 0.11.22; and the Reader's bare status bar all verified");
+log("PASS: one status control, the Online copy tab, Version history inside it, revisions (find, new, rename, delete, switch), Send now and Get latest, the Settings, Accounts and Open from GitHub controls of 0.11.22, and the Reader's bare status bar all verified");
 cleanup();
 process.exit(0);

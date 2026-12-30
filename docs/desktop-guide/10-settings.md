@@ -32,8 +32,7 @@ were when you installed the app.
 - **Editor** — **Mark problems in the editor**, which underlines the lines the Problems list
   mentions.
 - **Saving** — **Save changes automatically** (when it's off, press Ctrl+S to save), **Keep
-  version history** and **Send changes online automatically**, the same switch as **Send changes
-  automatically** in the sheet the cloud at the bottom left opens (see
+  version history** and **Back up online automatically** (see
   [Keep versions and back up your work](09-versions-and-backup.md)).
 - **Accounts** — **Accounts…** opens the [Accounts](#accounts) page, where your name and email
   and every account Gutterpress uses are kept.
@@ -59,13 +58,13 @@ asks once more before it deletes an account.
   that GitHub still accepts your sign-in, **Sign in again…** signs you in again (do this when
   backing up stops with a sign-in error) and **Disconnect** removes it.
 - **Other services** — GitLab, Gitea, Forgejo, Bitbucket, Azure Repos or any server with an
-  https:// address. **Add another service…** asks for the **Address of the service** and a **Sign-in key**
-  (the server may call it an access token or an app password); **My service asks for a username**
-  adds a **Username** field for a server that needs one. The key is checked with the server before
-  it is saved. **Show me how** opens the page that makes one on a server Gutterpress recognises
-  (Gitea, Forgejo, GitLab, Bitbucket or Azure Repos), and otherwise
+  https:// address. **Add another service…** asks for the **Server address**, your **Username** if
+  the server needs one and an **Access token**; the token is checked with the server before it is
+  saved. Once you type the address of a server Gutterpress recognises (Gitea, Forgejo, GitLab,
+  Bitbucket or Azure Repos), **Create an access token on …** opens that server's own page for
+  making one; for any other, **How to make an access token** opens
   [the guide](09-versions-and-backup.md#back-up-to-another-git-server), which lists where each
-  server makes one. **Edit** replaces the username and key. A book whose online copy is on that
+  server makes one. **Edit** replaces the username and token. A book whose online copy is on that
   server then backs up with them.
 - **Publishing** — a key for each destination that takes one (itch.io, Azure Static Web Apps and
   Shopify), and your Google Drive sign-in. **Add a publishing account…** asks which one, then for

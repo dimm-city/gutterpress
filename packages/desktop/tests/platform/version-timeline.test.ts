@@ -18,6 +18,7 @@ import {
   pickFile,
   usualAuthor,
   onlineSummary,
+  mainDraftLine,
   whoChanged,
 } from "../../src/lib/routes/version-timeline";
 import type { SnapshotEntry, VersionEntry, VersionFileChange } from "../../src/lib/api";
@@ -330,5 +331,19 @@ describe("whoChanged — a file's row on Online, in one sentence", () => {
   });
   test("changed in both places: both, the author first", () => {
     expect(whoChanged(change("02-beta.md"), online(), now)).toBe("You changed 1 paragraph, Grace changed 2 paragraphs 20 hours ago");
+  });
+});
+
+describe("mainDraftLine — the Main draft's work, on another draft (#524)", () => {
+  const latestAt = new Date(2026, 10, 11, 16, 46).getTime();
+  test("counts the changes and says who made them", () => {
+    expect(mainDraftLine({ count: 4, authors: ["Hern"], latestAt })).toBe("The Main draft has 4 changes by Hern this draft doesn't have yet.");
+  });
+  test("one change, several authors, and no author", () => {
+    expect(mainDraftLine({ count: 1, authors: [], latestAt })).toBe("The Main draft has 1 change this draft doesn't have yet.");
+    expect(mainDraftLine({ count: 3, authors: ["Hern", "Grace", "Ada"], latestAt })).toContain("3 changes by Hern, Grace and Ada this draft");
+  });
+  test("uses none of the words authors are not shown", () => {
+    expect(bannedTermsIn(mainDraftLine({ count: 2, authors: ["Hern"], latestAt }))).toEqual([]);
   });
 });

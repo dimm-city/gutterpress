@@ -1302,7 +1302,7 @@ describe("syncProject — a history that cannot be read", () => {
         // The three things the message promises are all true.
         expect(outcome.message).toContain("versions can't be read");
         expect(outcome.message).toContain("Your writing is safe");
-        expect(outcome.message).toContain("Use Repair… (click the button at the bottom left of the window)");
+        expect(outcome.message).toContain("Repair the online copy");
         expect(outcome.message).not.toContain("try again");
         // And the book really IS intact — that is what makes it honest.
         expect(await readFile(path.join(h.projectDir, "chapter-01.md"), "utf8")).toContain(

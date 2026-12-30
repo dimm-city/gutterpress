@@ -110,12 +110,11 @@ test("synced -> onSyncCompleted with merged/filesChanged flags", async () => {
   expect(h.ctrl.forceSyncing).toBe(false);
 });
 
-test("files that need the author's choice -> waiting, never called sent or up to date; no notice (the indicator says it)", async () => {
+test("files that need the author's choice -> asked, never called sent or up to date", async () => {
   const h = make();
   h.sync.next = CHOOSE;
   await h.ctrl.handleForceSync();
-  expect(h.toast.info.calls).toEqual([]);
-  expect(h.toast.error.calls).toEqual([]);
+  expect(h.toast.info.calls).toEqual([["1 file changed in the same place here and online. Choose what to keep."]]);
   expect(h.onSyncCompleted.calls).toEqual([]);
   expect(h.ctrl.backup).toMatchObject({ state: "unsent", decide: 1 });
 });
@@ -353,9 +352,8 @@ function makeManual(opts: { auto?: boolean; reader?: boolean; available?: boolea
   const pulls: string[] = [];
   /** What the author had chosen, for each pass. */
   const choices: (FileChoice[] | undefined)[] = [];
+  const onChoose = spy<[]>();
   const onReviewMainDraft = spy<[]>();
-  /** Reads of this draft beside the online copy. */
-  const reviews: string[] = [];
   const state = { dir: "/proj" as string | null, available: opts.available ?? true, reason: opts.reason as string | undefined, host: opts.host, mainMoved: false, mainCount: 0 };
   const outcome = opts.sync ?? { status: "synced", message: "", mergedRemoteChanges: true, filesChanged: true };
   // What the lib's push: false pass returns: always "up-to-date", never "synced".
@@ -384,33 +382,39 @@ function makeManual(opts: { auto?: boolean; reader?: boolean; available?: boolea
     onFilesChanged: () => onFilesChanged(),
     autoBackup: () => opts.auto ?? false,
     isReader: () => opts.reader ?? false,
+    onChoose,
     onReviewMainDraft,
-    reviewOnline: (d) => {
-      reviews.push(d);
-      return Promise.resolve({ files: [CLASH] });
-    },
-    latestIncoming: () => Promise.resolve({ author: "Grace Ito", path: "chapter-05.md", at: 1 }),
   });
-  return { ctrl, toast: toast as typeof toast & { show: typeof show }, show, dismissKey, onFilesChanged, onSyncCompleted, checks, syncs, pulls, choices, onReviewMainDraft, reviews, state };
+  return { ctrl, toast: toast as typeof toast & { show: typeof show }, show, dismissKey, onFilesChanged, onSyncCompleted, checks, syncs, pulls, choices, onChoose, onReviewMainDraft, state };
 }
 
-test("checkForUpdates: automatic sending off -> no notice; the files are read for the indicator's count (#485)", async () => {
+test("checkForUpdates: automatic sending off -> one sticky prompt with a Get latest action (#485)", async () => {
   const m = makeManual();
   await m.ctrl.refreshSyncDiag("/proj");
   await m.ctrl.checkForUpdates();
-  await Promise.resolve();
   expect(m.ctrl.updatesAvailable).toBe(true);
-  expect(m.show.calls).toEqual([]);
-  expect(m.toast.info.calls).toEqual([]);
-  expect(m.reviews.length).toBeGreaterThan(0);
-  expect(m.ctrl.review?.files).toEqual([CLASH]);
+  expect(m.toast.show.calls).toHaveLength(1);
+  const [message, type, duration, action] = m.toast.show.calls[0]!;
+  expect(message).toBe("New changes are online for this book.");
+  expect(type).toBe("info");
+  expect(duration).toBe(0);
+  expect(action!.label).toBe("Get latest");
+  expect(m.toast.show.calls[0]![4]).toBe("new-online");
 });
 
-test("Get latest receives the changes and sends nothing (#485)", async () => {
+test("checkForUpdates: without a toast action surface the plain toast points at Get latest", async () => {
+  const m = makeManual({ showless: true });
+  await m.ctrl.refreshSyncDiag("/proj");
+  await m.ctrl.checkForUpdates();
+  expect(m.toast.info.calls).toEqual([["New changes are online for this book. Click the status at the bottom left to get them."]]);
+});
+
+test("the prompt's Get latest receives the changes and sends nothing (#485)", async () => {
   const m = makeManual();
   await m.ctrl.refreshSyncDiag("/proj");
   await m.ctrl.checkForUpdates();
-  await m.ctrl.handleGetLatest();
+  await m.toast.show.calls[0]![3]!.onClick(); // the prompt's action
+  await Promise.resolve();
   expect(m.pulls).toEqual(["/proj"]);
   expect(m.syncs).toEqual([]); // no full pass: nothing was sent
   expect(m.ctrl.updatesAvailable).toBe(false);
@@ -418,7 +422,7 @@ test("Get latest receives the changes and sends nothing (#485)", async () => {
   expect(m.onFilesChanged.calls).toHaveLength(1);
   expect(m.onSyncCompleted.calls).toEqual([]); // never "Online — …"
   // One outcome toast, keyed so the next one replaces it.
-  expect(m.toast.show.calls[0]).toEqual(["Got the changes from the online copy.", "success", undefined, undefined, "sync-outcome"]);
+  expect(m.toast.show.calls[1]).toEqual(["Got the changes from the online copy.", "success", undefined, undefined, "sync-outcome"]);
 });
 
 test("checkForUpdates: stays quiet while a Sync or a Get latest is in flight", async () => {
@@ -456,52 +460,24 @@ test("handleGetLatest: nothing new -> info toast, no reload", async () => {
   expect(m.toast.info.calls).toEqual([["Already up to date — nothing new online."]]);
 });
 
-test("handleGetLatest: files that need a choice -> waiting, and the files are read again for the Choose sheet", async () => {
+test("handleGetLatest: files that need a choice -> asked, with the way to the Online tab", async () => {
   const m = makeManual({ latest: CHOOSE });
   await m.ctrl.handleGetLatest();
-  await Promise.resolve();
   expect(m.onFilesChanged.calls).toEqual([]);
-  expect(m.show.calls).toEqual([]);
-  expect(m.reviews).toEqual(["/proj"]);
+  const [message, type, duration, action, key] = m.show.calls[0]!;
+  expect([message, type, duration, action?.label, key]).toEqual(["1 file changed in the same place here and online. Choose what to keep.", "info", 0, "Choose", "choose-files"]);
+  action!.onClick();
+  expect(m.onChoose.calls).toHaveLength(1);
   expect(m.ctrl.backup).toMatchObject({ state: "unsent", decide: 1 });
 });
 
-test("a send that can't go reads the files, sending automatically too: what waits to go, for the Problem sheet", async () => {
-  const m = makeManual({ auto: true });
-  m.ctrl.applyStatus({ state: "synced", projectDir: "/proj", lastSyncAt: null } as SyncStatus);
-  await Promise.resolve();
-  expect(m.reviews).toEqual([]);
-  m.ctrl.applyStatus({ state: "offline", projectDir: "/proj", lastSyncAt: null } as SyncStatus);
-  await Promise.resolve();
-  expect(m.reviews).toEqual(["/proj"]);
-});
-
-test("what the author chose goes with either pass, and settling it leaves nothing to choose", async () => {
+test("what the author chose goes with either pass, and settling it takes the prompt away", async () => {
   const m = makeManual();
   await m.ctrl.handleGetLatest(CHOICES);
   await m.ctrl.handleForceSync(CHOICES);
   expect(m.choices).toEqual([CHOICES, CHOICES]);
+  expect(m.dismissKey.calls).toContainEqual(["choose-files"]);
   expect(m.ctrl.backup?.decide).toBeUndefined();
-});
-
-test("a pass that sent remembers when; a failure after it keeps that time", async () => {
-  const m = makeManual({ sync: { status: "synced", message: "", mergedRemoteChanges: false } });
-  expect(m.ctrl.lastSentAt).toBeNull();
-  const before = Date.now();
-  await m.ctrl.handleForceSync();
-  const sent = m.ctrl.lastSentAt!;
-  expect(sent).toBeGreaterThanOrEqual(before);
-  m.ctrl.applyStatus(status({ state: "error", message: "full" }));
-  expect(m.ctrl.lastSentAt).toBe(sent);
-  m.ctrl.applyStatus(status({ state: "synced", lastSyncAt: new Date(sent + 60_000).toISOString() }));
-  expect(m.ctrl.lastSentAt).toBe(sent + 60_000);
-});
-
-test("the newest change that came in is read when the book opens and after a pass of the host's", async () => {
-  const m = makeManual({ auto: true });
-  await m.ctrl.refreshSyncDiag("/proj");
-  await Promise.resolve();
-  expect(m.ctrl.incoming).toEqual({ author: "Grace Ito", path: "chapter-05.md", at: 1 });
 });
 
 test("handleGetLatest: not signed in or offline -> says so in the product's words", async () => {
@@ -699,6 +675,17 @@ function makeSeeded(kept: SyncStatus | null) {
 
 // ── Quieter, keyed notices and the host's new status fields (WP-A) ───────────
 
+test("a finished Update dismisses the stale 'new changes online' toast", async () => {
+  const dismissed: string[] = [];
+  const m = makeManual();
+  (m.toast as unknown as { dismissKey: (k: string) => void }).dismissKey = (k) => void dismissed.push(k);
+  await m.ctrl.refreshSyncDiag("/proj");
+  await m.ctrl.checkForUpdates();
+  await m.ctrl.handleGetLatest();
+  expect(dismissed).toContain("new-online");
+  expect(m.toast.show.calls[0]![4]).toBe("new-online");
+});
+
 test("every outcome toast of an action shares one key, so the next replaces the last", async () => {
   const m = makeManual({ sync: { status: "synced", message: "", mergedRemoteChanges: false } });
   await m.ctrl.handleForceSync();
@@ -790,19 +777,19 @@ test("a failed check for online changes is still an answer: the bar stops 'Check
   }
 });
 
-test("automatic passes read the files again when more join, never with a notice, and never for a reader", async () => {
+test("automatic passes ask once, again only when more files join, and never a reader", () => {
   const m = makeManual({ auto: true });
   const found = (decide?: number) => m.ctrl.applyStatus(status({ state: "unsent", decide } as Partial<SyncStatus>));
   found(1);
-  await Promise.resolve();
-  const once = m.reviews.length;
-  expect(once).toBeGreaterThan(0);
   found(1);
-  expect(m.reviews.length).toBe(once);
+  expect(m.show.calls.map((c) => c[4])).toEqual(["choose-files"]);
   found(3);
-  expect(m.reviews.length).toBeGreaterThan(once);
+  expect(m.show.calls[1]![0]).toBe("3 files changed in the same place here and online. Choose what to keep.");
   expect(m.ctrl.backup).toMatchObject({ decide: 3 });
-  expect(m.show.calls).toEqual([]);
+  found();
+  expect(m.dismissKey.calls).toContainEqual(["choose-files"]);
+  found(1);
+  expect(m.show.calls).toHaveLength(3);
   const reader = makeManual({ auto: true, reader: true });
   reader.ctrl.applyStatus(status({ state: "unsent", decide: 1 } as Partial<SyncStatus>));
   expect(reader.show.calls).toEqual([]);
@@ -895,74 +882,4 @@ test("with automatic backing up off, the update check counts the Main draft's wo
   await new Promise((r) => setTimeout(r, 0));
   expect(still.ctrl.mainDraftAhead).toBe(0);
   expect(still.show.calls).toEqual([]);
-});
-
-// ── Review 01: failures in a row, the last send kept, the word held through a pass ──
-
-test("two sends that fail in a row (not offline) put Repair beside Try again; a good send resets it", async () => {
-  const h = make();
-  h.sync.next = { status: "error", message: "Sending didn't finish." } as SyncOutcome;
-  await h.ctrl.handleForceSync(undefined, true);
-  expect(h.ctrl.failingAgain).toBe(false);
-  await h.ctrl.handleForceSync(undefined, true);
-  expect(h.ctrl.failingAgain).toBe(true);
-  h.sync.next = { status: "synced", message: "", mergedRemoteChanges: false, filesChanged: false };
-  await h.ctrl.handleForceSync(undefined, true);
-  expect(h.ctrl.failingAgain).toBe(false);
-});
-
-test("the last successful send is kept across restarts in the store it is given", async () => {
-  const kept = new Map<string, string>();
-  const store = { getItem: (k: string) => kept.get(k) ?? null, setItem: (k: string, v: string) => void kept.set(k, v) };
-  const first = new SyncController({
-    syncChanges: () => Promise.resolve({ status: "synced", message: "", mergedRemoteChanges: false, filesChanged: false }),
-    repair: () => Promise.reject(new Error("no")),
-    diagnose: () => Promise.resolve(DIAG),
-    currentDir: () => "/proj",
-    toast: () => null,
-    onSyncCompleted: () => {},
-    onFilesChanged: () => {},
-    store,
-  });
-  await first.handleForceSync(undefined, true);
-  const at = first.lastSentAt;
-  expect(at).toBeGreaterThan(0);
-  // A new session: nothing sent yet in it, and still it knows.
-  const later = new SyncController({ syncChanges: () => Promise.reject(new Error("offline")), repair: () => Promise.reject(new Error("no")), diagnose: () => Promise.resolve(DIAG), currentDir: () => "/proj", toast: () => null, onSyncCompleted: () => {}, onFilesChanged: () => {}, store });
-  expect(later.lastSentAt).toBe(at);
-});
-
-test("while a pass runs, what the online copy said before it is held; after, the new word stands", async () => {
-  let release: (o: SyncOutcome) => void = () => {};
-  const h = make();
-  h.sync.next = { status: "auth", message: "" } as SyncOutcome;
-  await h.ctrl.handleForceSync(undefined, true);
-  expect(h.ctrl.settledBackup?.state).toBe("auth");
-  // Try again, still running.
-  (h.sync as unknown as { fn: () => Promise<SyncOutcome> }).fn = () => new Promise<SyncOutcome>((r) => (release = r));
-  const running = h.ctrl.handleForceSync(undefined, true);
-  expect(h.ctrl.passing).toBe(true);
-  expect(h.ctrl.settledBackup?.state).toBe("auth");
-  release({ status: "error", message: "Sending didn't finish." } as SyncOutcome);
-  await running;
-  expect(h.ctrl.passing).toBe(false);
-  expect(h.ctrl.settledBackup?.state).toBe("error");
-});
-
-test("Get latest asked for inline says why it failed and toasts nothing", async () => {
-  const m = makeManual({ latest: { status: "offline", message: "" } as SyncOutcome });
-  const r = await m.ctrl.handleGetLatest(undefined, true);
-  expect(r.done).toBe(false);
-  expect(r).toHaveProperty("message");
-  expect(m.show.calls).toEqual([]);
-});
-
-test("a draft switch reads what waits again: never the counts of the draft before", async () => {
-  const m = makeManual();
-  await m.ctrl.loadReview();
-  const before = m.reviews.length;
-  m.ctrl.draftChanged();
-  expect(m.ctrl.review).toBe(null);
-  await Promise.resolve();
-  expect(m.reviews.length).toBe(before + 1);
 });

@@ -317,7 +317,7 @@ export function failureOutcome(
   return {
     status: "error",
     message:
-      "Sending didn't finish. Your work is saved on this computer — please try again.",
+      "Backing up didn't finish. Your work is saved on this computer — please try again.",
     ...base,
   };
 }

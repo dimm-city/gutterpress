@@ -1,11 +1,11 @@
 # Decision: sync and drafts
 
-**Status:** Chosen by vote: 01; phase 1 built.
+**Status:** Proposed, awaiting the owner's choice.
 
 Five judges scored 20 concepts against [problems.md](./problems.md) ([voting](./mockups/voting.md)). It was
 close: 01 got 21 points (average 8.3), 08 got 20 (8.2).
 
-## Chosen: 01 Status-bar sheet
+## Proposed: 01 Status-bar sheet
 
 [Concept](./mockups/01-status-bar-sheet/concept.md) · [frames](./mockups/01-status-bar-sheet/sheet.jpg)
 
@@ -73,46 +73,6 @@ Either concept needs two engine changes: a clash must stop holding back sending 
 - The four "Not working?" buttons, Repair and Start over included, replaced by one diagnosed fix.
 - The Version history screen.
 - The autosave and version-history off switches.
-
-## Phase 1: built
-
-Phase 1 is what today's engine supports. How it behaves is in the
-[UX contract](../../ux-design-contract.md#3-saving-versions-and-revisions) and the
-[desktop guide](../../desktop-guide/09-versions-and-backup.md).
-
-- **One indicator** at the bottom left replaces the backup status and the draft picker. Quiet, it is
-  only a cloud ("Everything is sent.", or "This draft is sent." and which drafts are only on this
-  computer). Otherwise one pill, by priority: "3 to choose" (then "Ready to apply"), a problem ("Sign
-  in again", "Can't send", "Not sent for 4 days"), "Only on this computer", "3 not sent" or "2 to get"
-  when sending by hand, the open draft's name.
-- **One sheet, one size**, beside the preview (a bottom sheet on a phone), whose content follows the
-  state: Quiet, Protect, Problem, Choose, By hand and Drafts.
-- **Choose (S3, S4):** the prose with You and Grace on their own lines and a radio each; the unchosen
-  line is muted, not struck through. A pencil rewrites the chosen line. Pictures have Keep both. One
-  "Apply N choices", enabled when nothing is left, and no "Keep all mine" beside it. Past eight places
-  in several chapters, a row of chapters with what is left in each, and All mine / All Grace's for
-  the chapter shown. "Grace gets what you keep." Choices survive closing the sheet and a restart.
-- **Problem (S8):** the cause and the risk in one sentence, one fix, a "Waiting to go" line whose
-  chapters open with their Undo (idea 4), and an "Other fixes…" menu with Start over… last.
-- **Protect (S2):** Continue with GitHub, Not now, Use another service.
-- **Drafts (S5):** switch, New draft, Rename, Delete, and Bring in inside the sheet, a tick per
-  chapter.
-- **Removed:** Book setup's Online and Drafts tabs, the status-bar draft picker and "Sent just now",
-  the toast that repeated "Choose what to keep", and the row of "Not working?" buttons.
-
-Kept, against "What it removes": the Version history screen and the autosave and version-history
-switches stay until going back by search exists. Repair and Start over stay, in the Other fixes menu.
-
-Open for the owner: whether the sheet keeps one fixed height or fits its content; whether the
-Protect sheet keeps Drafts and Version history; whether the drafts list keeps its "Switch" cue.
-
-## Phases 2 and 3: not built
-
-They need the engine first ([remaining work](../../remaining-work.md#sync-and-drafts-after-phase-1)).
-
-- **Phase 2 (engine):** a clash no longer stops all sending (ADR 0010); Bring in passage by passage
-  (S5's ticks); a search of earlier versions with Put it back and going back by date (S7, idea 2).
-- **Phase 3:** editor passes (S6, idea 1's sorting by kind) and the print record (S9, idea 6).
 
 ## Runner-up: 08 Needs you inbox
 
