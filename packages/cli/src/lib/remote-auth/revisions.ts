@@ -23,6 +23,7 @@ import {
   NO_VERSION_HISTORY,
   readRevisionRefs,
   revisionNameFrom,
+  withOnlineLock,
   withRepoLock,
   type RevisionRefs,
 } from "../source-provider.ts";
@@ -181,7 +182,7 @@ export async function renameRevision(
   const dir = gitScopeFor(source);
   const { from } = options;
   const to = revisionNameFrom(options.to);
-  return withRepoLock(dir, async () => {
+  return withOnlineLock(dir, () => withRepoLock(dir, async () => {
     const refs = await readRevisionRefs(dir);
     const onlineOnly = !refs.local.has(from) && refs.online.has(from);
     const tip = onlineOnly ? refs.online.get(from)! : localTip(refs, from);
@@ -227,7 +228,7 @@ export async function renameRevision(
     }
     if (!onlineOnly) await git.renameBranch({ fs, dir, ref: to, oldref: from });
     return { current, name: to };
-  });
+  }));
 }
 
 /**
@@ -298,7 +299,7 @@ export async function deleteRevision(
   if (source.type !== "local-git-folder") throw new Error(NO_VERSION_HISTORY);
   const dir = gitScopeFor(source);
   const { name } = options;
-  return withRepoLock(dir, async () => {
+  return withOnlineLock(dir, () => withRepoLock(dir, async () => {
     const refs = await readRevisionRefs(dir);
     if (name === refs.current) {
       throw new Error(
@@ -333,5 +334,5 @@ export async function deleteRevision(
     }
     if (!onlineOnly) await git.deleteBranch({ fs, dir, ref: name });
     return { deleted: true };
-  });
+  }));
 }

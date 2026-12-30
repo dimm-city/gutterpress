@@ -198,7 +198,21 @@ function repoLockKey(projectDir: string): string {
  * the SAME queue as snapshot/restore — one per-repo lock.
  */
 export function withRepoLock<T>(projectDir: string, fn: () => Promise<T>): Promise<T> {
-  const key = repoLockKey(projectDir);
+  return inQueue(repoLockKey(projectDir), fn);
+}
+
+/**
+ * One conversation with a book's online copy at a time: sync, repair, start
+ * over, and renaming or deleting a draft online. Separate from the repo lock,
+ * so that a slow upload or download never holds up work on this computer (a
+ * new draft, a saved version); a sync takes the repo lock only for its steps
+ * on disk. Always take this one first, then the repo lock.
+ */
+export function withOnlineLock<T>(projectDir: string, fn: () => Promise<T>): Promise<T> {
+  return inQueue(`${repoLockKey(projectDir)}\0online`, fn);
+}
+
+function inQueue<T>(key: string, fn: () => Promise<T>): Promise<T> {
   const prev = repoQueues.get(key) ?? Promise.resolve();
   // Chain regardless of the previous op's outcome; a failure must not jam the queue.
   const run = prev.then(fn, fn);

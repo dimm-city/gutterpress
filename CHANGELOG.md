@@ -49,6 +49,13 @@ This project follows [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 
+- **New draft no longer locks up while changes are being sent.** Sending or getting changes held
+  the book for the whole upload or download, so New draft, switching drafts and saving a version
+  waited for it. Now the book is held only while files on this computer change. What gets sent is
+  the exact version that was ready, even if you start a draft while it goes.
+- **A slow online copy no longer fails after five seconds.** The connection gave up whenever the
+  server was quiet for five seconds, as it is while it prepares a large download or checks an
+  upload.
 - **A quoted marker argument can't add an HTML attribute of its own.** `@callout "x title=a"` wrote
   a separate `title` on the block, and any other attribute the same way. It is now kept as a class
   name and reported, like other arguments a marker can't read.

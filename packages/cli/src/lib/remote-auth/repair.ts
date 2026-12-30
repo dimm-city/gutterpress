@@ -17,7 +17,7 @@ import git from "isomorphic-git";
 import { cp, mkdir, rename, rm, rmdir } from "node:fs/promises";
 import path from "node:path";
 
-import { BEFORE_REPAIR_REF_PREFIX, readRevisionRefs, withRepoLock } from "../source-provider.ts";
+import { BEFORE_REPAIR_REF_PREFIX, readRevisionRefs, withOnlineLock, withRepoLock } from "../source-provider.ts";
 import { cloneRepository } from "./clone.ts";
 import { defaultGitHttp } from "./git-http.ts";
 import { errorLogData, resolveLogger } from "./operation-log.ts";
@@ -138,7 +138,7 @@ export async function repairOnlineBackup(
   // Remember whether the folder was already there: a failed repair removes only what this call made.
   const backupDirExisted = fs.existsSync(options.backupDir);
 
-  const { restoredFiles, credential } = await withRepoLock(dir, async () => {
+  const { restoredFiles, credential } = await withOnlineLock(dir, () => withRepoLock(dir, async () => {
     // Needs only `.git/config` (the online address), which survives most damage.
     const transport = await resolveTransport(dir, options);
     let branch: string | undefined;
@@ -210,7 +210,7 @@ export async function repairOnlineBackup(
       missing = [];
     }
     return { restoredFiles: missing, credential: transport.credential };
-  }).catch(async (e) => {
+  })).catch(async (e) => {
     logger.error("repair", "repair failed", errorLogData(e));
     // Remove only what this call made: the fresh download, then the (empty) folder
     // itself if it wasn't there before. Never recursive on the folder: it may hold other things.
@@ -221,7 +221,7 @@ export async function repairOnlineBackup(
     throw e;
   });
 
-  // Outside the lock: syncProject takes it itself.
+  // Outside the locks: syncProject takes them itself.
   const outcome = await syncProject({
     projectDir: options.projectDir,
     credential,

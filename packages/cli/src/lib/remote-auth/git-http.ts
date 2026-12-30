@@ -206,6 +206,10 @@ export function withIdleTimeout(
 /**
  * The production default git HTTP client: `httpNode` with the timeout policy
  * above. Use this in place of a bare `httpNode` wherever a caller did not
- * inject its own `httpClient`.
+ * inject its own `httpClient`. `timeout: 0` turns off Node's own limit of five
+ * quiet seconds per connection: a server preparing a large download or checking
+ * an upload is quiet for longer, and the deadlines above decide.
  */
-export const defaultGitHttp: typeof httpNode = withIdleTimeout(httpNode);
+export const defaultGitHttp: typeof httpNode = withIdleTimeout({
+  request: (options) => httpNode.request({ ...options, fetchOptions: { timeout: 0 } }),
+});
