@@ -10,7 +10,7 @@
  *   online  Get; Send; a passage changed in both places, decided on the screen
  *           and in the editor.
  *   versions  Restore this file over unsaved typing; Earlier versions: save,
- *           restore one file, all it changed, as pages, restore the whole book;
+ *           restore one file, as pages, restore the whole book;
  *           a list of over a hundred.
  *   drafts  a draft's changes beside the Main draft; Get from the Main draft;
  *           Copy to the Main draft, one file left out; copying over a passage
@@ -385,11 +385,10 @@ const scenes = {
     await ui.confirm("Restore");
     await until("the one file is back, the other is not", async () => book.read("01-alpha.md").includes("Alpha before the rewrite") && book.read("03-gamma.md").includes("Rewritten"));
     await until("the version is still the one shown", async () => (await row("Before the rewrite").getAttribute("aria-current")) === "true");
-    await ui.button("Restore only these 3 files").click();
-    await ui.shot("restore-all-ask");
+    check(await ui.button("Restore 01-alpha.md").isDisabled(), "nothing to restore in the list either, for the one that is back");
+    await ui.button("Restore 03-gamma.md").click(); // from the list, while another file is the one shown
     await ui.confirm("Restore");
-    await ui.toast("3 files restored").waitFor();
-    check(book.read("03-gamma.md").includes("Gamma before the rewrite"), "and the three files it changed go back together");
+    await until("and it is back too", async () => book.read("03-gamma.md").includes("Gamma before the rewrite"));
     await ui.button("View as pages").click();
     await screen.locator(".pages iframe").waitFor({ timeout: 40_000 });
     check((await ui.button("View as pages").getAttribute("aria-pressed")) === "true", "the version as pages");
