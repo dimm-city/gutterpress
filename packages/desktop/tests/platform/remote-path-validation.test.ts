@@ -74,28 +74,7 @@ describe("POST /api/remote/sync", () => {
   });
 });
 
-describe("POST /api/remote/sync: Bring them in (#524)", () => {
-  /** The options the route handed the lib's sync, for each request. */
-  async function optionsFor(body: Record<string, unknown>): Promise<Record<string, unknown>> {
-    registerHostServices(makeHostServices({ fsGuard: { projectRoots: () => ["/abs/project"], readOnlyRoots: () => [] as string[] } }));
-    let seen: Record<string, unknown> = {};
-    setLibForTests({
-      detectProjectSource: async () => ({ type: "local-git-folder" }),
-      repoRootForSource: () => "/abs/project",
-      syncProject: async (options: Record<string, unknown>) => {
-        seen = options;
-        return { status: "up-to-date", message: "" };
-      },
-    } as unknown as Partial<LibModule>);
-    await remoteSyncRoute({ request: request({ projectDir: "/abs/project", ...body }) } as never);
-    return seen;
-  }
-
-  test("bringInMainDraft: true reaches the lib's pass", async () => {
-    const seen = await optionsFor({ push: false, bringInMainDraft: true });
-    expect(seen).toMatchObject({ projectDir: "/abs/project", push: false, bringInMainDraft: true });
-  });
-
+describe("POST /api/remote/sync: the sync log", () => {
   test("the pass writes the book's sync log, so a failed send can be read afterwards", async () => {
     registerHostServices(
       makeHostServices({
@@ -114,11 +93,6 @@ describe("POST /api/remote/sync: Bring them in (#524)", () => {
     } as unknown as Partial<LibModule>);
     await remoteSyncRoute({ request: request({ projectDir: "/abs/project" }) } as never);
     expect(seen.logFile).toBe("/logs/repo.log");
-  });
-
-  test("anything but true leaves it out, so an ordinary pass never combines the Main draft", async () => {
-    expect(await optionsFor({ push: false })).not.toHaveProperty("bringInMainDraft");
-    expect(await optionsFor({ push: false, bringInMainDraft: "yes" })).not.toHaveProperty("bringInMainDraft");
   });
 });
 

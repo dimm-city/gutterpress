@@ -1,13 +1,11 @@
 /**
  * One shared online-copy snapshot per book (UX review §2.3 item 2).
  *
- * Book setup → Online, its Drafts list and the Version history
- * screen all need the same few facts about a book: what its online copy is
- * (`diagnoseProjectRemote`), its drafts (`listRevisions`, which can check the
- * online copy over the network) and the first page of its version history
- * (Online's newest versions and what is waiting, then Version history).
- * Before this, each view asked again on every visit, one of them twice, and
- * the drafts list fetched online again after every local action.
+ * Book setup → Online, the drafts panel in the status bar and the Drafts tab
+ * all need the same few facts about a book: what its online copy is
+ * (`diagnoseProjectRemote`) and its drafts (`listRevisions`, which can check the
+ * online copy over the network). Before this, each view asked again on every
+ * visit, and the drafts list fetched online again after every local action.
  *
  * What it does:
  *  - `get(dir)` answers at once from the last snapshot. It starts a refresh in
@@ -19,9 +17,6 @@
  *  - `invalidate(dir)` forgets a book's snapshot: after a backup, a repair or a
  *    sign-in the next `get` starts over.
  *  - `subscribe(dir, fn)` is called with each published snapshot.
- *  - `versionsPage(dir)` is the first Version history page, read once for
- *    everything that asks within a few seconds; `takeVersionsPage(dir)` hands
- *    it to the Version history screen.
  *  - `checkedAt` on the snapshot is when the online copy was last really
  *    checked (the host's `checkedAt` when it sends one). The status bar may
  *    read it with `peek(dir)?.checkedAt`.
@@ -32,7 +27,7 @@
  * Plain TypeScript (no runes) so it is unit-tested directly with fake reads.
  */
 import { api } from "#lib/api.ts";
-import type { ProjectRemoteDiagnosis, RevisionList, VersionEntry } from "#lib/platform/contract.ts";
+import type { ProjectRemoteDiagnosis, RevisionList } from "#lib/platform/contract.ts";
 
 /** A snapshot older than this is refreshed in the background by `get`. */
 export const FRESH_MS = 60_000;
@@ -55,7 +50,6 @@ export interface OnlineCopySnapshot {
 export interface OnlineCopyReads {
   diagnose: (dir: string) => Promise<ProjectRemoteDiagnosis>;
   listRevisions: (dir: string, options?: { refresh?: boolean; maxAgeMs?: number }) => Promise<RevisionList | null>;
-  firstVersionsPage: (dir: string) => Promise<{ entries: VersionEntry[]; hasMore: boolean }>;
 }
 
 /** The fields WP-C's `list-revisions` adds; absent from older hosts. */
@@ -64,9 +58,6 @@ type WithChecked = { checkedAt?: number | string; checkedOnline?: boolean };
 export function createOnlineCopyCache(reads: OnlineCopyReads, now: () => number = Date.now) {
   const snapshots = new Map<string, OnlineCopySnapshot>();
   const listeners = new Map<string, Set<(s: OnlineCopySnapshot) => void>>();
-  const versionPages = new Map<string, { p: Promise<{ entries: VersionEntry[]; hasMore: boolean }>; at: number }>();
-  /** A prefetched Version history page older than this may be missing a new version, so it is read again. */
-  const PAGE_MAX_AGE_MS = 5_000;
   let lastKey = new Map<string, string>();
   const failures = new Map<string, number>();
 
@@ -191,30 +182,10 @@ export function createOnlineCopyCache(reads: OnlineCopyReads, now: () => number 
     invalidate(dir: string): void {
       snapshots.delete(dir);
       networkRuns.delete(dir);
-      versionPages.delete(dir);
       generation.set(dir, (generation.get(dir) ?? 0) + 1);
     },
 
     subscribe,
-
-    /** The Version history's first page: one read shared by everything that asks within a few seconds. */
-    versionsPage(dir: string): Promise<{ entries: VersionEntry[]; hasMore: boolean }> {
-      const have = versionPages.get(dir);
-      if (have && now() - have.at < PAGE_MAX_AGE_MS) return have.p;
-      const p = reads.firstVersionsPage(dir);
-      p.catch(() => versionPages.delete(dir));
-      versionPages.set(dir, { p, at: now() });
-      return p;
-    },
-
-    /** The prefetched first page, once (a later open reads fresh), or undefined. */
-    takeVersionsPage(dir: string): Promise<{ entries: VersionEntry[]; hasMore: boolean }> | undefined {
-      const have = versionPages.get(dir);
-      versionPages.delete(dir);
-      return have && now() - have.at < PAGE_MAX_AGE_MS ? have.p : undefined;
-    },
-
-    dropVersionsPage: (dir: string): void => void versionPages.delete(dir),
 
     /**
      * Note a backup result so Online can open its repair tools after
@@ -236,7 +207,6 @@ export function createOnlineCopyCache(reads: OnlineCopyReads, now: () => number 
 const shared = createOnlineCopyCache({
   diagnose: (dir) => api.remote.diagnoseProjectRemote(dir),
   listRevisions: (dir, options) => api.vcs.listRevisions(dir, options),
-  firstVersionsPage: (dir) => api.vcs.listSnapshotsPage(dir),
 });
 
 export const get = shared.get;
@@ -244,8 +214,5 @@ export const refresh = shared.refresh;
 export const peek = shared.peek;
 export const invalidate = shared.invalidate;
 export const subscribe = shared.subscribe;
-export const versionsPage = shared.versionsPage;
-export const takeVersionsPage = shared.takeVersionsPage;
-export const dropVersionsPage = shared.dropVersionsPage;
 export const noteBackupResult = shared.noteBackupResult;
 export const failureCount = shared.failureCount;

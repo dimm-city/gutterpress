@@ -76,11 +76,14 @@ export const SYNC_LATE_EDIT_MESSAGE = "Saved the edit you made while backing up"
  *
  * `art/cover.png` -> `art/cover.online.png`; extensionless `NOTES` -> `NOTES.online`.
  */
-export function onlineSiblingPath(filepath: string): string {
+export const onlineSiblingPath = (filepath: string): string => siblingPath(filepath, "online");
+
+/** The same for a take that came from a draft: `art/cover.Second-edition.png`. */
+export function siblingPath(filepath: string, whose: string): string {
   const dot = filepath.lastIndexOf(".");
   const slash = filepath.lastIndexOf("/");
   const hasExt = dot > slash + 1;
-  return hasExt ? `${filepath.slice(0, dot)}.online${filepath.slice(dot)}` : `${filepath}.online`;
+  return hasExt ? `${filepath.slice(0, dot)}.${whose}${filepath.slice(dot)}` : `${filepath}.${whose}`;
 }
 
 /** True for a path `onlineSiblingPath` produced — Gutterpress's artifact, not the author's. */

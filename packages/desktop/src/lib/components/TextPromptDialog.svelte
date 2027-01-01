@@ -1,9 +1,12 @@
 <script lang="ts">
   import { dialogBehavior } from "#lib/dialog.ts";
 
-  let { title, label, initialValue, options, confirmLabel = "Apply", onDone }: {
+  let { title, label, body, placeholder, initialValue, options, confirmLabel = "Apply", onDone }: {
     title: string;
     label: string;
+    /** A sentence over the field, in place of its visible label (which still names it to a screen reader). */
+    body?: string;
+    placeholder?: string;
     initialValue: string;
     options?: readonly { value: string; label: string }[];
     confirmLabel?: string;
@@ -27,7 +30,7 @@
 >
   <header class="dlg-header"><h2 id="text-prompt-title">{title}</h2></header>
   <label>
-    <span>{label}</span>
+    <span>{body ?? label}</span>
     {#if options}
       <select value={value ?? initialValue} onchange={(event) => (value = event.currentTarget.value)}>
         {#each options as option}
@@ -35,7 +38,7 @@
         {/each}
       </select>
     {:else}
-      <input value={value ?? initialValue} oninput={(event) => (value = event.currentTarget.value)} autocomplete="off" />
+      <input aria-label={label} {placeholder} value={value ?? initialValue} oninput={(event) => (value = event.currentTarget.value)} autocomplete="off" />
     {/if}
   </label>
   <footer class="dlg-actions">

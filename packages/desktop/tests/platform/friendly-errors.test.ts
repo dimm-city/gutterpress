@@ -45,7 +45,7 @@ test("friendlyVcsError maps every known friendly phrase to 422", () => {
     "valid snapshot id",
     "This folder is already inside a book that keeps version history",
     "Couldn't switch revisions",
-    "Couldn't find a revision named \"x\"",
+    "Couldn't find a draft named \"x\"",
     "Give the revision a name.",
     "Couldn't reach the online copy, so \"x\" wasn't renamed.",
     "requires a branch name",
@@ -57,7 +57,7 @@ test("friendlyVcsError maps every known friendly phrase to 422", () => {
 
 test("friendlyVcsError replaces an internal error with a terse 500", () => {
   const err = new Error("ENOENT: .git/refs/heads/main isomorphic-git internals");
-  const result = friendlyVcsError(err, "vcs/restore-snapshot");
+  const result = friendlyVcsError(err, "vcs/restore-files");
   expect(result.status).toBe(500);
   expect(result.message).toBe("Couldn't finish that. Your work is safe — see the app log for details.");
   // The raw internal message must NOT leak into the returned message.
@@ -318,8 +318,8 @@ test("the other three filters reach the same sink", async () => {
   const base = makeHostServices();
   registerHostServices({ ...base, app: { ...base.app, logFailure: (line) => lines.push(line) } });
   try {
-    friendlyVcsError(new Error("isomorphic-git internals"), "vcs/restore-snapshot");
-    expect(lines[0]).toBe("[vcs/restore-snapshot] failed: isomorphic-git internals");
+    friendlyVcsError(new Error("isomorphic-git internals"), "vcs/restore-files");
+    expect(lines[0]).toBe("[vcs/restore-files] failed: isomorphic-git internals");
     await handleRemoteErrors("remote:test", async () => {
       throw new Error("ECONNRESET");
     }).catch(() => {});

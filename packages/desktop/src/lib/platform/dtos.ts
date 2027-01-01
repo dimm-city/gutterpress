@@ -78,7 +78,7 @@ export interface ProjectClassification {
 
 // ── Local version history (#13) ───────────────────────────────────────────────
 //
-// SnapshotEntry, SnapshotPage, RestoreVersionResult are IPC-shared and live in
+// SnapshotEntry, SnapshotPage are IPC-shared and live in
 // shared-types.ts (re-exported by contract.ts). ListSnapshotsOptions is a
 // renderer-only request shape, so it stays here.
 

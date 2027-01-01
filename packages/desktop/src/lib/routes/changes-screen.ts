@@ -1,0 +1,257 @@
+/**
+ * The rules of the Changes, Earlier versions and Drafts screen (ChangesScreen):
+ * which tab a click on the status opens, what has to happen first, what each
+ * group on Changes holds and which of its buttons is the blue one, whose the
+ * two takes of a passage are, and what a draft's line says.
+ *
+ * A list carries the one button that acts on it, and at most one button is blue
+ * at a time: Get, then decide, then Send. That order is the whole explanation.
+ *
+ * Pure: no reads, no clock (callers pass `now`). Words: docs/ux-design-contract.md.
+ */
+import type { ComparedFile, DraftComparison, FileToDecide, OnlineComparison, RestoreSource, Revision } from "#lib/api.ts";
+import { agoShort } from "#lib/format.ts";
+import { draftName } from "#lib/revision-name.ts";
+import type { StatusKey, StatusLine } from "#lib/save-status.ts";
+import { fileName } from "./version-timeline.ts";
+
+/** The stored name of the draft every book starts with. */
+export const MAIN = "main";
+
+export type ScreenTab = "changes" | "versions" | "drafts";
+
+/** The tab a click on the status opens; null for the states about saving to this computer, which keep their panel. */
+export function tabForStatus(key: StatusKey): ScreenTab | null {
+  switch (key) {
+    case "saving":
+    case "unsaved":
+    case "save-failed":
+      return null;
+    case "no-history":
+    case "versions-failing":
+      return "versions";
+    case "switch-paused":
+      return "drafts";
+    default:
+      return "changes";
+  }
+}
+
+const STOPS_SENDING: ReadonlySet<StatusKey> = new Set(["no-online", "sign-in", "offline", "paused", "not-found", "own-tools"]);
+
+/** The status line when it says what has to happen before `tab` can work: shown at its top, with its button. */
+export function firstLine(tab: ScreenTab, line: StatusLine): StatusLine | null {
+  const shown = line.key === "no-history" || (tab === "changes" && STOPS_SENDING.has(line.key)) || (tab === "versions" && line.key === "versions-failing");
+  return shown ? line : null;
+}
+
+export const count = (n: number, one: string): string => `${n} ${one}${n === 1 ? "" : "s"}`;
+
+// ── Changes ─────────────────────────────────────────────────────────────────
+
+export interface ChangeRow {
+  /** Unique on the screen: a file changed in both places has two rows. */
+  id: string;
+  path: string;
+  kind: ComparedFile["kind"];
+  /** Changed in both places. */
+  clash: boolean;
+  /** "Grace · 10 min ago". */
+  meta: string;
+  /** The names over the two texts, left and right. */
+  labels: [string, string];
+  /** What the open draft is compared with, and whether the open draft's text is the one on the left. */
+  beside: "online" | "main";
+  hereFirst: boolean;
+  /** Restore this file: where it goes back to, and how the question says it. */
+  restore?: { from: RestoreSource; to: string };
+  /** The file's passages with two takes, in the group to decide. */
+  decide?: FileToDecide;
+}
+
+export interface ChangeGroup {
+  key: "decide" | "get" | "send" | "get-main" | "not-in-main";
+  title: string;
+  icon: "triangle-alert" | "cloud-download" | "cloud-upload" | "arrow-left" | "arrow-right";
+  warn?: true;
+  rows: ChangeRow[];
+  /** In place of rows. */
+  note?: string;
+  button?: { label: string; running: string; enabled: boolean; primary: boolean; why?: string };
+}
+
+export interface ChangesInput {
+  /** The open draft's name as shown; null on the Main draft, and in a book that has none. */
+  draft: string | null;
+  decide: FileToDecide[];
+  /** This computer beside the online copy; null with no online copy, or not read yet. */
+  online: OnlineComparison | null;
+  /** The open draft beside the Main draft; null when there is nothing to compare. */
+  main: DraftComparison | null;
+  status: StatusKey;
+  /** Something has to happen first ({@link firstLine}): nothing can be got from, or sent to, the online copy. */
+  blocked: boolean;
+  now: number;
+}
+
+/** The groups on Changes, top to bottom; one with nothing in it is left out. */
+export function changeGroups(i: ChangesInput): ChangeGroup[] {
+  const groups: ChangeGroup[] = [];
+  const has = (files: ComparedFile[] | null | undefined, path: string) => !!files?.some((f) => f.path === path);
+  const deciding = new Set(i.decide.map((f) => f.path));
+  const row = (key: ChangeGroup["key"], f: ComparedFile, clash: boolean, more: Pick<ChangeRow, "labels" | "beside" | "hereFirst" | "restore"> & { meta?: string }): ChangeRow => ({
+    id: `${key}:${f.path}`, path: f.path, kind: f.kind, clash, meta: "", ...more,
+  });
+
+  if (i.decide.length) {
+    groups.push({
+      key: "decide",
+      title: `${count(i.decide.reduce((n, f) => n + f.passages.length, 0), "passage")} to decide`,
+      icon: "triangle-alert",
+      warn: true,
+      rows: i.decide.map((f) => ({
+        id: `decide:${f.path}`, path: f.path, kind: "changed", clash: false, meta: "", labels: ["", ""], beside: "online", hereFirst: true, decide: f,
+      })),
+    });
+  }
+
+  const coming = i.online?.online ?? [];
+  const going = (i.online?.here ?? []).filter((f) => !deciding.has(f.path));
+  const ahead = i.online && (i.status === "ahead" || i.status === "behind-ahead");
+  const neverSent = i.online?.here === null;
+  const fromMain = i.main?.newInMain ?? [];
+  const get = coming.length > 0;
+
+  if (get) {
+    groups.push({
+      key: "get",
+      title: "New changes online",
+      icon: "cloud-download",
+      rows: coming.map((f) =>
+        row("get", f, has(i.online!.here, f.path), {
+          meta: [f.author, f.at && agoShort(f.at, i.now)].filter(Boolean).join(" · "),
+          labels: ["Yours now", f.author ? `${f.author}’s` : "Online"],
+          beside: "online",
+          hereFirst: true,
+        }),
+      ),
+      button: { label: "Get", running: "Getting…", enabled: !i.blocked, primary: !i.blocked },
+    });
+  }
+  if (going.length || neverSent || (ahead && !deciding.size)) {
+    const enabled = !i.blocked && !get && !deciding.size;
+    groups.push({
+      key: "send",
+      title: "Not online yet",
+      icon: "cloud-upload",
+      rows: going.map((f) =>
+        row("send", f, has(coming, f.path), {
+          labels: ["Online", "Yours"],
+          beside: "online",
+          hereFirst: false,
+          restore: { from: { online: true }, to: "how it is online" },
+        }),
+      ),
+      ...(neverSent && { note: "This draft isn't online yet, so all of it will be sent." }),
+      button: {
+        label: "Send", running: "Sending…", enabled, primary: enabled && !fromMain.length,
+        ...(get && { why: "Get the new changes first" }),
+      },
+    });
+  }
+
+  if (i.draft && i.main) {
+    const mine = i.main.notInMain.filter((f) => !deciding.has(f.path));
+    if (fromMain.length) {
+      groups.push({
+        key: "get-main",
+        title: "New in the Main draft",
+        icon: "arrow-left",
+        rows: fromMain.map((f) =>
+          row("get-main", f, has(i.main!.notInMain, f.path), { labels: [i.draft!, draftName(MAIN)], beside: "main", hereFirst: true }),
+        ),
+        button: { label: "Get", running: "Getting…", enabled: true, primary: !i.blocked && !get },
+      });
+    }
+    if (mine.length) {
+      groups.push({
+        key: "not-in-main",
+        title: "Not in the Main draft",
+        icon: "arrow-right",
+        rows: mine.map((f) =>
+          row("not-in-main", f, has(fromMain, f.path), {
+            labels: [draftName(MAIN), i.draft!],
+            beside: "main",
+            hereFirst: false,
+            restore: { from: { draft: MAIN }, to: "how it is in the Main draft" },
+          }),
+        ),
+      });
+    }
+  }
+  return groups;
+}
+
+// ── A passage changed in two places ──────────────────────────────────────────
+
+export interface TakeWords {
+  /** Over each take. */
+  yours: string;
+  other: string;
+  keepYours: string;
+  keepOther: string;
+  /** Keeping both says something: neither take is empty. */
+  both: boolean;
+}
+
+/**
+ * The words for one passage's two takes, by where they came from (`from`; the
+ * online copy when absent). Keeping a take with no text deletes the passage,
+ * so that button says so.
+ */
+export function takeWords(passage: { yours: string; other: string }, from?: FileToDecide["from"]): TakeWords {
+  const other = from && draftName(from.other);
+  const mine = from && from.yours === MAIN ? draftName(from.yours) : null;
+  const noYours = !passage.yours.trim();
+  const noOther = !passage.other.trim();
+  const keep = (name: string | null | undefined, plain: string, text: string, empty: boolean, alone: boolean) =>
+    empty && !alone ? "Delete it" : alone && !empty ? `Keep ${name ? `${name}’s` : text} text` : `Keep ${name ? `${name}’s` : plain}`;
+  return {
+    yours: mine ? `${mine}’s take` : "Your take",
+    other: other ? `${other}’s take` : "Online take",
+    keepYours: keep(mine, "yours", "your", noYours, noOther),
+    keepOther: keep(other, "online", "the online", noOther, noYours),
+    both: !noYours && !noOther,
+  };
+}
+
+// ── Drafts ───────────────────────────────────────────────────────────────────
+
+/** The line under a draft's name: what it has that the Main draft lacks, and where it is kept when that matters. */
+export function draftLine(r: Revision, hasOnlineCopy: boolean): string {
+  const where = !hasOnlineCopy || r.where === "online" ? "" : r.where === "online-only" ? "Online only, not on this computer yet" : "Only on this computer";
+  const what =
+    r.name === MAIN ? "The book everyone shares"
+    : r.notInMain === undefined ? ""
+    : r.notInMain ? `${count(r.notInMain, "file")} not in the Main draft`
+    : "Same as the Main draft";
+  return [what, where].filter(Boolean).join(" · ");
+}
+
+/** The Main draft first, the others as they are listed (by name). */
+export const draftsInOrder = (drafts: Revision[]): Revision[] => [...drafts.filter((r) => r.name === MAIN), ...drafts.filter((r) => r.name !== MAIN)];
+
+export const copiedText = (files: number, from: string): string => `${count(files, "file")} copied from ${from} to the Main draft`;
+
+// ── Restore ──────────────────────────────────────────────────────────────────
+
+/** What restoring `files` asks first, and says after; `to` is "this version" or "how it is online". */
+export function restoreAsk(files: string[], to: string): { title: string; body: string; done: string } {
+  const one = files.length === 1;
+  const name = one ? fileName(files[0]!) : `${files.length} files`;
+  return {
+    title: one ? `Restore ${name}?` : `Restore all ${name}?`,
+    body: `${one ? "It goes" : "They go"} back to ${to}. How ${one ? "it is" : "they are"} now is kept in Earlier versions.`,
+    done: `${name} restored`,
+  };
+}

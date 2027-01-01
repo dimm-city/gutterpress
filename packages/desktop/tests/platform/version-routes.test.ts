@@ -4,11 +4,14 @@
  *    versioned book and passes a plain folder's page through untouched;
  *  - `vcs/version-changes` validates the id, then lists one version's
  *    changed files;
- *  - `vcs/online-versions` forwards to the lib with the host's token store;
  *  - `vcs/online-compare` forwards to the lib with the host's token store,
  *    and `vcs/online-compare-file` validates the path first;
  *  - `vcs/compare-file` validates the id and the path before the lib sees
  *    them;
+ *  - `vcs/compare-draft`, `compare-draft-file`, `combine-draft`,
+ *    `restore-files`, `decide-passage` and `files-to-decide` validate what they
+ *    are given, forward it with the author's identity, and re-check the online
+ *    status after a change;
  *  - `vcs/open-version-preview` / `close-version-preview` reach the host's
  *    version-preview seam.
  */
@@ -18,9 +21,14 @@ import { registerHostServices, type HostServices } from "../../electron/server-b
 import { makeHostServices } from "../support/host-services-fake";
 import { setLibForTests, type LibModule } from "../../src/routes/api/_lib/route";
 import { POST as listSnapshotsPage } from "../../src/routes/api/vcs/list-snapshots-page/+server";
-import { POST as onlineVersions } from "../../src/routes/api/vcs/online-versions/+server";
 import { POST as onlineCompare } from "../../src/routes/api/vcs/online-compare/+server";
 import { POST as onlineCompareFile } from "../../src/routes/api/vcs/online-compare-file/+server";
+import { POST as compareDraft } from "../../src/routes/api/vcs/compare-draft/+server";
+import { POST as compareDraftFile } from "../../src/routes/api/vcs/compare-draft-file/+server";
+import { POST as combineDraft } from "../../src/routes/api/vcs/combine-draft/+server";
+import { POST as restoreFiles } from "../../src/routes/api/vcs/restore-files/+server";
+import { POST as decidePassage } from "../../src/routes/api/vcs/decide-passage/+server";
+import { POST as filesToDecide } from "../../src/routes/api/vcs/files-to-decide/+server";
 import { POST as versionChanges } from "../../src/routes/api/vcs/version-changes/+server";
 import { POST as compareFile } from "../../src/routes/api/vcs/compare-file/+server";
 import { POST as openVersionPreview } from "../../src/routes/api/vcs/open-version-preview/+server";
@@ -84,21 +92,6 @@ describe("POST /api/vcs/list-snapshots-page", () => {
     expect(page.entries[0].backedUp).toBe(false);
   });
 
-  test("another revision's page: listed and described by its name; an empty name is refused", async () => {
-    openProject();
-    const asked: unknown[] = [];
-    fakeLib({
-      detectProjectSource: async () => ({ type: "local-git-folder", path: "/abs/project", repoRoot: "/abs/project", subPath: "" }),
-      providerFor: () => ({ listHistoryPage: async (_dir: string, options: unknown) => (asked.push(options), { entries: [entry], hasMore: false }) }),
-      describeVersions: async (_dir: string, entries: unknown, revision?: string) => (asked.push(revision), entries),
-    });
-    const res = await listSnapshotsPage({ request: request({ projectDir: "/abs/project", revision: "second-edition" }) } as never);
-    expect((await res.json()).entries).toHaveLength(1);
-    expect(asked).toEqual([{ revision: "second-edition" }, "second-edition"]);
-    const status = await Promise.resolve(listSnapshotsPage({ request: request({ projectDir: "/abs/project", revision: "" }) } as never)).then((r) => r.status, (e) => e.status);
-    expect(status).toBe(400);
-  });
-
   test("a plain folder's page passes through without describing", async () => {
     openProject();
     fakeLib({
@@ -117,7 +110,7 @@ describe("POST /api/vcs/version-changes", () => {
   test("400 on a bad id; otherwise lists that one version's changed files", async () => {
     openProject();
     const calls: unknown[] = [];
-    const changes = { files: [{ path: "a.md", kind: "changed", hint: "1 paragraph changed", text: true }], more: 0 };
+    const changes = [{ path: "a.md", kind: "changed", text: true }];
     fakeLib({
       listVersionChanges: async (...args: unknown[]) => {
         calls.push(args);
@@ -132,33 +125,6 @@ describe("POST /api/vcs/version-changes", () => {
     const res = await versionChanges({ request: request({ projectDir: "/abs/project", id: SHA }) } as never);
     expect(await res.json()).toEqual(changes);
     expect(calls).toEqual([["/abs/project", SHA]]);
-  });
-});
-
-describe("POST /api/vcs/online-versions", () => {
-  test("forwards to lib.listOnlineVersions with the host's token store", async () => {
-    const services = openProject();
-    let seen: unknown = null;
-    fakeLib({
-      listOnlineVersions: async (options: unknown) => {
-        seen = options;
-        return { entries: [], reason: "offline" };
-      },
-    });
-    const res = await onlineVersions({ request: request({ projectDir: "/abs/project" }) } as never);
-    expect(await res.json()).toEqual({ entries: [], reason: "offline" });
-    expect((seen as { projectDir: string }).projectDir).toBe("/abs/project");
-    expect((seen as { tokenStore: unknown }).tokenStore).toBe(services.remote.tokenStore);
-    // Shares the revision list's online check when it is this recent.
-    expect((seen as { maxAgeMs: number }).maxAgeMs).toBe(20_000);
-  });
-
-  test("maxAgeMs: 0 asks for a real check", async () => {
-    openProject();
-    let seen: { maxAgeMs: number } | null = null;
-    fakeLib({ listOnlineVersions: async (o: { maxAgeMs: number }) => ((seen = o), { entries: [] }) });
-    await onlineVersions({ request: request({ projectDir: "/abs/project", maxAgeMs: 0 }) } as never);
-    expect(seen!.maxAgeMs).toBe(0);
   });
 });
 
@@ -194,7 +160,7 @@ describe("POST /api/vcs/compare-file", () => {
     fakeLib({
       compareVersionFile: async (...args: unknown[]) => {
         calls.push(args);
-        return { binary: false, before: "a", after: "b" };
+        return { binary: false, then: "a", now: "b" };
       },
     });
     for (const id of ["abc", undefined, 42]) {
@@ -206,19 +172,111 @@ describe("POST /api/vcs/compare-file", () => {
       expect(status).toBe(400);
       expect(message).toBe("vcs/compare-file requires a file path inside the book");
     }
-    for (const base of ["now", 1]) {
-      const { status } = await caught(compareFile({ request: request({ projectDir: "/abs/project", id: SHA, path: "a.md", base }) } as never));
-      expect(status).toBe(400);
-    }
     expect(calls).toEqual([]);
     const res = await compareFile({ request: request({ projectDir: "/abs/project", id: SHA, path: "chapters/a.md" }) } as never);
-    expect(await res.json()).toEqual({ binary: false, before: "a", after: "b" });
-    await compareFile({ request: request({ projectDir: "/abs/project", id: SHA, path: "a.md", base: "current" }) } as never);
-    // No base: what the version changed.
-    expect(calls).toEqual([
-      ["/abs/project", SHA, "chapters/a.md", "previous"],
-      ["/abs/project", SHA, "a.md", "current"],
-    ]);
+    expect(await res.json()).toEqual({ binary: false, then: "a", now: "b" });
+    expect(calls).toEqual([["/abs/project", SHA, "chapters/a.md"]]);
+  });
+});
+
+/** Every spelling of a path that is not a file inside the book. */
+const OUTSIDE = ["", "  ", "/etc/passwd", "../x.md", "a/../../x.md", "C:\\x.md", undefined, 3];
+const PROJECT = "/abs/project";
+
+describe("comparing drafts", () => {
+  test("compare-draft forwards the draft asked for, or the open one", async () => {
+    openProject();
+    const calls: unknown[] = [];
+    fakeLib({ compareWithMainDraft: async (...args: unknown[]) => (calls.push(args), { notInMain: [], newInMain: [] }) });
+    const res = await compareDraft({ request: request({ projectDir: PROJECT }) } as never);
+    expect(await res.json()).toEqual({ notInMain: [], newInMain: [] });
+    await compareDraft({ request: request({ projectDir: PROJECT, draft: "Second-edition" }) } as never);
+    expect(calls).toEqual([[PROJECT, undefined], [PROJECT, "Second-edition"]]);
+    expect((await caught(compareDraft({ request: request({ projectDir: PROJECT, draft: 7 }) } as never))).status).toBe(400);
+  });
+
+  test("compare-draft-file refuses a path outside the book, then forwards", async () => {
+    openProject();
+    const calls: unknown[] = [];
+    fakeLib({ compareWithMainDraftFile: async (...args: unknown[]) => (calls.push(args), { binary: false, main: "a", draft: "b" }) });
+    for (const path of OUTSIDE) {
+      expect((await caught(compareDraftFile({ request: request({ projectDir: PROJECT, path }) } as never))).status).toBe(400);
+    }
+    expect(calls).toEqual([]);
+    const res = await compareDraftFile({ request: request({ projectDir: PROJECT, path: "a.md" }) } as never);
+    expect(await res.json()).toEqual({ binary: false, main: "a", draft: "b" });
+    expect(calls).toEqual([[PROJECT, "a.md"]]);
+  });
+
+  test("files-to-decide forwards the project", async () => {
+    openProject();
+    fakeLib({ filesToDecide: async (dir: string) => [{ path: `${dir}!`, passages: [] }] });
+    const res = await filesToDecide({ request: request({ projectDir: PROJECT }) } as never);
+    expect(await res.json()).toEqual([{ path: `${PROJECT}!`, passages: [] }]);
+  });
+});
+
+describe("operations that change the book's files", () => {
+  /** Each route beside the lib operation it calls, and a body that is fine. */
+  const operations = {
+    combineDraft: { route: combineDraft, body: { from: "Second-edition", files: ["a.md"] } },
+    restoreFiles: { route: restoreFiles, body: { files: ["a.md"], from: { version: SHA } } },
+    decidePassage: { route: decidePassage, body: { path: "a.md", yours: "one\n", other: "", keep: "one\n" } },
+  };
+
+  for (const [name, { route, body }] of Object.entries(operations)) {
+    test(`${name}: the host's timers wait, the status is checked after, and the lib's own message comes through`, async () => {
+      const order: unknown[] = [];
+      openProject({
+        vcs: {
+          pauseTimers: () => order.push("pause"),
+          resumeTimers: () => order.push("resume"),
+          refreshOnlineStatus: () => order.push("status"),
+        },
+      });
+      fakeLib({ [name]: async (options: unknown) => (order.push(options), undefined) });
+      await route({ request: request({ projectDir: PROJECT, ...body }) } as never);
+      expect(order).toMatchObject(["pause", { projectDir: PROJECT, ...body }, "resume", "status"]);
+
+      order.length = 0;
+      fakeLib({ [name]: async () => { throw new Error("That didn't finish, so your book's files were put back as they were."); } });
+      const failure = await caught(route({ request: request({ projectDir: PROJECT, ...body }) } as never));
+      expect(failure).toEqual({ status: 422, message: "That didn't finish, so your book's files were put back as they were." });
+      expect(order).toEqual(["pause", "resume", "status"]);
+    });
+  }
+
+  test("each refuses what it can't use before the lib sees it", async () => {
+    openProject();
+    fakeLib({}); // any call would fail with "is not a function", not a 400
+    const refused: Array<[typeof combineDraft, Record<string, unknown>]> = [
+      [combineDraft, {}],
+      [combineDraft, { from: "  " }],
+      [combineDraft, { from: "x", files: [] }],
+      [restoreFiles, { files: [], from: { online: true } }],
+      [restoreFiles, { files: "a.md", from: { online: true } }],
+      [restoreFiles, { files: ["a.md"] }],
+      [restoreFiles, { files: ["a.md"], from: { version: "main" } }],
+      [restoreFiles, { files: ["a.md"], from: { draft: "" } }],
+      [decidePassage, { path: "a.md", yours: "one", other: "two" }],
+      ...OUTSIDE.flatMap((path): Array<[typeof combineDraft, Record<string, unknown>]> => [
+        [combineDraft, { from: "x", files: ["ok.md", path] }],
+        [restoreFiles, { files: ["ok.md", path], from: { online: true } }],
+        [decidePassage, { path, yours: "", other: "", keep: "" }],
+      ]),
+    ];
+    for (const [route, body] of refused) {
+      expect([body, (await caught(route({ request: request({ projectDir: PROJECT, ...body }) } as never))).status]).toEqual([body, 400]);
+    }
+  });
+
+  test("combine-draft without files brings everything", async () => {
+    openProject();
+    let seen: Record<string, unknown> = {};
+    fakeLib({ combineDraft: async (o: Record<string, unknown>) => (seen = o, { filesChanged: true, combinedFiles: [], keptBothFiles: [] }) });
+    const res = await combineDraft({ request: request({ projectDir: PROJECT, from: "main" }) } as never);
+    expect(await res.json()).toEqual({ filesChanged: true, combinedFiles: [], keptBothFiles: [] });
+    expect("files" in seen).toBe(false);
   });
 });
 

@@ -25,6 +25,9 @@ export function relativeTime(ms: number, now: number = Date.now()): string {
   try { return new Date(ms).toLocaleDateString(); } catch { return ""; }
 }
 
+/** "10 min ago", "3 hours ago": for a list's narrow rows. */
+export const agoShort = (ms: number, now: number): string => agoFull(ms, now).replace(/ minutes? /, " min ");
+
 /** "3 minutes ago", "2 hours ago": written in full, never "mins" or "hrs". */
 export function agoFull(ms: number, now: number): string {
   const min = Math.round((now - ms) / 60_000);

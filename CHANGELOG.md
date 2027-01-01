@@ -23,25 +23,39 @@ This project follows [Semantic Versioning](https://semver.org/).
 
 ### Changed
 
+- **Changes, Earlier versions and Drafts are one screen.** Click the save status at the bottom left.
+  It replaces the status panel, the list on Online, Book setup's Drafts and the Version history
+  screen, so there is one place for each.
+  - **Changes** lists what is new online, with **Get**, and what isn't online yet, with **Send**.
+    Click a file to see what changed in it. A passage you both changed shows the two takes side by
+    side; keep yours, the online one or both right there. In another draft it also lists what is new
+    in the Main draft, with **Get**, and what your draft has that the Main draft doesn't.
+  - **Earlier versions** compares a version with your book now. **Restore this file** puts one file
+    back, or **Restore all 3 files** every file that version changed; how they were is kept as a
+    version first. This takes the place of restoring the whole book. The search box, its filters, and
+    comparing a version with the one before it are gone.
+  - **Drafts** says what each draft has that the Main draft doesn't. **Copy to the Main draft** brings
+    it over: choose the files, and a passage changed in both becomes one to decide.
+  - **Get** is the one word for bringing changes in, and **Send** for putting yours online. They were
+    Get latest, Get changes, Bring them in, Send now and Get theirs, then send.
+  - Library (`gutterpress/api`): `compareWithMainDraft`, `combineDraft`, `restoreFiles`,
+    `decidePassage` and `filesToDecide` are new. `restoreVersionWithBackup`, `listOnlineVersions` and
+    `VERSION_CHANGES_SHOWN`, which only the old screens used, are gone.
+  - Known limit: in the preview, the two takes of a passage are labelled **Your take** and **Online
+    take** even when one came from a draft.
+
 - **The desktop app is quieter, and says each thing once.** Every screen was gone through for
   text, boxes and emphasis nobody needs. Repeated headings, hints that said what the label
   already says, coloured edges, gradients and capital-letter headings are gone. Each view has one
   filled button, its next step. Lists (targets, extensions, stylesheets, chapters) are one box
-  with lines between the rows. Nothing you can do was removed.
+  with lines between the rows.
 
 - **Publish is one page.** The three steps are gone: tick the targets to send and click
   **Publish**. A target that needs a key, a sign-in or a folder says so on its row, and its
   settings open under it. After a run, each target's result is under its own row.
 
 - **Online answers one question: is my book safe online?** It says so in one sentence with one
-  button, then lists the chapters that changed and who changed them; click one to read both texts.
-  The tools for a failing online copy are under **Fix a problem**.
-
-- **Drafts has its own tab in Book setup.** Each draft has its own **Version history**, which you
-  can look through without switching to that draft.
-
-- **Getting changes has one name.** The status panel and the message about new changes now say
-  **Get latest**, as the Online tab does, and **Get latest and send** when you have changes too.
+  button. The tools for a failing online copy are under **Fix a problem**.
 
 - **Diagnostics reads as a list.** The two print-shop tools say whether they are installed, with
   **Install** beside the one that is missing. **Check now** is now **Check for updates**. The
@@ -50,7 +64,7 @@ This project follows [Semantic Versioning](https://semver.org/).
 ### Fixed
 
 - **New draft no longer locks up while changes are being sent.** Sending or getting changes held
-  the book for the whole upload or download, so New draft, switching drafts and saving a version
+  the book for the whole upload or download, so New draft, opening a draft and saving a version
   waited for it. Now the book is held only while files on this computer change. What gets sent is
   the exact version that was ready, even if you start a draft while it goes.
 - **A slow online copy no longer fails after five seconds.** The connection gave up whenever the
@@ -61,15 +75,23 @@ This project follows [Semantic Versioning](https://semver.org/).
   name and reported, like other arguments a marker can't read.
 - **Buttons, tabs and fields use the app's font.** Many were drawn in Arial.
 - **The selected row in the table of contents can be read in the light theme.**
-- **Green text and icons can be read in the dark theme**, such as the **New** tag on Online.
+- **Green text and icons can be read in the dark theme.**
 - **Choosing a tab no longer moves the others.** The selected one turned bold and pushed them along.
 - **Narrow windows.** The save status panel no longer runs off the screen, Book setup's tabs
-  fit without a scrollbar, Version history's compare switch is no longer cut off, and a message
+  fit without a scrollbar, the **Inline** and **Side by side** buttons are no longer cut off, and a message
   in Problems keeps the full width.
 - **Shopify's store domain is asked for once.** Connecting an account from Publish asked again.
 - **The Focus message goes away when you leave Focus.**
-- **Version history no longer says Online for a version that isn't.** After **Get latest**, a version
-  you hadn't sent yet could be marked **Online** when a newer one had come in from someone else.
+- **A version you haven't sent always says so.** After getting changes, a version of yours could be
+  marked as online when a newer one had come in from someone else.
+- **No false call to choose.** When you and someone else changed different parts of one file, it was
+  reported as holding two takes of a passage though nothing was left to decide.
+- **Signing in right after opening a book sticks.** The status could go back to "Sign in to send" a second
+  later and stay there, with Send greyed out.
+- **No false warning when deleting a draft.** Deleting a draft whose versions were all in another one
+  could say they would be lost for good, when both were saved in the same second or on a computer
+  whose clock was behind.
+- **A failed check of the online copy is no longer answered from an earlier good one.**
 
 ### Security
 

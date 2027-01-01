@@ -1,8 +1,8 @@
 /**
- * What the Online tab last read for each book (this computer beside the online
- * copy, by file), kept for the life of the app. Reopening the tab paints this at
- * once and swaps in fresh data when the quiet background read lands, so the
- * table never blanks out and reloads.
+ * What Changes last read for each book (this computer beside the online copy, by
+ * file), kept for the life of the app. Opening it again paints this at once and
+ * swaps in fresh data when the quiet background read lands, so the lists never
+ * blank out and reload.
  *
  * Plain TypeScript (no runes) so it is unit-tested directly.
  */

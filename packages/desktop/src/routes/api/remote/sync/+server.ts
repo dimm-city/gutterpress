@@ -5,19 +5,17 @@ import { defineRoute, getHostServices, loadLib, requireProjectDir } from '../../
 import type { RequestHandler } from './$types';
 
 /**
- * Manual sync of the open book with its online copy. `push: false` is "Get
- * latest": fetch and merge the online changes, never send anything back.
- * `bringInMainDraft` also combines the online Main draft into the open draft
- * ("Bring them in", #524). None of these depend on automatic online backup.
+ * Manual sync of the open book with its online copy. `push: false` is "Get":
+ * fetch and merge the online changes, never send anything back. Neither
+ * depends on automatic online backup.
  */
-export const POST: RequestHandler = defineRoute<{ projectDir: string; message?: string; push: boolean; bringInMainDraft: boolean }>({
+export const POST: RequestHandler = defineRoute<{ projectDir: string; message?: string; push: boolean }>({
   validate: async (raw) => {
-    const body = raw as { projectDir?: string; message?: string; push?: unknown; bringInMainDraft?: unknown };
+    const body = raw as { projectDir?: string; message?: string; push?: unknown };
     return {
       projectDir: await requireProjectDir(body?.projectDir, 'remote:sync'),
       message: body?.message,
       push: body?.push !== false,
-      bringInMainDraft: body?.bringInMainDraft === true,
     };
   },
   call: async ({ body }) =>
@@ -33,7 +31,6 @@ export const POST: RequestHandler = defineRoute<{ projectDir: string; message?: 
         authorName: identity.authorName,
         authorEmail: identity.authorEmail,
         push: body.push,
-        ...(body.bringInMainDraft ? { bringInMainDraft: true } : {}),
         ...(typeof body.message === 'string' && body.message.trim()
           ? { message: body.message.trim() }
           : {}),

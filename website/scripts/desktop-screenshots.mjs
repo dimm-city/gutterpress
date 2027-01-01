@@ -27,6 +27,7 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
+import { SIGN_IN, startServer } from "../../packages/desktop/tests/integration/git-server.mjs";
 
 const repo = resolve(fileURLToPath(new URL("../..", import.meta.url)));
 const desktop = join(repo, "packages/desktop");
@@ -57,26 +58,38 @@ const snippets = {
 };
 for (const [name, body] of Object.entries(snippets)) writeFileSync(join(book, "snippets", name), body);
 
-// Version history and a second revision, so Book setup → Online, Drafts and
-// Version history have something to show. The fixture is test data, so plain
-// git is fine here.
-const git = (...args) => {
-  const r = spawnSync("git", args, {
-    cwd: book,
-    env: { ...process.env, GIT_AUTHOR_NAME: "Ada Writer", GIT_AUTHOR_EMAIL: "ada@example.com", GIT_COMMITTER_NAME: "Ada Writer", GIT_COMMITTER_EMAIL: "ada@example.com" },
-  });
+// A few versions and a second draft, so Earlier versions and Drafts have something
+// to show. The fixture is test data, so plain git is fine here.
+const gitAs = (name, cwd, ...args) => {
+  const email = `${name.split(" ")[0].toLowerCase()}@example.com`;
+  const r = spawnSync("git", args, { cwd, env: { ...process.env, GIT_AUTHOR_NAME: name, GIT_AUTHOR_EMAIL: email, GIT_COMMITTER_NAME: name, GIT_COMMITTER_EMAIL: email } });
   if (r.status !== 0) throw new Error(`git ${args.join(" ")}: ${r.stderr}`);
+};
+const git = (...args) => gitAs("Ada Writer", book, ...args);
+/** Change `from` to `to` in a file under `dir`. */
+const rewrite = (dir, file, from, to) => {
+  const text = readFileSync(join(dir, file), "utf8");
+  if (!text.includes(from)) throw new Error(`${file} has no "${from}"`);
+  writeFileSync(join(dir, file), text.replace(from, to));
 };
 git("init", "-q", "-b", "main");
 git("add", "-A");
 git("commit", "-qm", "Start the user guide");
-writeFileSync(join(book, "08-publishing.md"), "\n", { flag: "a" });
+git("config", "user.name", "Ada Writer");
+git("config", "user.email", "ada@example.com");
+rewrite(book, "08-publishing.md", "When your book is built, Gutterpress can send it", "Gutterpress can send your finished book");
+rewrite(book, "06-validation.md", "## ", "## First, ");
 git("commit", "-qam", "Edit Publishing");
 // One missing image, so the Problems panel has a problem to show.
 const ch1 = join(book, "01-getting-started.md");
 writeFileSync(ch1, readFileSync(ch1, "utf8").replace("## Installation", "![A map of the book](images/map.png)\n\n## Installation"));
 git("commit", "-qam", "Add a map");
-git("branch", "second-edition");
+rewrite(book, "08-publishing.md", "Gutterpress can send your finished book", "Once your book is built, Gutterpress can send it");
+git("commit", "-qam", "A clearer start for Publishing");
+git("switch", "-qc", "second-edition");
+rewrite(book, "02-writing-content.md", "Six heading levels map to standard HTML:", "There are six levels of heading:");
+git("commit", "-qam", "Plainer words for the headings");
+git("switch", "-q", "main");
 
 // ── the app ─────────────────────────────────────────────────────────────
 
@@ -134,6 +147,8 @@ await screen("settings", async () => {
   await click(".landing button:has-text('Settings')");
   await click("input[name='settings-role'][value='author']");
 }, { crop: [370, 0, 700, 590], width: 700 });
+// Off for the picture of Changes: with it on, the app gets and sends by itself and nothing waits.
+await click("#settings-autosync");
 await press("Escape");
 await wait(800);
 await screen("new-book-name", async () => {
@@ -239,17 +254,49 @@ await screen("online-copy", async () => {
   await click("[role=tab]:has-text('Online')");
   await wait(2000);
 }, { crop: [150, 0, 1140, 300], width: 960 });
+await click("[aria-label='Close this screen']");
+await wait(800);
 await screen("drafts", async () => {
-  await click("[role=tab]:has-text('Drafts')");
-  await wait(1000);
-}, { crop: [150, 0, 1140, 400], width: 960 });
-// Version history: its own screen, over Book setup.
-await screen("version-history", async () => {
-  await click(".app-view button:has-text('Version history')");
-  await wait(1500); // the selected version's changed files
+  await click(".draft-toggle");
+  await click("button:text-is('Manage drafts')");
+}, { crop: [0, 0, 1140, 400], width: 960 });
+await screen("earlier-versions", async () => {
+  await click(".changes-screen [role=tab]:has-text('Earlier versions')");
+  await click(".changes-screen .version:has-text('Edit Publishing')");
+  await click(".changes-screen .files .cs-row:has-text('08-publishing.md')");
+  await wait(1000); // the comparison
+}, { width: 1200 });
+await press("Escape");
+
+// Changes needs an online copy: one served from this computer, which Grace has
+// changed, and a change of Ada's own. Opening the book again finds it.
+const online = join(work, "harbor-lights.git");
+const grace = join(work, "grace");
+const server = startServer(work);
+await screen("changes", async () => {
+  gitAs("Ada Writer", work, "clone", "-q", "--bare", book, online);
+  git("-C", online, "config", "http.receivepack", "true");
+  gitAs("Grace Editor", work, "clone", "-q", online, grace);
+  await server.open(0);
+  const url = `http://127.0.0.1:${server.port}/harbor-lights.git`;
+  git("remote", "add", "origin", url);
+  git("fetch", "-q", online, "+refs/heads/*:refs/remotes/origin/*");
+  rewrite(grace, "03-visual-elements.md", "# ", "# More ");
+  gitAs("Grace Editor", grace, "commit", "-qam", "A new title");
+  gitAs("Grace Editor", grace, "push", "-q");
+  rewrite(book, "08-publishing.md", "without leaving the app.", "without leaving Gutterpress.");
+  await page.evaluate((body) => fetch("/api/remote/connect-generic-host", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) }), { ...SIGN_IN, host: url, repoUrl: url });
+  await click("[aria-label='Books — open the start screen']");
+  await page.fill("input[placeholder^='Search your books']", book);
+  await press("Enter");
+  await wait(8000);
+  await click(".status-control");
+  await click(".changes-screen .cs-row:has-text('08-publishing.md')");
+  await wait(1500); // the comparison
 }, { width: 1200 });
 
 await app.close();
+await server.close();
 rmSync(work, { recursive: true, force: true });
 if (failures.length) {
   console.error(`desktop-screenshots: ${failures.length} screen(s) failed, their images left as they were: ${failures.join(", ")}`);

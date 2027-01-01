@@ -27,7 +27,7 @@ export interface VcsHooks {
    */
   refreshOnlineStatus?: (dir: string) => void;
   /**
-   * Version history's Pages (#408): render version `id` of the open book
+   * View pages on Earlier versions (#408): render version `id` of the open book
    * read-only, from a scratch copy of its files, and return the preview URL
    * for a second frame. Replaces any version preview already open; `null`
    * when a later open or close replaced this one before it started.

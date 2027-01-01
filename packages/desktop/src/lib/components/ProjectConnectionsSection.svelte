@@ -4,31 +4,26 @@
    * and is there anything to do about it?
    *
    *   1. One statement (`backupCard`, routes/backup-card.ts) with the one
-   *      button that answers it, a sign-in step when one is needed, and the
-   *      files that differ, each once, with who changed it (WaitingChanges).
-   *      With changes both ways the button gets the latest and sends; Get
-   *      latest alone stands beside it.
+   *      button that answers it, and a sign-in step when one is needed. What is
+   *      waiting to go or come in is listed on the Changes screen; its button
+   *      here opens that.
    *   2. Where the online copy is, the "Send changes automatically" switch and
    *      "Fix a problem" (Check the connection, Sign in again, Repair, Start
-   *      over), which opens by itself after two sends in a row failed for a
-   *      reason other than being offline.
+   *      over, Technical details), which opens by itself after two sends in a
+   *      row failed for a reason other than being offline.
    *
-   * Drafts and Version history are the Drafts tab (RevisionsList); a switch
-   * that didn't finish, or files a repair kept, are pointed to from here.
-   *
-   * What it reads: the shared online-copy snapshot (`online-copy-cache`) and one
-   * comparison with the online copy (`api.vcs.onlineCompare`). It paints at once
-   * from what it last read (`online-view-cache`).
+   * A drafts switch that didn't finish, or files a repair kept, are pointed to
+   * from here. It reads the shared online-copy snapshot (`online-copy-cache`)
+   * and paints at once from the last one.
    *
    * PWA-clean (§8): api.* routes only.
    */
   import { onMount, tick } from "svelte";
-  import { api, type MainDraftAhead, type OnlineComparison } from "#lib/api.ts";
+  import { api } from "#lib/api.ts";
   import { friendlyHostError, unwrapRouteError } from "#lib/errors.ts";
   import { cancelInlineConfirm, dialogBehavior, requestInlineConfirm, type InlineConfirmState } from "#lib/dialog.ts";
   import { useSettings } from "#lib/settings.svelte.ts";
   import { backupState, onlineCopyName } from "#lib/backup-state.ts";
-  import { mainDraftLine } from "#lib/routes/version-timeline.ts";
   import { backupCard, repairSetAsideText, type CardAction } from "#lib/routes/backup-card.ts";
   import * as onlineCopy from "#lib/routes/online-copy-cache.ts";
   import BackupWizard from "#lib/components/BackupWizard.svelte";
@@ -36,8 +31,6 @@
   import GitServerForm from "#lib/components/GitServerForm.svelte";
   import Spinner from "#lib/components/Spinner.svelte";
   import Icon from "#lib/components/Icon.svelte";
-  import WaitingChanges from "#lib/components/WaitingChanges.svelte";
-  import * as view from "#lib/routes/online-view-cache.ts";
   import type { ToastController } from "#lib/components/Toast.svelte";
   import type { LastBackup } from "#lib/backup-state.ts";
   import type { ProjectRemoteDiagnosis, RemoteAccessResult } from "#lib/platform/contract.ts";
@@ -48,17 +41,15 @@
     versionsProblem = null,
     onTurnOnHistory,
     onBackupSetUp,
-    onBackUpNow,
-    onGetLatest,
-    onBringInMainDraft,
+    logFilePath = null,
+    onTryAgain,
     onRepair,
+    onOpenChanges,
     onOpenDrafts,
     onCloseBook,
     onOpenAccounts,
-    onReviewDecisions,
     decide = 0,
     toast = null,
-    fileName,
   }: {
     projectDir: string | null;
     /** The online copy's last word for this book: the host's status stream or the last Sync. */
@@ -69,26 +60,22 @@
     onTurnOnHistory?: () => Promise<void>;
     /** The online copy was just set up or signed in to: the parent re-reads the project's state so the status bar catches up. */
     onBackupSetUp?: (projectDir: string) => void;
-    /** Send now / Update / Try again: the page's own pass, which gets the latest then backs up (its toasts and editor refresh). */
-    onBackUpNow?: () => Promise<void>;
-    /** Get latest: the page's own pass that gets the latest and sends nothing (its toasts and editor refresh). */
-    onGetLatest?: () => Promise<void>;
-    /** Bring them in: the page's get-latest pass that also combines the online Main draft into this draft (#524). */
-    onBringInMainDraft?: () => Promise<void>;
+    /** The newest operation log, for Technical details. */
+    logFilePath?: string | null;
+    /** Try again: the page's own pass, which gets the latest then sends (its toasts and editor refresh). */
+    onTryAgain?: () => Promise<void>;
     /** Repair the online copy: the page's repair (its toasts and editor refresh). */
     onRepair?: () => Promise<string | null | void>;
-    /** Show the Drafts tab. */
+    /** Show Changes, where what is waiting is listed, got, sent and decided. */
+    onOpenChanges?: () => void;
+    /** Show Drafts. */
     onOpenDrafts?: () => void;
     /** Close the open book: Start over from the online copy ends with it. */
     onCloseBook?: () => Promise<boolean>;
     /** Open the Accounts page, over this one. */
     onOpenAccounts?: () => void;
-    /** "Choose…" on the two-takes card: opens the Problems list on them (the host reports a count once it can). */
-    onReviewDecisions?: () => void;
     /** Passages with two takes waiting for a decision (the same count the status bar shows). */
     decide?: number;
-    /** What the author calls a file: a chapter's title, else its file name. */
-    fileName: (path: string) => string;
     /** Start over's outcome: Book setup closes with the book, so it is a toast. */
     toast?: ToastController | null;
   } = $props();
@@ -108,7 +95,7 @@
   let done = $state<string | null>(null);
   /** The one action of the current situation is running. */
   let busy = $state(false);
-  let running = $state<"back-up" | "get-latest" | "bring-in" | "repair" | "start-over" | null>(null);
+  let running = $state<"try-again" | "repair" | "start-over" | null>(null);
   let confirm = $state<InlineConfirmState>({});
   let actionError = $state<string | null>(null);
   // Where focus goes after an action: the button that ran it is disabled or
@@ -130,13 +117,6 @@
     return onGitHub ? name.replace(/^[^/]*\//, "") : name;
   });
 
-  // This computer beside the online copy, by file.
-  let compared = $state<OnlineComparison | null>((projectDir && view.peek(projectDir)) || null);
-  /** On another draft: what the online Main draft has that this draft has not (#524). */
-  const fromMain = $derived<MainDraftAhead | null>((!compared?.reason && compared?.mainDraft) || null);
-  /** Files changed in both places. */
-  const both = $derived(compared?.here?.filter((f) => compared?.online.some((o) => o.path === f.path)).length ?? 0);
-
   const card = $derived(
     situation
       ? backupCard({
@@ -145,25 +125,14 @@
           checking,
           github: onGitHub,
           now,
-          ...(compared && !compared.reason ? { waiting: { up: compared.here?.length ?? 0, down: compared.online.length, both, draftOnlyHere: compared.here === null } } : {}),
         })
       : null,
   );
-
-  /** A backup finished, or a version was restored: what is waiting may have changed. */
-  export function refresh() {
-    if (projectDir) void loadCompare(projectDir);
-  }
 
   function apply(snap: onlineCopy.OnlineCopySnapshot): void {
     diag = snap.diag;
     checking = snap.checking;
     drafts = snap.revisions;
-    // A snapshot can change the situation behind what is showing (a sign-in elsewhere made the book ready).
-    if (projectDir && situation && situation !== readFor) {
-      readFor = situation;
-      if (situation === "ready") void loadCompare(projectDir);
-    }
   }
 
   onMount(() => {
@@ -192,34 +161,17 @@
     }
   }
 
-  /** The situation what is waiting was last read for: `apply` reads it again when it changes. */
-  let readFor: typeof situation = null;
-
   /** After an action that changed where the book is kept: forget the snapshot and read it all again. */
   async function reload() {
     if (!projectDir) return;
     onlineCopy.invalidate(projectDir);
     loading = !diag;
-    // Read everything again once the new snapshot lands (`apply`).
-    readFor = null;
     try {
       apply(await onlineCopy.refresh(projectDir, { fresh: true }));
     } catch {
       diag = null;
     } finally {
       loading = false;
-    }
-  }
-
-  /** This computer beside the online copy, by file. */
-  async function loadCompare(dir: string) {
-    try {
-      const r = await api.vcs.onlineCompare(dir);
-      // Couldn't check: keep the files last known, and say so.
-      compared = r.reason ? { ...(compared ?? { here: [], online: [] }), reason: r.reason } : r;
-      view.update(dir, compared);
-    } catch {
-      // Keep what is showing.
     }
   }
 
@@ -278,53 +230,39 @@
       return null;
     });
 
-  // The page's passes, run from here; the sync controller's `backup` is the headline.
-  const pass = (kind: "back-up" | "get-latest" | "bring-in", run: (() => Promise<void>) | undefined) =>
+  const tryAgain = () =>
     act(async (dir) => {
-      running = kind;
+      running = "try-again";
       try {
-        await run?.();
+        await onTryAgain?.();
       } finally {
         running = null;
       }
       // A pass can bring in versions and send a new draft online: read it all again.
       void onlineCopy.refresh(dir, { fresh: true });
-      void loadCompare(dir);
       return null;
     });
-  const backUpNow = () => pass("back-up", onBackUpNow);
-  const getLatest = () => pass("get-latest", onGetLatest);
-  const bringInMainDraft = () => pass("bring-in", onBringInMainDraft);
 
   // ── The primary button ─────────────────────────────────────────────────────
-  // The full pass gets the latest, then sends: Send now when there is nothing to get. Get latest
-  // sends nothing (docs/ux-design-contract.md, Vocabulary).
   const LABELS: Record<Exclude<CardAction, null>, string> = {
     "turn-on-versions": "Turn on version history",
     "set-up-backup": "Put this book online…",
-    "back-up": "Send now",
-    "get-changes": "Get latest",
-    update: "Get latest and send",
+    "open-changes": "Open Changes",
     "try-again": "Try again",
     "sign-in": "Sign in",
-    "review-decisions": "Choose…",
     "check-address": "Check the online link",
   };
   const busyLabel = (a: CardAction): string | null =>
     a === "turn-on-versions" && busy ? "Turning on…"
-    : a === "back-up" || a === "update" || a === "try-again" ? (running === "back-up" ? "Sending…" : null)
-    : a === "get-changes" && running === "get-latest" ? "Getting the latest…"
+    : a === "try-again" && running === "try-again" ? "Sending…"
     : null;
-  /** Get latest beside the full pass, while there is something to get and the online copy answers. */
-  const offerGetLatest = $derived(card?.action === "update" && !!onGetLatest);
 
   function runAction(a: CardAction) {
     switch (a) {
       case "turn-on-versions": void turnOnVersions(); break;
       case "set-up-backup": wizardOpen = true; break;
-      case "back-up": case "update": case "try-again": void backUpNow(); break;
-      case "get-changes": void getLatest(); break;
-      case "review-decisions": onReviewDecisions?.(); break;
+      case "open-changes": onOpenChanges?.(); break;
+      case "try-again": void tryAgain(); break;
       case "check-address":
         troubleOpen = true;
         void revealTools();
@@ -433,6 +371,16 @@
     void reload();
   }
 
+  /** The newest operation log, read each time it is opened. */
+  let logOpen = $state(false);
+  let log = $state<string | null>(null);
+  async function toggleLog(path: string) {
+    logOpen = !logOpen;
+    if (!logOpen) return;
+    log = null;
+    log = (await api.log.read(path).catch(() => null)) ?? "";
+  }
+
   async function startOver() {
     const dir = projectDir;
     // Read now: closing the book unmounts this view before the outcome is shown.
@@ -464,8 +412,6 @@
     else if (message) notify?.success(message);
   }
 
-  /** The files show only when one is waiting, either way. */
-  const showWaiting = $derived(situation === "ready" && !!compared && ((compared.here?.length ?? 0) > 0 || compared.online.length > 0));
   /** Bring the tools into view once they are open. */
   async function revealTools() {
     await tick();
@@ -493,13 +439,10 @@
           {card.title}
         </h3>
         <div class="status-action">
-          {#if offerGetLatest}
-            <button class="ghost" onclick={() => void getLatest()} disabled={busy}>{running === "get-latest" ? "Getting the latest…" : "Get latest"}</button>
-          {/if}
           {#if card.secondary}
             <button class="ghost" onclick={() => runAction(card.secondary ?? null)} disabled={busy}>{card.secondary === "sign-in" ? "Sign in again" : LABELS[card.secondary]}</button>
           {/if}
-          {#if card.action && card.action !== "sign-in" && (card.action !== "review-decisions" || onReviewDecisions)}
+          {#if card.action && card.action !== "sign-in"}
             <button class="app-btn-primary" onclick={() => runAction(card.action)} disabled={busy}>
               {busyLabel(card.action) ?? LABELS[card.action]}
             </button>
@@ -531,20 +474,6 @@
       {/if}
       {#if onOpenDrafts && (drafts?.unfinishedSwitch || drafts?.repairCopies?.length)}
         <p class="warn">{drafts.unfinishedSwitch ? "Switching drafts didn't finish." : "Gutterpress kept a copy of your files after a repair."} <button class="link" onclick={onOpenDrafts}>Open Drafts</button></p>
-      {/if}
-
-      {#if showWaiting && projectDir && compared}
-        <WaitingChanges {projectDir} here={compared.here ?? []} online={compared.online} {fileName} {now} />
-        {#if compared.reason}<p class="hint">Couldn't check online just now, so newer changes may be missing.</p>{/if}
-      {/if}
-
-      {#if situation === "ready" && fromMain && onBringInMainDraft}
-        {@const line = mainDraftLine(fromMain)}
-        <!-- On another draft: the Main draft's work this draft has not got yet, brought in only when asked (#524). -->
-        <div class="line list-box">
-          <span>{line}</span>
-          <button class="ghost" onclick={() => void bringInMainDraft()} disabled={busy}>{running === "bring-in" ? "Bringing them in…" : "Bring them in"}</button>
-        </div>
       {/if}
     </section>
 
@@ -593,6 +522,13 @@
                   disabled={busy}
                 >{running === "start-over" ? "Working…" : confirm["start-over"] ? "Really start over?" : "Start over…"}</button>
               </div>
+              {#if logFilePath}
+                <div class="line">
+                  <span>The log of this book's recent sending online, for whoever is helping you.</span>
+                  <button class="ghost" aria-expanded={logOpen} onclick={() => void toggleLog(logFilePath)}>{logOpen ? "Hide details" : "Technical details"}</button>
+                </div>
+                {#if logOpen}<pre>{log ?? "Loading…"}</pre>{/if}
+              {/if}
             </div>
           {/if}
         {/if}
@@ -643,6 +579,7 @@
   .line { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 8px 14px; }
   .line + .line { border-top: 1px solid var(--app-border-subtle); }
   .line button { flex-shrink: 0; }
+  pre { max-height: 260px; margin: 0; padding: 12px 14px; overflow: auto; white-space: pre-wrap; font: 12px var(--app-font-mono); background: var(--app-surface-sunken); }
   .fixes button { justify-content: center; min-width: 164px; }
 
   /* Values and switches line up with what changed, in the list above. */

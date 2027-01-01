@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { draftLabels, draftName, revisionsShown } from "../../src/lib/revision-name";
+import { draftLabels, draftName } from "../../src/lib/revision-name";
 
 describe("draft names", () => {
   test("only main is the Main draft; others read as typed, master included", () => {
@@ -12,11 +12,5 @@ describe("draft names", () => {
     expect(l.get("Second-edition")).toBe("Second edition (Second-edition)");
     expect(l.get("Second edition")).toBe("Second edition (Second edition)");
     expect(l.get("main")).toBe("Main draft");
-  });
-  test("Find a draft matches the displayed name as well as the stored one", () => {
-    const rs = [{ name: "main", current: true }, { name: "Second-edition", current: false }];
-    expect(revisionsShown(rs, "main draft").map((r) => r.name)).toEqual(["main"]);
-    expect(revisionsShown(rs, "second edition").map((r) => r.name)).toEqual(["Second-edition"]);
-    expect(revisionsShown(rs, "second-ed").map((r) => r.name)).toEqual(["Second-edition"]);
   });
 });
