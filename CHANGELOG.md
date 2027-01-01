@@ -95,11 +95,12 @@ This project follows [Semantic Versioning](https://semver.org/).
 
 ### Security
 
-- The CLI's npm extension installer uses tar 8.1.6, which fixes a high-severity advisory and four
+- The CLI's npm extension installer uses tar 8.2.4, which fixes a high-severity advisory and six
   others. The desktop build tools move from tar 7, which has no fix for some of them, to the same
-  version, so 24 of the 27 exceptions in `security-audit.yml` are gone.
+  version, and every glob is on 15, so 25 of the 27 exceptions in `security-audit.yml` are gone.
 - Other dependencies are on patched releases: vite 8.1.7 and 7.3.8 (critical, development server
-  only), axios 1.22.0, postcss-selector-parser 7.1.8 and semver 7.8.6, 6.3.2 and 5.7.3.
+  only), ws 8.23.4 and js-yaml 4.3.3 (high), glob 15.0.21, minimatch 11.0.33, axios 1.22.0,
+  postcss-selector-parser 7.1.8 and semver 7.8.6, 6.3.2 and 5.7.3.
   electron-updater and electron-builder still ask for semver 7.7, which has no patched release, so
   they are given 7.8.
 

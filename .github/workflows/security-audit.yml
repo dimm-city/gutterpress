@@ -27,14 +27,10 @@ jobs:
         # major, and a global override to the patched major would break that
         # dependency:
         # - minimatch 9 and 10 (GHSA-g3hv-75wg-m249, GHSA-c859-jr93-m5j4; fixed in
-        #   11): through electron-builder and @electron/universal, and through
-        #   htmlhint's glob 13. A global minimatch 11 would break eslint's
-        #   `require("minimatch")` (3.x, callable export).
-        # - glob 13.0.7 (GHSA-qxr8-q827-836c; fixed in 14.0.6): only through
-        #   htmlhint 1.9.2, its latest (`glob ^13`). The CLI's own glob and rimraf
-        #   are on 14.0.7.
+        #   11): through electron-builder and @electron/universal. A global
+        #   minimatch 11 would break eslint's `require("minimatch")` (3.x,
+        #   callable export).
         run: >-
           bun audit
           --ignore=GHSA-g3hv-75wg-m249
           --ignore=GHSA-c859-jr93-m5j4
-          --ignore=GHSA-qxr8-q827-836c
