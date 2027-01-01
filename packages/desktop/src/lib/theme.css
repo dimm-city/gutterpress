@@ -125,7 +125,7 @@
   --app-info-border: #aecbe8;
   --app-info-text: #1f5fa8;
 
-  /* File compare (Version history): a line added or removed, the words that
+  /* File compare: a line added or removed, the words that
      changed inside it, and the gutter mark beside it. */
   --app-diff-added-bg: #e6ffec;
   --app-diff-added-word: #abf2bc;

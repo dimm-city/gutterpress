@@ -242,7 +242,7 @@
   }
 
   // Syntax colours (the --cm-* palette and its highlight style) come from
-  // #lib/editor/syntax.ts, shared with the Version history file compare.
+  // #lib/editor/syntax.ts, shared with the file compare.
   const editableTheme = EditorView.theme({
     "&": {
       height: "100%",

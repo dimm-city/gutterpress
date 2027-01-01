@@ -190,7 +190,7 @@
     min-width: 0;
   }
 
-  /* ── Bare icon button (Books, Get latest, Sync, settings, help) ──────── */
+  /* ── Bare icon button (Books, settings, help) ──────── */
   .status-icon-btn {
     display: inline-flex;
     align-items: center;

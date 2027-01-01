@@ -1,6 +1,6 @@
 /**
  * syntax.ts — the editor's language and syntax colours, shared by the
- * source editor (MarkdownEditor) and the Version history file compare, so
+ * source editor (MarkdownEditor) and the file compare (FileCompare), so
  * a file reads the same in both and there is one highlighter.
  *
  * Every colour is a `--cm-*` custom property set on the editor's own root

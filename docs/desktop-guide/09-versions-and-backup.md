@@ -10,56 +10,89 @@ description: How Gutterpress saves your edits, keeps a version history you can g
 The status bar shows one message about your book, such as **Saving…**, **Unsaved changes**,
 **Couldn't save**, **Sent 3 minutes ago** or **New changes online**. Unsaved work and
 problems take priority. A check, cloud or warning icon carries the same meaning without colour.
-Hover for an explanation, or click for the relevant action or a small panel with more detail.
+Hover for an explanation.
 
-**Online…** in that panel opens **Setup → Online**, which says whether your book is safe online. A plain folder offers **Turn on version history**. **Save** stays on Ctrl+S
-(Cmd+S on a Mac) and the editor's Save button.
+Click it to open **Changes**, one of three tabs on one screen: **Changes**, **Earlier versions** and
+**Drafts**. The status bar stays in use, and **×** or Esc closes the screen. While your work isn't
+saved to this computer yet, a click opens a small panel with **Save now** or **Try again** instead.
 
-### Switch or start a draft
+## Changes
 
-When version history is on, the status bar also shows the draft you are working on, such as
-**Main draft**. Click its name to open **Drafts**. Use **Find a draft** to narrow the list, then
-choose one to switch to it. **You are here** marks the open draft.
+**Changes** lists the files that differ from your online copy. Each list has the button that acts on
+it:
 
-For a separate line of work, choose **New draft**, give it a name such as "Second edition",
-then **Create draft**. It starts from your book as it is now and switches to the new draft.
-Your current edits are kept first; with automatic saving off, Save / Don't Save / Cancel works
-the same way as leaving a file. A cancelled or failed save stops the change.
+- **New changes online**: what someone else, or another computer, changed, with the name and when.
+  **Get** brings all of it in. Nothing of yours is sent.
+- **Not online yet**: what you changed. **Send** puts it online. It waits until you have brought in
+  the new changes and settled any passage to decide.
+- **Passages to decide**: you both changed the same passage. See
+  [When your changes and the online copy overlap](#when-your-changes-and-the-online-copy-overlap).
 
-Escape closes the picker and returns to the draft name. **Manage drafts…** opens
-**Setup → Drafts**, where you can also rename and delete drafts. A Reader or a plain folder has no
-Drafts picker.
+When nothing is waiting it says **Everything is online**. If something has to happen first, such as
+signing in, one line at the top says so, with its button.
 
-## See what each version changed
+Click a file to see what changed in it: the words that changed are marked, **Inline** or **Side by
+side**, and the arrows step from one change to the next. A triangle beside a file means it changed in
+both places; **Get** combines the two.
 
-Open **Setup → Drafts** and click **Version history** beside a draft. You don't have to switch to the
-draft to look through its versions. It opens as a screen of its own:
+**Restore this file** puts one of your own changes back to how the file is online. How it was is kept
+as a version first.
 
-- The versions are listed on the left, newest first, grouped by day. Each one lists the files it
-  changed, such as `chapter-02.md · 3 paragraphs changed` (**and 3 more** when it changed more than
-  eight; **No changes** when it changed none). Runs of automatic versions fold into one line you
-  can open. Click a version to select it.
-- The selected version shows on the right, starting with **Changed files**: what it changed, each
-  with a plain hint such as `chapter-02.md · 3 paragraphs changed`,
-  `styles/book.css · 1 rule changed` or `art/cover.png · replaced`. Click a text file to see
-  **That version** and **Current** line by line, with the lines that differ marked.
-- Click **Pages** to see the book as it was then, page by page; nothing on disk changes. Selecting
-  another version goes back to its changed files, so you can click through versions quickly.
-- The first version of a book is labelled **First version**. When the book has an online copy,
-  each version not in it yet says **Not online yet**, and the versions in the online copy that are
-  not on this computer yet are listed at the top, under **Online, not yet on this computer**: when
-  each was saved, by whom, and the files it changed. They come in with **Get latest**, or the next
-  time the book sends.
-- Close Version history with **×** (or Esc) to go back to **Setup → Drafts**.
+![Changes: the files that are not online yet, and what changed in the selected one](images/changes.jpg)
 
-## Go back to an earlier version
+## Earlier versions
 
-1. Open **Version history** as above, for the draft you are in, and select the version you want. To
-   restore another draft's version, switch to that draft first.
-2. Click **Restore this version** at the top.
-3. Click **Restore**. Gutterpress saves your current work as a version first, so nothing is lost.
+**Earlier versions** lists the versions of the draft you have open, newest first, by day. Gutterpress
+saves versions on its own while you work; **Save a version** at the top saves one now. A version is
+named by its note, or by the files it changed. Runs of automatic versions fold into one line you can
+open. With an online copy, a version that isn't in it says **not online yet**.
 
-![Version history: the versions on the left, each with the files it changed, and the selected one's changed files on the right](images/version-history.jpg)
+Click a version to see its first file beside your book now. When it changed several files they are
+listed under it; click one to see it.
+
+- **View as pages** shows the book as it was then, page by page. Nothing on disk changes.
+- **Restore this file** puts the one file back to how it was in that version. **Restore all 3 files**,
+  under a version with several, puts back every file it changed. Each asks first, and keeps how your
+  files are now as a version, so you can go back again.
+
+To see another draft's versions, open that draft first.
+
+![Earlier versions: the versions on the left, and the selected one's file beside the book now on the right](images/earlier-versions.jpg)
+
+## Drafts
+
+A draft is a separate line of work in the same book: a "Second edition", an "Editor's pass". Every
+book with version history has a **Main draft**.
+
+The status bar shows the draft you have open. Click its name to open another draft, start a **New
+draft**, or choose **Manage drafts** for the **Drafts** tab. A Reader or a plain folder has no drafts.
+
+The tab lists the Main draft first, then the rest by name. **You are here** marks the open one. Under
+each name is how much it has that the Main draft doesn't, such as **2 files not in the Main draft**,
+and where it is kept when that is **Only on this computer** or **Online only, not on this computer
+yet**.
+
+- **New draft** asks for a name, starts the draft from your book as it is now, and opens it. It goes
+  online the next time your book is sent.
+- **Open** opens another draft: the editor, the file list and the preview show it. Work not in a
+  version yet is saved as one first. With automatic saving off, Save / Don't Save / Cancel works the
+  same way as leaving a file.
+- **Copy to the Main draft** lists the files the draft has that the Main draft doesn't. Untick any you
+  want to leave, then click **Copy**. The Main draft opens with them in it, and your draft stays as it
+  was. A passage changed in both drafts becomes a passage to decide.
+- The pencil renames a draft. An online draft is renamed in the online copy too, right away (anyone
+  else working on it keeps the old name until they open the new one). If the online copy has versions
+  this computer doesn't, get the new changes first.
+- The bin deletes a draft you don't have open. It says how many of its files are not in the Main draft
+  and would be lost. For an online draft you choose **Delete on this computer only** or **Delete
+  everywhere**. If the draft holds versions that are in no other draft, Gutterpress says how many and
+  asks once more.
+
+While another draft is open, **Changes** also compares it with the Main draft. **New in the Main
+draft** is what was done there since, and **Get** brings it in. **Not in the Main draft** is what your
+draft has of its own.
+
+![Drafts: the Main draft, and another one with a file that is not in it](images/drafts.jpg)
 
 ## Your online copy
 
@@ -76,19 +109,12 @@ whether your work is safe, and offers the one next step:
   copies it; **Open GitHub again** reopens the page). For another server, see
   [Back up to another Git server](#back-up-to-another-git-server). A book you opened with
   [Open from GitHub](02-books.md#open-a-book-from-github) is already signed in.
-- **Your latest changes aren't online yet.** **Send now** sends them straight away.
-- **There are new changes online.** **Get latest** brings them in, without sending yours.
-- **There are new changes here and online.** **Get latest and send** does both; **Get latest** only
-  brings in the changes from the online copy.
+- **Your latest changes aren't online yet** and **There are new changes online** (or both). **Open
+  Changes** shows them, with **Get** and **Send**.
 - **Your book is safe online.** Nothing is waiting.
 - **You're offline** and **Sending paused** offer **Try again**.
 
-While something is waiting, a list shows each file that differs and who changed it, such as
-**You changed 4 paragraphs** or **Grace changed 2 paragraphs 20 hours ago**. A file changed in both
-places comes first: if you both changed the same passage, you'll choose which to keep. Click a file to
-see its text as it is **Online now** beside **On this computer**.
-
-Below the list are where the online copy is, the **Send changes automatically** switch, and **Fix a
+Below that are where the online copy is, the **Send changes automatically** switch, and **Fix a
 problem** for [when sending keeps failing](#if-sending-keeps-failing).
 
 - **Kept online with your own tool.** The online copy uses an address Gutterpress can't send to, such as
@@ -99,49 +125,11 @@ problem** for [when sending keeps failing](#if-sending-keeps-failing).
 GitHub and other Git servers can also be signed in to, edited and removed on the
 [Accounts](10-settings.md#accounts) page, which lists every account saved on this computer.
 
-### Drafts
-
-A draft is a separate line of work in the same book: a "Second edition", an "Editor's pass".
-**Setup → Drafts** lists them. Each row has the draft's name, where it is kept (once the book has an
-online copy) and when it was last saved. The open one comes first and says **You are here**; the rest follow by name:
-
-- **Online**: on this computer and in the online copy.
-- **Changes not online yet**: this computer has work the online copy hasn't.
-- **Online only**: in the online copy, not on this computer yet.
-- **Only on this computer**: never sent.
-
-With more than five drafts, the list shows five until **Show all**, and **Find a draft** narrows it as
-you type.
-
-Each row has **Switch** (except the open one), **Version history** and a **⋯** menu with **Rename…** (every draft)
-and **Delete…** (every draft but the open one). Rename, Delete and New draft each open a
-small dialog that says what will happen before it happens:
-
-- **Switch** opens another draft. Gutterpress first saves any work not in a version yet, and
-  the editor, the file tree and the preview show the draft you switched to. A draft that is
-  online only is made on this computer first.
-- **Rename…** renames it. For an online draft it also renames it in the online copy, right away
-  (anyone else working on it keeps the old name until they switch to the new one). If the online
-  copy has versions this computer doesn't, it asks you to get the latest changes first.
-- **Delete…** deletes a draft you are not working on. For an online draft you choose
-  **Delete on this computer only** or **Delete everywhere**. A draft that is online only is
-  deleted from the online copy, after you confirm; if it changed online since the list was
-  checked, nothing is deleted and Gutterpress asks you to try again. If the draft holds
-  versions that are in no other draft, Gutterpress says how many would be lost and asks once
-  more.
-
-**New draft** asks for a name, starts the draft from your book as it is now (saving any work not in a
-version yet first), and opens it. It goes online the next time your book is sent. If the online copy
-can't be checked, the list says so and shows the drafts on this computer.
-
-![Setup → Drafts: the draft you are in, and another one](images/drafts.jpg)
-
 ### Set up an online copy for a book you started here
 
 ![Setup → Online for a book that isn't online yet](images/online-copy.jpg)
 
-1. Click the status control, then **Keep this book safe online…**. This opens **Setup →
-   Online**.
+1. Click the status control, then **Put this book online…**. This opens **Setup → Online**.
 2. If the book is a plain folder, click **Turn on version history** first. The online copy holds
    the versions Gutterpress keeps, so it needs them.
 3. Click **Connect GitHub…** if GitHub isn't signed in yet, and enter the code shown on the GitHub
@@ -170,7 +158,7 @@ was. The common cases:
   kept and selected; click **Try again** to use it.
 
 Settings → **Saving** has the switches: **Save changes automatically**, **Keep version history**
-and **Back up online automatically**.
+and **Send changes online automatically**.
 
 ### Back up to another Git server
 
@@ -218,10 +206,8 @@ the sign-in itself, while **Check the connection** here checks this book's onlin
 ### Get and send changes yourself
 
 To get changes from the online copy and send yours only when you choose, turn off **Send
-changes online automatically** in Settings → Saving. The status says what is waiting, and
-the button in its panel does it: on **New changes online** it brings in the online copy's changes without
-sending yours, on **Not online yet** it sends yours, and on **Changes here and online** it does
-both.
+changes online automatically** in Settings → Saving. The status says what is waiting; click it and
+use **Get** and **Send** on [Changes](#changes).
 
 Gutterpress checks for new online changes every few minutes
 and when you return to the window. The status says **New changes online** when some are
@@ -230,35 +216,34 @@ waiting. A Reader gets the latest changes automatically and sees none of these c
 
 ### When your changes and the online copy overlap
 
-If you and someone else edited the same passage, getting the latest changes combines both sides in
-the file and tells you so: **Two takes of a passage were kept in chapter-02.md — yours and the
-online copy's. Choose which to keep in the editor**, with a **Review** button. Nothing is lost,
-but the book will not export until you choose.
+If you and someone else edited the same passage, getting the new changes combines both sides in the
+file: **You both changed the same passage. Choose which to keep.** Nothing is lost, but the book will
+not export, and **Send** waits, until you choose.
 
-1. Click **Review**, or open the Problems list from the editor toolbar. Each passage with two
-   takes is listed as **Two takes**; click one to open its file.
-2. A card above the text asks, one passage at a time, which take you want to keep: **Keep
-   yours**, **Keep online** or **Keep both**. The editor scrolls to that passage, and the preview
-   shows both takes in the page, each in a labelled box, so you can read either one as it
-   would print. **Compare the text** shows the two texts in the card, with the words only one
-   side has marked (two takes that differ only in spacing say so). With several passages, the
-   count and arrows in the card's corner move between them.
-3. Click your choice. The file is updated right away, the card moves on to the next passage, and
-   a message confirms it with an **Undo** button. **Keep both** puts your take first and the
-   online copy's take after it, as two paragraphs.
+1. Click the status control, which now says **1 passage to decide**. **Changes** lists each file that
+   has one, and shows your take beside the online one, with the words only one side has marked.
+2. Click **Keep yours**, **Keep online** or **Keep both**. The file is updated right away. **Keep
+   both** puts your take first and the other one after it, as two paragraphs. If one side deleted the
+   passage, the buttons are **Keep your text** and **Delete it**, or the other way round.
 
-When the last passage in a file is settled, a message offers the **Next file** that has one.
-Undo in the text (Ctrl+Z, or Cmd+Z on a Mac) also brings both takes back. Stylesheets work
-the same way, rule by rule, and so does the book's settings file: while `manifest.yaml` holds
-two takes of a setting the preview shows **This book's settings have two takes** instead
-of a page, and comes back on its own once you choose.
+To see the passage where it stands, click **View in editor**: the same two takes and buttons are above
+the text, and the preview shows both in the page, each in a labelled box. There a message offers
+**Undo** after a choice, and **Next file** when another file has a passage to decide. The Problems list
+names each one too, as **Two takes**.
+
+The same happens when you copy a draft to the Main draft, or get what is new in it. Then the takes are
+named by their draft: **Main draft’s take**, **Keep Main draft’s**.
+
+Stylesheets work the same way, rule by rule, and so does the book's settings file: while
+`manifest.yaml` holds two takes of a setting the preview shows **This book's settings have two takes**
+instead of a page, and comes back on its own once you choose.
 
 If a passage's two texts look nothing alike, someone online may have rewritten or removed
 paragraphs above it, so the two sides are offset by a paragraph from there on. Keep the same
 side all the way down the chapter, or keep both and tidy the text afterwards.
 
 A picture or other file that cannot hold two takes is kept as two files instead, the online
-one named `cover.online.png` beside your `cover.png`. Keep the one you want and delete the other
+one named `cover.online.png` beside your `cover.png` (or after the draft it came from). Keep the one you want and delete the other
 from the Files list.
 
 Next: [settings, updates and getting help](10-settings.md).

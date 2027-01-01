@@ -197,7 +197,7 @@ const CLOCK_SKEW_SECONDS = 10 * 60;
 /**
  * The commits reachable from `fromOid` that `baseOid`'s history does not
  * have (`git rev-list fromOid ^baseOid`), each once, newest first in the
- * order Version history lists versions, up to `limit`. None when the two
+ * order Earlier versions lists them, up to `limit`. None when the two
  * share no history: that is another book's online copy, which Sync refuses.
  *
  * One walk back from both tips, newest commit time first (#477). What

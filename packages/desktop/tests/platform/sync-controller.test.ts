@@ -609,6 +609,18 @@ test("noteCheck: an answer on Changes is the status bar's answer too, and clears
   expect(m.ctrl.backup).toMatchObject({ state: "auth" });
 });
 
+test("noteChanges: what the Changes tab lists is not announced any more", async () => {
+  const m = makeManual();
+  await m.ctrl.refreshSyncDiag("/proj");
+  await m.ctrl.checkForUpdates();
+  expect(m.show.calls).toHaveLength(1);
+  m.ctrl.noteChanges("/other", { available: true });
+  expect(m.dismissKey.calls).toEqual([]);
+  m.ctrl.noteChanges("/proj", { available: true });
+  expect(m.dismissKey.calls).toEqual([["new-online"], ["new-main-draft"]]);
+  expect(m.ctrl.updatesAvailable).toBe(true);
+});
+
 test("noteCheck: what a late status event counted before the last Get does not stick", () => {
   const m = makeManual();
   m.ctrl.applyStatus({ state: "unsent", projectDir: "/proj", lastSyncAt: null, behind: true, ahead: 1 } as SyncStatus);

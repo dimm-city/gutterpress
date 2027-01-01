@@ -1,6 +1,6 @@
 /**
  * git-read-cache.ts — one isomorphic-git object cache per repository, shared
- * by the read-only history views (Version history, the Online tab).
+ * by the read-only history views (Changes, Earlier versions).
  *
  * isomorphic-git reads a whole packfile into the cache the first time any
  * object in it is read. A fresh cache per call therefore re-reads the pack on

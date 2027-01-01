@@ -1,5 +1,5 @@
 /**
- * version-preview.ts — Version history's Pages (#408): a read-only preview of
+ * version-preview.ts — View pages on Earlier versions (#408): a read-only preview of
  * one past version, made only when the author asks for its pages.
  *
  * The version's files are written to a scratch folder (the lib's

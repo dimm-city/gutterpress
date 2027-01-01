@@ -32,7 +32,7 @@ were when you installed the app.
 - **Editor** — **Mark problems in the editor**, which underlines the lines the Problems list
   mentions.
 - **Saving** — **Save changes automatically** (when it's off, press Ctrl+S to save), **Keep
-  version history** and **Back up online automatically** (see
+  version history** and **Send changes online automatically** (see
   [Keep versions and back up your work](09-versions-and-backup.md)).
 - **Accounts** — **Accounts…** opens the [Accounts](#accounts) page, where your name and email
   and every account Gutterpress uses are kept.

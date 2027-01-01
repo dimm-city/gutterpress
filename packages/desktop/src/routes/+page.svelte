@@ -3595,7 +3595,7 @@
         beforeChange={() => leaveEditorBuffer()}
         onClose={closeScreen}
         onAction={onStatusAction}
-        onChecked={(c) => lifecycle.currentDir && syncController.noteCheck(lifecycle.currentDir, { available: c.online.length > 0, unsent: c.here === null || c.here.length > 0, reason: c.reason })}
+        onChecked={(c) => lifecycle.currentDir && syncController.noteChanges(lifecycle.currentDir, { available: c.online.length > 0, unsent: c.here === null || c.here.length > 0, reason: c.reason })}
         onGet={() => syncController.handleGetLatest()}
         onSend={() => syncController.handleForceSync()}
         onGetFromMain={() => syncController.handleGetFromMain()}

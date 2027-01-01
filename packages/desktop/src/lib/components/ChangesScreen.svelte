@@ -133,6 +133,7 @@
   .nav { display: flex; align-items: center; justify-content: space-between; gap: 4px; flex: none; height: 44px; padding: 0 10px 0 14px; border-bottom: 1px solid var(--app-border); }
   .nav :global(.tab-bar) { align-self: stretch; margin-bottom: -1px; border-bottom: 0; }
   .nav :global(.tab) { padding: 0 12px; }
-  .nav :global(.tab.active) { font-weight: 600; border-bottom-color: var(--app-accent-bright); }
+  /* Bold without the width: choosing a tab doesn't move the others. */
+  .nav :global(.tab.active) { -webkit-text-stroke: 0.3px; border-bottom-color: var(--app-accent-bright); }
   .panel { flex: 1; min-height: 0; display: flex; }
 </style>

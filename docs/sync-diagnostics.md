@@ -1,12 +1,11 @@
 # Diagnosing a failed backup
 
-The logs of backing up are available through **Version history → Technical details**.
-A background failure also supplies that log path to Version history.
+The logs of backing up are available through **Setup → Online → Fix a problem → Technical details**.
 
 ## Collect one complete attempt
 
 After installing a build containing these diagnostics, reproduce the problem
-with Sync and copy the log from `starting sync` through `sync complete`, including
+with **Send** and copy the log from `starting sync` through `sync complete`, including
 any warnings between them. Include the app version shown in the app and whether
 this was a manual sync, background sync, or a sync on exit. A reported installer
 version alone does not prove which process produced an older log.

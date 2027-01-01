@@ -121,7 +121,7 @@ function outcomeState(outcome: SyncOutcome): SyncState | "not-found" {
   // The host reports an online copy that is gone as "not-found" (it was "auth" before).
   if ((outcome.status as string) === "not-found") return "not-found";
   if (outcome.status === "synced" || outcome.status === "up-to-date") {
-    // A Get latest pass leaves this computer's own versions unsent.
+    // A Get pass leaves this computer's own versions unsent.
     return outcome.status === "up-to-date" && outcome.pushDeferred ? "unsent" : "synced";
   }
   return outcome.status === "auth" || outcome.status === "offline" ? outcome.status : "error";
@@ -322,7 +322,7 @@ export class SyncController {
   }
 
   /**
-   * A check's answer, from the one above or from the Changes tab: the status
+   * A check's answer, from the one above or from {@link noteChanges}: the status
    * bar says the same. An offline or rejected check is the online copy's latest
    * word; a good one clears an earlier failure, and then `unsent` says whether
    * this computer has something to send.
@@ -344,6 +344,13 @@ export class SyncController {
     if (this.streamed?.dir === dir) this.streamed = { ...this.streamed, behind: result.available };
     this.updatesAvailable = result.available;
     if (!result.available) this.clearNewOnline();
+  }
+
+  /** What the Changes tab found. The author is looking at it, so no toast goes on announcing it. */
+  noteChanges(dir: string, result: { available: boolean; unsent?: boolean; reason?: string }): void {
+    if (this.deps.currentDir() !== dir) return;
+    this.noteCheck(dir, result);
+    for (const key of [NEW_ONLINE_KEY, NEW_MAIN_KEY]) this.deps.toast()?.dismissKey?.(key);
   }
 
   /**
