@@ -26,7 +26,6 @@ interface HarnessOpts {
   activeRepositoryRoot?: string | null;
   statThrows?: boolean;
   statIsDirectory?: boolean;
-  watchedDir?: string | null;
   clearPreviewAssetCacheThrows?: boolean;
   /** What lib.restorePinnedExtensions reports (default: nothing to do). */
   restore?: { installed: string[]; failed: Array<{ use: string; message: string }>; offline?: boolean };
@@ -45,7 +44,6 @@ interface Harness {
   prefsWrites: Array<(prefs: DesktopPrefs) => DesktopPrefs>;
   emitted: SyncStatusPayload[];
   restoreEmitted: RestoreProgressEvent[];
-  timers: Array<{ cb: () => void; ms: number; unrefed: boolean }>;
   mkdirCalls: string[];
   appendFileCalls: string[];
   getActivePreview: () => PreviewHandle | null;
@@ -70,7 +68,6 @@ function makeHarness(opts: HarnessOpts = {}): Harness {
   const prefsWrites: Array<(prefs: DesktopPrefs) => DesktopPrefs> = [];
   const emitted: SyncStatusPayload[] = [];
   const restoreEmitted: RestoreProgressEvent[] = [];
-  const timers: Array<{ cb: () => void; ms: number; unrefed: boolean }> = [];
   const mkdirCalls: string[] = [];
   const appendFileCalls: string[] = [];
   const initialSyncCalls: string[] = [];
@@ -78,7 +75,6 @@ function makeHarness(opts: HarnessOpts = {}): Harness {
   let activePreview: PreviewHandle | null = opts.activePreview ?? null;
   let activeWorkspaceRoot: string | null = opts.activeWorkspaceRoot ?? null;
   let activeRepositoryRoot: string | null = opts.activeRepositoryRoot ?? null;
-  let watchedDir: string | null = opts.watchedDir ?? null;
 
   const lib = {
     restorePinnedExtensions: async (
@@ -164,7 +160,6 @@ function makeHarness(opts: HarnessOpts = {}): Harness {
       restoreEmitted.push(event);
       if (opts.emitRestoreProgressThrows) throw new Error("window is gone");
     },
-    getWatchedDir: () => watchedDir,
     armSyncInterval: async (dir) => {
       calls.push(`armSyncInterval:${dir}`);
     },
@@ -178,15 +173,6 @@ function makeHarness(opts: HarnessOpts = {}): Harness {
     appendFile: async (filePath) => {
       appendFileCalls.push(filePath);
     },
-    setTimeout: (cb, ms) => {
-      const entry = { cb, ms, unrefed: false };
-      timers.push(entry);
-      return {
-        unref: () => {
-          entry.unrefed = true;
-        },
-      };
-    },
   };
 
   return {
@@ -195,7 +181,6 @@ function makeHarness(opts: HarnessOpts = {}): Harness {
     prefsWrites,
     emitted,
     restoreEmitted,
-    timers,
     mkdirCalls,
     appendFileCalls,
     getActivePreview: () => activePreview,
@@ -407,8 +392,8 @@ test("local-status: skipped when the project can sync (sync flow owns the pill)"
   expect(h.emitted).toEqual([]);
 });
 
-test("local-status: emitted immediately for a remote-less local-git-folder, log file ensured, re-emit armed", async () => {
-  const h = makeHarness({ sourceType: "local-git-folder", repoRoot: "/book", canSync: false, watchedDir: "/book" });
+test("local-status: emitted immediately for a remote-less local-git-folder, log file ensured", async () => {
+  const h = makeHarness({ sourceType: "local-git-folder", repoRoot: "/book", canSync: false });
   await h.controller.open({ input: "/book" });
   await settle();
 
@@ -422,23 +407,6 @@ test("local-status: emitted immediately for a remote-less local-git-folder, log 
     source: "local",
     logFile: "/logs/book.log",
   });
-
-  // The delayed re-emit is armed with the exact same payload and unref'd.
-  expect(h.timers.length).toBe(1);
-  expect(h.timers[0]!.unrefed).toBe(true);
-  h.timers[0]!.cb();
-  expect(h.emitted.length).toBe(2);
-  expect(h.emitted[1]).toEqual(h.emitted[0]);
-});
-
-test("local-status: delayed re-emit is cancelled (skipped) if the project switched before it fires", async () => {
-  const h = makeHarness({ sourceType: "local-git-folder", repoRoot: "/book", canSync: false, watchedDir: "/other" });
-  await h.controller.open({ input: "/book" });
-  await settle();
-  expect(h.emitted.length).toBe(1);
-  h.timers[0]!.cb();
-  // getWatchedDir() !== openedDir ("/other" !== "/book") — no second emit.
-  expect(h.emitted.length).toBe(1);
 });
 
 test("connect-status: an HTTPS remote with no credential emits 'connect', not 'local'", async () => {
@@ -452,7 +420,6 @@ test("connect-status: an HTTPS remote with no credential emits 'connect', not 'l
     canSync: false,
     remoteProtocol: "https",
     credentialPresent: false,
-    watchedDir: "/book",
   });
   await h.controller.open({ input: "/book" });
   await settle();
@@ -467,7 +434,6 @@ test("connect-status: an SSH-only remote stays 'local' (not connectable in-app)"
     canSync: false,
     remoteProtocol: "ssh",
     credentialPresent: false,
-    watchedDir: "/book",
   });
   await h.controller.open({ input: "/book" });
   await settle();
@@ -522,15 +488,10 @@ test("overlapping open() calls are serialized in arrival order", async () => {
     tokenStore: {} as PreviewOpenControllerDeps["tokenStore"],
     operationLogPath: (slug) => `/logs/${slug}.log`,
     emitSyncStatus: () => {},
-    getWatchedDir: () => null,
     armSyncInterval: async () => {},
     scheduleInitialSync: () => {},
     mkdir: async () => {},
     appendFile: async () => {},
-    setTimeout: (cb) => {
-      cb();
-      return {};
-    },
   });
 
   const p1 = controller.open({ input: "/book1" }).then((r) => {

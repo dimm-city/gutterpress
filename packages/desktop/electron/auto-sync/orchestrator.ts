@@ -44,8 +44,7 @@ type VersionHistorySettings = NonNullable<Parameters<LibModule["autoSyncDelayMs"
 /**
  * Prompt-pull delay after a project opens — about a second (the book is
  * rendered and the immediate local status has been shown by then), NOT
- * coupled to the (much longer) snapshot debounce. Exported so the
- * preview-open controller's "local status" re-emit timer uses the same constant.
+ * coupled to the (much longer) snapshot debounce.
  */
 export const AUTO_SYNC_OPEN_DELAY_MS = 1_000;
 

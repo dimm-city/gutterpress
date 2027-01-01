@@ -557,6 +557,8 @@ const scenes = {
     await ui.shot("sign-in-form");
     check(await ui.signIn(book.url), "signed in");
     await ui.closeBookSetup();
+    await sleep(1200);
+    await until("the status stops asking for a sign-in, and doesn't start again", async () => (await status.innerText()).trim() !== "Sign in to send");
 
     // Offline, then back.
     book.write("02-beta.md", book.read("02-beta.md").replace("Beta opening paragraph.", "Written offline."));

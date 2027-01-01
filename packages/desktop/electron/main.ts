@@ -1591,12 +1591,10 @@ const previewOpen = new PreviewOpenController({
   operationLogPath,
   emitSyncStatus,
   emitRestoreProgress: (event) => safeSend("preview:restoreProgress", event),
-  getWatchedDir: () => folderWatch.getWatchedDir(),
   armSyncInterval: (dir) => autoSync.armInterval(dir),
   scheduleInitialSync: (dir) => autoSync.scheduleInitialSync(dir),
   mkdir: (dir, options) => mkdir(dir, options),
   appendFile: (filePath, data) => appendFile(filePath, data),
-  setTimeout: (cb, ms) => setTimeout(cb, ms),
   closeVersionPreview: () => versionPreview.close(),
 });
 
