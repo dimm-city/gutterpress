@@ -63,6 +63,24 @@ This project follows [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 
+- **Changes, Earlier versions and Drafts are quick in a book with many pictures.** In
+  0.11.32-beta.3, opening Changes read every picture in the book and showed nothing until it was
+  done, and opening a book compared every draft with the Main draft; saving, switching drafts and
+  sending waited for both. Changes now reads no pictures, makes nothing wait, and shows each list as
+  soon as it is ready; one that can't be read no longer hides the others. In a 237 MB book it opens
+  in about 4 seconds the first time, which was 35, and in about half a second after that.
+- **Other faults of 0.11.32-beta.3's new screen.**
+  - Earlier versions stays where you are when the book is saved or sent, instead of going back to
+    the newest version.
+  - **Get** settles a chapter the Main draft deleted and your draft changed: yours stays, and it is
+    no longer listed as new.
+  - **Get** and **Copy to the Main draft** work in a book set to keep Windows line endings
+    (`core.autocrlf`).
+  - Of two passages with the same two takes, the one you choose for is the one that is settled, and
+    takes keep their labels after you open another draft and come back.
+  - **Restore this file** says so when it will remove the file.
+  - **Restore all** and **Get** need less memory for a book with many pictures, and a list of more
+    than 100 files starts with the first 100.
 - **New draft no longer locks up while changes are being sent.** Sending or getting changes held
   the book for the whole upload or download, so New draft, opening a draft and saving a version
   waited for it. Now the book is held only while files on this computer change. What gets sent is
@@ -97,7 +115,10 @@ This project follows [Semantic Versioning](https://semver.org/).
 
 - The CLI's npm extension installer uses tar 8.2.4, which fixes a high-severity advisory and six
   others. The desktop build tools move from tar 7, which has no fix for some of them, to the same
-  version, and every glob is on 15, so 25 of the 27 exceptions in `security-audit.yml` are gone.
+  version, so 25 of the 27 exceptions in `security-audit.yml` are gone.
+- The CLI uses glob 15. Two older ones are left: `htmlhint` asks for glob 13, so installing
+  `gutterpress` from npm still brings it in (this repository's own installs use 15 there), and the
+  tools that package the desktop app use glob 7.
 - Other dependencies are on patched releases: vite 8.1.7 and 7.3.8 (critical, development server
   only), ws 8.23.4 and js-yaml 4.3.3 (high), glob 15.0.21, minimatch 11.0.33, axios 1.22.0,
   postcss-selector-parser 7.1.8 and semver 7.8.6, 6.3.2 and 5.7.3.

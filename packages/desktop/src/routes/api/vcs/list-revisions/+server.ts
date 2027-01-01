@@ -52,12 +52,9 @@ export const POST: RequestHandler = defineRoute<{ projectDir: string; refresh: b
       checkedAt = await lib.lastOnlineCheck(body.projectDir);
     }
     const list = await lib.listRevisions(body.projectDir);
-    // How many files each draft has that the Main draft lacks. Failing to count must not hide the list either.
-    const notInMain: Record<string, number> = list ? await lib.draftFileCounts(body.projectDir).catch(() => ({})) : {};
     return (
       list && {
         ...list,
-        revisions: list.revisions.map((r) => (r.name in notInMain ? { ...r, notInMain: notInMain[r.name] } : r)),
         checkedAt,
         checkedOnline,
         ...(reason ? { reason } : {}),

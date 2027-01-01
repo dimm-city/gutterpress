@@ -65,7 +65,6 @@ function fakeLib(lib: Record<string, unknown>): void {
     takeSwitchRepairNotice: async () => null,
     unfinishedSwitchState: async () => null,
     lastOnlineCheck: async () => null,
-    draftFileCounts: async () => ({}),
     ...lib,
   } as Partial<LibModule>);
 }
@@ -171,15 +170,12 @@ describe("POST /api/vcs/list-revisions", () => {
     expect(await res.json()).toEqual({ ...revisions, checkedAt: null, checkedOnline: false, reason: "offline" });
   });
 
-  test("each draft says how many of its files the Main draft lacks; failing to count still lists", async () => {
+  test("listing compares no draft: it runs whenever a book opens", async () => {
     openProject();
-    const two = { current: "main", revisions: [{ name: "main" }, { name: "Second-edition" }] };
-    fakeLib({ listRevisions: async () => two, draftFileCounts: async () => ({ "Second-edition": 2 }) });
-    const counted = await listRevisions({ request: request({ projectDir: DIR }) } as never);
-    expect((await counted.json()).revisions).toEqual([{ name: "main" }, { name: "Second-edition", notInMain: 2 }]);
-    fakeLib({ listRevisions: async () => two, draftFileCounts: async () => { throw new Error("broken"); } });
-    const uncounted = await listRevisions({ request: request({ projectDir: DIR }) } as never);
-    expect((await uncounted.json()).revisions).toEqual(two.revisions);
+    const compared: unknown[] = [];
+    fakeLib({ listRevisions: async () => revisions, compareWithMainDraft: async (...args: unknown[]) => (compared.push(args), null) });
+    await listRevisions({ request: request({ projectDir: DIR }) } as never);
+    expect(compared).toEqual([]);
   });
 
   test("passes null straight through (a plain folder has no revisions)", async () => {

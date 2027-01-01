@@ -5,6 +5,8 @@
    * one asks and does is DraftDialogs's. A switch that didn't finish, and files a
    * repair kept, come before the list.
    */
+  import { onMount } from "svelte";
+  import { api } from "#lib/api.ts";
   import FirstLine from "#lib/components/FirstLine.svelte";
   import Icon from "#lib/components/Icon.svelte";
   import type { DraftActions } from "#lib/components/DraftDialogs.svelte";
@@ -30,6 +32,27 @@
   const labels = $derived(draftLabels((list?.revisions ?? []).map((r) => r.name)));
   const first = $derived(firstLine("drafts", line));
   const waiting = $derived(busy || !!unfinished);
+
+  /** How many files each draft has that the Main draft lacks: counted one draft at a time, behind the list. */
+  let counts = $state<Record<string, number | undefined>>({});
+  let counting = 0;
+  async function count(snapshot: onlineCopy.OnlineCopySnapshot | null | undefined): Promise<void> {
+    const run = ++counting;
+    for (const { name } of snapshot?.revisions?.revisions ?? []) {
+      if (name === MAIN) continue;
+      const beside = await api.vcs.compareDraft(projectDir, name).catch(() => null);
+      if (run !== counting) return;
+      counts[name] = beside?.notInMain.length;
+    }
+  }
+  onMount(() => {
+    void count(known);
+    const stop = onlineCopy.subscribe(projectDir, (next) => void count(next));
+    return () => {
+      stop();
+      counting++;
+    };
+  });
 
   /** Said when "Put the book back" ran and the switch is still unfinished. */
   let retryFailed = $state(false);
@@ -91,9 +114,9 @@
         <li>
           <span class="name">
             <b>{name}</b>{#if r.current} <span class="here"><Icon name="check" size={13} /> You are here</span>{/if}
-            <small>{draftLine(r, !!known?.diag?.remoteUrl)}</small>
+            <small>{draftLine(r, !!known?.diag?.remoteUrl, counts[r.name])}</small>
           </span>
-          {#if r.notInMain}
+          {#if counts[r.name]}
             <button class="cs-btn" aria-label="Copy {name} to the Main draft" onclick={() => drafts.copyToMain(r.name)} disabled={waiting}>Copy to the Main draft</button>
           {/if}
           {#if !r.current}

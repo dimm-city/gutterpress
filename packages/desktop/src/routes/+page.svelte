@@ -510,7 +510,7 @@
     checkUpdates: (dir) => api.remote.checkUpdates(dir),
     // The online check first: it brings the Main draft's newest versions here.
     mainDraftAhead: async (dir) => {
-      await api.vcs.onlineCompare(dir);
+      await api.vcs.listRevisions(dir, { refresh: true });
       return (await api.vcs.compareDraft(dir))?.newInMain.length ?? 0;
     },
     repair: (dir) => api.remote.repairOnlineBackup(dir),

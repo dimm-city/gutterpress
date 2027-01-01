@@ -1048,12 +1048,12 @@ const ancestorsOf = (file: string): string[] => {
   return out;
 };
 
-export async function beginSwitchJournal(dir: string, journal: Pick<SwitchJournal, "kind" | "to" | "branch">): Promise<void> {
+export async function beginSwitchJournal(dir: string, journal: Pick<SwitchJournal, "kind" | "to" | "branch">, cache: GitCache = {}): Promise<void> {
   const from = await git.resolveRef({ fs, dir, ref: "HEAD" }).catch(() => undefined);
   if (!from) return; // no version to go back to
   const fromBranch = (await git.currentBranch({ fs, dir }).catch(() => undefined)) || undefined;
   const preexisting = new Set<string>();
-  for (const f of await targetOnlyFiles(dir, from, journal.to, {})) {
+  for (const f of await targetOnlyFiles(dir, from, journal.to, cache)) {
     for (const d of ancestorsOf(f)) if (fs.existsSync(path.join(dir, d))) preexisting.add(d);
   }
   const full: SwitchJournal = {
@@ -1908,6 +1908,12 @@ export async function switchBranch(
     const fromOid = await git
       .resolveRef({ fs, dir: repoDir, ref: "HEAD" })
       .catch(() => undefined);
+    // A draft that is only behind its online copy opens as it is online.
+    const { current, local, online } = await readRevisionRefs(repoDir);
+    const [here, there] = [local.get(branch), online.get(branch)];
+    if (here && there && here !== there && branch !== current && (await isContained(repoDir, here, there, cache))) {
+      await git.writeRef({ fs, dir: repoDir, ref: `refs/heads/${branch}`, value: there, force: true });
+    }
     // A revision that exists only on a remote resolves through its remote ref;
     // checkout then creates the local branch and sets it to track the remote
     // one, which is isomorphic-git's documented behaviour for a ref with no

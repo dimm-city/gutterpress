@@ -56,6 +56,17 @@
   // svelte-ignore state_referenced_locally
   let known = $state.raw<onlineCopy.OnlineCopySnapshot | null>(onlineCopy.peek(projectDir) ?? null);
   const current = $derived(known?.revisions?.current ?? null);
+  /** Goes up when another draft opens; not when the open one's name is first read, which changes nothing below. */
+  let opened = $state(0);
+  // svelte-ignore state_referenced_locally
+  let name = known?.revisions?.current;
+  function know(next: onlineCopy.OnlineCopySnapshot): void {
+    known = next;
+    const now = next.revisions?.current;
+    if (!now) return;
+    if (name && name !== now) opened++;
+    name = now;
+  }
   const draft = $derived(
     !current || current === MAIN ? null : (draftLabels(known!.revisions!.revisions.map((r) => r.name)).get(current) ?? draftName(current)),
   );
@@ -77,8 +88,8 @@
     }
   }
 
-  async function restore(files: string[], from: RestoreSource, to: string): Promise<boolean> {
-    const ask = restoreAsk(files, to);
+  async function restore(files: string[], from: RestoreSource, to: string, gone: number): Promise<boolean> {
+    const ask = restoreAsk(files, to, gone);
     if (!(await confirm({ title: ask.title, body: ask.body, confirmLabel: "Restore" }))) return false;
     if (!(await attempt(() => api.vcs.restoreFiles(projectDir, files, from)))) return false;
     toast?.success(ask.done);
@@ -90,8 +101,8 @@
   onMount(() => {
     const opener = document.activeElement as HTMLElement | null;
     root?.querySelector<HTMLElement>('[role="tab"][aria-selected="true"]')?.focus();
-    const stop = onlineCopy.subscribe(projectDir, (next) => (known = next));
-    void onlineCopy.get(projectDir).then((next) => (known = next), () => {});
+    const stop = onlineCopy.subscribe(projectDir, know);
+    void onlineCopy.get(projectDir).then(know, () => {});
     return () => {
       stop();
       // Only when closing left focus on nothing: View in editor, or a click elsewhere, has its own place for it.
@@ -114,7 +125,7 @@
       <DraftsTab {projectDir} {known} {line} {busy} {drafts} {onAction} />
     {:else}
       <!-- Another draft is another book to these two: start over. -->
-      {#key current}
+      {#key opened}
         {#if tab === "changes"}
           <ChangesTab bind:this={open} {projectDir} {draft} {line} {busy} {attempt} {onAction} {onChecked} {onGet} {onSend} {onGetFromMain} onRestore={restore} {onFilesChanged} {onOpenFile} />
         {:else}

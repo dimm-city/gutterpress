@@ -6,6 +6,7 @@
    * asked for is the page's to do (DraftDialogs).
    */
   import { onMount, tick } from "svelte";
+  import { api } from "#lib/api.ts";
   import Icon from "#lib/components/Icon.svelte";
   import type { DraftActions } from "#lib/components/DraftDialogs.svelte";
   import * as onlineCopy from "#lib/routes/online-copy-cache.ts";
@@ -28,6 +29,9 @@
   const labels = $derived(draftLabels((list?.revisions ?? []).map((r) => r.name)));
   const current = $derived(list?.revisions.find((r) => r.current));
   const currentLabel = $derived(list?.current ? (labels.get(list.current) ?? draftName(list.current)) : "Drafts");
+  /** What the open draft had that the Main draft lacks when the panel was last opened, in files. */
+  let counted = $state.raw<{ name: string; files: number } | null>(null);
+  const notInMain = $derived(counted?.name === current?.name ? counted?.files : undefined);
   const paused = $derived(!!list?.unfinishedSwitch);
   const waiting = $derived(disabled || paused || !drafts);
 
@@ -39,8 +43,12 @@
   async function toggle(): Promise<void> {
     if (open) return close();
     open = true;
-    // What each draft has changes as the author writes: count again, on this computer only.
     void onlineCopy.refresh(projectDir, { network: false }).catch(() => {});
+    // What the open draft has changes as the author writes: counted when it is looked at, never before.
+    const name = list?.current;
+    if (name && name !== MAIN) {
+      void api.vcs.compareDraft(projectDir).then((beside) => (counted = beside && { name, files: beside.notInMain.length }), () => {});
+    }
     await tick();
     root?.querySelector<HTMLButtonElement>(".draft-panel button:not(:disabled)")?.focus();
   }
@@ -97,11 +105,11 @@
   </button>
   {#if open}
     <div class="draft-panel" role="dialog" aria-label="Drafts">
-      {#if current && current.name !== MAIN && current.notInMain !== undefined}
+      {#if current && current.name !== MAIN && notInMain !== undefined}
         <div class="mine">
           <b>{currentLabel}</b>
-          <small>{draftLine(current, false)}</small>
-          <button type="button" class="wide app-btn-primary" disabled={waiting || !current.notInMain} onclick={() => act(() => drafts!.copyToMain(current.name))}>Copy to the Main draft</button>
+          <small>{draftLine(current, false, notInMain)}</small>
+          <button type="button" class="wide app-btn-primary" disabled={waiting || !notInMain} onclick={() => act(() => drafts!.copyToMain(current.name))}>Copy to the Main draft</button>
         </div>
       {/if}
       <h3>Drafts</h3>

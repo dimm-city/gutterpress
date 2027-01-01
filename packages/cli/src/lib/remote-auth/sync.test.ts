@@ -2507,6 +2507,9 @@ describe("what the Main draft has for another draft (#524)", () => {
       await serverCommit(h.serverDir, { "chapter-02.md": "# Two\n" }, "Added chapter two");
       await syncProject({ projectDir: h.projectDir, push: false });
       expect((await localBackupStatus(h.projectDir))?.fromMain).toBe(1);
+      // Not for another book kept in the same place, which that work leaves alone.
+      await mkdir(path.join(h.projectDir, "other-book"), { recursive: true });
+      expect((await localBackupStatus(path.join(h.projectDir, "other-book")))?.fromMain).toBeUndefined();
     } finally {
       await h.cleanup();
     }

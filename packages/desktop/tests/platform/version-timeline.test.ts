@@ -20,8 +20,8 @@ function snap(over: Partial<SnapshotEntry> & { timestamp: number }): SnapshotEnt
   return { id: `id-${over.timestamp}`, message: "note", ...over };
 }
 
-function change(path: string, text = true): VersionFileChange {
-  return { path, kind: "changed", text };
+function change(path: string): VersionFileChange {
+  return { path, kind: "changed" };
 }
 
 // Every message the app itself records into history — current spellings AND
@@ -228,17 +228,22 @@ describe("rowTitle — a version's row says what it is by its note, or by its fi
   });
 });
 
+test("a version that brought in a folder of pictures names the first few, not thousands", () => {
+  const many = Array.from({ length: 5000 }, (_, i) => change(`images/p${i}.jpg`));
+  expect(rowTitle("Automatic version", many)).toBe(`${Array.from({ length: 12 }, (_, i) => `p${i}.jpg`).join(", ")} and 4988 more`);
+});
+
 describe("pickFile — the file a version opens to", () => {
-  const files = [change("images/plate.png", false), change("ch05.md"), change("ch19.md")];
+  const files = [change("images/plate.png"), change("ch05.md"), change("ch19.md")];
 
   test("the file the author had open, when this version changed it too", () => {
     expect(pickFile(files, "ch19.md")).toBe("ch19.md");
   });
 
-  test("else its first text file, else its first file, else nothing", () => {
+  test("else its first chapter or style sheet, else its first file, else nothing", () => {
     expect(pickFile(files, "ch01.md")).toBe("ch05.md");
     expect(pickFile(files, null)).toBe("ch05.md");
-    expect(pickFile([change("a.png", false)], null)).toBe("a.png");
+    expect(pickFile([change("a.png")], null)).toBe("a.png");
     expect(pickFile([], "ch05.md")).toBeNull();
   });
 });

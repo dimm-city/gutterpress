@@ -82,10 +82,10 @@ afterAll(async () => {
 describe("listVersionChanges", () => {
   test("names every file a version changed, sorted by path", async () => {
     expect(await listVersionChanges(dir, c2)).toEqual([
-      { path: "art/cover.png", kind: "changed", text: false },
-      { path: "chapter-01.md", kind: "changed", text: true },
-      { path: "notes.md", kind: "added", text: true },
-      { path: "styles/book.css", kind: "changed", text: true },
+      { path: "art/cover.png", kind: "changed" },
+      { path: "chapter-01.md", kind: "changed" },
+      { path: "notes.md", kind: "added" },
+      { path: "styles/book.css", kind: "changed" },
     ]);
   });
 
@@ -97,9 +97,8 @@ describe("listVersionChanges", () => {
       ["manifest.yaml", "added"],
       ["styles/book.css", "added"],
     ]);
-    expect(first.find((f) => f.path === "art/cover.png")!.text).toBe(false);
     const third = await listVersionChanges(dir, c3);
-    expect(third).toEqual([{ path: "notes.md", kind: "removed", text: true }]);
+    expect(third).toEqual([{ path: "notes.md", kind: "removed" }]);
   });
 });
 

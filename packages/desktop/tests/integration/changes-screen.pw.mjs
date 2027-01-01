@@ -10,7 +10,7 @@
  *   online  Get; Send; a passage changed in both places, decided on the screen
  *           and in the editor.
  *   versions  Restore this file over unsaved typing; Earlier versions: save,
- *           restore one file, restore all, as pages.
+ *           restore one file, restore all, as pages; a list of over a hundred.
  *   drafts  a draft's changes beside the Main draft; Get from the Main draft;
  *           Copy to the Main draft, one file left out; copying over a passage
  *           the Main draft changed too; rename, a name already taken, delete.
@@ -398,6 +398,26 @@ const scenes = {
     await until("another version is shown as pages too", async () => (await ui.button("View as pages").getAttribute("aria-pressed")) === "true" && (await screen.locator(".pages iframe").count()) === 1);
     await ui.button("View as pages").click();
     await until("and compared again when that is turned off", async () => (await screen.locator(".file").innerText()).includes("This version"));
+
+    // A long history: what is open stays where it is while the list is read again.
+    await page.keyboard.press("Escape");
+    await screen.waitFor({ state: "detached" });
+    let tip = git(book.dir, "Ada", "rev-parse", "HEAD");
+    for (let i = 1; i <= 130; i++) tip = git(book.dir, "Ada", "commit-tree", "HEAD^{tree}", "-p", tip, "-m", `Read-through ${i}.`);
+    git(book.dir, "Ada", "update-ref", "HEAD", tip);
+    book.write("03-gamma.md", book.read("03-gamma.md").replace("Gamma before the rewrite", "Changed since the read-through"));
+    await ui.changes();
+    await ui.tab("Earlier versions").click();
+    await row("Read-through 130.").waitFor();
+    check((await row("Before the rewrite").count()) === 0, "a long list starts with its newest versions");
+    await ui.button("Show older versions").click();
+    await row("Before the rewrite").click();
+    await screen.locator(".cs-row", { hasText: "03-gamma.md" }).click();
+    await until("the file can be restored", () => ui.button("Restore this file").isEnabled());
+    await ui.button("Restore this file").click();
+    await ui.confirm("Restore");
+    await until("the newest version is the one kept before the restore", async () => !(await screen.locator("button.version").first().innerText()).includes("Read-through"));
+    check((await row("Before the rewrite").getAttribute("aria-current")) === "true", "the older versions are still listed, and the one open still is");
   },
 
   async drafts() {

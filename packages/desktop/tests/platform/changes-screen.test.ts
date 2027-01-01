@@ -19,7 +19,7 @@ import type { ComparedFile, FileToDecide, Revision } from "../../src/lib/api";
 import { statusLine, type StatusKey, type StatusLineInput } from "../../src/lib/save-status";
 
 const NOW = Date.parse("2026-11-07T12:00:00Z");
-const file = (path: string, more: Partial<ComparedFile> = {}): ComparedFile => ({ path, kind: "changed", text: true, ...more });
+const file = (path: string, more: Partial<ComparedFile> = {}): ComparedFile => ({ path, kind: "changed", ...more });
 const decide = (path: string, n = 1, from?: FileToDecide["from"]): FileToDecide => ({
   path,
   passages: Array.from({ length: n }, () => ({ yours: "a\n", other: "b\n" })),
@@ -159,14 +159,15 @@ describe("drafts", () => {
   const draft = (name: string, more: Partial<Revision> = {}): Revision => ({ name, current: false, where: "online", notBackedUp: false, ...more });
   test("the line under a draft's name", () => {
     expect(draftLine(draft("main"), true)).toBe("The book everyone shares");
-    expect(draftLine(draft("Ideas", { notInMain: 2 }), true)).toBe("2 files not in the Main draft");
-    expect(draftLine(draft("Ideas", { notInMain: 1 }), true)).toBe("1 file not in the Main draft");
-    expect(draftLine(draft("Ideas", { notInMain: 0 }), true)).toBe("Same as the Main draft");
+    expect(draftLine(draft("Ideas"), true)).toBe(""); // not counted yet
+    expect(draftLine(draft("Ideas"), true, 2)).toBe("2 files not in the Main draft");
+    expect(draftLine(draft("Ideas"), true, 1)).toBe("1 file not in the Main draft");
+    expect(draftLine(draft("Ideas"), true, 0)).toBe("Same as the Main draft");
   });
   test("where it is kept is said only when it could be lost or missed", () => {
-    expect(draftLine(draft("Ideas", { notInMain: 2, where: "this-computer" }), true)).toBe("2 files not in the Main draft · Only on this computer");
-    expect(draftLine(draft("Ideas", { notInMain: 0, where: "online-only" }), true)).toBe("Same as the Main draft · Online only, not on this computer yet");
-    expect(draftLine(draft("Ideas", { notInMain: 2, where: "this-computer" }), false)).toBe("2 files not in the Main draft");
+    expect(draftLine(draft("Ideas", { where: "this-computer" }), true, 2)).toBe("2 files not in the Main draft · Only on this computer");
+    expect(draftLine(draft("Ideas", { where: "online-only" }), true, 0)).toBe("Same as the Main draft · Online only, not on this computer yet");
+    expect(draftLine(draft("Ideas", { where: "this-computer" }), false, 2)).toBe("2 files not in the Main draft");
     expect(draftLine(draft("master"), true)).toBe("");
   });
   test("the Main draft first, the others as they are listed", () => {
@@ -189,4 +190,8 @@ test("what a restore asks first", () => {
     body: "They go back to this version. How they are now is kept in Earlier versions.",
     done: "5 files restored",
   });
+  // A file that isn't there goes from here too, and that is said before it does.
+  expect(restoreAsk(["new.md"], "how it is online", 1).body).toBe("It goes back to how it is online, which removes it. How it is now is kept in Earlier versions.");
+  expect(restoreAsk(["a", "b", "c"], "this version", 1).body).toBe("They go back to this version, which removes 1 of them. How they are now is kept in Earlier versions.");
+  expect(restoreAsk(["a", "b"], "this version", 2).body).toBe("They go back to this version, which removes them. How they are now is kept in Earlier versions.");
 });

@@ -45,6 +45,7 @@ import pkg from "../../../package.json" with { type: "json" };
 import { defaultGitHttp } from "./git-http.ts";
 
 import { listUnversionedChanges, DEFAULT_BRANCH, isContained, readRevisionRefs, resolveGitAuthor, withOnlineLock, withRepoLock } from "../source-provider.ts";
+import { inBook } from "../version-changes.ts";
 import { errorLogData, type LogData, resolveLogger } from "./operation-log.ts";
 import { convergeMerge } from "./converge-merge.ts";
 import { pushRef } from "./push.ts";
@@ -589,7 +590,7 @@ export async function localBackupStatus(
   // Commit reads only, after every pass: the shared read cache keeps the pack
   // loaded between ticks instead of reading it again for each walk.
   const cache = await gitReadCache(dir);
-  const fromMain = current === DEFAULT_BRANCH ? 0 : await newInMainDraft(dir, online.get(DEFAULT_BRANCH), here, cache);
+  const fromMain = current === DEFAULT_BRANCH ? 0 : await newInMainDraft(projectDir, dir, online.get(DEFAULT_BRANCH), here, cache);
   const main = fromMain > 0 ? { fromMain } : {};
   // Work saved to disk but not yet in a version (edited outside the app, or the
   // app stopped before its automatic version) is not backed up either.
@@ -627,13 +628,14 @@ async function missingCommits(dir: string, from: string | null | undefined, base
 }
 
 /**
- * How many files the online Main draft (`mainTip`) changed that this draft
+ * How many of the book's files the online Main draft (`mainTip`) changed that this draft
  * lacks (#524), by content: none once its work is here, however it came.
  */
-async function newInMainDraft(dir: string, mainTip: string | undefined, here: string, cache: GitCache): Promise<number> {
+async function newInMainDraft(projectDir: string, dir: string, mainTip: string | undefined, here: string, cache: GitCache): Promise<number> {
   if (!mainTip || mainTip === here) return 0;
-  const found = await differencesBetween(dir, cache, { oid: here }, { oid: mainTip }).catch(() => null);
-  return found?.files.filter((f) => f.theirs !== f.base).length ?? 0;
+  const found = await differencesBetween(dir, cache, here, mainTip).catch(() => null);
+  const news = found?.files.filter((f) => f.theirs !== f.base) ?? [];
+  return news.length && news.filter(await inBook(projectDir)).length;
 }
 
 /** The book's online copy changed hands (sign-in changed, disconnected, new address): drop what was known about it. */

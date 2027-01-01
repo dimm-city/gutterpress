@@ -2,8 +2,7 @@
  * draft-changes.ts — what one draft of a book has that another lacks, and the
  * operations that move it by file:
  *
- *   - {@link compareWithMainDraft}: a draft beside the Main draft, by file
- *     (and {@link draftFileCounts}, the "2 files not in the Main draft" line);
+ *   - {@link compareWithMainDraft}: a draft beside the Main draft, by file;
  *   - {@link combineDraft}: another draft's changes into the open one, all of
  *     them (Get) or chosen files (Copy to the Main draft);
  *   - {@link restoreFiles}: files put back from a version, the online copy or
@@ -12,12 +11,15 @@
  *   - {@link filesToDecide}: the files that hold such passages, and whose the
  *     two takes are.
  *
- * Nothing here goes online: "online" is what the last check brought. Every
- * operation holds the repo lock, and everything that rewrites a file saves a
- * version first and writes all of its files or none.
+ * Nothing here goes online: "online" is what the last check brought. A read
+ * takes no lock and changes nothing, so it never waits for a sync or holds up a
+ * save, and it opens no picture: a book can hold gigabytes of them. Everything
+ * that rewrites a file holds the repo lock, saves a version first, and writes
+ * all of its files or none, one in memory at a time.
  */
+import { isUtf8 } from "node:buffer";
 import path from "node:path";
-import { readFile } from "node:fs/promises";
+import { open as openFile, readFile } from "node:fs/promises";
 import git from "isomorphic-git";
 import { gitFs as fs } from "./git-fs.ts";
 import { gitReadCache } from "./git-read-cache.ts";
@@ -28,15 +30,17 @@ import {
   endSwitchJournal,
   gitDirFor,
   isContained,
+  listWorkdirChanges,
   readRevisionRefs,
   resolveGitAuthor,
   RESTORE_BACKUP_MESSAGE,
   withRepoLock,
   writeAtomically,
 } from "./source-provider.ts";
-import { differencesBetween, type Side } from "./three-way.ts";
+import { ALL_IMAGE_EXTS, FONT_EXTS } from "../checks/asset/extensions.ts";
+import { differencesBetween, fileIds, type FileDifference } from "./three-way.ts";
 import { TWO_VERSIONS_CLOSE, TWO_VERSIONS_OPEN, TWO_VERSIONS_SEPARATOR } from "./two-versions-markers.ts";
-import { assertRepoRelative, blobOrNull, bookScope, describeChange, looksBinary, type ComparedFile } from "./version-changes.ts";
+import { assertRepoRelative, blobOrNull, changeKind, inBook, looksBinary, type ComparedFile } from "./version-changes.ts";
 import { leavesTwoTakes, MARKER_UNSAFE_EXT, mergeWithMarkers } from "./remote-auth/converge-merge.ts";
 import { siblingPath } from "./remote-auth/sync-messages.ts";
 import type { GitCache, KeptBothFile } from "./remote-auth/sync-types.ts";
@@ -62,8 +66,8 @@ export interface DraftComparison {
 /**
  * The newest versions of draft `name`: one, or two for a Main draft with new
  * work both here and online. A draft that is not open and only behind its
- * online copy is moved up to it first (no file on disk changes). Empty when
- * there is no such draft. Caller holds the repo lock.
+ * online copy counts as what is online, which is how it will open
+ * (source-provider.ts `switchBranch`). Empty when there is no such draft.
  */
 async function draftTips(dir: string, name: string, cache: GitCache): Promise<string[]> {
   const { current, local, online } = await readRevisionRefs(dir);
@@ -71,31 +75,27 @@ async function draftTips(dir: string, name: string, cache: GitCache): Promise<st
   const there = online.get(name);
   if (!here) return there ? [there] : [];
   if (!there || name === current || (await isContained(dir, there, here, cache))) return [here];
-  if (await isContained(dir, here, there, cache)) {
-    await git.writeRef({ fs, dir, ref: `refs/heads/${name}`, value: there, force: true });
-    return [there];
-  }
+  if (await isContained(dir, here, there, cache)) return [there];
   return name === DEFAULT_BRANCH ? [here, there] : [here];
 }
 
-/** {@link differencesBetween} draft `name` (ours) and the Main draft (theirs): once per Main tip, or null. */
-async function besideMain(dir: string, cache: GitCache, name: string, current: string | null) {
-  const main = await draftTips(dir, DEFAULT_BRANCH, cache);
-  const [draft] = name === DEFAULT_BRANCH ? [] : await draftTips(dir, name, cache);
-  if (!draft || !main.length) return null;
-  const ours: Side = { oid: draft, disk: name === current };
-  const found = [];
-  for (const oid of main) {
-    const theirs: Side = { oid, disk: current === DEFAULT_BRANCH };
-    const differences = await differencesBetween(dir, cache, ours, theirs);
-    if (!differences) return null;
-    found.push({ ours, theirs, files: differences.files });
+/** `files` (from {@link differencesBetween}) with the open draft's edits that are in no version yet, as the files on disk are now. */
+async function withUnsaved(dir: string, cache: GitCache, head: string, files: FileDifference[]): Promise<FileDifference[]> {
+  const { adds, removes } = await listWorkdirChanges(dir);
+  if (!adds.length && !removes.length) return files;
+  const { tree } = (await git.readCommit({ fs, dir, cache, oid: head })).commit;
+  const ids = fileIds(dir, cache);
+  const all = new Map(files.map((f) => [f.path, f]));
+  for (const file of [...adds, ...removes]) {
+    // A file both drafts hold the same: that is the last state they shared.
+    const id = await ids.at(tree, file);
+    const was = all.get(file) ?? { path: file, base: id, ours: id, theirs: id };
+    const ours = await stateOnDisk(dir, file);
+    if (ours === was.theirs) all.delete(file);
+    else all.set(file, { ...was, ours });
   }
-  return found;
+  return [...all.values()].sort((a, b) => a.path.localeCompare(b.path));
 }
-
-const inBook = (book: { prefix: string; skip: string[] }) => (f: { path: string }) =>
-  f.path.startsWith(book.prefix) && !book.skip.some((p) => f.path.startsWith(p));
 
 /**
  * Draft `draft` (the open one by default) beside the Main draft on this
@@ -105,26 +105,25 @@ const inBook = (book: { prefix: string; skip: string[] }) => (f: { path: string 
  */
 export async function compareWithMainDraft(projectDir: string, draft?: string): Promise<DraftComparison | null> {
   const dir = await repoDirFor(projectDir);
-  return withRepoLock(dir, async () => {
-    const current = (await git.currentBranch({ fs, dir }).catch(() => undefined)) || null;
-    const name = draft ?? current;
-    if (!name) return null;
-    const cache = await gitReadCache(dir);
-    const beside = await besideMain(dir, cache, name, current);
-    if (!beside) return null;
-    const mine = inBook(await bookScope(projectDir));
-    const notInMain: ComparedFile[] = [];
-    const newInMain = new Map<string, ComparedFile>();
-    for (const [i, { ours, theirs, files }] of beside.entries()) {
-      for (const f of files.filter(mine)) {
-        const bytes = async (side: Side) => (side.disk ? await onDisk(dir, f.path) : await blobOrNull(dir, side.oid, f.path)) ?? undefined;
-        const [here, there] = await Promise.all([bytes(ours), bytes(theirs)]);
-        if (i === 0 && f.ours !== f.base) notInMain.push(describeChange(f.path, there, here));
-        if (f.theirs !== f.base && !newInMain.has(f.path)) newInMain.set(f.path, describeChange(f.path, here, there));
-      }
+  const current = (await git.currentBranch({ fs, dir }).catch(() => undefined)) || undefined;
+  const name = draft ?? current;
+  if (!name || name === DEFAULT_BRANCH) return null;
+  const cache = await gitReadCache(dir);
+  const [[tip], main] = await Promise.all([draftTips(dir, name, cache), draftTips(dir, DEFAULT_BRANCH, cache)]);
+  if (!tip || !main.length) return null;
+  const mine = await inBook(projectDir);
+  const notInMain: ComparedFile[] = [];
+  const newInMain = new Map<string, ComparedFile>();
+  for (const [i, theirs] of main.entries()) {
+    const found = await differencesBetween(dir, cache, tip, theirs);
+    if (!found) return null;
+    const files = name === current ? await withUnsaved(dir, cache, tip, found.files) : found.files;
+    for (const f of files.filter(mine)) {
+      if (i === 0 && f.ours !== f.base) notInMain.push({ path: f.path, kind: changeKind(f.theirs, f.ours) });
+      if (f.theirs !== f.base && !newInMain.has(f.path)) newInMain.set(f.path, { path: f.path, kind: changeKind(f.ours, f.theirs) });
     }
-    return { notInMain, newInMain: [...newInMain.values()].sort((a, b) => a.path.localeCompare(b.path)) };
-  });
+  }
+  return { notInMain, newInMain: [...newInMain.values()].sort((a, b) => a.path.localeCompare(b.path)) };
 }
 
 /** One file's two texts for the compare view: the Main draft's beside the open draft's, as on disk now. */
@@ -134,40 +133,18 @@ export async function compareWithMainDraftFile(
 ): Promise<{ binary: true } | { binary: false; main: string; draft: string }> {
   assertRepoRelative(filepath);
   const dir = await repoDirFor(projectDir);
-  return withRepoLock(dir, async () => {
-    const cache = await gitReadCache(dir);
-    const [here, online] = await draftTips(dir, DEFAULT_BRANCH, cache);
-    let main = here ? await blobOrNull(dir, here, filepath) : null;
-    if (here && online) {
-      // New work both here and online: whichever of the two changed this file.
-      const parted = ((await git.findMergeBase({ fs, dir, cache, oids: [here, online] })) as string[])[0];
-      const was = parted ? await blobOrNull(dir, parted, filepath) : null;
-      if (sameBytes(main, was)) main = await blobOrNull(dir, online, filepath);
-    }
-    const draft = await onDisk(dir, filepath);
-    if ((main && looksBinary(main)) || (draft && looksBinary(draft))) return { binary: true };
-    return { binary: false, main: asText(main), draft: asText(draft) };
-  });
-}
-
-/**
- * For every draft but the Main one, how many files it has that the Main draft
- * lacks. A draft that can't be compared (see {@link compareWithMainDraft}) has
- * no entry.
- */
-export async function draftFileCounts(projectDir: string): Promise<Record<string, number>> {
-  const dir = await repoDirFor(projectDir);
-  return withRepoLock(dir, async () => {
-    const { current, local, online } = await readRevisionRefs(dir);
-    const cache = await gitReadCache(dir);
-    const mine = inBook(await bookScope(projectDir));
-    const counts: Record<string, number> = {};
-    for (const name of new Set([...local.keys(), ...online.keys()])) {
-      const beside = await besideMain(dir, cache, name, current);
-      if (beside) counts[name] = beside[0]!.files.filter((f) => f.ours !== f.base && mine(f)).length;
-    }
-    return counts;
-  });
+  const cache = await gitReadCache(dir);
+  const [here, online] = await draftTips(dir, DEFAULT_BRANCH, cache);
+  let main = here ? await blobOrNull(dir, here, filepath) : null;
+  if (here && online) {
+    // New work both here and online: whichever of the two changed this file.
+    const parted = ((await git.findMergeBase({ fs, dir, cache, oids: [here, online] })) as string[])[0];
+    const was = parted ? await blobOrNull(dir, parted, filepath) : null;
+    if (sameBytes(main, was)) main = await blobOrNull(dir, online, filepath);
+  }
+  const draft = await onDisk(dir, filepath);
+  if ((main && looksBinary(main)) || (draft && looksBinary(draft))) return { binary: true };
+  return { binary: false, main: asText(main), draft: asText(draft) };
 }
 
 // ── Combining ────────────────────────────────────────────────────────────────
@@ -213,7 +190,7 @@ export async function combineDraft(options: CombineDraftOptions): Promise<Combin
     let filesChanged = false;
     for (const tip of tips) {
       const head = await git.resolveRef({ fs, dir, ref: "HEAD" });
-      const differences = await differencesBetween(dir, cache, { oid: head }, { oid: tip });
+      const differences = await differencesBetween(dir, cache, head, tip);
       if (!differences) {
         throw new Error("These two drafts have no versions in common, so they can't be combined. Nothing was changed.");
       }
@@ -223,14 +200,14 @@ export async function combineDraft(options: CombineDraftOptions): Promise<Combin
       const changes: FileChange[] = [];
       for (const f of wanted) {
         if (f.ours === f.base || f.ours === null) {
-          changes.push({ path: f.path, was: f.ours, now: await blobBytes(dir, cache, f.theirs) });
+          changes.push({ path: f.path, was: f.ours, now: f.theirs });
           continue;
         }
         if (f.theirs === null) continue; // deleted there, edited here: the edit stays
         const [base, ours, theirs] = await Promise.all([f.base, f.ours, f.theirs].map((id) => blobBytes(dir, cache, id)));
         if (MARKER_UNSAFE_EXT.test(f.path) || [base, ours, theirs].some((b) => b && looksBinary(b))) {
           const onlinePath = siblingPath(f.path, from.replaceAll("/", "-"));
-          changes.push({ path: onlinePath, was: await stateOnDisk(dir, onlinePath), now: theirs! });
+          changes.push({ path: onlinePath, was: await stateOnDisk(dir, onlinePath), now: f.theirs });
           keptBothFiles.push({ path: f.path, onlinePath });
           continue;
         }
@@ -238,13 +215,17 @@ export async function combineDraft(options: CombineDraftOptions): Promise<Combin
         if (leavesTwoTakes(asText(ours!), merged)) combined.add(f.path);
         changes.push({ path: f.path, was: f.ours, now: Buffer.from(merged) });
       }
-      if (!changes.length) continue;
-      await replaceFiles(dir, tip, changes);
-      filesChanged = true;
-      const gone = changes.filter((c) => !c.now).map((c) => c.path);
-      // `force`: a file the book ignores is still part of the draft it came from.
-      await git.add({ fs, dir, cache, filepath: changes.filter((c) => c.now).map((c) => c.path), force: true });
-      for (const filepath of gone) await git.remove({ fs, dir, cache, filepath });
+      // Nothing to write, and nothing that only needs settling (a deletion there that an edit here outlives).
+      if (!changes.length && !(everything && news.length)) continue;
+      await replaceFiles(dir, cache, tip, changes);
+      filesChanged ||= changes.length > 0;
+      for (const { path: filepath, now } of changes) {
+        if (now === null) await git.remove({ fs, dir, cache, filepath });
+        // Already stored, by the other draft: recorded as it is, not read and stored again.
+        else if (typeof now === "string") await git.updateIndex({ fs, dir, cache, filepath, oid: now, add: true });
+        // `force`: a file the book ignores is still part of the draft it came from.
+        else await git.add({ fs, dir, cache, filepath, force: true });
+      }
       if (everything && differences.base === head) {
         // Nothing of its own here: the open draft moves on to the other's newest version.
         await git.writeRef({ fs, dir, ref: `refs/heads/${open}`, value: tip, force: true });
@@ -260,8 +241,8 @@ export async function combineDraft(options: CombineDraftOptions): Promise<Combin
       }
     }
     if (combined.size) {
-      const sources = readSources(dir);
-      for (const file of combined) sources[file] = { yours: open, other: from };
+      const sources = await unsettledSources(dir, open);
+      for (const file of combined) sources[takesOf(open, file)] = { yours: open, other: from };
       writeAtomically(sourcesPath(dir), JSON.stringify(sources));
     }
     return { filesChanged, combinedFiles: [...combined].sort(), keptBothFiles };
@@ -295,11 +276,18 @@ export async function restoreFiles(options: RestoreFilesOptions): Promise<void> 
   await withRepoLock(dir, async () => {
     const cache: GitCache = {};
     const source = await sourceVersion(dir, from, cache);
-    const now = await Promise.all(files.map((f) => blobOrNull(dir, source, f)));
+    const { tree } = (await git.readCommit({ fs, dir, cache, oid: source })).commit;
     await snapshotBeforeAction({ projectDir, dir, message: RESTORE_BACKUP_MESSAGE, authorName, authorEmail, cache });
+    const ids = fileIds(dir, cache);
+    const saved = await savedTree(dir, cache);
     const changes: FileChange[] = [];
-    for (const [i, file] of files.entries()) changes.push({ path: file, was: await stateOnDisk(dir, file), now: now[i]! });
-    await replaceFiles(dir, source, changes);
+    for (const file of files) {
+      const now = await ids.at(tree, file);
+      // Everything on disk is in the version just saved: a file it holds the same is as it should be already.
+      if (now && now === (await ids.at(saved, file))) continue;
+      changes.push({ path: file, was: await stateOnDisk(dir, file), now });
+    }
+    await replaceFiles(dir, cache, source, changes);
   });
 }
 
@@ -322,6 +310,8 @@ export interface DecidePassageOptions {
   projectDir: string;
   /** Repo-relative path of the file. */
   path: string;
+  /** Which of the file's passages: its place in the list, from 0. */
+  at: number;
   /** The two takes as the author saw them, lines ended by "\n". */
   yours: string;
   other: string;
@@ -339,22 +329,28 @@ const PASSAGE = new RegExp(
 );
 
 /**
- * Settle one passage in a file on disk. The passage is found by its two takes,
- * so a list read before the file changed can never rewrite another one.
+ * Settle one passage in a file on disk. Its two takes must still be what the
+ * author saw, so a list read before the file changed can never rewrite another
+ * one. Everything around it stays byte for byte.
  */
 export async function decidePassage(options: DecidePassageOptions): Promise<void> {
-  const { projectDir, path: file, yours, other, keep, authorName, authorEmail } = options;
+  const { projectDir, path: file, at, yours, other, keep, authorName, authorEmail } = options;
   const dir = await repoDirFor(projectDir);
   assertRepoRelative(file);
   await withRepoLock(dir, async () => {
-    const before = asText(await onDisk(dir, file));
-    const found = [...before.matchAll(PASSAGE)].find((m) => lf(m[1]!) === yours && lf(m[2]!) === other);
-    if (!found) throw new Error("That passage has changed since it was shown here. Look at it again, then choose.");
-    const kept = found[0].includes("\r\n") ? keep.replace(/\n/g, "\r\n") : keep;
-    const after = before.slice(0, found.index) + kept + before.slice(found.index + found[0].length);
-    await snapshotBeforeAction({ projectDir, dir, message: AUTO_SNAPSHOT_MESSAGE, authorName, authorEmail, cache: {} });
+    const before = Buffer.from((await onDisk(dir, file)) ?? []);
+    // As latin1, a place in the text is a place in the bytes.
+    const found = [...before.toString("latin1").matchAll(PASSAGE)][at];
+    const take = (s: string) => lf(Buffer.from(s, "latin1").toString("utf8"));
+    if (!found || take(found[1]!) !== yours || take(found[2]!) !== other) {
+      throw new Error("That passage has changed since it was shown here. Look at it again, then choose.");
+    }
+    const kept = Buffer.from(found[0].includes("\r\n") ? keep.replace(/\n/g, "\r\n") : keep);
+    const after = Buffer.concat([before.subarray(0, found.index), kept, before.subarray(found.index + found[0].length)]);
+    const cache: GitCache = {};
+    await snapshotBeforeAction({ projectDir, dir, message: AUTO_SNAPSHOT_MESSAGE, authorName, authorEmail, cache });
     const head = await git.resolveRef({ fs, dir, ref: "HEAD" });
-    await replaceFiles(dir, head, [{ path: file, was: await blobId(Buffer.from(before)), now: Buffer.from(after) }]);
+    await replaceFiles(dir, cache, head, [{ path: file, was: await storedId(dir, before), now: after }]);
   });
 }
 
@@ -379,6 +375,8 @@ export interface FileToDecide {
 }
 
 const sourcesPath = (dir: string): string => path.join(gitDirFor(dir), "gutterpress-takes.json");
+/** Under what whose-takes is kept: the same file can hold other takes in another draft. No draft's name has a colon. */
+const takesOf = (draft: string, file: string): string => `${draft}:${file}`;
 
 function readSources(dir: string): Record<string, TakeSource> {
   try {
@@ -388,34 +386,52 @@ function readSources(dir: string): Record<string, TakeSource> {
   }
 }
 
-/** The book's files on disk that hold passages with two takes. A settled file's source is forgotten. */
+/** A combine puts no marker lines in these, so they are never opened. Any other file that isn't text is left at its first bytes. */
+const NO_TAKES: ReadonlySet<string> = new Set([...ALL_IMAGE_EXTS, ...FONT_EXTS].map((ext) => `.${ext}`));
+
+/** The passages with two takes the file on disk holds. */
+async function passagesIn(dir: string, file: string): Promise<FileToDecide["passages"]> {
+  if (NO_TAKES.has(path.extname(file).toLowerCase()) || !(await isText(path.join(dir, file)))) return [];
+  const text = lf(asText(await onDisk(dir, file)));
+  return text.includes(TWO_VERSIONS_OPEN) ? [...text.matchAll(PASSAGE)].map((m) => ({ yours: m[1]!, other: m[2]! })) : [];
+}
+
+/** The book's files on disk that hold passages with two takes. */
 export async function filesToDecide(projectDir: string): Promise<FileToDecide[]> {
   const dir = await repoDirFor(projectDir);
-  return withRepoLock(dir, async () => {
-    const mine = inBook(await bookScope(projectDir));
-    const sources = readSources(dir);
-    const files = (await git.listFiles({ fs, dir })).filter((file) => mine({ path: file }) && !MARKER_UNSAFE_EXT.test(file));
-    const found: FileToDecide[] = [];
-    for (const file of files.sort()) {
-      const text = lf(asText(await onDisk(dir, file)));
-      const passages = text.includes(TWO_VERSIONS_OPEN) ? [...text.matchAll(PASSAGE)].map((m) => ({ yours: m[1]!, other: m[2]! })) : [];
-      if (passages.length) found.push({ path: file, passages, ...(sources[file] && { from: sources[file] }) });
-      else if (sources[file]) {
-        delete sources[file];
-        writeAtomically(sourcesPath(dir), JSON.stringify(sources));
-      }
-    }
-    return found;
-  });
+  const mine = await inBook(projectDir);
+  const sources = readSources(dir);
+  const open = (await git.currentBranch({ fs, dir }).catch(() => undefined)) || "";
+  const found: FileToDecide[] = [];
+  for (const file of (await git.listFiles({ fs, dir })).filter((file) => mine({ path: file })).sort()) {
+    const passages = await passagesIn(dir, file);
+    const from = sources[takesOf(open, file)];
+    if (passages.length) found.push({ path: file, passages, ...(from && { from }) });
+  }
+  const waiting = new Set(found.map((f) => takesOf(open, f.path)));
+  if (Object.keys(sources).some((key) => key.startsWith(takesOf(open, "")) && !waiting.has(key))) {
+    await withRepoLock(dir, async () => writeAtomically(sourcesPath(dir), JSON.stringify(await unsettledSources(dir, open))));
+  }
+  return found;
+}
+
+/** What is kept about whose the takes are, without the open draft's files that hold none any more: their next takes may be someone else's. */
+async function unsettledSources(dir: string, open: string): Promise<Record<string, TakeSource>> {
+  const sources = readSources(dir);
+  const mine = takesOf(open, "");
+  for (const key of Object.keys(sources)) {
+    if (key.startsWith(mine) && !(await passagesIn(dir, key.slice(mine.length))).length) delete sources[key];
+  }
+  return sources;
 }
 
 // ── Files ────────────────────────────────────────────────────────────────────
 
-/** One file to write: what it holds now (`was`, a blob id) and what it will (`now`); null for no file. */
+/** One file to write: what it holds now (`was`, a blob id) and what it will (`now`, a stored blob's id or new text); null for no file. */
 interface FileChange {
   path: string;
   was: string | null;
-  now: Uint8Array | null;
+  now: string | Uint8Array | null;
 }
 
 const lf = (s: string) => s.replace(/\r\n/g, "\n");
@@ -424,6 +440,12 @@ const missingDraft = (name: string) => new Error(`Couldn't find the draft "${nam
 const asText = (bytes: Uint8Array | null): string => (bytes ? Buffer.from(bytes).toString("utf8") : "");
 const sameBytes = (a: Uint8Array | null, b: Uint8Array | null) => (a && b ? Buffer.compare(a, b) === 0 : a === b);
 const blobId = async (object: Uint8Array): Promise<string> => (await git.hashBlob({ object })).oid;
+
+/** The id a version gives `bytes`. A book set to keep Windows line endings on disk only has its text stored without them. */
+async function storedId(dir: string, bytes: Uint8Array): Promise<string> {
+  const onDiskOnly = (await git.getConfig({ fs, dir, path: "core.autocrlf" })) === "true" && isUtf8(bytes);
+  return blobId(onDiskOnly ? Buffer.from(lf(asText(bytes))) : bytes);
+}
 
 async function blobBytes(dir: string, cache: GitCache, oid: string | null): Promise<Uint8Array | null> {
   return oid ? (await git.readBlob({ fs, dir, cache, oid })).blob : null;
@@ -438,9 +460,27 @@ async function onDisk(dir: string, filepath: string): Promise<Uint8Array | null>
   }
 }
 
+/** True when the file is there and is text, by its first bytes. */
+async function isText(abs: string): Promise<boolean> {
+  const file = await openFile(abs).catch(() => null);
+  if (!file) return false;
+  try {
+    const { buffer, bytesRead } = await file.read(Buffer.alloc(8000), 0, 8000, 0);
+    return !looksBinary(buffer.subarray(0, bytesRead));
+  } catch {
+    return false; // a folder
+  } finally {
+    await file.close();
+  }
+}
+
+/** The folder id of the newest version of the open draft. */
+const savedTree = async (dir: string, cache: GitCache): Promise<string> =>
+  (await git.readCommit({ fs, dir, cache, oid: await git.resolveRef({ fs, dir, ref: "HEAD" }) })).commit.tree;
+
 async function stateOnDisk(dir: string, filepath: string): Promise<string | null> {
   const bytes = await onDisk(dir, filepath);
-  return bytes && blobId(bytes);
+  return bytes && storedId(dir, bytes);
 }
 
 /** `filepath` on disk, refused when it is spelled outside the book or a linked folder leads there. */
@@ -460,40 +500,40 @@ function fileInBook(dir: string, filepath: string): string {
  * the switch journal's repair when the app stops part-way (`to` is the version
  * the new files come from). Caller holds the repo lock and has saved a version.
  */
-async function replaceFiles(dir: string, to: string, changes: FileChange[]): Promise<void> {
-  const files = [];
+async function replaceFiles(dir: string, cache: GitCache, to: string, changes: FileChange[]): Promise<void> {
+  if (!changes.length) return;
+  const ids = fileIds(dir, cache);
+  const saved = await savedTree(dir, cache);
+  const files: { abs: string; before: FileChange["now"]; now: FileChange["now"] }[] = [];
   for (const { path: file, was, now } of changes) {
     const abs = fileInBook(dir, file);
-    const before = await onDisk(dir, file);
-    if ((before && (await blobId(before))) !== was) {
+    const bytes = await onDisk(dir, file);
+    if ((bytes && (await storedId(dir, bytes))) !== was) {
       throw new Error(`"${file}" changed while this was being done, so nothing was changed. Try again.`);
     }
-    files.push({ abs, before, now });
+    // Put back from the version just saved, when that holds these very bytes.
+    const id = bytes && (await blobId(bytes));
+    files.push({ abs, before: id && id === (await ids.at(saved, file)) ? id : bytes, now });
   }
   // Files that go come first: one may make way for a folder of the same name.
-  files.sort((a, b) => Number(!!a.now) - Number(!!b.now));
-  const write = (abs: string, bytes: Uint8Array | null): void => {
-    if (!bytes) return fs.rmSync(abs, { force: true });
+  files.sort((a, b) => Number(a.now !== null) - Number(b.now !== null));
+  const write = async (abs: string, now: FileChange["now"]): Promise<void> => {
+    if (now === null) return fs.rmSync(abs, { force: true });
+    const bytes = typeof now === "string" ? (await blobBytes(dir, cache, now))! : now;
     fs.mkdirSync(path.dirname(abs), { recursive: true });
     fs.writeFileSync(abs, bytes);
   };
-  await beginSwitchJournal(dir, { kind: "restore", to });
+  await beginSwitchJournal(dir, { kind: "restore", to }, cache);
   let done = 0;
   try {
-    for (; done < files.length; done++) write(files[done]!.abs, files[done]!.now);
+    for (; done < files.length; done++) await write(files[done]!.abs, files[done]!.now);
   } catch (cause) {
-    for (const f of files.slice(0, done + 1).reverse()) if (f.before || f.now) tryWrite(() => write(f.abs, f.before));
+    for (const f of files.slice(0, done + 1).reverse()) {
+      // The file whose write failed may not be there to put back; the others still are.
+      if (f.before !== null || f.now !== null) await write(f.abs, f.before).catch(() => {});
+    }
     endSwitchJournal(dir);
     throw new Error("That didn't finish, so your book's files were put back as they were.", { cause });
   }
   endSwitchJournal(dir);
-}
-
-/** The file whose write failed may not be there to put back; the others still are. */
-function tryWrite(write: () => void): void {
-  try {
-    write();
-  } catch {
-    // nothing was written there
-  }
 }

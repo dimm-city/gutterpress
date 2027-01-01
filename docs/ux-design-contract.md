@@ -544,7 +544,9 @@ buttons.
   happen first ("You're offline", "Sign in to send", "No version history") is
   one line with its button at the top. Below 1000 px the list is a drawer.
   Opening Changes checks online, and takes away a toast about what it lists; the lists are the same whether sending is
-  automatic or not.
+  automatic or not. Each list shows as soon as it is read, and the online check runs behind them: nothing waits for a
+  slow server, and a list that can't be read says so under the others. No list opens a picture or holds up saving. A
+  list of more than 100 files starts with the first 100 and **Show all N files**.
 - **Changes** compares the open draft with the online copy, and another draft
   with the Main draft too. Groups, top to bottom, each left out when empty:
   **N passages to decide**; **New changes online** (Get); **Not online yet**

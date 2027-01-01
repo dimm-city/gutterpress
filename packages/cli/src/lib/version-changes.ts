@@ -25,17 +25,15 @@ import { gitReadCache } from "./git-read-cache.ts";
 import { detectProjectSource, syncRemoteFor } from "./project-source.ts";
 import { EXTENSIONS_DIR, LEGACY_PLUGINS_DIR, VENDORED_NPM_DIR } from "./plugin-vendor.ts";
 import { gitScopeFor, nextInHistory, startHistoryWalk, type SnapshotEntry } from "./source-provider.ts";
-import { currentBranchOrThrow, repoDirFor, resolveTransport } from "./remote-auth/transport.ts";
+import { currentBranchOrThrow, repoDirFor } from "./remote-auth/transport.ts";
 import { defaultGitHttp } from "./remote-auth/git-http.ts";
-import { refreshRemoteCopies } from "./remote-auth/sync.ts";
+import { lastOnlineCheck, refreshRemoteCopies, type OnlineCheckResult } from "./remote-auth/sync.ts";
 import type { HostCredential, TokenStore } from "./remote-auth/token-store.ts";
 
 export interface VersionFileChange {
   /** Repo-relative path, forward slashes. */
   path: string;
   kind: "added" | "removed" | "changed";
-  /** Both sides are text, so the compare view can show them. */
-  text: boolean;
 }
 
 /** A history entry and where it is kept. */
@@ -53,14 +51,9 @@ export function looksBinary(bytes: Uint8Array): boolean {
   return false;
 }
 
-/** One file's change between two of its states (either side missing: added or removed). */
-export function describeChange(filepath: string, before: Uint8Array | undefined, now: Uint8Array | undefined): VersionFileChange {
-  return {
-    path: filepath,
-    kind: !before ? "added" : !now ? "removed" : "changed",
-    text: ![before, now].some((bytes) => bytes && looksBinary(bytes)),
-  };
-}
+/** What happened to a file between two of its states (blob ids; none: no such file). */
+export const changeKind = (before: string | null | undefined, now: string | null | undefined): VersionFileChange["kind"] =>
+  !before ? "added" : !now ? "removed" : "changed";
 
 /**
  * The files version `oid` of the book changed against its first parent
@@ -109,8 +102,7 @@ async function workOutChanges(dir: string, cache: object, oid: string): Promise<
       if (types.some((t) => t !== undefined && t !== "blob")) return null;
       const [nowOid, beforeOid] = await Promise.all([now?.oid(), before?.oid()]);
       if (nowOid === beforeOid) return null;
-      const [nowBytes, beforeBytes] = await Promise.all([now?.content(), before?.content()]);
-      found.push(describeChange(filepath, beforeBytes || undefined, nowBytes || undefined));
+      found.push({ path: filepath, kind: changeKind(beforeOid, nowOid) });
       return null;
     },
   });
@@ -306,8 +298,10 @@ export async function compareWithOnline(options: {
   tokenStore?: TokenStore;
   httpClient?: typeof defaultGitHttp;
   maxAgeMs?: number;
+  /** Only what this computer last heard: no check, so a slow server never holds the answer up. */
+  local?: boolean;
 }): Promise<OnlineComparison> {
-  const checked = await refreshRemoteCopies({
+  const checked: OnlineCheckResult = options.local ? { refreshed: false, checkedAt: await lastOnlineCheck(options.projectDir) } : await refreshRemoteCopies({
     projectDir: options.projectDir,
     ...(options.credential ? { credential: options.credential } : {}),
     ...(options.tokenStore ? { tokenStore: options.tokenStore } : {}),
@@ -318,11 +312,10 @@ export async function compareWithOnline(options: {
   if (checked.reason === "no-remote") return empty;
   try {
     const dir = await repoDirFor(options.projectDir);
-    const transport = await resolveTransport(dir, {});
-    const branch = await currentBranchOrThrow(dir);
+    if (!(await syncRemoteFor(dir))) return { ...empty, reason: "no-remote" };
     const cache = await gitReadCache(dir);
-    const tip = await resolveOrNull(dir, `refs/remotes/${transport.remote}/${branch}`);
-    const local = await resolveOrNull(dir, branch);
+    const tip = await trackingTip(dir);
+    const local = await resolveOrNull(dir, await currentBranchOrThrow(dir));
     if (!local) return empty;
     const base = tip ? ((await git.findMergeBase({ fs, dir, cache, oids: [local, tip] })) as string[])[0] : undefined;
     if (!tip || !base) return { ...empty, here: null };
@@ -348,11 +341,17 @@ export async function compareWithOnline(options: {
 }
 
 /** The open book's folder inside the repository (its prefix) and the app-written folders in it. */
-export async function bookScope(projectDir: string): Promise<{ prefix: string; skip: string[] }> {
+async function bookScope(projectDir: string): Promise<{ prefix: string; skip: string[] }> {
   const source = await detectProjectSource(projectDir);
   const subPath = source.type === "local-git-folder" ? source.subPath || "" : "";
   const prefix = subPath ? `${subPath.replace(/\/+$/, "")}/` : "";
   return { prefix, skip: [EXTENSIONS_DIR, LEGACY_PLUGINS_DIR].map((d) => `${prefix}${d}/${VENDORED_NPM_DIR}/`) };
+}
+
+/** Whether a file of the repository is the open book's, which may share it with others. */
+export async function inBook(projectDir: string): Promise<(f: { path: string }) => boolean> {
+  const { prefix, skip } = await bookScope(projectDir);
+  return (f) => f.path.startsWith(prefix) && !skip.some((p) => f.path.startsWith(p));
 }
 
 /**
@@ -382,8 +381,7 @@ async function changedFiles(
       if (types.some((t) => t !== undefined && t !== "blob")) return null;
       const [beforeOid, nowOid] = await Promise.all([before?.oid(), now?.oid()]);
       if (beforeOid === nowOid) return null;
-      const [beforeBytes, nowBytes] = await Promise.all([before?.content(), now?.content()]);
-      found.push(describeChange(filepath, beforeBytes || undefined, nowBytes || undefined));
+      found.push({ path: filepath, kind: changeKind(beforeOid, nowOid) });
       return null;
     },
   });

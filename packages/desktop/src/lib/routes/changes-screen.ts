@@ -45,6 +45,9 @@ export function firstLine(tab: ScreenTab, line: StatusLine): StatusLine | null {
   return shown ? line : null;
 }
 
+/** How many rows a list of files starts with; a button shows the rest. A folder of pictures brought in is thousands of them. */
+export const FEW = 100;
+
 export const count = (n: number, one: string): string => `${n} ${one}${n === 1 ? "" : "s"}`;
 
 // ── Changes ─────────────────────────────────────────────────────────────────
@@ -227,13 +230,17 @@ export function takeWords(passage: { yours: string; other: string }, from?: File
 
 // ── Drafts ───────────────────────────────────────────────────────────────────
 
-/** The line under a draft's name: what it has that the Main draft lacks, and where it is kept when that matters. */
-export function draftLine(r: Revision, hasOnlineCopy: boolean): string {
+/**
+ * The line under a draft's name: what it has that the Main draft lacks (`notInMain`, in
+ * files; absent until it is counted, and for a draft that can't be compared), and where it
+ * is kept when that matters.
+ */
+export function draftLine(r: Revision, hasOnlineCopy: boolean, notInMain?: number): string {
   const where = !hasOnlineCopy || r.where === "online" ? "" : r.where === "online-only" ? "Online only, not on this computer yet" : "Only on this computer";
   const what =
     r.name === MAIN ? "The book everyone shares"
-    : r.notInMain === undefined ? ""
-    : r.notInMain ? `${count(r.notInMain, "file")} not in the Main draft`
+    : notInMain === undefined ? ""
+    : notInMain ? `${count(notInMain, "file")} not in the Main draft`
     : "Same as the Main draft";
   return [what, where].filter(Boolean).join(" · ");
 }
@@ -245,13 +252,17 @@ export const copiedText = (files: number, from: string): string => `${count(file
 
 // ── Restore ──────────────────────────────────────────────────────────────────
 
-/** What restoring `files` asks first, and says after; `to` is "this version" or "how it is online". */
-export function restoreAsk(files: string[], to: string): { title: string; body: string; done: string } {
+/**
+ * What restoring `files` asks first, and says after; `to` is "this version" or
+ * "how it is online", and `gone` how many of the files are not there, so go from here too.
+ */
+export function restoreAsk(files: string[], to: string, gone = 0): { title: string; body: string; done: string } {
   const one = files.length === 1;
   const name = one ? fileName(files[0]!) : `${files.length} files`;
+  const removed = gone ? `, which removes ${one ? "it" : gone === files.length ? "them" : `${gone} of them`}` : "";
   return {
     title: one ? `Restore ${name}?` : `Restore all ${name}?`,
-    body: `${one ? "It goes" : "They go"} back to ${to}. How ${one ? "it is" : "they are"} now is kept in Earlier versions.`,
+    body: `${one ? "It goes" : "They go"} back to ${to}${removed}. How ${one ? "it is" : "they are"} now is kept in Earlier versions.`,
     done: `${name} restored`,
   };
 }

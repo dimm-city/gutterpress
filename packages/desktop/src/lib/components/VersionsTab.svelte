@@ -17,10 +17,10 @@
   import ListAndFile from "#lib/components/ListAndFile.svelte";
   import PreviewFrame from "#lib/components/PreviewFrame.svelte";
   import VersionCompareView, { type ComparedTexts } from "#lib/components/VersionCompareView.svelte";
-  import { api, type RestoreSource, type VersionEntry } from "#lib/api.ts";
+  import { api, type RestoreSource, type VersionEntry, type VersionFileChange } from "#lib/api.ts";
   import { friendlyHostError } from "#lib/errors.ts";
   import type { PreviewClient } from "#lib/preview-client.ts";
-  import { firstLine } from "#lib/routes/changes-screen.ts";
+  import { FEW, firstLine } from "#lib/routes/changes-screen.ts";
   import { VersionChangesController } from "#lib/routes/version-changes-controller.svelte.ts";
   import { editingSessions, fileName, fileNames, groupVersionsByDay, pickFile, rowTitle, sessionTitle, timeSpan, type TimelineRow } from "#lib/routes/version-timeline.ts";
   import type { StatusActionId, StatusLine } from "#lib/save-status.ts";
@@ -32,7 +32,7 @@
     onAction: (id: StatusActionId) => void;
     /** Ask for a name and save a version; false when none was saved. */
     onSaveVersion: () => Promise<boolean>;
-    onRestore: (files: string[], from: RestoreSource, to: string) => Promise<boolean>;
+    onRestore: (files: string[], from: RestoreSource, to: string, gone: number) => Promise<boolean>;
   } = $props();
 
   const first = $derived(firstLine("versions", line));
@@ -59,6 +59,10 @@
   /** The file the author last chose; kept open on other versions that changed it too. */
   let wanted = $state<string | null>(null);
   const openPath = $derived(files ? pickFile(files, wanted) : null);
+  /** The version whose files are all listed: a long list starts with its first rows, and always reaches the open one. */
+  let all = $state<string | null>(null);
+  const listed = (changed: VersionFileChange[], id: string) =>
+    all === id ? changed : changed.slice(0, Math.max(FEW, changed.findIndex((f) => f.path === openPath) + 1));
   /** The open file is the same in the version and the book now. */
   let same = $state(false);
 
@@ -70,13 +74,16 @@
   const message = (e: unknown): string => friendlyHostError(e instanceof Error ? e.message : String(e));
   const time = (ms: number): string => new Date(ms).toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" });
 
+  /** Read the newest versions, above the older ones already shown. */
   async function load(newest = false): Promise<void> {
     loading = true;
     error = null;
     try {
-      const page = await changesOf.listFirst(api.vcs.listSnapshotsPage(projectDir));
-      entries = page.entries;
-      hasMore = page.hasMore;
+      const page = await changesOf.listFirst(api.vcs.listSnapshotsPage(projectDir, { limit: Math.max(100, entries.length) }));
+      const last = entries.findIndex((e) => e.id === page.entries.at(-1)?.id);
+      const older = last < 0 ? [] : entries.slice(last + 1);
+      entries = [...page.entries, ...older];
+      if (!older.length) hasMore = page.hasMore;
       const kept = newest ? undefined : entries.find((e) => e.id === selected?.id);
       await select(kept ?? entries[0] ?? null);
     } catch (e) {
@@ -109,12 +116,13 @@
   }
 
   async function select(entry: VersionEntry | null): Promise<void> {
+    const another = entry?.id !== selected?.id;
     selected = entry;
     filesError = null;
     if (!entry) return;
     const session = days.flatMap((d) => d.rows).find((r) => r.kind === "session" && r.entries.some((e) => e.id === entry.id));
     if (session) expanded[session.key] = true;
-    if (pages) void openPages(entry);
+    if (pages && (another || pagesError)) void openPages(entry);
     try {
       await changesOf.load(entry.id);
     } catch (e) {
@@ -126,8 +134,9 @@
     if (await onSaveVersion()) await load(true);
   }
 
-  async function restore(paths: string[]): Promise<void> {
-    if (await onRestore(paths, { version: selected!.id }, "this version")) await refresh(true);
+  async function restore(changed: VersionFileChange[]): Promise<void> {
+    const gone = changed.filter((f) => f.kind === "removed").length;
+    if (await onRestore(changed.map((f) => f.path), { version: selected!.id }, "this version", gone)) await refresh(true);
   }
 
   async function texts(id: string, path: string): Promise<ComparedTexts> {
@@ -244,7 +253,7 @@
     {#if open && changed && changed.length > 1}
       <div class="files">
         <ul aria-label="Files in this version">
-          {#each changed as f (f.path)}
+          {#each listed(changed, entry.id) as f (f.path)}
             <li>
               <button class="cs-row" aria-current={f.path === openPath ? "true" : undefined} title={f.path} onclick={() => { wanted = f.path; listOpen = false; }}>
                 <Icon name="file-text" size={14} /><span class="cs-name">{fileName(f.path)}</span>
@@ -252,7 +261,8 @@
             </li>
           {/each}
         </ul>
-        <button class="cs-btn" disabled={busy} onclick={() => void restore(changed.map((f) => f.path))}><Icon name="rotate-ccw" size={14} /> Restore all {changed.length} files</button>
+        {#if listed(changed, entry.id).length < changed.length}<button class="cs-btn" onclick={() => (all = entry.id)}>Show all {changed.length} files</button>{/if}
+        <button class="cs-btn" disabled={busy} onclick={() => void restore(changed)}><Icon name="rotate-ccw" size={14} /> Restore all {changed.length} files</button>
       </div>
     {/if}
   </li>
@@ -314,7 +324,7 @@
         <h2 title={openPath}>{fileName(openPath)}</h2>
         <div>
           <button class="cs-btn" aria-pressed={pages} onclick={togglePages}><Icon name="eye" size={14} /> View as pages</button>
-          <button class="cs-btn" disabled={same || busy} onclick={() => void restore([openPath])}><Icon name="rotate-ccw" size={14} /> Restore this file</button>
+          <button class="cs-btn" disabled={same || busy} onclick={() => void restore(files!.filter((f) => f.path === openPath))}><Icon name="rotate-ccw" size={14} /> Restore this file</button>
         </div>
       </div>
     {/if}

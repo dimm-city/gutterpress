@@ -218,16 +218,21 @@ export function fileName(path: string): string {
 
 /**
  * The file a version opens to: the one the author had open, when this
- * version changed it too; else its first text file; else its first file.
+ * version changed it too; else its first chapter or style sheet; else its first file.
  */
 export function pickFile(files: VersionFileChange[], wanted: string | null): string | null {
   if (wanted && files.some((f) => f.path === wanted)) return wanted;
-  return (files.find((f) => f.text) ?? files[0])?.path ?? null;
+  return (files.find((f) => /\.(md|css)$/i.test(f.path)) ?? files[0])?.path ?? null;
 }
 
-/** Files by name, each named once: "ch03.md, ch04.md". */
+/** How many names a version's row gives: a folder of pictures brought in is thousands of them. */
+const NAMED = 12;
+
+/** Files by name, each named once: "ch03.md, ch04.md"; past the first few, how many more. */
 export function fileNames(files: VersionFileChange[]): string {
-  return [...new Set(files.map((f) => fileName(f.path)))].join(", ");
+  const names = [...new Set(files.map((f) => fileName(f.path)))];
+  const more = names.length - NAMED;
+  return more > 1 ? `${names.slice(0, NAMED).join(", ")} and ${more} more` : names.join(", ");
 }
 
 /**
