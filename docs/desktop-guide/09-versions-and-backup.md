@@ -51,8 +51,7 @@ Click a version to see its first file beside your book now. When it changed seve
 listed under it; click one to see it.
 
 - **View as pages** shows the book as it was then, page by page. Nothing on disk changes.
-- **Restore this file** puts the one file back to how it was in that version. **Restore all 3 files**,
-  under a version with several, puts back every file it changed.
+- **Restore this file** puts the one file back to how it was in that version.
 - **Restore the whole book to this version…** puts every file of this book back to how it was then. Files
   you added since are removed.
 

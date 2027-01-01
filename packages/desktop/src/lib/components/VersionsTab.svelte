@@ -32,7 +32,7 @@
     onAction: (id: StatusActionId) => void;
     /** Ask for a name and save a version; false when none was saved. */
     onSaveVersion: () => Promise<boolean>;
-    onRestore: (files: string[] | null, from: RestoreSource, to: string, gone: number) => Promise<boolean>;
+    onRestore: (file: string | null, from: RestoreSource, to: string, gone: boolean) => Promise<boolean>;
   } = $props();
 
   const first = $derived(firstLine("versions", line));
@@ -135,9 +135,8 @@
   }
 
   /** Put files, or the whole book (null), back to the selected version. */
-  async function restore(changed: VersionFileChange[] | null): Promise<void> {
-    const gone = changed?.filter((f) => f.kind === "removed").length ?? 0;
-    if (await onRestore(changed && changed.map((f) => f.path), { version: selected!.id }, "this version", gone)) await refresh(true);
+  async function restore(file: VersionFileChange | null): Promise<void> {
+    if (await onRestore(file && file.path, { version: selected!.id }, "this version", file?.kind === "removed")) await refresh(true);
   }
 
   async function texts(id: string, path: string): Promise<ComparedTexts> {
@@ -264,7 +263,6 @@
             {/each}
           </ul>
           {#if listed(changed, entry.id).length < changed.length}<button class="cs-btn" onclick={() => (all = entry.id)}>Show all {changed.length} files</button>{/if}
-          <button class="cs-btn" disabled={busy} onclick={() => void restore(changed)}><Icon name="rotate-ccw" size={14} /> Restore all {changed.length} files</button>
         {/if}
         <button class="cs-btn" disabled={busy} onclick={() => void restore(null)}><Icon name="rotate-ccw" size={14} /> Restore the whole book to this version…</button>
       </div>
@@ -328,7 +326,7 @@
         <h2 title={openPath}>{fileName(openPath)}</h2>
         <div>
           <button class="cs-btn" aria-pressed={pages} onclick={togglePages}><Icon name="eye" size={14} /> View as pages</button>
-          <button class="cs-btn" disabled={same || busy} onclick={() => void restore(files!.filter((f) => f.path === openPath))}><Icon name="rotate-ccw" size={14} /> Restore this file</button>
+          <button class="cs-btn" disabled={same || busy} onclick={() => void restore(files!.find((f) => f.path === openPath)!)}><Icon name="rotate-ccw" size={14} /> Restore this file</button>
         </div>
       </div>
     {/if}
