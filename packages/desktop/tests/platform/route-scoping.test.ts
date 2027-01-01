@@ -11,7 +11,7 @@
  * model `electron/server-bridge/fs-guard.ts` documents) could therefore drive
  * real filesystem work at ANY absolute path on disk:
  *
- *   - `vcs/restore-snapshot` force-checks-out any git repo
+ *   - `vcs/restore-files` rewrites files of any git repo
  *     (`git.checkout({ force: true })`)
  *   - `remote/sync` runs a CREDENTIALED push/pull against any repo
  *   - `publish/targets` rewrites any `manifest.yaml`'s targets
@@ -44,7 +44,12 @@ import { POST as vcsSaveSnapshot } from "../../src/routes/api/vcs/save-snapshot/
 import { POST as vcsRestoreRepairCopy } from "../../src/routes/api/vcs/restore-repair-copy/+server";
 import { POST as vcsKeepUnfinishedSwitch } from "../../src/routes/api/vcs/keep-unfinished-switch/+server";
 import { POST as vcsDiscardRepairCopy } from "../../src/routes/api/vcs/discard-repair-copy/+server";
-import { POST as vcsRestoreSnapshot } from "../../src/routes/api/vcs/restore-snapshot/+server";
+import { POST as vcsRestoreFiles } from "../../src/routes/api/vcs/restore-files/+server";
+import { POST as vcsCombineDraft } from "../../src/routes/api/vcs/combine-draft/+server";
+import { POST as vcsDecidePassage } from "../../src/routes/api/vcs/decide-passage/+server";
+import { POST as vcsCompareDraft } from "../../src/routes/api/vcs/compare-draft/+server";
+import { POST as vcsCompareDraftFile } from "../../src/routes/api/vcs/compare-draft-file/+server";
+import { POST as vcsFilesToDecide } from "../../src/routes/api/vcs/files-to-decide/+server";
 import { POST as vcsListSnapshotsPage } from "../../src/routes/api/vcs/list-snapshots-page/+server";
 import { POST as vcsUnversionedChanges } from "../../src/routes/api/vcs/unversioned-changes/+server";
 import { POST as vcsEnableVersionHistory } from "../../src/routes/api/vcs/enable-version-history/+server";
@@ -97,7 +102,12 @@ const HEX40_A = "a".repeat(40);
  */
 const ROUTES: Array<{ name: string; handler: RouteHandler; body: (dir: string) => unknown }> = [
   { name: "vcs/save-snapshot", handler: vcsSaveSnapshot as RouteHandler, body: (d) => ({ projectDir: d, message: "snap" }) },
-  { name: "vcs/restore-snapshot", handler: vcsRestoreSnapshot as RouteHandler, body: (d) => ({ projectDir: d, id: HEX40_A }) },
+  { name: "vcs/restore-files", handler: vcsRestoreFiles as RouteHandler, body: (d) => ({ projectDir: d, files: ["a.md"], from: { version: HEX40_A } }) },
+  { name: "vcs/combine-draft", handler: vcsCombineDraft as RouteHandler, body: (d) => ({ projectDir: d, from: "main" }) },
+  { name: "vcs/decide-passage", handler: vcsDecidePassage as RouteHandler, body: (d) => ({ projectDir: d, path: "a.md", yours: "", other: "", keep: "" }) },
+  { name: "vcs/compare-draft", handler: vcsCompareDraft as RouteHandler, body: (d) => ({ projectDir: d }) },
+  { name: "vcs/compare-draft-file", handler: vcsCompareDraftFile as RouteHandler, body: (d) => ({ projectDir: d, path: "a.md" }) },
+  { name: "vcs/files-to-decide", handler: vcsFilesToDecide as RouteHandler, body: (d) => ({ projectDir: d }) },
   { name: "vcs/restore-repair-copy", handler: vcsRestoreRepairCopy as RouteHandler, body: (d) => ({ projectDir: d, id: "20261107010203004" }) },
   { name: "vcs/discard-repair-copy", handler: vcsDiscardRepairCopy as RouteHandler, body: (d) => ({ projectDir: d, id: "20261107010203004", confirm: true }) },
   { name: "vcs/keep-unfinished-switch", handler: vcsKeepUnfinishedSwitch as RouteHandler, body: (d) => ({ projectDir: d }) },
@@ -234,7 +244,7 @@ for (const route of ROUTES) {
 // handling without re-running 36 near-identical cases).
 
 const SIBLING_CASES = [
-  "vcs/restore-snapshot",
+  "vcs/restore-files",
   "vcs/switch-branch",
   "remote/sync",
   "publish/targets",

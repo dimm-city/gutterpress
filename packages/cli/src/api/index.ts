@@ -334,12 +334,12 @@ export {
   compareWithMainDraft,
   compareWithMainDraftFile,
   draftFileCounts,
+  filesToDecide,
   combineDraft,
   restoreFiles,
   decidePassage,
-  takeSources,
 } from "../lib/draft-changes.ts";
-export type { DraftComparison, CombineDraftResult, RestoreSource, TakeSource } from "../lib/draft-changes.ts";
+export type { DraftComparison, CombineDraftResult, RestoreSource, FileToDecide } from "../lib/draft-changes.ts";
 
 // ── Host-timer cadence policy (auto-snapshot / auto-sync delays) ──────────────
 export {

@@ -2127,7 +2127,7 @@ describe("sync diagnostics", () => {
       const result = await syncProject({ projectDir: h.projectDir });
       expect(result.status).toBe("error");
       expect(result.message).not.toContain("different");
-      expect(result.message).toContain("Backing up didn't finish");
+      expect(result.message).toContain("That didn't finish");
     } finally { mergeSpy?.mockRestore(); await h.cleanup(); }
   });
 
@@ -2222,6 +2222,18 @@ describe("one online check serves the revision list and the online versions", ()
       // Forcing a real check sees it.
       const real = await compareWithOnline({ projectDir: h.projectDir, httpClient: client });
       expect(real.online.map((f) => f.path)).toEqual(["chapter-09.md"]);
+    } finally {
+      await h.cleanup();
+    }
+  });
+
+  test("a check that failed is not answered from the good one before it", async () => {
+    const h = await setupClone();
+    try {
+      await refreshRemoteCopies({ projectDir: h.projectDir, httpClient: httpNode });
+      const offline: typeof httpNode = { request: () => Promise.reject(new Error("getaddrinfo ENOTFOUND")) };
+      expect(await refreshRemoteCopies({ projectDir: h.projectDir, httpClient: offline })).toMatchObject({ refreshed: false, reason: "offline" });
+      expect(await refreshRemoteCopies({ projectDir: h.projectDir, httpClient: offline, maxAgeMs: 60_000 })).toMatchObject({ refreshed: false, reason: "offline" });
     } finally {
       await h.cleanup();
     }

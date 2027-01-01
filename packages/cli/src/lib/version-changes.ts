@@ -314,14 +314,11 @@ export async function compareWithOnline(options: {
     ...(options.httpClient ? { httpClient: options.httpClient } : {}),
     ...(options.maxAgeMs ? { maxAgeMs: options.maxAgeMs } : {}),
   });
-  const empty = { here: [], online: [], checkedAt: checked.checkedAt };
-  if (!checked.refreshed) return { ...empty, ...(checked.reason ? { reason: checked.reason } : {}) };
+  const empty = { here: [], online: [], checkedAt: checked.checkedAt, ...(checked.reason ? { reason: checked.reason } : {}) };
+  if (checked.reason === "no-remote") return empty;
   try {
     const dir = await repoDirFor(options.projectDir);
-    const transport = await resolveTransport(dir, {
-      ...(options.credential ? { credential: options.credential } : {}),
-      ...(options.tokenStore ? { tokenStore: options.tokenStore } : {}),
-    });
+    const transport = await resolveTransport(dir, {});
     const branch = await currentBranchOrThrow(dir);
     const cache = await gitReadCache(dir);
     const tip = await resolveOrNull(dir, `refs/remotes/${transport.remote}/${branch}`);
@@ -338,15 +335,15 @@ export async function compareWithOnline(options: {
       for (const f of await changesOf(dir, cache, entry.id)) if (!changedBy.has(f.path)) changedBy.set(f.path, entry);
     }
     return {
+      ...empty,
       here,
       online: online.map((f) => {
         const by = changedBy.get(f.path);
         return by ? { ...f, ...(by.author ? { author: by.author } : {}), at: by.timestamp } : f;
       }),
-      checkedAt: checked.checkedAt,
     };
   } catch {
-    return { ...empty, reason: "offline" };
+    return { ...empty, reason: checked.reason ?? "offline" };
   }
 }
 

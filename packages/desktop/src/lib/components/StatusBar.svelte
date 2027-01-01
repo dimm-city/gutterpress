@@ -7,25 +7,24 @@
    * Layout (left → right):
    *   [folder → start screen Books] | [book switcher] | [draft] | [status ▾] ··· [settings] [accounts] [help]
    *
-   * One status message shows the most useful next thing. The current draft
-   * opens a quick picker; local-save detail stays in the status tooltip/panel.
-   * A click on the status always opens the popover; its buttons (Get latest,
-   * Send now…) change with the status, the click never does. A reader
-   * sees none of this: they get the latest on their own.
-   * The words come from the pure `statusLine` (#lib/save-status); the live
-   * state comes from the sync controller. The Problems badge stays on the
-   * editor toolbar.
+   * One status message shows the most useful next thing. A click opens what it
+   * is about: a small panel while it is about saving to this computer, the
+   * Changes screen otherwise. A reader sees none of this: they get the latest
+   * on their own.
+   * The line comes from the page (`statusLine`, #lib/save-status), which hands
+   * the same one to the Changes screen. The Problems badge stays on the editor
+   * toolbar.
    *
    * PWA-clean: all host work via api.* routes (CLAUDE.md §8).
    * No node: builtins or gutterpress value imports.
    */
-  import { onMount } from "svelte";
+  import type { DraftActions } from "#lib/components/DraftDialogs.svelte";
   import DraftPicker from "#lib/components/DraftPicker.svelte";
   import BookSwitcher from "#lib/components/BookSwitcher.svelte";
   import Icon from "#lib/components/Icon.svelte";
   import StatusPopover from "#lib/components/StatusPopover.svelte";
-  import { statusLine, type StatusActionId } from "#lib/save-status.ts";
-  import type { LastBackup } from "#lib/backup-state.ts";
+  import { tabForStatus } from "#lib/routes/changes-screen.ts";
+  import type { StatusActionId, StatusLine } from "#lib/save-status.ts";
   import type { ProjectBookEntry } from "#lib/routes/project-session-controller.svelte.ts";
 
   let {
@@ -33,68 +32,26 @@
     projectDir = null as string | null,
     /** Source mode — the status control only shows for folder sources. */
     sourceMode = "folder" as "folder" | "url",
-    /** Whether the book has an online copy at all (any address), even one Gutterpress
-     *  can't back up to: an unknown state is then "Checking online…", never a bare "Saved". */
-    hasRemote = false,
-    /** The book was classified and its online copy diagnosed, so "no online copy" is a fact. */
-    classified = true,
-    /** A plain folder: version history is off. */
-    noHistory = false,
-    /** What the online copy needs from the author before it can back up (from the diagnosis). */
-    remoteNeeds = null as "sign-in" | "own-tools" | null,
-    /** The renderer's own check for online changes has answered at least once. */
-    checked = false,
-    /** Passages with two takes (counted from the Problems list). */
-    decide = 0,
-    /** The Problems list has loaded, so its count beats a host count that may be stale. */
-    problemsLoaded = false,
-    /** Current save phase from the editor buffer. */
-    savePhase = "clean" as "clean" | "dirty" | "saving" | "error",
-    /** Why the last save failed, when the editor said. */
-    saveError = null as string | null,
-    /** Settings → Saving "Save changes automatically". Off, a dirty buffer is
-     *  waiting for the author's Save, not about to save itself — so it reads
-     *  "Unsaved changes", never "Saving…". */
-    autoSave = true,
-    /** Whether a manual force-save is in progress. */
-    forceSaving = false,
-    /** Whether a manual Back up / Update is in progress. */
-    forceSyncing = false,
+    /** What the status control says. */
+    line,
+    /** Saving, sending or getting changes is running: the buttons wait. */
+    busy = false,
     /** A reader sees no status control. */
     readerMode = false,
     canSwitchDrafts = false,
-    onBeforeDraftChange = undefined as (() => Promise<boolean>) | undefined,
-    onDraftChanged = undefined as ((dir: string) => void) | undefined,
+    /** What the drafts panel asks for. */
+    drafts = null as DraftActions | null,
+    onManageDrafts = undefined as (() => void) | undefined,
     /** Books in the open project's repo; switcher shows only when > 1. */
     books = [] as ProjectBookEntry[],
     /** The book the session currently targets. */
     activeBookDir = null as string | null,
-    /** The online copy's last word for the open book (the host's stream or the last manual pass). */
-    backup = null as LastBackup | null,
-    /** Why automatic versions keep failing, once the host has said so (only while they are on: a failing safety net you turned off isn't news). */
-    versionsProblem = null as { message: string | null } | null,
-    /** A revision switch is unresolved: saving is paused (see Drafts). */
-    switchPaused = false,
     /** Called with a book's folder path when the author switches books. */
     onSwitchBook = undefined as ((path: string) => void) | undefined,
-    /** Back up: get the latest changes, then back up yours. */
-    onForceSync = undefined as (() => void | Promise<void>) | undefined,
-    /** Get the online changes without sending any. */
-    onGetLatest = undefined as (() => void | Promise<void>) | undefined,
-    /** A "get the changes" is in progress. */
-    gettingLatest = false,
-    /** The last check found changes online this computer has not got. */
-    updatesAvailable = false,
-    /** Save now (Save now on "Unsaved changes", and Try again after a failed save). */
-    onSave = undefined as (() => void | Promise<void>) | undefined,
-    /** Open Book setup on Online ("drafts": with its Drafts list open). */
-    onOpenBackup = undefined as ((focus?: "drafts") => void) | undefined,
-    /** Open the Problems list on the two-takes entries. */
-    onOpenProblems = undefined as (() => void) | undefined,
-    /** Turn on version history for a plain folder. */
-    onTurnOnHistory = undefined as (() => void | Promise<void>) | undefined,
-    /** Save a version (asks for an optional name). */
-    onSaveVersion = undefined as (() => void | Promise<unknown>) | undefined,
+    /** The status was clicked and is not about saving: open the Changes screen, or close it. */
+    onStatus = undefined as (() => void) | undefined,
+    /** The button of the status's own panel. */
+    onStatusAction = undefined as ((id: StatusActionId) => void) | undefined,
     onOpenSettings = undefined as (() => void) | undefined,
     onOpenHelp = undefined as (() => void) | undefined,
     onOpenAccounts = undefined as (() => void) | undefined,
@@ -103,37 +60,17 @@
   }: {
     projectDir?: string | null;
     sourceMode?: "folder" | "url";
-    hasRemote?: boolean;
-    classified?: boolean;
-    noHistory?: boolean;
-    remoteNeeds?: "sign-in" | "own-tools" | null;
-    checked?: boolean;
-    decide?: number;
-    problemsLoaded?: boolean;
-    savePhase?: "clean" | "dirty" | "saving" | "error";
-    saveError?: string | null;
-    autoSave?: boolean;
-    forceSaving?: boolean;
-    forceSyncing?: boolean;
+    line: StatusLine;
+    busy?: boolean;
     readerMode?: boolean;
     canSwitchDrafts?: boolean;
-    onBeforeDraftChange?: () => Promise<boolean>;
-    onDraftChanged?: (dir: string) => void;
+    drafts?: DraftActions | null;
+    onManageDrafts?: () => void;
     books?: ProjectBookEntry[];
     activeBookDir?: string | null;
-    backup?: LastBackup | null;
-    versionsProblem?: { message: string | null } | null;
-    switchPaused?: boolean;
     onSwitchBook?: (path: string) => void;
-    onForceSync?: () => void | Promise<void>;
-    onGetLatest?: () => void | Promise<void>;
-    gettingLatest?: boolean;
-    updatesAvailable?: boolean;
-    onSave?: () => void | Promise<void>;
-    onOpenBackup?: (focus?: "drafts") => void;
-    onOpenProblems?: () => void;
-    onTurnOnHistory?: () => void | Promise<void>;
-    onSaveVersion?: () => void | Promise<unknown>;
+    onStatus?: () => void;
+    onStatusAction?: (id: StatusActionId) => void;
     onOpenSettings?: () => void;
     onOpenHelp?: () => void;
     onOpenAccounts?: () => void;
@@ -143,98 +80,27 @@
   // The status control: only for an open folder book, and never for a reader.
   let showStatus = $derived(!!projectDir && sourceMode === "folder" && !readerMode);
 
-  // The clock behind "3 mins ago": it ticks once a minute.
-  let now = $state(Date.now());
-  onMount(() => {
-    const timer = setInterval(() => (now = Date.now()), 60_000);
-    return () => clearInterval(timer);
-  });
-
-  // Cmd on a Mac, Ctrl elsewhere: the key the "Unsaved changes" line names.
-  const saveKey = typeof navigator !== "undefined" && /mac/i.test(navigator.platform ?? "") ? "Cmd+S" : "Ctrl+S";
-
-  let line = $derived(
-    statusLine({
-      savePhase,
-      saveError,
-      autoSave,
-      forceSaving,
-      versionsProblem,
-      switchPaused,
-      backup,
-      hasRemote,
-      classified,
-      noHistory,
-      remoteNeeds,
-      checked,
-      decide,
-      problemsLoaded,
-      saveKey,
-      updatesAvailable,
-      backingUp: forceSyncing,
-      gettingLatest,
-      now,
-    }),
-  );
-
   // Screen readers hear a state change, never the minute ticking over: the
   // live region holds `line.announce`, the line without its time, so its text
   // only changes when the state does.
 
   let popoverOpen = $state(false);
+  /** The status is about saving to this computer: its own small panel, not the screen. */
+  const hasPopover = $derived(tabForStatus(line.key) === null);
   let statusBtn = $state<HTMLButtonElement | null>(null);
   /** Close the popover; `refocus` puts focus back on the status control (Escape, or an action taken). */
   function closePopover(refocus = false): void {
     popoverOpen = false;
     if (refocus) statusBtn?.focus();
   }
-  const busy = $derived(forceSyncing || gettingLatest || forceSaving);
-  const draftBusy = $derived(busy || backup?.state === "syncing" || switchPaused);
 
-  /** A popover button: close the panel, focus back on the status control, then act. */
-  function run(id: StatusActionId): void {
-    closePopover(true);
-    switch (id) {
-      case "save":
-        void onSave?.();
-        break;
-      case "back-up":
-      case "update":
-        void onForceSync?.();
-        break;
-      case "get-changes":
-        void onGetLatest?.();
-        break;
-      case "try-again":
-        void (savePhase === "error" ? onSave?.() : onForceSync?.());
-        break;
-      case "open-backup":
-        onOpenBackup?.();
-        break;
-      case "open-drafts":
-        onOpenBackup?.("drafts");
-        break;
-      case "turn-on-history":
-        void onTurnOnHistory?.();
-        break;
-      case "save-version":
-        void onSaveVersion?.();
-        break;
-      case "open-problems":
-        onOpenProblems?.();
-        break;
-    }
-  }
-
-  /** The status always opens its popover; the popover's buttons are what change with the state. */
   function clickStatus(): void {
-    popoverOpen = !popoverOpen;
+    if (hasPopover) popoverOpen = !popoverOpen;
+    else onStatus?.();
   }
-
 
   // Book switcher: only when the open repo actually has more than one book.
   let showBookSwitcher = $derived(!!projectDir && sourceMode === "folder" && books.length > 1);
-
 </script>
 
 <div class="status-bar" role="group" aria-label="Application status">
@@ -257,9 +123,7 @@
     {#if showStatus && canSwitchDrafts && projectDir}
       <span class="divider" aria-hidden="true"></span>
       {#key projectDir}
-        <DraftPicker {projectDir} disabled={draftBusy}
-          beforeChange={() => onBeforeDraftChange?.() ?? Promise.resolve(false)}
-          onChanged={(dir) => onDraftChanged?.(dir)} onManage={() => onOpenBackup?.("drafts")} />
+        <DraftPicker {projectDir} disabled={busy} {drafts} onManage={() => onManageDrafts?.()} />
       {/key}
     {/if}
     {#if showStatus}
@@ -273,11 +137,11 @@
           onclick={clickStatus}
           title={line.title}
           aria-label={line.text}
-          aria-haspopup="dialog"
-          aria-expanded={popoverOpen}
+          aria-haspopup={hasPopover ? "dialog" : undefined}
+          aria-expanded={hasPopover ? popoverOpen : undefined}
         ><Icon name={line.icon} size={13} /><span class="status-text">{line.text}</span></button>
         {#if popoverOpen}
-          <StatusPopover {line} {busy} onAction={run} onClose={closePopover} />
+          <StatusPopover {line} {busy} onAction={(id) => { closePopover(true); onStatusAction?.(id); }} onClose={closePopover} />
         {/if}
       </div>
       <!-- Changes only when the state does, never on the minute tick. -->

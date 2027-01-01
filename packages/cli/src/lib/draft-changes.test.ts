@@ -18,8 +18,8 @@ import {
   COPY_DRAFT_MESSAGE,
   decidePassage,
   draftFileCounts,
+  filesToDecide,
   restoreFiles,
-  takeSources,
 } from "./draft-changes";
 import { RESTORE_BACKUP_MESSAGE, providerFor } from "./source-provider";
 import { detectProjectSource } from "./project-source";
@@ -40,6 +40,9 @@ const cleanups: Array<() => Promise<void>> = [];
 afterEach(async () => {
   for (const c of cleanups.splice(0)) await c();
 });
+
+/** The files to decide, each with whose its takes are (undefined: the online copy's). */
+const waiting = async (dir: string) => Object.fromEntries((await filesToDecide(dir)).map((f) => [f.path, f.from]));
 
 /** A book with the Main draft open and its first version saved. */
 async function book(files: Record<string, string | Uint8Array> = BASE): Promise<string> {
@@ -229,7 +232,7 @@ describe("combineDraft", () => {
     expect(Buffer.from((await git.readBlob({ fs, dir, oid: before, filepath: "notes.md" })).blob).toString()).toBe("Not in a version yet\n");
     expect(await git.currentBranch({ fs, dir })).toBe("Second-edition");
     expect(named(await compareWithMainDraft(dir))!.main).toEqual([]);
-    expect(await takeSources(dir)).toEqual({ "01-arrival.md": { yours: "Second-edition", other: "main" } });
+    expect(await waiting(dir)).toEqual({ "01-arrival.md": { yours: "Second-edition", other: "main" } });
   });
 
   test("Get on a draft with nothing of its own simply moves it on to where the Main draft is", async () => {
@@ -258,15 +261,23 @@ describe("combineDraft", () => {
     expect(named(await compareWithMainDraft(dir, "Second-edition"))!.draft).toEqual(["01-arrival.md"]);
   });
 
+  test("Copy of every file the draft has: the histories join, so the draft can be deleted without losing a version", async () => {
+    const dir = await both();
+    const draft = await git.resolveRef({ fs, dir, ref: "Second-edition" });
+    const { notInMain } = (await compareWithMainDraft(dir, "Second-edition"))!;
+    await combineDraft({ projectDir: dir, from: "Second-edition", files: notInMain.map((f) => f.path) });
+    expect(await git.isDescendent({ fs, dir, oid: await git.resolveRef({ fs, dir, ref: "HEAD" }), ancestor: draft })).toBe(true);
+  });
+
   test("Copy over a passage the Main draft changed too: two takes, named after the two drafts", async () => {
     const dir = await both();
     const r = await combineDraft({ projectDir: dir, from: "Second-edition", files: ["01-arrival.md"] });
     expect(r.combinedFiles).toEqual(["01-arrival.md"]);
     expect(await text(dir, "01-arrival.md")).toContain("old pier.\n=======\nThe bus leaves you at the north gate.");
-    expect(await takeSources(dir)).toEqual({ "01-arrival.md": { yours: "main", other: "Second-edition" } });
+    expect(await waiting(dir)).toEqual({ "01-arrival.md": { yours: "main", other: "Second-edition" } });
     // Settled in the editor, the record goes with it.
     await put(dir, "01-arrival.md", "Decided\n");
-    expect(await takeSources(dir)).toEqual({});
+    expect(await waiting(dir)).toEqual({});
   });
 
   test("a picture changed in both is kept as two files, the second named after the draft", async () => {
@@ -348,21 +359,36 @@ describe("combineDraft", () => {
     expect(await git.resolveRef({ fs, dir, ref: "HEAD" })).toBe(before);
     expect(await text(dir, "title-page.md")).toBe("# The Salt Road\n");
     expect(await text(dir, "01-arrival.md")).toContain("old pier");
-    expect(await takeSources(dir)).toEqual({});
+    expect(await waiting(dir)).toEqual({});
   });
 });
 
 test("a passage already waiting to be decided keeps its own labels when another draft comes in cleanly", async () => {
-  const waiting = "<<<<<<< your version\nMine.\n=======\nOnline.\n>>>>>>> online version\n";
+  const passage = "<<<<<<< your version\nMine.\n=======\nOnline.\n>>>>>>> online version\n";
   const dir = await book({ "a.md": "One.\n\nTwo.\n\nThree.\n" });
   await start(dir, "Second-edition");
   await save(dir, { "a.md": "One, from the draft.\n\nTwo.\n\nThree.\n" }, "Draft");
   await open(dir, "main");
-  await save(dir, { "a.md": `One.\n\nTwo.\n\n${waiting}` }, "Main");
+  await save(dir, { "a.md": `One.\n\nTwo.\n\n${passage}` }, "Main");
   const r = await combineDraft({ projectDir: dir, from: "Second-edition" });
-  expect(await text(dir, "a.md")).toBe(`One, from the draft.\n\nTwo.\n\n${waiting}`);
+  expect(await text(dir, "a.md")).toBe(`One, from the draft.\n\nTwo.\n\n${passage}`);
   expect(r.combinedFiles).toEqual([]);
-  expect(await takeSources(dir)).toEqual({});
+  expect(await waiting(dir)).toEqual({ "a.md": undefined });
+});
+
+test("the files to decide: each passage's two takes in order, half a passage left out, CRLF read as LF", async () => {
+  const passage = (a: string, b: string) => `<<<<<<< your version\n${a}\n=======\n${b}\n>>>>>>> online version\n`;
+  const dir = await book({
+    "b.md": `One.\n\n${passage("Mine 1.", "Theirs 1.")}\nTwo.\n\n${passage("Mine 2.", "Theirs 2.")}`.replace(/\n/g, "\r\n"),
+    "a.css": passage("h1 { color: red }", "h1 { color: blue }"),
+    "half.md": "<<<<<<< your version\nMine.\n",
+    "plain.md": "A heading\n=======\n",
+    "art/cover.png": PNG(1),
+  });
+  expect(await filesToDecide(dir)).toEqual([
+    { path: "a.css", passages: [{ yours: "h1 { color: red }\n", other: "h1 { color: blue }\n" }] },
+    { path: "b.md", passages: [{ yours: "Mine 1.\n", other: "Theirs 1.\n" }, { yours: "Mine 2.\n", other: "Theirs 2.\n" }] },
+  ]);
 });
 
 describe("with an online copy", () => {

@@ -1,8 +1,7 @@
 <script lang="ts">
   /**
-   * StatusPopover — the status control's small panel: a short headline, one
-   * sentence about the state, its one primary action, and a way into Book
-   * setup → Online.
+   * StatusPopover — the status control's small panel while the state is about
+   * saving to this computer: a short headline, one sentence and its one action.
    *
    * It follows BookSwitcher's pattern (an absolutely-positioned panel that opens
    * upward out of the bar) and adds what a panel with a button needs: Escape
@@ -29,11 +28,6 @@
   } = $props();
 
   let root = $state<HTMLDivElement | null>(null);
-
-  // The link into the tab is redundant when a button already goes there.
-  let showBackupLink = $derived(
-    line.primary?.id !== "open-backup" && line.secondary?.id !== "open-backup" && line.key !== "saving" && line.key !== "save-failed",
-  );
 
   /** Closes the panel when the state it describes changes (so it never reopens on its own, or shows the wrong state). */
   function watchState(_node: HTMLElement, key: string) {
@@ -78,23 +72,11 @@
 
 <div class="status-popover" role="dialog" aria-label="Status of this book" bind:this={root} use:watchState={line.key} onfocusout={onFocusOut}>
   <p class="headline {line.tone}">{line.headline}</p>
-  <p class="detail">{line.detail}</p>
-  <div class="actions">
-    {#if line.primary}
-      <button
-        type="button"
-        class="app-btn {line.primaryQuiet ? 'app-btn-ghost' : 'app-btn-primary'}"
-        disabled={busy && line.primary.id !== "open-backup"}
-        onclick={() => onAction(line.primary!.id)}
-      >{line.primary.label}</button>
-    {/if}
-    {#if line.secondary}
-      <button type="button" class="link" onclick={() => onAction(line.secondary!.id)}>{line.secondary.label}</button>
-    {/if}
-    {#if showBackupLink}
-      <button type="button" class="link" onclick={() => onAction("open-backup")}>Online…</button>
-    {/if}
-  </div>
+  <p class="detail">{line.detail ?? line.title}</p>
+  {#if line.primary}
+    {@const { id, label } = line.primary}
+    <button type="button" class="app-btn app-btn-primary" disabled={busy} onclick={() => onAction(id)}>{label}</button>
+  {/if}
 </div>
 
 <style>
@@ -120,17 +102,6 @@
   .headline.warn { color: var(--app-warning-text); }
   .headline.error { color: var(--app-error-text); }
   .detail { margin: 0; line-height: 1.45; }
-  .actions { display: flex; align-items: center; gap: 12px; margin-top: 6px; flex-wrap: wrap; }
-  /* The shared button (theme.css: .app-btn with .app-btn-primary or .app-btn-ghost), a size smaller for the popover. */
-  .actions .app-btn { font-size: 12px; padding: 5px 12px; }
-  .link {
-    border: none;
-    background: transparent;
-    padding: 2px 0;
-    font: inherit;
-    color: var(--app-link);
-    cursor: pointer;
-    text-decoration: underline;
-  }
-  .link:focus-visible { outline: 2px solid var(--app-focus-ring); outline-offset: 2px; }
+  /* The shared button (theme.css), a size smaller for the popover. */
+  .app-btn { justify-self: start; margin-top: 6px; font-size: 12px; padding: 5px 12px; }
 </style>

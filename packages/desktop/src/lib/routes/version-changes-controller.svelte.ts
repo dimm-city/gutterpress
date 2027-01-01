@@ -1,7 +1,6 @@
 /**
- * VersionChangesController — what each version in Version history changed
- * (#484): the files every card lists, and the selected version's Changed
- * files.
+ * VersionChangesController — what each version in Earlier versions changed
+ * (#484): the files every row names, and the selected version's files.
  *
  * A card's changes load when the card scrolls into view (`show`), never a
  * whole history page up front: listing versions stays as cheap as it was
@@ -16,23 +15,23 @@
  * Host-free (§8): the host is reached through the `fetchChanges` it is given
  * (`api.vcs.versionChanges`, one version per call).
  */
-import type { VersionChanges } from "../api";
+import type { VersionFileChange } from "../api";
 
 /** How many cards' changes load at once. */
 export const CARDS_AT_ONCE = 2;
 
 export class VersionChangesController {
   /** What each version changed, by id, once loaded. */
-  loaded = $state<Record<string, VersionChanges>>({});
+  loaded = $state<Record<string, VersionFileChange[]>>({});
 
   #queue: string[] = [];
-  #running = new Map<string, Promise<VersionChanges>>();
+  #running = new Map<string, Promise<VersionFileChange[]>>();
   #cardsRunning = 0;
   /** Pages of versions being listed: no card starts loading meanwhile. */
   #listing = 0;
 
   constructor(
-    private readonly fetchChanges: (id: string) => Promise<VersionChanges>,
+    private readonly fetchChanges: (id: string) => Promise<VersionFileChange[]>,
     private readonly atOnce = CARDS_AT_ONCE,
   ) {}
 
@@ -53,7 +52,7 @@ export class VersionChangesController {
    * The selected version's changes: what is loaded, the load already running,
    * or a load started now, ahead of every card waiting its turn.
    */
-  load(id: string): Promise<VersionChanges> {
+  load(id: string): Promise<VersionFileChange[]> {
     const done = this.loaded[id];
     if (done) return Promise.resolve(done);
     this.hide(id);
@@ -71,7 +70,7 @@ export class VersionChangesController {
     }
   }
 
-  #start(id: string): Promise<VersionChanges> {
+  #start(id: string): Promise<VersionFileChange[]> {
     const run = this.fetchChanges(id)
       .then((changes) => (this.loaded[id] = changes))
       .finally(() => this.#running.delete(id));

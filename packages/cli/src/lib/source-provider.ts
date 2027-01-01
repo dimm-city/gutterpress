@@ -1166,7 +1166,7 @@ export async function repairInterruptedSwitchUnlocked(dir: string): Promise<stri
       fromBranch: (await git.currentBranch({ fs, dir }).catch(() => undefined)) || undefined,
     };
   }
-  const what = journal.kind === "restore" ? "Restoring a version" : "Switching revisions";
+  const what = journal.kind === "restore" ? "Restoring a version" : "Switching drafts";
   const open = await git.currentBranch({ fs, dir }).catch(() => undefined);
   let message: string;
   if (!unreadable && journal.kind === "switch" && journal.branch && open === journal.branch) {
@@ -1285,7 +1285,7 @@ export async function unfinishedSwitchState(projectDir: string): Promise<Unfinis
       : undefined;
   return {
     message:
-      "This book is part-way through switching revisions, so its files may be a mix of two revisions and " +
+      "This book is part-way through switching drafts, so its files may be a mix of two drafts and " +
       "it can't be built or saved yet. In Gutterpress, Manage drafts says how to put it right.",
     ...(copy ? { copy } : {}),
   };
@@ -1494,7 +1494,7 @@ export async function restoreRepairCopy(
     await repairInterruptedSwitchUnlocked(dir).catch(() => undefined);
     if (fs.existsSync(switchJournalPath(dir))) {
       throw new Error(
-        "This book is still part-way through switching revisions. Put that right first (Manage drafts), then restore from the copy.",
+        "This book is still part-way through switching drafts. Put that right first (Manage drafts), then restore from the copy.",
       );
     }
     const files = await changedInCopy(dir, copy);
@@ -1730,20 +1730,20 @@ const REVISION_NAME_MAX = 100;
  * `name` is already through {@link revisionNameFrom}.
  */
 export async function assertFreeRevisionName(repoDir: string, name: string): Promise<void> {
-  if (!name) throw new Error("Give the revision a name.");
+  if (!name) throw new Error("Give the draft a name.");
   if (name.length > REVISION_NAME_MAX || UNUSABLE_REVISION_NAME.test(name)) {
     throw new Error(
-      `"${name}" can't be a revision name. Use plain words, numbers and dashes, up to ${REVISION_NAME_MAX} characters.`,
+      `"${name}" can't be a draft's name. Use plain words, numbers and dashes, up to ${REVISION_NAME_MAX} characters.`,
     );
   }
   const { local, online } = await readRevisionRefs(repoDir);
   const taken = (names: Iterable<string>) => [...names].find((n) => n.toLowerCase() === name.toLowerCase());
   const here = taken(local.keys());
-  if (here) throw new Error(`There's already a revision called "${here}". Pick a different name.`);
+  if (here) throw new Error(`There's already a draft called "${here}". Pick a different name.`);
   const there = taken(online.keys());
   if (there) {
     throw new Error(
-      `"${there}" is already a revision in the online copy. Switch to it, or pick a different name.`,
+      `"${there}" is already a draft in the online copy. Open it, or pick a different name.`,
     );
   }
 }
@@ -1824,7 +1824,7 @@ async function resolveRevision(
     if (oid) return { oid, remote };
   }
   throw new Error(
-    `Couldn't find a revision named "${branch}" — it may have been renamed or deleted.`,
+    `Couldn't find a draft named "${branch}" — it may have been renamed or deleted.`,
   );
 }
 
@@ -1932,7 +1932,7 @@ export async function switchBranch(
         // rollback would overwrite the very file that changed.
         endSwitchJournal(repoDir);
         throw new Error(
-          "Couldn't switch revisions — some files changed on disk right as the switch " +
+          "Couldn't switch drafts — some files changed on disk right as the switch " +
             "started. Try again.",
           { cause: e },
         );

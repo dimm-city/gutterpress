@@ -1,6 +1,8 @@
 /**
  * The top of Book setup → Online: one title, one primary action and, when the
  * title can't say it all, one line for each situation the book can be in.
+ * What is waiting to go or come in is the Changes screen's to list and act on,
+ * so here it is a title and the way there.
  * Pure, so the whole table is unit-tested. ProjectConnectionsSection draws it.
  *
  * Inputs the host may not send yet (`ahead`, `behind`, `decide`, a "not-found"
@@ -10,21 +12,16 @@
 import { draftName } from "#lib/revision-name.ts";
 import type { BackupState } from "#lib/backup-state.ts";
 
-import { agoFull } from "#lib/format.ts";
-export { agoFull };
-const relativeTime = agoFull;
+import { agoFull as relativeTime } from "#lib/format.ts";
 
 export type CardTone = "ok" | "warn" | "pending" | "plain";
 /** What the one primary button does; the section maps each to its own handler. */
 export type CardAction =
   | "turn-on-versions"
   | "set-up-backup"
-  | "back-up"
-  | "get-changes"
-  | "update"
+  | "open-changes"
   | "try-again"
   | "sign-in"
-  | "review-decisions"
   | "check-address"
   | null;
 
@@ -37,12 +34,6 @@ export interface CardInput {
   /** The "Sign in" step needs the GitHub flow (true) or a server's form (false). */
   github: boolean;
   now: number;
-  /**
-   * What is waiting, once compared (the tab lists the files): how many changed here, how many
-   * changed online and how many of them in both places; `draftOnlyHere`: the open draft has never been
-   * sent, so all of it goes.
-   */
-  waiting?: { up: number; down: number; both?: number; draftOnlyHere?: boolean };
 }
 
 export interface CardView {
@@ -52,8 +43,6 @@ export interface CardView {
   action: CardAction;
   /** A second button beside the primary one ("Sign in again" beside "Check the address"). */
   secondary?: CardAction;
-  /** The online copy answers, so what is waiting (`waiting`) decides the title. */
-  answers?: boolean;
 }
 
 /** A host message as one plain sentence, or null when it looks technical (a path, a URL, a code, very long). */
@@ -65,31 +54,11 @@ function plainSentence(m: string | undefined): string | null {
 
 const plural = (n: number, one: string, many: string): string => `${n} ${n === 1 ? one : many}`;
 
-/**
- * What a book whose online copy answers says once the files are compared. The tab lists
- * them, so the title only names what is waiting. With nothing waiting the state's own title stays.
- */
-function withWaiting(view: CardView, w: CardInput["waiting"]): CardView {
-  if (!w) return view;
-  if (w.draftOnlyHere) return { ...view, tone: "plain", title: "This draft isn't online yet", detail: "", action: "back-up" };
-  if (w.up > 0 && w.down > 0) return { ...view, ...BOTH, detail: w.both ? CHOOSE : "" };
-  if (w.down > 0) return { ...view, ...NEW_ONLINE };
-  if (w.up > 0) return { ...view, ...NOT_SENT };
-  return view;
-}
-
-const BOTH = { tone: "plain", title: "There are new changes here and online", action: "update" } as const;
-const NEW_ONLINE = { tone: "plain", title: "There are new changes online", detail: "", action: "get-changes" } as const;
 /** Waiting to go online is how sending works, not a problem: said calmly. */
-const NOT_SENT = { tone: "plain", title: "Your latest changes aren't online yet", detail: "", action: "back-up" } as const;
-const CHOOSE = "If the same passage changed in both places, you'll choose which to keep.";
+const NOT_SENT = "Your latest changes aren't online yet";
+const CHANGES = { tone: "plain", detail: "", action: "open-changes" } as const;
 
 export function backupCard(i: CardInput): CardView {
-  const view = situationCard(i);
-  return view.answers ? withWaiting(view, i.waiting) : view;
-}
-
-function situationCard(i: CardInput): CardView {
   switch (i.situation) {
     case "no-versions":
       return { tone: "plain", title: "Version history is off", detail: "Turn it on so you can go back to earlier versions. They stay on this computer.", action: "turn-on-versions" };
@@ -117,7 +86,7 @@ function situationCard(i: CardInput): CardView {
   const onGitHub = i.github || (b as { host?: string } | null)?.host === "github";
   if ((b?.decide ?? 0) > 0) {
     const n = b!.decide!;
-    return { tone: "warn", title: `${plural(n, "passage needs", "passages need")} your decision`, detail: "The same passage was changed here and online. Nothing is lost. Your work is safe on this computer.", action: "review-decisions" };
+    return { tone: "warn", title: `${plural(n, "passage needs", "passages need")} your decision`, detail: "The same passage was changed here and online. Nothing is lost. Your work is safe on this computer.", action: "open-changes" };
   }
   if (state === "auth") {
     return { tone: "warn", title: "Your saved sign-in no longer works", detail: "Sign in again to keep sending changes. Your work is safe on this computer.", action: "sign-in" };
@@ -133,14 +102,8 @@ function situationCard(i: CardInput): CardView {
   }
   const ahead = b?.ahead ?? 0;
   const behind = b?.behind === true;
-  if (behind && ahead > 0) {
-    return { ...BOTH, detail: CHOOSE, answers: true };
-  }
-  if (behind) {
-    return { ...NEW_ONLINE, answers: true };
-  }
-  if (ahead > 0) {
-    return { ...NOT_SENT, answers: true };
+  if (behind || ahead > 0) {
+    return { ...CHANGES, title: !behind ? NOT_SENT : ahead > 0 ? "There are new changes here and online" : "There are new changes online" };
   }
   if (state === "syncing") {
     return { tone: "pending", title: "Sending…", detail: "", action: null };
@@ -152,13 +115,13 @@ function situationCard(i: CardInput): CardView {
   }
   if (!b || (state !== "synced" && state !== "up-to-date" && state !== "unsent")) {
     // Nothing heard yet (the host reports once its first pass has run), or only that nothing has run: say what is known, offer the one action.
-    return { tone: "plain", title: "Your online copy is set up", detail: "", action: "back-up", answers: true };
+    return { tone: "plain", title: "Your online copy is set up", detail: "", action: "open-changes" };
   }
   if (state === "unsent") {
-    return { ...NOT_SENT, answers: true };
+    return { ...CHANGES, title: NOT_SENT };
   }
-  // Safe online: nothing to send, so nothing is offered (withWaiting adds Send now if files are waiting).
-  return { tone: "ok", title: "Your book is safe online", detail: known ? `Last sent ${relativeTime(at, i.now)}.` : "", action: null, answers: true };
+  // Safe online: nothing to send, so nothing is offered.
+  return { tone: "ok", title: "Your book is safe online", detail: known ? `Last sent ${relativeTime(at, i.now)}.` : "", action: null };
 }
 
 /**

@@ -99,7 +99,6 @@ import type {
   RemoteBranch,
   RemoteRepository,
   RepoBook,
-  RestoreVersionResult,
   SourceProvider,
   SystemDiagnostics,
   TokenStore as RecoveryTokenStore,

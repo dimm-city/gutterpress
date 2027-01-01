@@ -84,7 +84,7 @@ function onlineFailure(e: unknown, unchanged: string): Error {
       return new Error(MSG_INSECURE_TRANSPORT, { cause: e });
     default:
       return new Error(
-        `The online copy didn't allow that, so ${unchanged}. Some online copies don't allow changing their main revision.`,
+        `The online copy didn't allow that, so ${unchanged}. Some online copies don't allow changing the Main draft.`,
         { cause: e },
       );
   }
@@ -96,8 +96,8 @@ function localTip(refs: RevisionRefs, name: string): string {
   if (tip) return tip;
   throw new Error(
     refs.online.has(name)
-      ? `"${name}" is only in the online copy so far. Switch to it first.`
-      : `Couldn't find a revision named "${name}" — it may have been renamed or deleted.`,
+      ? `"${name}" is only in the online copy so far. Open it first.`
+      : `Couldn't find a draft named "${name}" — it may have been renamed or deleted.`,
   );
 }
 
@@ -194,12 +194,12 @@ export async function renameRevision(
     // Getting the latest brings in the open revision only.
     const catchUp = onlineOnly
       ? `They arrived after the list was last checked, so ${unchanged}. Try again.`
-      : `${refs.current === from ? "Get" : `Switch to "${from}" and get`} the latest first, then try again.`;
+      : `${refs.current === from ? "Get" : `Open "${from}" and get`} the latest first, then try again.`;
     const online = refs.online.has(from)
       ? await reachOnline(dir, from, tip, catchUp, options, unchanged)
       : null;
     if (onlineOnly && !online) {
-      throw new Error(`Couldn't find a revision named "${from}" in the online copy — it may have been renamed or deleted.`);
+      throw new Error(`Couldn't find a draft named "${from}" in the online copy — it may have been renamed or deleted.`);
     }
     if (online) {
       const here = onlineOnly ? `refs/remotes/${online.transport.remote}/${from}` : `refs/heads/${from}`;
@@ -303,7 +303,7 @@ export async function deleteRevision(
     const refs = await readRevisionRefs(dir);
     if (name === refs.current) {
       throw new Error(
-        `You're working on "${name}" right now. Switch to another revision first, then delete it.`,
+        `You're working on "${name}" right now. Open another draft first, then delete it.`,
       );
     }
     const onlineOnly = !refs.local.has(name) && refs.online.has(name);
@@ -312,7 +312,7 @@ export async function deleteRevision(
     const unchanged = `"${name}" wasn't deleted`;
     const catchUp = onlineOnly
       ? `They arrived after the list was last checked, so ${unchanged}. Try again.`
-      : `Switch to "${name}" and get the latest first, then try again.`;
+      : `Open "${name}" and get the latest first, then try again.`;
     const online = everywhere ? await reachOnline(dir, name, tip, catchUp, options, unchanged) : null;
 
     if (!options.discard) {

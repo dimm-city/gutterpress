@@ -101,21 +101,21 @@ export function findTwoVersions(text: string): TwoVersionsBlock[] {
 }
 
 /**
- * The edit that replaces one block with the chosen text and no markers.
- * "Both" puts the two texts one after the other with a blank line between,
- * so two versions of a paragraph stay two paragraphs rather than running
- * together into one; a side that is empty adds nothing.
+ * The text that stays when a passage's two takes are decided. "Both" puts them
+ * one after the other with a blank line between, so two versions of a
+ * paragraph stay two paragraphs rather than running together into one; a side
+ * that is empty adds nothing.
  */
+export function keptText({ yours, online }: Pick<TwoVersionsBlock, "yours" | "online">, choice: TwoVersionsChoice): string {
+  if (choice === "yours") return yours;
+  if (choice === "online") return online;
+  if (!yours.trim() || !online.trim()) return yours + online;
+  return yours + (yours.endsWith("\n\n") || online.startsWith("\n") ? "" : "\n") + online;
+}
+
+/** The edit that replaces one block with the chosen text and no markers. */
 export function resolveTwoVersions(block: TwoVersionsBlock, choice: TwoVersionsChoice): RangeEdit {
-  let insert: string;
-  if (choice === "yours") insert = block.yours;
-  else if (choice === "online") insert = block.online;
-  else if (!block.yours.trim() || !block.online.trim()) insert = block.yours + block.online;
-  else {
-    const gap = block.yours.endsWith("\n\n") || block.online.startsWith("\n") ? "" : "\n";
-    insert = block.yours + gap + block.online;
-  }
-  return { from: block.from, to: block.to, insert };
+  return { from: block.from, to: block.to, insert: keptText(block, choice) };
 }
 
 /** One run of a side's text in the compare view, marked where it differs from the other side. */

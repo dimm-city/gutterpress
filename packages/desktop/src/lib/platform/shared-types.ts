@@ -767,13 +767,11 @@ export interface SnapshotEntry {
   author?: string;
 }
 
-/** One file a version changed, with a plain size hint (mirrors the lib's VersionFileChange). */
+/** One file a version changed (mirrors the lib's VersionFileChange). */
 export interface VersionFileChange {
   /** Repo-relative path, forward slashes. */
   path: string;
   kind: "added" | "removed" | "changed";
-  /** "3 paragraphs changed", "1 rule changed", "replaced", "added", "removed". */
-  hint: string;
   /** Both sides are text, so the compare view can show them. */
   text: boolean;
 }
@@ -786,6 +784,8 @@ export interface Revision {
   notBackedUp: boolean;
   /** When its newest version was saved (ms), when the host could read it. */
   savedAt?: number;
+  /** How many of its files the Main draft lacks; absent for the Main draft and for one that can't be compared with it. */
+  notInMain?: number;
 }
 
 /** Files kept just before an interrupted-switch repair overwrote them (mirrors the lib's `RepairCopy`, #508). */
@@ -829,27 +829,11 @@ export interface VersionEntry extends SnapshotEntry {
   backedUp: boolean | null;
 }
 
-/** The files one version changed (mirrors the lib's VersionChanges). */
-export interface VersionChanges {
-  files: VersionFileChange[];
-  /** Changed files beyond the ones listed. */
-  more: number;
-}
-
-/** A version in the online copy that this computer has not got, with the files it changed (#484). */
-export interface OnlineVersionEntry extends VersionEntry {
-  changes: VersionFileChange[];
-  /** Changed files beyond the ones listed. */
-  moreChanges: number;
-}
-
-/** A file changed on one side of the online copy (mirrors the lib's ComparedFile); online, who changed it there last. */
+/** A file changed on one side of a comparison (mirrors the lib's ComparedFile); online, who changed it there last. */
 export interface ComparedFile extends VersionFileChange {
   author?: string;
   /** When (ms). */
   at?: number;
-  /** That version's note. */
-  message?: string;
 }
 
 /** This computer beside the online copy, by file (mirrors the lib's OnlineComparison). */
@@ -858,33 +842,45 @@ export interface OnlineComparison {
   here: ComparedFile[] | null;
   /** Changed online since that version. */
   online: ComparedFile[];
-  /** On a draft other than the Main draft: what the online Main draft has that this draft has not. */
-  mainDraft?: MainDraftAhead;
   reason?: "no-remote" | "auth" | "not-found" | "offline";
   checkedAt?: string | null;
 }
 
-/** What the online Main draft has that the open draft has not (#524; mirrors the lib's MainDraftAhead). */
-export interface MainDraftAhead {
-  count: number;
-  authors: string[];
-  latestAt: number;
+/** A draft beside the Main draft, by file (mirrors the lib's DraftComparison). */
+export interface DraftComparison {
+  /** Files the draft changed that the Main draft lacks. */
+  notInMain: ComparedFile[];
+  /** Files the Main draft changed that the draft lacks. */
+  newInMain: ComparedFile[];
 }
 
-/** What a file comparison is against: the version before it (default), or the book as it is now. */
-export type CompareBase = "previous" | "current";
+/** What bringing another draft's changes in did (mirrors the lib's CombineDraftResult). */
+export interface CombineDraftResult {
+  filesChanged: boolean;
+  /** Files that now hold a passage with two takes. */
+  combinedFiles: string[];
+  /** Files that can't hold two takes, kept as a pair. */
+  keptBothFiles: KeptBothFile[];
+}
+
+/** Where restored files are taken from (mirrors the lib's RestoreSource). */
+export type RestoreSource = { version: string } | { online: true } | { draft: string };
+
+/** A file that holds passages changed in two places (mirrors the lib's FileToDecide). */
+export interface FileToDecide {
+  /** Repo-relative path. */
+  path: string;
+  /** Each passage's two takes, in the file's order, lines ended by "\n". */
+  passages: { yours: string; other: string }[];
+  /** The two drafts the takes came from, as stored names; absent when the other one is the online copy's. */
+  from?: { yours: string; other: string };
+}
 
 /** One bounded page of version history (mirrors the lib's HistoryPage). */
 export interface SnapshotPage {
   entries: VersionEntry[];
   /** Older entries exist — pass the last entry's id as `before` to continue. */
   hasMore: boolean;
-}
-
-/** Result of a safe restore (#13): backupId is the automatic pre-restore snapshot. */
-export interface RestoreVersionResult {
-  restoredId: string;
-  backupId?: string;
 }
 
 // ── Preview / build IPC payloads ──────────────────────────────────────────

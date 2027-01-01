@@ -712,6 +712,7 @@ async function fetchAllBranches(
     noteOnlineCheck(dir, generation);
     return { refreshed: true, checkedAt: isoOrNull(lastOnlineCheckAt(dir)) };
   } catch (e) {
+    forgetOnlineCheck(dir);
     return onlineCheckFailure(e, isoOrNull(lastOnlineCheckAt(dir)));
   }
 }

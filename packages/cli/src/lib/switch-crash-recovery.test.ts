@@ -262,7 +262,7 @@ describe("a repair never loses what was written after the journal", () => {
     const kept = await keptCopy(dir);
     expect(await kept.read("ch2.md")).toBe("typed after relaunch");
     expect(await kept.read("notes/new.md")).toBe("new file");
-    expect(message).toContain("Book setup"); // points at the app, never at git
+    expect(message).toContain("Manage drafts"); // points at the app, never at git
     expect(read(dir, "ch2.md")).toBe("two"); // the tree is the saved version
   });
 
@@ -344,7 +344,7 @@ describe("an unreadable journal", () => {
     expect(await kept.read("ch2.md")).toBe("unsaved edit");
     expect(await kept.read("notes/untracked.md")).toBe("mine");
     expect(read(dir, "notes/untracked.md")).toBe("mine");
-    expect(message).toContain("Book setup"); // points at the app, never at git
+    expect(message).toContain("Manage drafts"); // points at the app, never at git
     expect(fs.existsSync(journal(dir))).toBe(false);
   });
 });
@@ -356,10 +356,10 @@ describe("messages", () => {
     expect(await repairInterruptedSwitch(dir)).toContain("Restoring a version was interrupted");
   });
 
-  test("an interrupted switch says switching revisions was interrupted", async () => {
+  test("an interrupted switch says switching drafts was interrupted", async () => {
     const dir = await book();
     await crashedState(dir);
-    expect(await repairInterruptedSwitch(dir)).toContain("Switching revisions was interrupted");
+    expect(await repairInterruptedSwitch(dir)).toContain("Switching drafts was interrupted");
   });
 });
 

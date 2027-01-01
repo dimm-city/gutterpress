@@ -401,11 +401,16 @@ describe("compareWithOnline", () => {
     }
   });
 
-  test("an online copy it can't reach compares nothing and says why", async () => {
+  test("an online copy it can't reach: compared with what was last known of it, and why", async () => {
     const h = await setupClone();
     try {
+      await writeFile(path.join(h.projectDir, "notes.md"), "Notes\n");
       await h.server.close();
-      expect(await compareWithOnline({ projectDir: h.projectDir })).toMatchObject({ here: [], online: [], reason: "offline" });
+      expect(await compareWithOnline({ projectDir: h.projectDir })).toMatchObject({
+        here: [{ path: "notes.md", kind: "added" }],
+        online: [],
+        reason: "offline",
+      });
     } finally {
       await h.cleanup().catch(() => {});
     }

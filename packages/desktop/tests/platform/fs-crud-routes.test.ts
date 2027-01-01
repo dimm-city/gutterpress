@@ -17,7 +17,7 @@ import { POST as undoDeleteRoute } from "../../src/routes/api/fs/undo-delete/+se
 // project-scoping (inside root allowed; sibling-prefix and outside-root
 // rejected, mirroring fs-routes-scoping.test.ts's existing routes), name
 // validation, create/rename collision handling, and delete's
-// snapshot-before-delete discipline (mirrors vcs/restore-snapshot's
+// snapshot-before-delete discipline (mirrors vcs/restore-files's
 // "snapshot before the destructive op" safety net).
 
 function request(body: unknown): Request {

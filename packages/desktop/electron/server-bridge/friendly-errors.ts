@@ -46,7 +46,7 @@ export function logFailure(line: string): void {
 // pass through to the renderer verbatim. Anything else is an unexpected
 // internal failure.
 const VCS_FRIENDLY_ERROR =
-  /nothing new to save|isn't keeping version history|your work is safe|book files were not changed|requires an absolute project path|valid snapshot id|already inside a book that keeps version history|revision|online copy|requires a branch name/i;
+  /nothing new to save|isn't keeping version history|your work is safe|book files were not changed|requires an absolute project path|valid snapshot id|already inside a book that keeps version history|revision|draft|online copy|requires a branch name|passage has changed|nothing was changed|put back as they were/i;
 
 /**
  * Classify a version-history failure. Logs the full error under `logLabel`,

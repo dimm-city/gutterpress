@@ -9,7 +9,8 @@
  *   - {@link restoreFiles}: files put back from a version, the online copy or
  *     another draft;
  *   - {@link decidePassage}: a passage left with two takes, settled on disk;
- *   - {@link takeSources}: whose the two takes in a file are.
+ *   - {@link filesToDecide}: the files that hold such passages, and whose the
+ *     two takes are.
  *
  * Nothing here goes online: "online" is what the last check brought. Every
  * operation holds the repo lock, and everything that rewrites a file saves a
@@ -33,7 +34,7 @@ import {
   withRepoLock,
   writeAtomically,
 } from "./source-provider.ts";
-import { differencesBetween, type FileDifference, type Side } from "./three-way.ts";
+import { differencesBetween, type Side } from "./three-way.ts";
 import { TWO_VERSIONS_CLOSE, TWO_VERSIONS_OPEN, TWO_VERSIONS_SEPARATOR } from "./two-versions-markers.ts";
 import { assertRepoRelative, blobOrNull, bookScope, describeChange, looksBinary, type ComparedFile } from "./version-changes.ts";
 import { leavesTwoTakes, MARKER_UNSAFE_EXT, mergeWithMarkers } from "./remote-auth/converge-merge.ts";
@@ -93,7 +94,7 @@ async function besideMain(dir: string, cache: GitCache, name: string, current: s
   return found;
 }
 
-const inBook = (book: { prefix: string; skip: string[] }) => (f: FileDifference) =>
+const inBook = (book: { prefix: string; skip: string[] }) => (f: { path: string }) =>
   f.path.startsWith(book.prefix) && !book.skip.some((p) => f.path.startsWith(p));
 
 /**
@@ -175,7 +176,7 @@ export interface CombineDraftOptions {
   projectDir: string;
   /** The draft to take from; the open draft is the one that changes. */
   from: string;
-  /** Only these files. Without it everything comes, and the two drafts' histories join. */
+  /** Only these files. When none of the draft's is left out (or without it), the two drafts' histories join. */
   files?: string[];
   authorName?: string;
   authorEmail?: string;
@@ -216,9 +217,11 @@ export async function combineDraft(options: CombineDraftOptions): Promise<Combin
       if (!differences) {
         throw new Error("These two drafts have no versions in common, so they can't be combined. Nothing was changed.");
       }
+      const news = differences.files.filter((f) => f.theirs !== f.base);
+      const wanted = files ? news.filter((f) => files.includes(f.path)) : news;
+      const everything = wanted.length === news.length;
       const changes: FileChange[] = [];
-      for (const f of differences.files) {
-        if (f.theirs === f.base || (files && !files.includes(f.path))) continue; // nothing new there, or not asked for
+      for (const f of wanted) {
         if (f.ours === f.base || f.ours === null) {
           changes.push({ path: f.path, was: f.ours, now: await blobBytes(dir, cache, f.theirs) });
           continue;
@@ -242,7 +245,7 @@ export async function combineDraft(options: CombineDraftOptions): Promise<Combin
       // `force`: a file the book ignores is still part of the draft it came from.
       await git.add({ fs, dir, cache, filepath: changes.filter((c) => c.now).map((c) => c.path), force: true });
       for (const filepath of gone) await git.remove({ fs, dir, cache, filepath });
-      if (!files && differences.base === head) {
+      if (everything && differences.base === head) {
         // Nothing of its own here: the open draft moves on to the other's newest version.
         await git.writeRef({ fs, dir, ref: `refs/heads/${open}`, value: tip, force: true });
       } else {
@@ -252,7 +255,7 @@ export async function combineDraft(options: CombineDraftOptions): Promise<Combin
           cache,
           author,
           message: from === DEFAULT_BRANCH ? COMBINE_MAIN_MESSAGE : COPY_DRAFT_MESSAGE,
-          parent: files ? [head] : [head, tip],
+          parent: everything ? [head, tip] : [head],
         });
       }
     }
@@ -345,7 +348,6 @@ export async function decidePassage(options: DecidePassageOptions): Promise<void
   assertRepoRelative(file);
   await withRepoLock(dir, async () => {
     const before = asText(await onDisk(dir, file));
-    const lf = (s: string) => s.replace(/\r\n/g, "\n");
     const found = [...before.matchAll(PASSAGE)].find((m) => lf(m[1]!) === yours && lf(m[2]!) === other);
     if (!found) throw new Error("That passage has changed since it was shown here. Look at it again, then choose.");
     const kept = found[0].includes("\r\n") ? keep.replace(/\n/g, "\r\n") : keep;
@@ -362,6 +364,20 @@ export interface TakeSource {
   other: string;
 }
 
+/** A file that holds passages changed in two places. */
+export interface FileToDecide {
+  /** Repo-relative path. */
+  path: string;
+  /** Each passage's two takes, in the file's order, lines ended by "\n". */
+  passages: { yours: string; other: string }[];
+  /**
+   * The two drafts the takes came from; absent when the other one is the
+   * online copy's. The marker lines can't say it: they read the same whoever
+   * the other side was.
+   */
+  from?: TakeSource;
+}
+
 const sourcesPath = (dir: string): string => path.join(gitDirFor(dir), "gutterpress-takes.json");
 
 function readSources(dir: string): Record<string, TakeSource> {
@@ -372,22 +388,24 @@ function readSources(dir: string): Record<string, TakeSource> {
   }
 }
 
-/**
- * The files whose two takes came from two drafts, and which. The marker lines
- * can't say it: they read the same whoever the other side was. A file with two
- * takes and no entry got them from the online copy; an entry goes once its
- * file holds no such passage.
- */
-export async function takeSources(projectDir: string): Promise<Record<string, TakeSource>> {
+/** The book's files on disk that hold passages with two takes. A settled file's source is forgotten. */
+export async function filesToDecide(projectDir: string): Promise<FileToDecide[]> {
   const dir = await repoDirFor(projectDir);
   return withRepoLock(dir, async () => {
+    const mine = inBook(await bookScope(projectDir));
     const sources = readSources(dir);
-    const files = Object.keys(sources);
-    for (const file of files) {
-      if (!asText(await onDisk(dir, file)).includes(TWO_VERSIONS_OPEN)) delete sources[file];
+    const files = (await git.listFiles({ fs, dir })).filter((file) => mine({ path: file }) && !MARKER_UNSAFE_EXT.test(file));
+    const found: FileToDecide[] = [];
+    for (const file of files.sort()) {
+      const text = lf(asText(await onDisk(dir, file)));
+      const passages = text.includes(TWO_VERSIONS_OPEN) ? [...text.matchAll(PASSAGE)].map((m) => ({ yours: m[1]!, other: m[2]! })) : [];
+      if (passages.length) found.push({ path: file, passages, ...(sources[file] && { from: sources[file] }) });
+      else if (sources[file]) {
+        delete sources[file];
+        writeAtomically(sourcesPath(dir), JSON.stringify(sources));
+      }
     }
-    if (Object.keys(sources).length !== files.length) writeAtomically(sourcesPath(dir), JSON.stringify(sources));
-    return sources;
+    return found;
   });
 }
 
@@ -400,6 +418,7 @@ interface FileChange {
   now: Uint8Array | null;
 }
 
+const lf = (s: string) => s.replace(/\r\n/g, "\n");
 const missingDraft = (name: string) => new Error(`Couldn't find the draft "${name}". It may have been renamed or deleted.`);
 /** UTF-8 that keeps a byte order mark, unlike TextDecoder. */
 const asText = (bytes: Uint8Array | null): string => (bytes ? Buffer.from(bytes).toString("utf8") : "");

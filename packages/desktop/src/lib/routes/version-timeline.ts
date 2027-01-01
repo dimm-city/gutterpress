@@ -1,9 +1,7 @@
-import type { ComparedFile, SnapshotEntry, VersionChanges, VersionEntry, VersionFileChange } from "#lib/api.ts";
-import { agoFull } from "#lib/format.ts";
+import type { SnapshotEntry, VersionFileChange } from "#lib/api.ts";
 
 /**
- * Writer-facing view helpers for the "Version history" timeline
- * (VersionHistoryView). `SnapshotEntry` has no `kind` field, so the stored
+ * Writer-facing view helpers for the list of earlier versions (VersionsTab). `SnapshotEntry` has no `kind` field, so the stored
  * `message` string is the ONLY discriminator the renderer has. The machine
  * messages below are produced by the CLI lib and the vcs routes; they are
  * matched as LITERAL strings — never imported — both because the SPA never
@@ -39,15 +37,20 @@ const AUTOMATIC_MESSAGES = new Set<string>([
 /** The delete route saves a version first: "Before deleting chapter-02.md". */
 const BEFORE_DELETING = "Before deleting ";
 
-/** What a sync's merge recorded (converge-merge's commit messages). */
-const COMBINED_MESSAGES = new Set<string>([
-  // CONVERGE_MERGE_MESSAGE
-  "Combined your changes with the online copy's",
-  // CONVERGE_RESTORE_MESSAGE (kept-both restore)
-  "Kept both takes of the files that can't be combined",
+const WITH_ONLINE = "Combined with the online copy";
+
+/** Two places' work brought together, and the row title that says which. */
+const COMBINED_MESSAGES = new Map<string, string>([
+  // converge-merge CONVERGE_MERGE_MESSAGE
+  ["Combined your changes with the online copy's", WITH_ONLINE],
+  // converge-merge CONVERGE_RESTORE_MESSAGE (kept-both restore)
+  ["Kept both takes of the files that can't be combined", WITH_ONLINE],
+  // draft-changes COMBINE_MAIN_MESSAGE, COPY_DRAFT_MESSAGE
+  ["Combined the Main draft's changes into this draft", "Combined with the Main draft"],
+  ["Copied a draft's changes into the Main draft", "Copied from a draft"],
   // Superseded spellings: existing history keeps them forever.
-  "Combined your changes with the online version",
-  "Kept both versions of the files that can't be combined",
+  ["Combined your changes with the online version", WITH_ONLINE],
+  ["Kept both versions of the files that can't be combined", WITH_ONLINE],
 ]);
 
 /** History-start commits (enable-version-history route, project-scaffold). */
@@ -68,13 +71,13 @@ export function versionKind(message: string): VersionKind {
   return "manual";
 }
 
-/** The plain-language row title shown to writers. */
+/** What kind of version it is, in plain words. */
 export function versionLabel(message: string): string {
   switch (versionKind(message)) {
     case "automatic":
       return "Automatic version";
     case "combined":
-      return "Combined with the online copy";
+      return COMBINED_MESSAGES.get(message)!;
     case "created":
       return "First version";
     case "manual":
@@ -83,10 +86,10 @@ export function versionLabel(message: string): string {
 }
 
 /**
- * The author's own note for a manual save (shown as a second line). Machine
- * entries carry only their recorded message, which the label already conveys,
- * so they get no description — and neither do the save-a-version route's
- * default notes (a manual save, but not an author note).
+ * The author's own note for a manual save. Machine entries carry only their
+ * recorded message, which the label already conveys, so they get none — and
+ * neither do the save-a-version route's default notes (a manual save, but not
+ * an author note).
  */
 export function versionDescription(message: string): string | null {
   if (versionKind(message) !== "manual") return null;
@@ -213,72 +216,6 @@ export function fileName(path: string): string {
   return path.slice(path.lastIndexOf("/") + 1);
 }
 
-/** A size hint without the "changed" most hints end with: "3 paragraphs changed" → "3 paragraphs". */
-export function shortHint(hint: string): string {
-  return hint.endsWith(" changed") ? hint.slice(0, -" changed".length) : hint;
-}
-
-/**
- * What a version row says it changed: "ch14.md · 1 paragraph" for one file,
- * "ch03.md, ch04.md, ch11.md" for a few, "+N" past `shown`, "No changes".
- */
-export function changedSummary(changes: VersionChanges, shown = 4): string {
-  const { files, more } = changes;
-  if (files.length === 0) return "No changes";
-  if (files.length === 1 && !more) return `${fileName(files[0]!.path)} · ${shortHint(files[0]!.hint)}`;
-  return namesWithMore(
-    files.map((f) => fileName(f.path)),
-    shown,
-    more,
-  );
-}
-
-/** The files a session touched, each named once, from the versions whose changes have loaded. */
-export function sessionFiles(loaded: (VersionChanges | undefined)[], shown = 4): string {
-  const names = new Set<string>();
-  let more = 0;
-  for (const changes of loaded) {
-    if (!changes) continue;
-    for (const f of changes.files) names.add(fileName(f.path));
-    more = Math.max(more, changes.more);
-  }
-  return namesWithMore([...names], shown, more);
-}
-
-function namesWithMore(names: string[], shown: number, more: number): string {
-  const extra = Math.max(0, names.length - shown) + more;
-  return names.slice(0, shown).join(", ") + (extra ? ` +${extra}` : "");
-}
-
-// ── Finding a version ───────────────────────────────────────────────────────
-
-/** Which versions the list shows: every one, the ones the author named, or the ones not online yet. */
-export type VersionFilter = "all" | "named" | "local";
-
-/** A version the author saved: a landmark in the list. */
-export function isNamed(message: string): boolean {
-  return versionKind(message) === "manual";
-}
-
-/**
- * Whether a version is shown under `filter` and search `query`: the query
- * matches its title or note, or the name of a file it changed (known only
- * once its changes have loaded, `changes`).
- */
-export function matchesVersion(
-  entry: VersionEntry,
-  filter: VersionFilter,
-  query: string,
-  changes?: VersionChanges,
-): boolean {
-  if (filter === "named" && !isNamed(entry.message)) return false;
-  if (filter === "local" && entry.backedUp !== false) return false;
-  const q = query.trim().toLowerCase();
-  if (!q) return true;
-  if (entry.message.toLowerCase().includes(q) || versionTitle(entry.message).toLowerCase().includes(q)) return true;
-  return !!changes?.files.some((f) => f.path.toLowerCase().includes(q));
-}
-
 /**
  * The file a version opens to: the one the author had open, when this
  * version changed it too; else its first text file; else its first file.
@@ -288,35 +225,21 @@ export function pickFile(files: VersionFileChange[], wanted: string | null): str
   return (files.find((f) => f.text) ?? files[0])?.path ?? null;
 }
 
-/** The name most versions carry: rows name an author only when it is someone else. */
-export function usualAuthor(entries: SnapshotEntry[]): string | null {
-  const counts = new Map<string, number>();
-  let best: string | null = null;
-  for (const { author } of entries) {
-    if (!author) continue;
-    const n = (counts.get(author) ?? 0) + 1;
-    counts.set(author, n);
-    if (!best || n > counts.get(best)!) best = author;
-  }
-  return best;
-}
-
-/** "2 versions from Grace aren't on this computer yet": the banner over the list. */
-export function onlineSummary(entries: SnapshotEntry[]): string {
-  const authors = [...new Set(entries.map((e) => e.author).filter((a): a is string => !!a))];
-  const names = authors.length > 1 ? `${authors.slice(0, -1).join(", ")} and ${authors[authors.length - 1]}` : authors[0];
-  const from = names ? ` from ${names}` : "";
-  return entries.length === 1
-    ? `1 version${from} isn't on this computer yet`
-    : `${entries.length} versions${from} aren't on this computer yet`;
+/** Files by name, each named once: "ch03.md, ch04.md". */
+export function fileNames(files: VersionFileChange[]): string {
+  return [...new Set(files.map((f) => fileName(f.path)))].join(", ");
 }
 
 /**
  * A version row's title: the author's own note when there is one ("Sent to
- * printer"), else the plain label ("Automatic version"); "Version saved by you— Edit 150" is gone.
+ * printer"), what was brought together for a combined version, else the files
+ * it changed (`files`, once they have loaded; until then, what kind it is).
  */
-export function versionTitle(message: string): string {
-  return versionDescription(message) ?? versionLabel(message);
+export function rowTitle(message: string, files: VersionFileChange[] | undefined): string {
+  const note = versionDescription(message);
+  if (note) return note;
+  const kind = versionKind(message);
+  return (kind === "automatic" || kind === "manual" ? files && fileNames(files) : "") || versionLabel(message);
 }
 
 /** "Today, 11:40 AM" / "Yesterday, 4:05 PM" / "Nov 5, 10:42 AM". */
@@ -327,35 +250,4 @@ export function whenShort(ms: number, now: number): string {
   if (day(ms) === day(now)) return `Today, ${time}`;
   if (day(ms) === day(now - 86_400_000)) return `Yesterday, ${time}`;
   return `${d.toLocaleDateString(undefined, { month: "short", day: "numeric" })}, ${time}`;
-}
-
-// ── Book setup → Online ──────────────────────────────────────────────────────
-
-/** One file's change as the Online tab's row says it: "changed 2 paragraphs", "added this". */
-function did(f: { kind: string; hint: string }): string {
-  if (f.kind === "added") return "added this";
-  if (f.kind === "removed") return "deleted this";
-  if (f.hint === "replaced") return "replaced this";
-  return /^\d.* changed$/.test(f.hint) ? `changed ${f.hint.replace(/ changed$/, "")}` : "changed this";
-}
-
-/**
- * Who changed a file, and how, in one sentence: "You changed 1 paragraph, Grace changed 2 paragraphs
- * 20 hours ago: “Wrote the ending”". The words in quotes are the note saved with the online change, if any.
- */
-export function whoChanged(here: ComparedFile | undefined, online: ComparedFile | undefined, now: number): string {
-  const note = online?.message ? versionDescription(online.message) : null;
-  return [
-    here ? `You ${did(here)}` : "",
-    online ? `${online.author || "Someone"} ${did(online)}${online.at ? ` ${agoFull(online.at, now)}` : ""}${note ? `: “${note}”` : ""}` : "",
-  ].filter(Boolean).join(", ");
-}
-
-/**
- * The Online tab's line for work the Main draft has and the open draft has not (#524):
- * "The Main draft has 4 changes by Grace this draft doesn't have yet."
- */
-export function mainDraftLine(m: { count: number; authors: string[]; latestAt: number }): string {
-  const who = m.authors.length > 1 ? `${m.authors.slice(0, -1).join(", ")} and ${m.authors[m.authors.length - 1]}` : m.authors[0];
-  return `The Main draft has ${m.count} ${m.count === 1 ? "change" : "changes"}${who ? ` by ${who}` : ""} this draft doesn't have yet.`;
 }

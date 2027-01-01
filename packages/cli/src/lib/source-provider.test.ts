@@ -1125,7 +1125,7 @@ test("switchBranch gives a friendly error for a revision that no longer exists a
     await initProject(dir);
     expect(
       switchBranch({ projectDir: dir, branch: "never-existed" }),
-    ).rejects.toThrow(/Couldn't find a revision named "never-existed"/);
+    ).rejects.toThrow(/Couldn't find a draft named "never-existed"/);
   } finally {
     await rm(dir, { recursive: true, force: true });
   }
@@ -1199,7 +1199,7 @@ test("switchBranch surfaces a checkout conflict as a friendly error and never fo
 
     await expect(
       switchBranch({ projectDir: dir, branch: "second-revision" }),
-    ).rejects.toThrow(/couldn't switch revisions/i);
+    ).rejects.toThrow(/couldn't switch drafts/i);
 
     // Never forced: the untracked file on disk, and the current branch, are untouched.
     expect(await readFile(path.join(dir, "ignored.md"), "utf-8")).toBe("LOCAL ONLY\n");
@@ -1375,17 +1375,17 @@ test("createRevision refuses empty, unusable and taken names in plain words, cha
     const refused = async (name: string) =>
       createRevision({ projectDir: dir, name }).then(() => "created", (e: Error) => e.message);
 
-    expect(await refused("   ")).toMatch(/give the revision a name/i);
+    expect(await refused("   ")).toMatch(/give the draft a name/i);
     for (const bad of ["a..b", "bad:name", "-lead", ".dot", "trail.", "x.lock", "has/slash", "a~b", "a^b", "q?", "s*r", "w[x", "b\\s", "a@{b", "@"]) {
-      expect(await refused(bad)).toMatch(/can't be a revision name/i);
+      expect(await refused(bad)).toMatch(/can't be a draft's name/i);
     }
-    expect(await refused("x".repeat(101))).toMatch(/can't be a revision name/i);
+    expect(await refused("x".repeat(101))).toMatch(/can't be a draft's name/i);
     // Taken on this computer — also when only the letters' case differs.
-    expect(await refused("Second edition")).toMatch(/already a revision called "Second-edition"/i);
-    expect(await refused("second-EDITION")).toMatch(/already a revision called "Second-edition"/i);
-    expect(await refused("main")).toMatch(/already a revision called "main"/i);
+    expect(await refused("Second edition")).toMatch(/already a draft called "Second-edition"/i);
+    expect(await refused("second-EDITION")).toMatch(/already a draft called "Second-edition"/i);
+    expect(await refused("main")).toMatch(/already a draft called "main"/i);
     // Taken in the online copy.
-    expect(await refused("elsewhere")).toMatch(/already a revision in the online copy/i);
+    expect(await refused("elsewhere")).toMatch(/already a draft in the online copy/i);
 
     // Nothing happened: still on main, and the refused names did not even save a version.
     expect(await git.currentBranch({ fs, dir, fullname: false })).toBe("main");

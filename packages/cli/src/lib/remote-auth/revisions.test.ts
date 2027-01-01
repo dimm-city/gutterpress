@@ -220,7 +220,7 @@ describe("renameRevision", () => {
 
       await expect(
         renameRevision({ projectDir: h.projectDir, from: "Second-edition", to: "Third" }),
-      ).rejects.toThrow(/doesn't have yet\. Switch to "Second-edition" and get the latest first/i);
+      ).rejects.toThrow(/doesn't have yet\. Open "Second-edition" and get the latest first/i);
 
       expect(await serverBranches(h)).toEqual(["Second-edition", "main"]);
       expect(await localBranches(h)).toEqual(["Second-edition", "main"]);
@@ -326,7 +326,7 @@ describe("deleteRevision", () => {
     const h = await setupClone();
     try {
       await expect(deleteRevision({ projectDir: h.projectDir, name: "main", everywhere: true })).rejects.toThrow(
-        /working on "main" right now.*switch to another revision/i,
+        /working on "main" right now.*open another draft/i,
       );
       expect(await localBranches(h)).toEqual(["main"]);
     } finally {
@@ -387,7 +387,7 @@ describe("deleteRevision", () => {
 
       await expect(
         deleteRevision({ projectDir: h.projectDir, name: "Second-edition", everywhere: true }),
-      ).rejects.toThrow(/doesn't have yet\. Switch to "Second-edition" and get the latest first/i);
+      ).rejects.toThrow(/doesn't have yet\. Open "Second-edition" and get the latest first/i);
       expect(await serverBranches(h)).toEqual(["Second-edition", "main"]);
       expect(await localBranches(h)).toEqual(["Second-edition", "main"]);
     } finally {
@@ -648,7 +648,7 @@ describe("deleteRevision", () => {
     const h = await setupClone();
     try {
       await expect(deleteRevision({ projectDir: h.projectDir, name: "Nope" })).rejects.toThrow(
-        /couldn't find a revision named "Nope"/i,
+        /couldn't find a draft named "Nope"/i,
       );
     } finally {
       await h.cleanup();
@@ -697,10 +697,10 @@ describe("renameRevision names", () => {
 
       const refused = (to: string) =>
         renameRevision({ projectDir: h.projectDir, from: "Two", to }).then(() => "renamed", (e: Error) => e.message);
-      expect(await refused("one")).toMatch(/already a revision called "One"/i);
-      expect(await refused("online one")).toMatch(/already a revision in the online copy/i);
-      expect(await refused("bad:name")).toMatch(/can't be a revision name/i);
-      expect(await refused("  ")).toMatch(/give the revision a name/i);
+      expect(await refused("one")).toMatch(/already a draft called "One"/i);
+      expect(await refused("online one")).toMatch(/already a draft in the online copy/i);
+      expect(await refused("bad:name")).toMatch(/can't be a draft's name/i);
+      expect(await refused("  ")).toMatch(/give the draft a name/i);
       expect(await localBranches(h)).toEqual(["One", "Two", "main"]);
     } finally {
       await h.cleanup();

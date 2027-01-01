@@ -1,11 +1,11 @@
 /**
- * VersionChangesController (#484): every Version history card lists its
- * version's changed files again, loaded as the card scrolls into view — a few
+ * VersionChangesController (#484): every earlier version's row names its
+ * version's changed files, loaded as the card scrolls into view — a few
  * at a time, never a whole page up front (#461) — and the selected version
  * goes ahead of every card, so selecting stays instant.
  */
 import { describe, expect, test } from "bun:test";
-import type { VersionChanges } from "../../src/lib/api";
+import type { VersionFileChange } from "../../src/lib/api";
 import { CARDS_AT_ONCE, VersionChangesController } from "../../src/lib/routes/version-changes-controller.svelte";
 
 // Bun imports the rune-bearing .svelte.ts module without Svelte's compiler in
@@ -15,17 +15,14 @@ import { CARDS_AT_ONCE, VersionChangesController } from "../../src/lib/routes/ve
 /** Let settled loads hand the next card its turn. */
 const settle = () => new Promise((r) => setTimeout(r, 0));
 
-const changesFor = (id: string): VersionChanges => ({
-  files: [{ path: `${id}.md`, kind: "changed", hint: "1 paragraph changed", text: true }],
-  more: 0,
-});
+const changesFor = (id: string): VersionFileChange[] => [{ path: `${id}.md`, kind: "changed", text: true }];
 
 /** A host whose answers wait until the test gives them. */
 function makeHost() {
   const asked: string[] = [];
-  const pending = new Map<string, { resolve: (c: VersionChanges) => void; reject: (e: Error) => void }>();
+  const pending = new Map<string, { resolve: (c: VersionFileChange[]) => void; reject: (e: Error) => void }>();
   const fetchChanges = (id: string) =>
-    new Promise<VersionChanges>((resolve, reject) => {
+    new Promise<VersionFileChange[]>((resolve, reject) => {
       asked.push(id);
       pending.set(id, { resolve, reject });
     });
