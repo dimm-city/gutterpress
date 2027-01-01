@@ -39,7 +39,7 @@ import {
 import { createRevision, listRevisions, providerFor, switchBranch } from "../source-provider.ts";
 import { detectProjectSource } from "../project-source.ts";
 import { mergeWithMarkers } from "./converge-merge.ts";
-import { combineDraft } from "../draft-changes.ts";
+import { combineDraft, restoreFiles } from "../draft-changes.ts";
 import { compareWithOnline } from "../version-changes.ts";
 import { MSG_HISTORY_UNREADABLE, MSG_NOT_FOUND, MSG_NOT_FOUND_GITHUB } from "./sync-messages.ts";
 import type { HostCredential } from "./token-store.ts";
@@ -2118,11 +2118,49 @@ describe("sync diagnostics", () => {
     } finally { await h.cleanup(); }
   });
 
+  test("a book restored to an earlier version is sent, and someone else's send doesn't undo it", async () => {
+    const h = await setupClone();
+    try {
+      const { projectDir } = h;
+      const then = await git.resolveRef({ fs, dir: projectDir, ref: "HEAD" });
+      const chapter = path.join(projectDir, "chapter-01.md");
+      const before = await readFile(chapter, "utf8");
+      await writeFile(chapter, "later");
+      expect((await syncProject({ projectDir })).status).toBe("synced");
+      await restoreFiles({ projectDir, files: null, from: { version: then } });
+      expect((await localBackupStatus(projectDir))!.state).toBe("unsent");
+      await serverCommit(h.serverDir, { "theirs.md": "hello" }, "theirs");
+      expect((await syncProject({ projectDir })).status).toBe("synced");
+      expect(await readFile(chapter, "utf8")).toBe(before);
+      expect(await readFile(path.join(projectDir, "theirs.md"), "utf8")).toBe("hello");
+      expect((await localBackupStatus(projectDir))!.state).toBe("synced");
+    } finally { await h.cleanup(); }
+  });
+
+  test("sending, and getting when nothing is new here, never merge: that reads the whole history", async () => {
+    const h = await setupClone();
+    const merge = spyOn(git, "merge");
+    try {
+      await writeFile(path.join(h.projectDir, "local.md"), "draft");
+      expect((await syncProject({ projectDir: h.projectDir })).status).toBe("synced");
+      await serverCommit(h.serverDir, { "chapter-01.md": "remote edit" }, "remote edit");
+      expect(await syncProject({ projectDir: h.projectDir })).toMatchObject({ status: "up-to-date", filesChanged: true });
+      expect(await readFile(path.join(h.projectDir, "chapter-01.md"), "utf8")).toBe("remote edit");
+      expect(merge).not.toHaveBeenCalled();
+      // Work on both sides is combined.
+      await serverCommit(h.serverDir, { "chapter-01.md": "remote edit two" }, "remote edit two");
+      await writeFile(path.join(h.projectDir, "local.md"), "draft two");
+      expect((await syncProject({ projectDir: h.projectDir })).status).toBe("synced");
+      expect(merge).toHaveBeenCalledTimes(1);
+    } finally { merge.mockRestore(); await h.cleanup(); }
+  });
+
   test("an unsupported related merge does not claim the remote is unrelated", async () => {
     const h = await setupClone();
     let mergeSpy: ReturnType<typeof spyOn> | undefined;
     try {
       await serverCommit(h.serverDir, { "chapter-01.md": "remote edit" }, "remote edit");
+      await writeFile(path.join(h.projectDir, "local.md"), "draft"); // work on both sides: a merge is needed
       mergeSpy = spyOn(git, "merge").mockRejectedValue(Object.assign(new Error("unsupported file type conflict"), { code: "MergeNotSupportedError" }));
       const result = await syncProject({ projectDir: h.projectDir });
       expect(result.status).toBe("error");
@@ -2507,6 +2545,9 @@ describe("what the Main draft has for another draft (#524)", () => {
       await serverCommit(h.serverDir, { "chapter-02.md": "# Two\n" }, "Added chapter two");
       await syncProject({ projectDir: h.projectDir, push: false });
       expect((await localBackupStatus(h.projectDir))?.fromMain).toBe(1);
+      // Not for another book kept in the same place, which that work leaves alone.
+      await mkdir(path.join(h.projectDir, "other-book"), { recursive: true });
+      expect((await localBackupStatus(path.join(h.projectDir, "other-book")))?.fromMain).toBeUndefined();
     } finally {
       await h.cleanup();
     }

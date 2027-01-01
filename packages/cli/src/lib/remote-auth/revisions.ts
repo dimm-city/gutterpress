@@ -39,7 +39,7 @@ import {
   serverTip,
   setupErrorMessage,
 } from "./transport.ts";
-import { CLOCK_SKEW_SECONDS } from "../version-changes.ts";
+import { versionsApart } from "../three-way.ts";
 
 /** How the online copy is reached: the same options `refreshRemoteCopies` takes. */
 interface OnlineOptions {
@@ -233,65 +233,6 @@ export async function renameRevision(
 }
 
 /**
- * How many versions of `tip` are in none of `others`, like
- * `git rev-list tip --not others`: commits are taken newest first, a version
- * reached from any of `others` is shared (and so is everything before it, even
- * what was counted already: two versions of the same second, or a clock behind,
- * come in any order), and the walk stops once only shared history is left,
- * {@link CLOCK_SKEW_SECONDS} older than what was counted, or after `limit`
- * commits — a long unshared history is reported as at least that many.
- */
-async function countVersionsOnlyIn(
-  dir: string,
-  tip: string,
-  others: string[],
-  limit = 5000,
-): Promise<number> {
-  const cache: GitCache = {};
-  type Reached = { time: number; parents: string[]; shared: boolean };
-  const waiting = new Map<string, Reached>();
-  const visited = new Set<string>();
-  const onlyHere = new Map<string, Reached>();
-  // An unreadable version (a shallow edge, a missing object) simply ends its line of history.
-  const reach = async (oid: string, shared: boolean) => {
-    const known = waiting.get(oid);
-    if (known) {
-      known.shared ||= shared;
-      return;
-    }
-    const counted = onlyHere.get(oid);
-    if (counted && shared) {
-      // Shared after all: walk it again, and so what came before it.
-      onlyHere.delete(oid);
-      waiting.set(oid, { ...counted, shared });
-      return;
-    }
-    if (visited.has(oid)) return;
-    const read = await git.readCommit({ fs, dir, cache, oid }).catch(() => undefined);
-    if (read) {
-      waiting.set(oid, { time: read.commit.committer.timestamp, parents: read.commit.parent, shared });
-    }
-  };
-  // An unreadable tip is a damaged book, not "nothing to lose".
-  await git.readCommit({ fs, dir, cache, oid: tip });
-  await reach(tip, false);
-  for (const oid of others) await reach(oid, true);
-  for (let walked = 0; walked < limit && waiting.size; walked++) {
-    const entries = [...waiting];
-    const [oid, version] = entries.reduce((a, b) => (b[1].time > a[1].time ? b : a));
-    if (entries.every(([, v]) => v.shared)) {
-      const oldest = Math.min(...[...onlyHere.values()].map((v) => v.time));
-      if (!onlyHere.size || version.time < oldest - CLOCK_SKEW_SECONDS) break;
-    }
-    waiting.delete(oid);
-    visited.add(oid);
-    if (!version.shared) onlyHere.set(oid, version);
-    for (const parent of version.parents) await reach(parent, version.shared);
-  }
-  return onlyHere.size;
-}
-
-/**
  * Delete a revision. Never the open one. By default only on this computer
  * (a copy in the online copy stays, and shows as online-only); `everywhere`
  * removes it from the online copy first, then here — a failure online leaves
@@ -333,7 +274,7 @@ export async function deleteRevision(
         ...[...refs.local].filter(([n]) => n !== name),
         ...[...refs.online].filter(([n]) => !(everywhere && n === name)),
       ].map(([, otherTip]) => otherTip);
-      const versionsOnlyHere = await countVersionsOnlyIn(dir, tip, others);
+      const versionsOnlyHere = (await versionsApart(dir, {}, tip, others)).ours.length;
       if (versionsOnlyHere > 0) return { deleted: false, versionsOnlyHere };
     }
 

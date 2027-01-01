@@ -15,7 +15,7 @@ import { CARDS_AT_ONCE, VersionChangesController } from "../../src/lib/routes/ve
 /** Let settled loads hand the next card its turn. */
 const settle = () => new Promise((r) => setTimeout(r, 0));
 
-const changesFor = (id: string): VersionFileChange[] => [{ path: `${id}.md`, kind: "changed", text: true }];
+const changesFor = (id: string): VersionFileChange[] => [{ path: `${id}.md`, kind: "changed" }];
 
 /** A host whose answers wait until the test gives them. */
 function makeHost() {

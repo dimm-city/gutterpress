@@ -110,7 +110,7 @@ describe("POST /api/vcs/version-changes", () => {
   test("400 on a bad id; otherwise lists that one version's changed files", async () => {
     openProject();
     const calls: unknown[] = [];
-    const changes = [{ path: "a.md", kind: "changed", text: true }];
+    const changes = [{ path: "a.md", kind: "changed" }];
     fakeLib({
       listVersionChanges: async (...args: unknown[]) => {
         calls.push(args);
@@ -131,7 +131,7 @@ describe("POST /api/vcs/version-changes", () => {
 describe("POST /api/vcs/online-compare + online-compare-file", () => {
   test("compare forwards with the host's token store; the file route validates the path, then forwards", async () => {
     const services = openProject();
-    let seen: { projectDir: string; tokenStore: unknown; maxAgeMs: number } | null = null;
+    let seen: { projectDir: string; tokenStore: unknown; maxAgeMs: number; local: boolean } | null = null;
     const calls: unknown[] = [];
     fakeLib({
       compareWithOnline: async (o: typeof seen) => ((seen = o), { here: [], online: [] }),
@@ -142,6 +142,9 @@ describe("POST /api/vcs/online-compare + online-compare-file", () => {
     expect(seen!.projectDir).toBe("/abs/project");
     expect(seen!.tokenStore).toBe(services.remote.tokenStore);
     expect(seen!.maxAgeMs).toBe(20_000);
+    expect(seen!.local).toBe(false);
+    await onlineCompare({ request: request({ projectDir: "/abs/project", local: true }) } as never);
+    expect(seen!.local).toBe(true);
     for (const path of ["", "/etc/passwd", "../x.md", "C:\\x.md", undefined]) {
       const { status } = await caught(onlineCompareFile({ request: request({ projectDir: "/abs/project", path }) } as never));
       expect(status).toBe(400);
@@ -221,7 +224,7 @@ describe("operations that change the book's files", () => {
   const operations = {
     combineDraft: { route: combineDraft, body: { from: "Second-edition", files: ["a.md"] } },
     restoreFiles: { route: restoreFiles, body: { files: ["a.md"], from: { version: SHA } } },
-    decidePassage: { route: decidePassage, body: { path: "a.md", yours: "one\n", other: "", keep: "one\n" } },
+    decidePassage: { route: decidePassage, body: { path: "a.md", at: 0, yours: "one\n", other: "", keep: "one\n" } },
   };
 
   for (const [name, { route, body }] of Object.entries(operations)) {
@@ -254,15 +257,18 @@ describe("operations that change the book's files", () => {
       [combineDraft, { from: "  " }],
       [combineDraft, { from: "x", files: [] }],
       [restoreFiles, { files: [], from: { online: true } }],
+      [restoreFiles, { from: { version: SHA } }],
+      [restoreFiles, { files: null, from: { version: SHA.slice(0, 12) } }],
       [restoreFiles, { files: "a.md", from: { online: true } }],
       [restoreFiles, { files: ["a.md"] }],
       [restoreFiles, { files: ["a.md"], from: { version: "main" } }],
       [restoreFiles, { files: ["a.md"], from: { draft: "" } }],
-      [decidePassage, { path: "a.md", yours: "one", other: "two" }],
+      [decidePassage, { path: "a.md", at: 0, yours: "one", other: "two" }],
+      [decidePassage, { path: "a.md", yours: "one", other: "two", keep: "one" }],
       ...OUTSIDE.flatMap((path): Array<[typeof combineDraft, Record<string, unknown>]> => [
         [combineDraft, { from: "x", files: ["ok.md", path] }],
         [restoreFiles, { files: ["ok.md", path], from: { online: true } }],
-        [decidePassage, { path, yours: "", other: "", keep: "" }],
+        [decidePassage, { path, at: 0, yours: "", other: "", keep: "" }],
       ]),
     ];
     for (const [route, body] of refused) {

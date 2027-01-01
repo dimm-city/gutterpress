@@ -103,10 +103,9 @@ describe("Changes, Earlier versions and Drafts", () => {
     expect(page).not.toMatch(/VersionHistoryView|RevisionsList|WaitingChanges/);
   });
 
-  test("Earlier versions: the actions the design names, and no whole-book restore", () => {
+  test("Earlier versions: restore a file, or the whole book", () => {
     const view = markup("lib/components/VersionsTab.svelte");
-    for (const text of ["Save a version", "Restore this file", "Restore all", "View as pages"]) expect(view).toContain(text);
-    expect(read("lib/components/VersionsTab.svelte")).not.toMatch(/whole book/i);
+    for (const text of ["Save a version", "Restore this file", "Restore the whole book to this version…", "View as pages"]) expect(view).toContain(text);
   });
 
   test("Drafts: where each draft stands, and the actions the design names", () => {

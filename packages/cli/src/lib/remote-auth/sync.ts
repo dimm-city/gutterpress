@@ -39,17 +39,17 @@
 // Atomic writes for git metadata — see git-fs.ts. Drop-in for node:fs.
 import { gitFs as fs } from "../git-fs.ts";
 
-import git, { type ReadCommitResult } from "isomorphic-git";
+import git from "isomorphic-git";
 import { randomUUID } from "node:crypto";
 import pkg from "../../../package.json" with { type: "json" };
 import { defaultGitHttp } from "./git-http.ts";
 
-import { listUnversionedChanges, DEFAULT_BRANCH, isContained, readRevisionRefs, resolveGitAuthor, withOnlineLock, withRepoLock } from "../source-provider.ts";
+import { listUnversionedChanges, DEFAULT_BRANCH, readRevisionRefs, resolveGitAuthor, withOnlineLock, withRepoLock } from "../source-provider.ts";
+import { bookBeside } from "../version-changes.ts";
 import { errorLogData, type LogData, resolveLogger } from "./operation-log.ts";
 import { convergeMerge } from "./converge-merge.ts";
 import { pushRef } from "./push.ts";
-import { gitReadCache } from "../git-read-cache.ts";
-import { differencesBetween } from "../three-way.ts";
+import { versionsApart } from "../three-way.ts";
 import {
   MSG_BUSY,
   SYNC_LATE_EDIT_MESSAGE,
@@ -482,9 +482,8 @@ export async function syncProject(
           }
 
           // No pre-push "is the remote ahead?" history walk here: on a large
-          // repository an isDescendent walk over old history loads entire
-          // packfiles (gigabytes of RSS). The push rejection below is the
-          // authoritative guard — pushRef refuses a non-fast-forward
+          // repository it reads every old version. The push rejection below is
+          // the authoritative guard — pushRef refuses a non-fast-forward
           // client-side against the fresh ref advertisement, and the server
           // rejects any race after that. The exact version goes, not the draft's
           // name: the author may save or switch drafts while it is on its way.
@@ -561,16 +560,13 @@ export async function syncProject(
  * is indistinguishable from a broken one, which is the bug this whole
  * function exists to fix.
  */
-/** Longest history walk when counting versions this computer has that the online copy lacks. */
-const AHEAD_DEPTH = 1000;
-
 /**
  * Where the open revision stands against the online copy, from refs on disk
  * alone (no network; no ref, version or file is written; it does walk the
  * book's files to see what is not in a version yet, unless `countUnversioned`
  * is false): `synced` when the online copy, as last
  * heard from, has every version here; `unsent` when this computer has versions
- * it lacks (`ahead` of them, capped by the walk depth); `behind` when the last
+ * it lacks (`ahead` of them); `behind` when the last
  * heard-from online tip holds versions this computer has not got. `null` for a
  * book with no history or no online copy of this revision to compare with
  * (never backed up counts as `unsent`: everything here is unsent). On a draft
@@ -586,10 +582,8 @@ export async function localBackupStatus(
   if (!current) return null;
   const here = local.get(current);
   if (!here) return null;
-  // Commit reads only, after every pass: the shared read cache keeps the pack
-  // loaded between ticks instead of reading it again for each walk.
-  const cache = await gitReadCache(dir);
-  const fromMain = current === DEFAULT_BRANCH ? 0 : await newInMainDraft(dir, online.get(DEFAULT_BRANCH), here, cache);
+  const cache: GitCache = {};
+  const fromMain = current === DEFAULT_BRANCH ? 0 : await newInMainDraft(projectDir, dir, online.get(DEFAULT_BRANCH), here, cache);
   const main = fromMain > 0 ? { fromMain } : {};
   // Work saved to disk but not yet in a version (edited outside the app, or the
   // app stopped before its automatic version) is not backed up either.
@@ -604,36 +598,24 @@ export async function localBackupStatus(
   const there = online.get(current);
   if (!there) return { state: "unsent", ahead: 0, behind: false, ...unsaved, ...main };
   if (here === there) return { state: unversioned > 0 ? "unsent" : "synced", ahead: 0, behind: false, ...unsaved, ...main };
-  const hereHasThere = await isContained(dir, there, here, cache);
-  const thereHasHere = await isContained(dir, here, there, cache);
-  const ahead = thereHasHere ? 0 : (await missingCommits(dir, here, there, cache)).length;
+  const { ours, theirs } = await versionsApart(dir, cache, here, there);
   return {
-    state: thereHasHere && unversioned === 0 ? "synced" : "unsent",
-    ahead,
-    behind: !hereHasThere,
+    state: !ours.length && unversioned === 0 ? "synced" : "unsent",
+    ahead: ours.length,
+    behind: theirs.length > 0,
     ...unsaved,
     ...main,
   };
 }
 
-/** `from`'s versions that `base` has not got, within the last AHEAD_DEPTH; none when either is missing. */
-async function missingCommits(dir: string, from: string | null | undefined, base: string, cache: GitCache): Promise<ReadCommitResult[]> {
-  if (!from || from === base) return [];
-  const known = new Set(
-    (await git.log({ fs, dir, ref: base, depth: AHEAD_DEPTH, cache }).catch(() => [])).map((c) => c.oid),
-  );
-  const theirs = await git.log({ fs, dir, ref: from, depth: AHEAD_DEPTH, cache }).catch(() => []);
-  return theirs.filter((c) => !known.has(c.oid));
-}
-
 /**
- * How many files the online Main draft (`mainTip`) changed that this draft
+ * How many of the book's files the online Main draft (`mainTip`) changed that this draft
  * lacks (#524), by content: none once its work is here, however it came.
  */
-async function newInMainDraft(dir: string, mainTip: string | undefined, here: string, cache: GitCache): Promise<number> {
+async function newInMainDraft(projectDir: string, dir: string, mainTip: string | undefined, here: string, cache: GitCache): Promise<number> {
   if (!mainTip || mainTip === here) return 0;
-  const found = await differencesBetween(dir, cache, { oid: here }, { oid: mainTip }).catch(() => null);
-  return found?.files.filter((f) => f.theirs !== f.base).length ?? 0;
+  const beside = await bookBeside(projectDir, dir, cache, here, mainTip, false).catch(() => null);
+  return beside?.files.filter((f) => f.theirs !== f.base).length ?? 0;
 }
 
 /** The book's online copy changed hands (sign-in changed, disconnected, new address): drop what was known about it. */

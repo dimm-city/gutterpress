@@ -19,6 +19,8 @@ import { gitFs as fs } from "../git-fs.ts";
 import git from "isomorphic-git";
 import type httpNode from "isomorphic-git/http/node";
 
+import { isContained } from "../source-provider.ts";
+import { versionsApart } from "../three-way.ts";
 import { onAuthFor } from "./transport.ts";
 import type { GitCache, RemoteTransport } from "./sync-types.ts";
 
@@ -70,10 +72,7 @@ export async function pushRef(args: {
   let stats: PushStats = { commits: 0, objects: 0, bytes: 0 };
   if (tip !== old) {
     if (!remove && old !== ZERO) {
-      const ahead = await git
-        .isDescendent({ fs, dir, cache, oid: tip, ancestor: old, depth: -1 })
-        .catch(() => false); // the online tip is not here at all
-      if (!ahead) throw new git.Errors.PushRejectedError("not-fast-forward");
+      if (!(await isContained(dir, old, tip, cache))) throw new git.Errors.PushRejectedError("not-fast-forward");
     }
     const sideBand = "side-band-64k" in info.capabilities;
     const caps = ["report-status", ...(sideBand ? ["side-band-64k"] : [])].join(" ");
@@ -125,32 +124,8 @@ async function objectsToSend(
   tip: string,
   online: string[],
 ): Promise<{ commits: number; objects: string[] }> {
-  // Walked newest first, so the online copy's ancestors are marked before the
-  // walk from the tip can reach them.
-  const mine = new Set<string>();
-  const theirs = new Set<string>();
-  const queue: Array<{ oid: string; time: number; parents: string[] }> = [];
-  const add = async (oid: string, isTheirs: boolean) => {
-    if (theirs.has(oid) || (!isTheirs && mine.has(oid))) return;
-    const { commit } = await git.readCommit({ fs, dir, cache, oid });
-    if (isTheirs) {
-      theirs.add(oid);
-      mine.delete(oid);
-    } else mine.add(oid);
-    queue.push({ oid, time: commit.committer.timestamp, parents: commit.parent });
-  };
-  for (const oid of online) await add(oid, true).catch(() => {}); // not here, or not a commit
-  await add(tip, false);
-  while (queue.some((e) => !theirs.has(e.oid))) {
-    let newest = 0;
-    for (let i = 1; i < queue.length; i++) if (queue[i]!.time > queue[newest]!.time) newest = i;
-    const { oid, parents } = queue.splice(newest, 1)[0]!;
-    const isTheirs = theirs.has(oid);
-    for (const parent of parents) {
-      if (isTheirs) await add(parent, true).catch(() => {});
-      else await add(parent, false);
-    }
-  }
+  const { ours: commits } = await versionsApart(dir, cache, tip, online);
+  const mine = new Set(commits.map(({ oid }) => oid));
 
   // What the online copy already holds: the trees of the commits the new ones start from.
   const have = new Set<string>();
@@ -171,10 +146,9 @@ async function objectsToSend(
       else if (e.type === "blob" && !have.has(e.oid)) send.add(e.oid);
     }
   };
-  const commits = await Promise.all([...mine].map((oid) => git.readCommit({ fs, dir, cache, oid })));
   for (const { commit } of commits) {
     for (const parent of commit.parent) {
-      if (theirs.has(parent)) await haveTree((await git.readCommit({ fs, dir, cache, oid: parent })).commit.tree);
+      if (!mine.has(parent)) await haveTree((await git.readCommit({ fs, dir, cache, oid: parent })).commit.tree);
     }
   }
   for (const { oid, commit } of commits) {

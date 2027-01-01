@@ -129,6 +129,24 @@ describe("listRevisions with an online copy", () => {
       await h.cleanup().catch(() => {});
     }
   });
+
+  test("a revision whose newest version is damaged hides no other, and keeps none from being deleted", async () => {
+    const h = await setupClone();
+    try {
+      await backedUpRevision(h, "Damaged");
+      await switchBranch({ projectDir: h.projectDir, branch: "Damaged" });
+      await saveVersion(h, "chapter-03.md", "Lost");
+      const lost = await git.resolveRef({ fs, dir: h.projectDir, ref: "HEAD" });
+      await switchBranch({ projectDir: h.projectDir, branch: "main" });
+      await createRevision({ projectDir: h.projectDir, name: "Spare" });
+      await switchBranch({ projectDir: h.projectDir, branch: "main" });
+      fs.rmSync(path.join(h.projectDir, ".git/objects", lost.slice(0, 2), lost.slice(2)));
+      expect((await listRevisions(h.projectDir))!.revisions.map((r) => [r.name, r.notBackedUp])).toEqual([["Damaged", true], ["main", false], ["Spare", false]]);
+      expect(await deleteRevision({ projectDir: h.projectDir, name: "Spare" })).toEqual({ deleted: true });
+    } finally {
+      await h.cleanup();
+    }
+  });
 });
 
 describe("a new revision", () => {

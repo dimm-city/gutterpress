@@ -8,6 +8,7 @@ import path from "node:path";
 
 import git from "isomorphic-git";
 
+import { restoreFiles } from "./draft-changes.ts";
 import {
   repairInterruptedSwitch,
   switchBranch,
@@ -237,6 +238,18 @@ describe("repairInterruptedSwitch", () => {
     const dir = await book();
     expect(await repairInterruptedSwitch(dir)).toBeNull();
   });
+});
+
+test("restoring the whole book, stopped part-way: every file is as it was, and a version holds it", async () => {
+  const dir = await book();
+  const target = await git.resolveRef({ fs, dir, ref: "refs/heads/second" });
+  put(dir, "ch2.md", "two edited");
+  await failingCheckout(() => put(dir, "ch1.md", "torn"), () =>
+    expect(restoreFiles({ projectDir: dir, files: null, from: { version: target } })).rejects.toThrow("put back as they were"),
+  );
+  expect(read(dir, "ch1.md")).toBe("one");
+  expect(read(dir, "ch2.md")).toBe("two edited");
+  expect(fs.existsSync(journal(dir))).toBe(false);
 });
 
 /** The files of the side ref a repair kept, by path. */

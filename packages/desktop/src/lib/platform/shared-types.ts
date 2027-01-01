@@ -772,8 +772,6 @@ export interface VersionFileChange {
   /** Repo-relative path, forward slashes. */
   path: string;
   kind: "added" | "removed" | "changed";
-  /** Both sides are text, so the compare view can show them. */
-  text: boolean;
 }
 
 /** One revision of a book (mirrors the lib's `Revision`, #448). */
@@ -784,8 +782,6 @@ export interface Revision {
   notBackedUp: boolean;
   /** When its newest version was saved (ms), when the host could read it. */
   savedAt?: number;
-  /** How many of its files the Main draft lacks; absent for the Main draft and for one that can't be compared with it. */
-  notInMain?: number;
 }
 
 /** Files kept just before an interrupted-switch repair overwrote them (mirrors the lib's `RepairCopy`, #508). */

@@ -10,7 +10,8 @@
  *   online  Get; Send; a passage changed in both places, decided on the screen
  *           and in the editor.
  *   versions  Restore this file over unsaved typing; Earlier versions: save,
- *           restore one file, restore all, as pages.
+ *           restore one file, as pages, restore the whole book;
+ *           a list of over a hundred.
  *   drafts  a draft's changes beside the Main draft; Get from the Main draft;
  *           Copy to the Main draft, one file left out; copying over a passage
  *           the Main draft changed too; rename, a name already taken, delete.
@@ -384,11 +385,10 @@ const scenes = {
     await ui.confirm("Restore");
     await until("the one file is back, the other is not", async () => book.read("01-alpha.md").includes("Alpha before the rewrite") && book.read("03-gamma.md").includes("Rewritten"));
     await until("the version is still the one shown", async () => (await row("Before the rewrite").getAttribute("aria-current")) === "true");
-    await ui.button("Restore all 3 files").click();
-    await ui.shot("restore-all-ask");
+    check(await ui.button("Restore 01-alpha.md").isDisabled(), "nothing to restore in the list either, for the one that is back");
+    await ui.button("Restore 03-gamma.md").click(); // from the list, while another file is the one shown
     await ui.confirm("Restore");
-    await ui.toast("3 files restored").waitFor();
-    check(book.read("03-gamma.md").includes("Gamma before the rewrite"), "Restore all puts them all back");
+    await until("and it is back too", async () => book.read("03-gamma.md").includes("Gamma before the rewrite"));
     await ui.button("View as pages").click();
     await screen.locator(".pages iframe").waitFor({ timeout: 40_000 });
     check((await ui.button("View as pages").getAttribute("aria-pressed")) === "true", "the version as pages");
@@ -398,6 +398,51 @@ const scenes = {
     await until("another version is shown as pages too", async () => (await ui.button("View as pages").getAttribute("aria-pressed")) === "true" && (await screen.locator(".pages iframe").count()) === 1);
     await ui.button("View as pages").click();
     await until("and compared again when that is turned off", async () => (await screen.locator(".file").innerText()).includes("This version"));
+
+    // The whole book: back to the first version, then forward again to how it was before that.
+    const unlike = (version) => git(book.dir, "Ada", "diff", "--name-only", version) + git(book.dir, "Ada", "ls-files", "--others", "--exclude-standard");
+    const first = git(book.dir, "Ada", "rev-list", "--max-parents=0", "HEAD");
+    book.write("99-added-later.md", "# Added later\n");
+    await ui.button("Restore the whole book to this version…").click();
+    await ui.shot("restore-book-ask");
+    await ui.confirm("Cancel");
+    check(existsSync(join(book.dir, "99-added-later.md")), "Cancel changes nothing");
+    await ui.button("Restore the whole book to this version…").click();
+    await ui.confirm("Restore");
+    await ui.toast("Whole book restored").waitFor();
+    check(unlike(first) === "" && !existsSync(join(book.dir, "99-added-later.md")), "every file is as it was in that version, and one added since is gone");
+    check(git(book.dir, "Ada", "diff", "--name-only").includes("01-alpha.md"), "what came back is unsaved work, for the next version to hold");
+    check((await row("First version").getAttribute("aria-current")) === "true", "the version is still the one shown");
+    const before = git(book.dir, "Ada", "rev-parse", "HEAD");
+    await screen.locator("button.version").first().click(); // the automatic versions, folded
+    await screen.locator(".session button.version").first().click();
+    await ui.button("Restore the whole book to this version…").click();
+    await ui.confirm("Restore");
+    await until("how the book was is back", async () => existsSync(join(book.dir, "99-added-later.md")) && book.read("03-gamma.md").includes("Gamma before the rewrite"));
+    await ui.button("Save a version").click();
+    await page.locator(".dlg-shell input").fill("As it was");
+    await ui.confirm("Save version");
+    await until("and a version holds it, whole", async () => (await screen.locator("button.version").first().innerText()).includes("As it was") && unlike(before) === "");
+
+    // A long history: what is open stays where it is while the list is read again.
+    await page.keyboard.press("Escape");
+    await screen.waitFor({ state: "detached" });
+    let tip = git(book.dir, "Ada", "rev-parse", "HEAD");
+    for (let i = 1; i <= 130; i++) tip = git(book.dir, "Ada", "commit-tree", "HEAD^{tree}", "-p", tip, "-m", `Read-through ${i}.`);
+    git(book.dir, "Ada", "update-ref", "HEAD", tip);
+    book.write("03-gamma.md", book.read("03-gamma.md").replace("Gamma before the rewrite", "Changed since the read-through"));
+    await ui.changes();
+    await ui.tab("Earlier versions").click();
+    await row("Read-through 130.").waitFor();
+    check((await row("Before the rewrite").count()) === 0, "a long list starts with its newest versions");
+    await ui.button("Show older versions").click();
+    await row("Before the rewrite").click();
+    await screen.locator(".cs-row", { hasText: "03-gamma.md" }).click();
+    await until("the file can be restored", () => ui.button("Restore this file").isEnabled());
+    await ui.button("Restore this file").click();
+    await ui.confirm("Restore");
+    await until("the newest version is the one kept before the restore", async () => !(await screen.locator("button.version").first().innerText()).includes("Read-through"));
+    check((await row("Before the rewrite").getAttribute("aria-current")) === "true", "the older versions are still listed, and the one open still is");
   },
 
   async drafts() {

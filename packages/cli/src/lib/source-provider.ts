@@ -14,7 +14,6 @@
  */
 // Atomic writes for git metadata — see git-fs.ts. Drop-in for node:fs.
 import { gitFs as fs } from "./git-fs.ts";
-import { gitReadCache } from "./git-read-cache.ts";
 import path from "node:path";
 
 import git, { type ReadCommitResult } from "isomorphic-git";
@@ -28,6 +27,7 @@ import {
 } from "./project-source.ts";
 import { createFileLogger } from "./remote-auth/operation-log.ts";
 import { EXTENSIONS_DIR, LEGACY_PLUGINS_DIR, VENDORED_NPM_DIR } from "./plugin-vendor.ts";
+import { versionsApart } from "./three-way.ts";
 
 const noopLogger: { debug(): void; info(): void; warn(): void; error(): void } = {
   debug: () => {},
@@ -37,12 +37,8 @@ const noopLogger: { debug(): void; info(): void; warn(): void; error(): void } =
 };
 
 /**
- * isomorphic-git object cache. Reading any object from a packfile loads the
- * ENTIRE pack into it (multi-GB RSS on large repos), so it is never kept in
- * module state here: a write (snapshot, checkout, restore, sync) gets one for
- * that one operation, released with it, and the history reads share the
- * bounded per-repository cache from git-read-cache.ts. See the matching note
- * in remote-auth/sync-types.ts.
+ * isomorphic-git's cache, for ONE operation and released with it: it holds the
+ * index, which must not outlive a write. Objects are read one by one (git-fs.ts).
  */
 type GitCache = Record<string, unknown>;
 
@@ -310,8 +306,7 @@ export interface WorkdirChanges {
 /**
  * List workdir-vs-index differences with the library's `git.walk` over the
  * `WORKDIR` and `STAGE` walkers — deliberately NO `TREE` (HEAD) walker, so a
- * snapshot check never reads historical packfiles (multi-GB RSS on large
- * repos). Whole-tree (a project is its git repo). Honours `.gitignore` for
+ * snapshot check reads no history. Whole-tree (a project is its git repo). Honours `.gitignore` for
  * untracked paths (which also prunes `.git` itself — `isIgnored` always
  * ignores it), exactly like `statusMatrix` does.
  */
@@ -417,8 +412,7 @@ export async function listWorkdirChanges(
  * Apply a {@link WorkdirChanges} diff to the index (`git add -A` semantics).
  * Exported so callers that already computed a `WorkdirChanges` via
  * {@link listWorkdirChanges} (e.g. the detached-HEAD recovery handler) can
- * stage it without re-walking the tree or falling back to `git.statusMatrix`,
- * which loads whole packfiles into memory on large repos.
+ * stage it without re-walking the tree.
  */
 export async function stageChanges(
   dir: string,
@@ -584,10 +578,9 @@ class LocalFolderSourceProvider implements SourceProvider {
  * newest commit time first), visiting each commit once (#472). `git.log` has
  * no visited set: after a merge it lists a commit again, with everything older,
  * and the repeats used up a page. Starting the next page's log at the last id
- * also dropped the side of a merge that id does not descend from. Shared with
- * the online-only versions (`commitsAhead`, #477), which walks two tips at once.
+ * also dropped the side of a merge that id does not descend from.
  */
-export interface HistoryWalk {
+interface HistoryWalk {
   /** Commits read but not listed yet, sorted so the newest is last. */
   tips: ReadCommitResult[];
   /** Every commit ever put in `tips`. */
@@ -608,7 +601,7 @@ export interface HistoryWalk {
 let lastHistoryWalk: { dir: string; head: string; last: string; walk: HistoryWalk } | null = null;
 
 /** A walk back from `heads` (the history of each of them, together). */
-export async function startHistoryWalk(
+async function startHistoryWalk(
   dir: string,
   cache: GitCache,
   heads: string[],
@@ -631,7 +624,7 @@ export async function startHistoryWalk(
  * `needed` is how many more commits the page needs, to bound a read-ahead
  * (none for 1: a caller that cannot tell how far it will go reads one by one).
  */
-export async function nextInHistory(
+async function nextInHistory(
   dir: string,
   walk: HistoryWalk,
   cache: GitCache,
@@ -721,7 +714,7 @@ class LocalGitSourceProvider implements SourceProvider {
     const dir = this.dir;
     const limit = Math.min(500, Math.max(1, options.limit ?? HISTORY_PAGE_LIMIT));
     const before = options.before;
-    const cache = await gitReadCache(dir);
+    const cache: GitCache = {};
     try {
       // Whole-repo history (a project is its git repo), walked from HEAD.
       const head = await git.resolveRef({ fs, dir, ref: "HEAD" });
@@ -767,24 +760,16 @@ class LocalGitSourceProvider implements SourceProvider {
   }
 
   restore(options: RestoreSnapshotOptions): Promise<void> {
-    return withRepoLock(this.dir, () => this.restoreUnlocked(options));
-  }
-
-  /** Lock-free restore impl — callers must already hold the repo lock. */
-  async restoreUnlocked(options: RestoreSnapshotOptions): Promise<void> {
-    // Restore the WHOLE working tree to the given commit, keeping HEAD on its
-    // branch (a non-destructive "restore files to this point" — does not
-    // rewrite history). `force` overwrites the working tree with the snapshot.
-    await git.checkout({
-      fs,
-      dir: this.dir,
-      cache: {}, // a write: its own cache, released with it (see git-read-cache.ts)
-      ref: options.id,
-      force: true,
-      noUpdateHead: true,
-    });
+    return withRepoLock(this.dir, () => restoreTreeUnlocked(this.dir, options.id));
   }
 }
+
+/**
+ * Put every file back to version `id`, or only those under `folder` ("" for all, else ending in "/"), overwriting
+ * what is there. The open draft and its versions stay as they are. Some files at a time, so a book of pictures is never all in memory.
+ */
+export const restoreTreeUnlocked = (dir: string, id: string, folder = ""): Promise<void> =>
+  git.checkout({ fs, dir, cache: {}, ref: id, force: true, noUpdateHead: true, nonBlocking: true, batchSize: 10, ...(folder && { filepaths: [folder] }) });
 
 /**
  * Lock-free snapshot of the full working tree (stage everything + commit).
@@ -1034,7 +1019,9 @@ async function targetOnlyFiles(dir: string, from: string, to: string, cache: Git
       cache,
       trees: [git.TREE({ ref: from }), git.TREE({ ref: to })],
       map: async (filepath, [a, b]) => {
-        if (filepath === "." || a || !b) return;
+        if (filepath === ".") return;
+        if (!b) return null; // nothing to find inside
+        if (a) return (await a.oid()) === (await b.oid()) ? null : undefined;
         if ((await b.type()) === "blob") found.push(filepath);
       },
     })
@@ -1048,12 +1035,12 @@ const ancestorsOf = (file: string): string[] => {
   return out;
 };
 
-export async function beginSwitchJournal(dir: string, journal: Pick<SwitchJournal, "kind" | "to" | "branch">): Promise<void> {
+export async function beginSwitchJournal(dir: string, journal: Pick<SwitchJournal, "kind" | "to" | "branch">, cache: GitCache = {}): Promise<void> {
   const from = await git.resolveRef({ fs, dir, ref: "HEAD" }).catch(() => undefined);
   if (!from) return; // no version to go back to
   const fromBranch = (await git.currentBranch({ fs, dir }).catch(() => undefined)) || undefined;
   const preexisting = new Set<string>();
-  for (const f of await targetOnlyFiles(dir, from, journal.to, {})) {
+  for (const f of await targetOnlyFiles(dir, from, journal.to, cache)) {
     for (const d of ancestorsOf(f)) if (fs.existsSync(path.join(dir, d))) preexisting.add(d);
   }
   const full: SwitchJournal = {
@@ -1657,25 +1644,9 @@ export async function readRevisionRefs(dir: string): Promise<RevisionRefs> {
   };
 }
 
-/** Longest history walk a comparison between two tips makes before it gives up and answers "not provably". */
-const ANCESTRY_DEPTH = 1000;
-
-/**
- * True when every version of `tip` is also in `inTip` (it is `inTip`, or an
- * earlier version of it). Tips are compared first; the walk is bounded (see the
- * note in remote-auth/sync.ts on unbounded `isDescendent` walks), and a walk
- * that runs out or meets a missing object answers false.
- */
-export async function isContained(
-  dir: string,
-  tip: string,
-  inTip: string,
-  cache: GitCache,
-): Promise<boolean> {
-  if (tip === inTip) return true;
-  return git
-    .isDescendent({ fs, dir, cache, oid: inTip, ancestor: tip, depth: ANCESTRY_DEPTH })
-    .catch(() => false);
+/** True when every version of `tip` is also in `inTip`; false when that can't be read. */
+export async function isContained(dir: string, tip: string, inTip: string, cache: GitCache): Promise<boolean> {
+  return versionsApart(dir, cache, tip, inTip).then(({ ours }) => !ours.length, () => false);
 }
 
 /**
@@ -1691,7 +1662,7 @@ export async function listRevisions(dir: string): Promise<RevisionList | null> {
   if (source.type !== "local-git-folder") return null;
   const repoDir = gitScopeFor(source);
   const { current, local, online } = await readRevisionRefs(repoDir);
-  const cache = await gitReadCache(repoDir);
+  const cache: GitCache = {};
   const names = [...new Set([...local.keys(), ...online.keys()])].sort((a, b) => a.localeCompare(b));
   const revisions = await Promise.all(
     names.map(async (name): Promise<Revision> => {
@@ -1860,18 +1831,10 @@ async function diffCommitPaths(
     trees: [git.TREE({ ref: fromOid }), git.TREE({ ref: toOid })],
     map: async (filepath, [from, to]) => {
       if (filepath === ".") return;
-      const [fType, tType] = await Promise.all([
-        from ? from.type() : Promise.resolve(undefined),
-        to ? to.type() : Promise.resolve(undefined),
-      ]);
-      if (fType === "tree" || tType === "tree") return; // recurse
-      if (!fType && !tType) return;
-      if (!fType || !tType) {
-        changed.push(filepath); // added on one side, absent on the other
-        return;
-      }
-      const [fOid, tOid] = await Promise.all([from!.oid(), to!.oid()]);
-      if (fOid !== tOid) changed.push(filepath);
+      // The same file, or folders holding the same files.
+      if (from && to && (await from.oid()) === (await to.oid())) return null;
+      const types = await Promise.all([from?.type(), to?.type()]);
+      if (!types.includes("tree")) changed.push(filepath);
     },
   });
   return changed;
@@ -1908,6 +1871,12 @@ export async function switchBranch(
     const fromOid = await git
       .resolveRef({ fs, dir: repoDir, ref: "HEAD" })
       .catch(() => undefined);
+    // A draft that is only behind its online copy opens as it is online.
+    const { current, local, online } = await readRevisionRefs(repoDir);
+    const [here, there] = [local.get(branch), online.get(branch)];
+    if (here && there && here !== there && branch !== current && (await isContained(repoDir, here, there, cache))) {
+      await git.writeRef({ fs, dir: repoDir, ref: `refs/heads/${branch}`, value: there, force: true });
+    }
     // A revision that exists only on a remote resolves through its remote ref;
     // checkout then creates the local branch and sets it to track the remote
     // one, which is isomorphic-git's documented behaviour for a ref with no

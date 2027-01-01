@@ -333,7 +333,6 @@ export type { VersionEntry, VersionFileChange, ComparedFile, OnlineComparison } 
 export {
   compareWithMainDraft,
   compareWithMainDraftFile,
-  draftFileCounts,
   filesToDecide,
   combineDraft,
   restoreFiles,

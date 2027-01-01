@@ -5,8 +5,9 @@
    * file picked in a list is compared on the right, or, when it holds passages
    * changed in two places, decided there. The rules are changes-screen.ts's.
    *
-   * It reads this computer first and the online copy behind it, and paints the
-   * last comparison with the online copy at once.
+   * It paints the last comparison with the online copy at once, then what this
+   * computer knows, each list as soon as it is read, and asks the online copy
+   * behind that: a slow server, or one list that can't be read, holds up nothing.
    * PWA-clean (§8): api.* routes only.
    */
   import { onMount, tick } from "svelte";
@@ -18,7 +19,7 @@
   import { api, type DraftComparison, type FileToDecide, type OnlineComparison, type RestoreSource } from "#lib/api.ts";
   import { keptText, type TwoVersionsChoice } from "#lib/editor/two-versions.ts";
   import { friendlyHostError, unwrapRouteError } from "#lib/errors.ts";
-  import { changeGroups, firstLine, takeWords, type ChangeGroup, type ChangeRow } from "#lib/routes/changes-screen.ts";
+  import { changeGroups, FEW, firstLine, takeWords, type ChangeGroup, type ChangeRow } from "#lib/routes/changes-screen.ts";
   import * as onlineView from "#lib/routes/online-view-cache.ts";
   import { fileName } from "#lib/routes/version-timeline.ts";
   import type { StatusActionId, StatusLine } from "#lib/save-status.ts";
@@ -38,7 +39,7 @@
     onGet: () => Promise<void>;
     onSend: () => Promise<void>;
     onGetFromMain: () => Promise<void>;
-    onRestore: (files: string[], from: RestoreSource, to: string) => Promise<boolean>;
+    onRestore: (file: string, from: RestoreSource, to: string, gone: boolean) => Promise<boolean>;
     /** A passage was decided: the file changed on disk. */
     onFilesChanged: () => void;
     /** Open a file (repo-relative) in the editor. */
@@ -51,7 +52,11 @@
   let online = $state.raw<OnlineComparison | null>(onlineView.peek(projectDir) ?? null);
   /** This computer's own lists have been read. */
   let loaded = $state(false);
-  let failed = $state<string | null>(null);
+  /** The online copy has answered since this opened. */
+  let checked = $state(false);
+  /** Why a list, or the look online, couldn't be read. */
+  let failures = $state<Partial<Record<Read, string>>>({});
+  const failed = $derived(failures.decide ?? failures.main ?? failures.online ?? failures.check ?? null);
   /** Goes up when files changed, so the texts on the right are read again. */
   let stamp = $state(0);
 
@@ -69,37 +74,60 @@
   const rows = $derived(groups.flatMap((g) => g.rows));
   /** The first row, until the author picks another. */
   const selected = $derived(rows.find((r) => r.id === wanted) ?? rows[0] ?? null);
-  const paths = $derived([...new Set(rows.map((r) => r.path))]);
+  /** How many listed files have each name. */
+  const named = $derived(Map.groupBy(new Set(rows.map((r) => r.path)), fileName));
   /** A file's name; where it is too, when another listed file has the same one. */
-  const shownName = (path: string): string => (paths.some((p) => p !== path && fileName(p) === fileName(path)) ? path : fileName(path));
+  const shownName = (path: string): string => (named.get(fileName(path))!.length > 1 ? path : fileName(path));
+  /** The lists shown in full: a long one starts with its first rows. */
+  let all = $state<Partial<Record<ChangeGroup["key"], true>>>({});
   const nothing = $derived(
-    !loaded || first?.key === "no-history" ? null
+    first?.key === "no-history" ? null
+    : !loaded ? "Looking for changes…"
     : main ? "Same as the Main draft"
-    : !online ? "Checking online…"
-    : online.reason && online.reason !== "offline" ? null
+    : !checked ? "Checking online…"
+    : !online ? null
+    : (online.reason && online.reason !== "offline") || first?.key === "sign-in" || first?.key === "not-found" || first?.key === "no-online" ? null
     : "Everything is online",
   );
 
+  type Read = "decide" | "main" | "online" | "check";
   let reads = 0;
-  async function load(check?: { maxAgeMs: 0 }): Promise<void> {
+  /** The read each list shows. An answer older than it is dropped; one still awaited never holds up what is here. */
+  const shown: Record<Read, number> = { decide: 0, main: 0, online: 0, check: 0 };
+
+  /** Read every list on this computer, and with `look` ask the online copy too, without waiting for it. */
+  async function load(look = false): Promise<void> {
     const read = ++reads;
-    failed = null;
-    const checking = api.vcs.onlineCompare(projectDir, check).catch(() => null);
-    try {
-      const [takes, beside] = await Promise.all([api.vcs.filesToDecide(projectDir), draft ? api.vcs.compareDraft(projectDir) : null]);
-      if (read !== reads) return;
-      decide = takes;
-      main = beside;
-      loaded = true;
-    } catch (e) {
-      if (read === reads) failed = friendlyHostError(unwrapRouteError(e instanceof Error ? e.message : String(e)));
-      return;
+    const show = async <T,>(list: Read, asked: Promise<T>, put: (answer: T) => void): Promise<void> => {
+      const [answer] = await Promise.allSettled([asked]);
+      if (read < shown[list]) return;
+      shown[list] = read;
+      if (answer.status === "fulfilled") {
+        delete failures[list];
+        put(answer.value);
+      } else {
+        failures[list] = friendlyHostError(unwrapRouteError(answer.reason instanceof Error ? answer.reason.message : String(answer.reason)));
+      }
+    };
+    const putOnline = (compared: OnlineComparison): void => {
+      online = compared;
+      onlineView.update(projectDir, compared);
+    };
+    if (look) {
+      void show("check", api.vcs.onlineCompare(projectDir, { maxAgeMs: 0 }), (compared) => {
+        checked = true;
+        shown.online = ++reads; // newer than any look at what this computer last heard
+        putOnline(compared);
+        onChecked(compared);
+      });
     }
-    const compared = await checking;
-    if (!compared || read !== reads) return;
-    online = compared;
-    onlineView.update(projectDir, compared);
-    onChecked(compared);
+    await Promise.all([
+      show("decide", api.vcs.filesToDecide(projectDir), (files) => (decide = files)),
+      // Nothing, on the Main draft itself.
+      show("main", api.vcs.compareDraft(projectDir), (beside) => (main = beside)),
+      show("online", api.vcs.onlineCompare(projectDir, { local: true }), putOnline),
+    ]);
+    loaded = true;
   }
 
   /** Read the lists again; `filesChanged`: and the texts on the right. */
@@ -108,8 +136,8 @@
     await load();
   }
 
-  // Opening it looks online; what is done here after that may share that look.
-  onMount(() => void load({ maxAgeMs: 0 }));
+  // Opening it looks online. After that it reads what the syncs heard: they ask the online copy themselves.
+  onMount(() => void load(true));
 
   let root = $state<HTMLDivElement | null>(null);
   /** What was pressed is gone or greyed: focus goes to the list's current row, not nowhere. */
@@ -130,14 +158,15 @@
 
   const press = (g: ChangeGroup) => run(g.key, g.key === "send" ? onSend : g.key === "get" ? onGet : onGetFromMain);
 
-  const keep = (file: FileToDecide, passage: FileToDecide["passages"][number], choice: TwoVersionsChoice) =>
+  const keep = (file: FileToDecide, at: number, choice: TwoVersionsChoice) =>
     run("decide", async () => {
-      await api.vcs.decidePassage(projectDir, { path: file.path, ...passage, keep: keptText({ yours: passage.yours, online: passage.other }, choice) });
+      const passage = file.passages[at]!;
+      await api.vcs.decidePassage(projectDir, { path: file.path, at, ...passage, keep: keptText({ yours: passage.yours, online: passage.other }, choice) });
       onFilesChanged();
     });
 
   async function restore(row: ChangeRow): Promise<void> {
-    if (!(await onRestore([row.path], row.restore!.from, row.restore!.to))) return;
+    if (!(await onRestore(row.path, row.restore!.from, row.restore!.to, row.kind === "added"))) return;
     wanted = null;
     await refresh(true);
     await keepFocus();
@@ -180,7 +209,7 @@
         {#if g.note}<p class="cs-note">{g.note}</p>{/if}
         {#if g.rows.length}
           <ul class="cs-files" aria-label={g.title}>
-            {#each g.rows as r (r.id)}
+            {#each all[g.key] ? g.rows : g.rows.slice(0, FEW) as r (r.id)}
               <li>
                 <button class="cs-row" aria-current={r === selected ? "true" : undefined} title={r.path} onclick={() => pick(r)}>
                   <Icon name="file-text" size={14} />
@@ -193,17 +222,21 @@
               </li>
             {/each}
           </ul>
+          {#if g.rows.length > FEW && !all[g.key]}<button class="cs-btn again" onclick={() => (all[g.key] = true)}>Show all {g.rows.length} files</button>{/if}
         {/if}
       {:else}
         {#if failed}
-          <p class="cs-note error" role="alert">Couldn't list the changes. {failed}</p>
-          <button class="cs-btn again" onclick={() => void load()}>Try again</button>
-        {:else if nothing === "Checking online…"}
+          <!-- Said below. -->
+        {:else if nothing?.endsWith("…")}
           <p class="cs-note" role="status">{nothing}</p>
         {:else if nothing}
           <p class="cs-note ok" role="status"><Icon name="circle-check" size={15} /> {nothing}</p>
         {/if}
       {/each}
+      {#if failed}
+        <p class="cs-note error" role="alert">Couldn't list all the changes. {failed}</p>
+        <button class="cs-btn again" onclick={() => void load(true)}>Try again</button>
+      {/if}
     {/snippet}
 
     {#if selected?.decide}
@@ -218,9 +251,9 @@
           <div class="take" role="group" aria-label="Passage {i + 1} of {file.passages.length}">
             <TakeColumns yours={passage.yours} other={passage.other} labels={words} isCss={file.path.endsWith(".css")} />
             <div class="choices">
-              <button class="cs-btn" disabled={running !== null || busy} onclick={() => void keep(file, passage, "yours")}>{words.keepYours}</button>
-              <button class="cs-btn" disabled={running !== null || busy} onclick={() => void keep(file, passage, "online")}>{words.keepOther}</button>
-              {#if words.both}<button class="cs-btn" disabled={running !== null || busy} onclick={() => void keep(file, passage, "both")}>Keep both</button>{/if}
+              <button class="cs-btn" disabled={running !== null || busy} onclick={() => void keep(file, i, "yours")}>{words.keepYours}</button>
+              <button class="cs-btn" disabled={running !== null || busy} onclick={() => void keep(file, i, "online")}>{words.keepOther}</button>
+              {#if words.both}<button class="cs-btn" disabled={running !== null || busy} onclick={() => void keep(file, i, "both")}>Keep both</button>{/if}
             </div>
           </div>
         {/each}

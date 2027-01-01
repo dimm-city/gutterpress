@@ -33,7 +33,7 @@
       <li><strong>Open from GitHub</strong> — on the start screen, click <em>Open from GitHub</em> to sign in and download a book from its online copy.</li>
       <li><strong>Changes</strong> — click the save status at the bottom left of the window. <em>Changes</em> lists what is new online, with <em>Get</em>, and what isn't online yet, with <em>Send</em>. Your book is also sent online while you work, unless you turn that off. Offline, your work stays saved on this computer.</li>
       <li><strong>When you both changed the same passage</strong> — Gutterpress combines both sides and marks the overlapping passage as two takes in the file. In <em>Changes</em> or in the editor, keep yours, keep online, or keep both.</li>
-      <li><strong>Earlier versions</strong> — pick a version to see what changed since, then <em>Restore this file</em>. How the file is now is kept as a version too.</li>
+      <li><strong>Earlier versions</strong> — pick a version to see what changed since, then <em>Restore this file</em>, or the whole book. How your files are now is kept as a version too.</li>
       <li><strong>Drafts</strong> — click the draft's name in the status bar, such as <em>Main draft</em>, to open another draft or start a <em>New draft</em>. <em>Copy to the Main draft</em> puts a draft's work into the book everyone shares.</li>
       <li><strong>Other services</strong> — for a book kept on GitLab, Gitea or Forgejo, sign in from <em>Setup</em> &gt; <em>Online</em>.</li>
     </ul>

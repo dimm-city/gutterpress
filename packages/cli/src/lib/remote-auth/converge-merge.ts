@@ -65,6 +65,7 @@ import { onlineSiblingPath } from "./sync-messages.ts";
 // the merge-marker check and the markdown rule that renders a combined
 // passage read them back, and all three must agree byte for byte.
 import { ONLINE_VERSION_LABEL, TWO_VERSIONS_OPEN, YOUR_VERSION_LABEL } from "../two-versions-markers.ts";
+import { versionsApart } from "../three-way.ts";
 
 import {
   hasPendingChanges,
@@ -217,8 +218,7 @@ async function bothAddedPaths(
   theirTip: string,
   allowUnrelated: boolean,
 ): Promise<string[] | null> {
-  const bases = await git.findMergeBase({ fs, dir, cache, oids: [ourTip, theirTip] });
-  const base = bases[0] as string | undefined;
+  const base = (await versionsApart(dir, cache, ourTip, theirTip)).shared;
   if (!base && !allowUnrelated) return null;
   const out: string[] = [];
   await git.walk({
@@ -295,7 +295,11 @@ export async function convergeMerge(params: {
   const attempt = async () => {
     tipBeforeMerge = await git.resolveRef({ fs, dir, ref: branch });
     step("merge", { local: tipBeforeMerge, fetched: theirs });
-    return git.merge({
+    // Only work on both sides needs a merge, which reads the whole history.
+    const apart = await versionsApart(dir, cache, tipBeforeMerge, theirs);
+    if (!apart.theirs.length) return;
+    if (!apart.ours.length) return git.writeRef({ fs, dir, ref: await git.expandRef({ fs, dir, ref: branch }), value: theirs, force: true });
+    await git.merge({
       fs,
       dir,
       cache,

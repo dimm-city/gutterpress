@@ -69,7 +69,7 @@ section and the vocabulary review in #448 differ, this section wins.
 |---|---|---|
 | **Saved**, Saving…, Couldn't save | — | typing written to this computer |
 | **version**, **Save a version**, **Earlier versions** | snapshot, commit, restore point, history (alone), previous versions | **Earlier versions** is the tab that lists them. **Version history** is the setting that keeps them: **Keep version history**, **Turn on version history**, "No version history". |
-| **Restore this file**, **Restore all N files** | revert, checkout | going back to how a file was in a version, online or in the Main draft |
+| **Restore this file**, **Restore the whole book to this version…** | revert, checkout | going back to how a file, or the whole book, was in a version; a file also to how it is online or in the Main draft |
 | **online copy** | online backup (noun), remote, repository, online repository/address/location | the book kept online |
 | **Send** / **Sent** / **Sending…** / **Not online yet** | Send now, back up (verb), sync, push, upload | the online copy's one verb: one pass that gets what is online, then sends yours. "Sent" is shown only when a pass sent your work or there was nothing to send. |
 | **Get** / **Getting…** | Get latest, Bring them in, pull, fetch, merge | the one verb for bringing changes in, from the online copy or from the Main draft into another draft. It sends nothing; overlapping passages become two takes. The toasts "New changes are online for this book." and "The Main draft has N changes this draft doesn't have yet." (once per discovery, #524) offer it too. |
@@ -544,7 +544,9 @@ buttons.
   happen first ("You're offline", "Sign in to send", "No version history") is
   one line with its button at the top. Below 1000 px the list is a drawer.
   Opening Changes checks online, and takes away a toast about what it lists; the lists are the same whether sending is
-  automatic or not.
+  automatic or not. Each list shows as soon as it is read, and the online check runs behind them: nothing waits for a
+  slow server, and a list that can't be read says so under the others. No list opens a picture or holds up saving. A
+  list of more than 100 files starts with the first 100 and **Show all N files**.
 - **Changes** compares the open draft with the online copy, and another draft
   with the Main draft too. Groups, top to bottom, each left out when empty:
   **N passages to decide**; **New changes online** (Get); **Not online yet**
@@ -561,11 +563,13 @@ buttons.
   editing session (a pause of an hour starts a new one). What a version changed
   loads as its row scrolls into view, and **Show older versions** pages (#461).
   ↑/↓ and Home/End move the selection. A version saved with a note is titled by
-  it, any other by its files; a version only on this computer says "not online
-  yet". Selecting one compares its first file with the book now and lists its
-  files when there are several. **Restore this file** and **Restore all N files**
-  ask once and save the current work as a version first; a file the version
-  didn't have is removed, one it had is made again. **View as pages** renders the
+  it, any other by its files; the line under it says when, by whom, and "not online
+  yet" while it is only on this computer. Selecting one compares its first file with the book now and lists its
+  files when there are several. The restore icon on the version's row is **Restore
+  the whole book to this version…**, the one on a file's row restores that file, as
+  **Restore this file** does beside the comparison. Each asks once and saves the
+  current work as a version first; a file the version didn't have is removed, one it had is made again. The whole book is the open book's folder:
+  other books in the same repository stay as they are. **View as pages** renders the
   version read-only, only when asked.
 - **Drafts** lists them, the Main draft first, each with what it has that the
   Main draft lacks and, only when it matters, where it is kept ("Only on this

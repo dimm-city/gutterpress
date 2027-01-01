@@ -6,13 +6,13 @@ import { changingBookFiles, requireBookFiles } from '../../_lib/book-files';
 import { defineRoute, loadLib, requireProjectDir } from '../../_lib/route';
 import type { RequestHandler } from './$types';
 
-/** Put files back to how they are in a version, online, or in another draft. How they were is saved as a version first. */
-export const POST: RequestHandler = defineRoute<{ projectDir: string; files: string[]; from: RestoreSource }>({
+/** Put files, or the whole book (`files: null`), back to how they are in a version, online, or in another draft. How they were is saved as a version first. */
+export const POST: RequestHandler = defineRoute<{ projectDir: string; files: string[] | null; from: RestoreSource }>({
   validate: async (raw) => {
     const { projectDir, files, from } = raw as { projectDir?: string; files?: unknown; from?: unknown };
     return {
       projectDir: await requireProjectDir(projectDir, 'vcs/restore-files'),
-      files: requireBookFiles(files, 'vcs/restore-files'),
+      files: files === null ? null : requireBookFiles(files, 'vcs/restore-files'),
       from: requireSource(from),
     };
   },
@@ -20,7 +20,7 @@ export const POST: RequestHandler = defineRoute<{ projectDir: string; files: str
     const lib = await loadLib();
     const identity = await gitIdentityArgs();
     await changingBookFiles(body.projectDir, () => lib.restoreFiles({ ...body, ...identity }));
-    return { restored: body.files.length };
+    return { restored: true as const };
   },
   onError: (e) => friendlyVcsError(e, 'vcs/restore-files'),
 });

@@ -52,7 +52,7 @@
   type Pending =
     | { kind: "new" }
     | { kind: "rename"; draft: Revision }
-    | { kind: "delete"; draft: Revision; everywhere: boolean; lost: number | null }
+    | { kind: "delete"; draft: Revision; notInMain: number | undefined; everywhere: boolean; lost: number | null }
     | { kind: "copy"; name: string; files: string[] }
     | { kind: "keep-files" }
     | { kind: "restore-copy"; copy: RepairCopy }
@@ -109,7 +109,11 @@
     void run(async (dir) => (await beforeChange()) && api.vcs.switchBranch(dir, name), onOpened);
   export const create: DraftActions["create"] = () => ask({ kind: "new" });
   export const rename: DraftActions["rename"] = (draft) => ask({ kind: "rename", draft }, draftName(draft.name));
-  export const remove: DraftActions["remove"] = (draft) => ask({ kind: "delete", draft, everywhere: draft.where === "online-only", lost: null });
+  export const remove: DraftActions["remove"] = async (draft) => {
+    // What would be lost is said before it is asked; a draft that can't be compared asks without it.
+    const beside = await api.vcs.compareDraft(projectDir, draft.name).catch(() => null);
+    ask({ kind: "delete", draft, notInMain: beside?.notInMain.length, everywhere: draft.where === "online-only", lost: null });
+  };
   export const keepFiles: DraftActions["keepFiles"] = () => ask({ kind: "keep-files" });
   export const restoreCopy: DraftActions["restoreCopy"] = (copy) => ask({ kind: "restore-copy", copy });
   export const discardCopy: DraftActions["discardCopy"] = (copy) => ask({ kind: "discard-copy", copy });
@@ -256,9 +260,9 @@
             draft{p.everywhere ? "" : " or in the online copy"}. Deleting it loses {p.lost === 1 ? "that version" : "them"} for good.
           </p>
         {:else}
-          {#if p.draft.notInMain}
-            <p>{count(p.draft.notInMain, "file")} in this draft {p.draft.notInMain === 1 ? "is" : "are"} not in the Main draft and will be lost.</p>
-          {:else if p.draft.notInMain === 0}
+          {#if p.notInMain}
+            <p>{count(p.notInMain, "file")} in this draft {p.notInMain === 1 ? "is" : "are"} not in the Main draft and will be lost.</p>
+          {:else if p.notInMain === 0}
             <p>Everything in this draft is already in the Main draft.</p>
           {/if}
           {#if p.draft.where === "online"}

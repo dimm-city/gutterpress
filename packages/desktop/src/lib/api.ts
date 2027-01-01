@@ -752,8 +752,9 @@ export const api = {
     /** A page of the open draft's versions. */
     listSnapshotsPage: (projectDir: string, options?: { limit?: number; before?: string }) =>
       post<{ entries: VersionEntry[]; hasMore: boolean }>('/api/vcs/list-snapshots-page', { projectDir, ...options }),
-    /** This computer beside the online copy, by file: what would be sent and what would come in. */
-    onlineCompare: (projectDir: string, options?: { maxAgeMs?: number }) =>
+    /** This computer beside the online copy, by file: what would be sent and what would come in.
+     *  `local`: as this computer last heard, without asking the online copy. */
+    onlineCompare: (projectDir: string, options?: { maxAgeMs?: number; local?: boolean }) =>
       post<OnlineComparison>('/api/vcs/online-compare', { projectDir, ...options }),
     /** One file's text online beside its text on this computer now. */
     onlineCompareFile: (projectDir: string, path: string) =>
@@ -767,11 +768,11 @@ export const api = {
     /** Bring what draft `from` has into the open draft: everything, or only `files`. */
     combineDraft: (projectDir: string, from: string, files?: string[]) =>
       post<CombineDraftResult>('/api/vcs/combine-draft', { projectDir, from, files }),
-    /** Put files back to how they are in `from`; how they were is saved as a version first. */
-    restoreFiles: (projectDir: string, files: string[], from: RestoreSource) =>
-      post<{ restored: number }>('/api/vcs/restore-files', { projectDir, files, from }),
-    /** Settle one passage with two takes: `keep` replaces it in the file. */
-    decidePassage: (projectDir: string, passage: { path: string; yours: string; other: string; keep: string }) =>
+    /** Put files, or the whole book (null), back to how they are in `from`; how they were is saved as a version first. */
+    restoreFiles: (projectDir: string, files: string[] | null, from: RestoreSource) =>
+      post<{ restored: true }>('/api/vcs/restore-files', { projectDir, files, from }),
+    /** Settle one passage with two takes, `at` its place in the file's list: `keep` replaces it in the file. */
+    decidePassage: (projectDir: string, passage: { path: string; at: number; yours: string; other: string; keep: string }) =>
       post<{ decided: true }>('/api/vcs/decide-passage', { projectDir, ...passage }),
     /** The book's files that hold passages changed in two places, with both takes. */
     filesToDecide: (projectDir: string) =>
