@@ -88,10 +88,10 @@
     }
   }
 
-  async function restore(file: string | null, from: RestoreSource, to: string, gone: boolean): Promise<boolean> {
-    const ask = restoreAsk(file, to, gone);
+  async function restore(files: string[] | null, from: RestoreSource, to: string, gone: number): Promise<boolean> {
+    const ask = restoreAsk(files, to, gone);
     if (!(await confirm({ title: ask.title, body: ask.body, confirmLabel: "Restore" }))) return false;
-    if (!(await attempt(() => api.vcs.restoreFiles(projectDir, file === null ? null : [file], from)))) return false;
+    if (!(await attempt(() => api.vcs.restoreFiles(projectDir, files, from)))) return false;
     toast?.success(ask.done);
     onFilesChanged();
     return true;

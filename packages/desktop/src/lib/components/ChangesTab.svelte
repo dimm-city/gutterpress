@@ -39,7 +39,7 @@
     onGet: () => Promise<void>;
     onSend: () => Promise<void>;
     onGetFromMain: () => Promise<void>;
-    onRestore: (file: string, from: RestoreSource, to: string, gone: boolean) => Promise<boolean>;
+    onRestore: (files: string[], from: RestoreSource, to: string, gone: number) => Promise<boolean>;
     /** A passage was decided: the file changed on disk. */
     onFilesChanged: () => void;
     /** Open a file (repo-relative) in the editor. */
@@ -166,7 +166,7 @@
     });
 
   async function restore(row: ChangeRow): Promise<void> {
-    if (!(await onRestore(row.path, row.restore!.from, row.restore!.to, row.kind === "added"))) return;
+    if (!(await onRestore([row.path], row.restore!.from, row.restore!.to, Number(row.kind === "added")))) return;
     wanted = null;
     await refresh(true);
     await keepFocus();

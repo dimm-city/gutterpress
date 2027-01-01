@@ -180,10 +180,15 @@ describe("drafts", () => {
 });
 
 test("what a restore asks first", () => {
-  expect(restoreAsk("ch/01-arrival.md", "how it is online")).toEqual({
+  expect(restoreAsk(["ch/01-arrival.md"], "how it is online")).toEqual({
     title: "Restore 01-arrival.md?",
     body: "It goes back to how it is online. How it is now is kept in Earlier versions.",
     done: "01-arrival.md restored",
+  });
+  expect(restoreAsk(["a", "b", "c", "d", "e"], "this version")).toEqual({
+    title: "Restore only these 5 files?",
+    body: "They go back to this version. How they are now is kept in Earlier versions. The rest of the book stays as it is.",
+    done: "5 files restored",
   });
   expect(restoreAsk(null, "this version")).toEqual({
     title: "Restore the whole book to this version?",
@@ -191,5 +196,7 @@ test("what a restore asks first", () => {
     done: "Whole book restored",
   });
   // A file that isn't there goes from here too, and that is said before it does.
-  expect(restoreAsk("new.md", "how it is online", true).body).toBe("It goes back to how it is online, which removes it. How it is now is kept in Earlier versions.");
+  expect(restoreAsk(["new.md"], "how it is online", 1).body).toBe("It goes back to how it is online, which removes it. How it is now is kept in Earlier versions.");
+  expect(restoreAsk(["a", "b", "c"], "this version", 1).body).toBe("They go back to this version, which removes 1 of them. How they are now is kept in Earlier versions. The rest of the book stays as it is.");
+  expect(restoreAsk(["a", "b"], "this version", 2).body).toBe("They go back to this version, which removes them. How they are now is kept in Earlier versions. The rest of the book stays as it is.");
 });

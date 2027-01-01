@@ -31,8 +31,9 @@ This project follows [Semantic Versioning](https://semver.org/).
     side; keep yours, the online one or both right there. In another draft it also lists what is new
     in the Main draft, with **Get**, and what your draft has that the Main draft doesn't.
   - **Earlier versions** compares a version with your book now. **Restore this file** puts one file
-    back, and **Restore the whole book to this version…** everything. How your files were is kept as a
-    version first. The search box, its filters, and comparing a version with the one before it are gone.
+    back, **Restore only these 3 files** the files that version changed, and **Restore the whole book to
+    this version…** everything. How your files were is kept as a version first. The search box, its
+    filters, and comparing a version with the one before it are gone.
   - **Drafts** says what each draft has that the Main draft doesn't. **Copy to the Main draft** brings
     it over: choose the files, and a passage changed in both becomes one to decide.
   - **Get** is the one word for bringing changes in, and **Send** for putting yours online. They were
@@ -91,7 +92,7 @@ This project follows [Semantic Versioning](https://semver.org/).
   - Of two passages with the same two takes, the one you choose for is the one that is settled, and
     takes keep their labels after you open another draft and come back.
   - **Restore this file** says so when it will remove the file.
-  - **Restore the whole book** and **Get** need less memory for a book with many pictures, and a list of more
+  - **Restore only these files** and **Get** need less memory for a book with many pictures, and a list of more
     than 100 files starts with the first 100.
 - **New draft no longer locks up while changes are being sent.** Sending or getting changes held
   the book for the whole upload or download, so New draft, opening a draft and saving a version
