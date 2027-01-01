@@ -192,7 +192,7 @@ export async function describeVersions(projectDir: string, entries: SnapshotEntr
  * dated (a clock behind) for {@link commitsAhead} to stay exact: the walk goes
  * this much further back on that side than the oldest version it lists.
  */
-const CLOCK_SKEW_SECONDS = 10 * 60;
+export const CLOCK_SKEW_SECONDS = 10 * 60;
 
 /**
  * The commits reachable from `fromOid` that `baseOid`'s history does not

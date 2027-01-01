@@ -506,7 +506,7 @@ const scenes = {
     check((await page.locator(".dlg-shell").innerText()).includes("Everything in this draft is already in the Main draft."), "delete says what would be lost");
     await ui.shot("delete");
     await page.locator(".dlg-shell .danger").last().click();
-    if (await page.getByRole("button", { name: "Delete anyway" }).isVisible().catch(() => false)) await ui.confirm("Delete anyway");
+    // All of it was copied, so nothing is lost and there is no second question.
     await ui.toast("Draft deleted").waitFor();
     await until("the draft is gone", async () => !(await screen.getByRole("list", { name: "Drafts" }).innerText()).includes("Pocket edition"));
   },
@@ -684,7 +684,7 @@ for (const name of wanted.length ? wanted : Object.keys(scenes)) {
     for (const { app } of running) {
       const page = app?.windows().find((w) => w.url().startsWith("app://"));
       if (shots && page) await page.screenshot({ path: join(shots, `${name}-failed.png`) }).catch(() => {});
-      if (page) console.error(await page.evaluate(() => document.querySelector(".changes-screen, .dlg-shell")?.innerText ?? document.body.innerText.slice(0, 1500)).catch(() => ""));
+      if (page) console.error(await page.evaluate(() => [...document.querySelectorAll(".changes-screen, .dlg-shell")].map((e) => e.innerText).join("\n---\n") || document.body.innerText.slice(0, 1500)).catch(() => ""));
     }
   }
   for (const { app, server } of running) {

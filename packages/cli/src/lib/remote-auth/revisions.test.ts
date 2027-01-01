@@ -449,6 +449,32 @@ describe("deleteRevision", () => {
     }
   });
 
+  test.each([
+    ["in the same second", 0],
+    ["by a computer whose clock is a minute behind", -60],
+  ])("a revision another one took in %s deletes without the second ask", async (_when, late) => {
+    const h = await setupClone();
+    try {
+      await createRevision({ projectDir: h.projectDir, name: "Experiment" });
+      await saveVersion(h, "chapter-03.md", "First experiment");
+      await saveVersion(h, "chapter-04.md", "Second experiment");
+      const at = (ref: string) => git.resolveRef({ fs, dir: h.projectDir, ref });
+      const tip = await at("Experiment");
+      const { commit } = await git.readCommit({ fs, dir: h.projectDir, oid: tip });
+      // main takes it in: a version built on both.
+      const who = { name: "Grace", email: "grace@example.com", timestamp: commit.committer.timestamp + late, timezoneOffset: 0 };
+      await git.commit({
+        fs, dir: h.projectDir, ref: "refs/heads/main", tree: commit.tree, parent: [await at("main"), tip],
+        author: who, committer: who, message: "Took the experiment in",
+      });
+      await switchBranch({ projectDir: h.projectDir, branch: "main" });
+
+      expect(await deleteRevision({ projectDir: h.projectDir, name: "Experiment" })).toEqual({ deleted: true });
+    } finally {
+      await h.cleanup();
+    }
+  });
+
   test("local-only deletion counts only versions the online copy lacks; everywhere counts all", async () => {
     const h = await setupClone();
     try {

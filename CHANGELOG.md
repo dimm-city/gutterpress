@@ -86,6 +86,9 @@ This project follows [Semantic Versioning](https://semver.org/).
   marked as online when a newer one had come in from someone else.
 - **No false call to choose.** When you and someone else changed different parts of one file, it was
   reported as holding two takes of a passage though nothing was left to decide.
+- **No false warning when deleting a draft.** Deleting a draft whose versions were all in another one
+  could say they would be lost for good, when both were saved in the same second or on a computer
+  whose clock was behind.
 - **A failed check of the online copy is no longer answered from an earlier good one.**
 
 ### Security
