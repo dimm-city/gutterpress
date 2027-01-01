@@ -19,11 +19,12 @@
  */
 import path from "node:path";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
-import git, { type ReadCommitResult, type WalkerEntry } from "isomorphic-git";
-import { gitFs as fs } from "./git-fs.ts";
+import git, { type WalkerEntry } from "isomorphic-git";
+import { gitFs as fs, looking } from "./git-fs.ts";
 import { detectProjectSource, syncRemoteFor } from "./project-source.ts";
 import { EXTENSIONS_DIR, LEGACY_PLUGINS_DIR, VENDORED_NPM_DIR } from "./plugin-vendor.ts";
-import { gitScopeFor, nextInHistory, startHistoryWalk, type SnapshotEntry } from "./source-provider.ts";
+import { gitScopeFor, type SnapshotEntry } from "./source-provider.ts";
+import { differencesBetween, versionsApart, type Differences } from "./three-way.ts";
 import { currentBranchOrThrow, repoDirFor } from "./remote-auth/transport.ts";
 import { defaultGitHttp } from "./remote-auth/git-http.ts";
 import { lastOnlineCheck, refreshRemoteCopies, type OnlineCheckResult } from "./remote-auth/sync.ts";
@@ -140,129 +141,16 @@ async function trackingTip(dir: string): Promise<string | null> {
 }
 
 /**
- * A history page with whether each version is backed up: whether it is the online tip or one of its earlier
- * versions. The versions share ONE breadth-first walk back from the tip, step for step the walk
- * `git.isDescendent` makes (a shallow commit's parents are not followed; a
- * missing object ends the walk, and a version not reached by then is not
- * backed up): asking `isDescendent` once per version walked the whole history
- * again for every version on this computer only.
+ * A history page of the open draft with whether each version is backed up: whether the online
+ * tip is it, or builds on it.
  */
 export async function describeVersions(projectDir: string, entries: SnapshotEntry[]): Promise<VersionEntry[]> {
   const dir = await repoDirFor(projectDir);
   const tip = await trackingTip(dir);
   if (!tip) return entries.map((entry) => ({ ...entry, backedUp: null }));
-  const cache = {};
-  const shallow = await readFile(path.join(dir, ".git", "shallow"), "utf8").catch(() => "");
-  /** The tip and every parent of a commit walked so far. */
-  const reached = new Set([tip]);
-  const queued = new Set<string>();
-  const queue = [tip];
-  const out: VersionEntry[] = [];
-  for (const entry of entries) {
-    try {
-      while (!reached.has(entry.id) && queue.length > 0) {
-        const oid = queue.shift()!;
-        const { commit } = await git.readCommit({ fs, dir, cache, oid });
-        for (const parent of commit.parent) reached.add(parent);
-        if (shallow.includes(oid)) continue;
-        for (const parent of commit.parent) {
-          if (queued.has(parent)) continue;
-          queued.add(parent);
-          queue.push(parent);
-        }
-      }
-    } catch {
-      queue.length = 0;
-    }
-    out.push({ ...entry, backedUp: reached.has(entry.id) });
-  }
-  return out;
-}
-
-/**
- * How much earlier than a version it builds on a version `baseOid` has may be
- * dated (a clock behind) for {@link commitsAhead} to stay exact: the walk goes
- * this much further back on that side than the oldest version it lists.
- */
-export const CLOCK_SKEW_SECONDS = 10 * 60;
-
-/**
- * The commits reachable from `fromOid` that `baseOid`'s history does not
- * have (`git rev-list fromOid ^baseOid`), each once, newest first in the
- * order Earlier versions lists them, up to `limit`. None when the two
- * share no history: that is another book's online copy, which Sync refuses.
- *
- * One walk back from both tips, newest commit time first (#477). What
- * `baseOid` reaches is marked, and a marked commit marks its parents, even
- * ones already walked: a commit both tips reach is never listed, by whatever
- * path `fromOid` reaches it (a criss-cross merge has two merge bases). The
- * walk goes on while an unmarked commit is queued, so a version dated before
- * the commits it builds on (a collaborator's clock behind) is still found;
- * then until every marked commit queued is {@link CLOCK_SKEW_SECONDS} older
- * than the oldest version listed.
- */
-export async function commitsAhead(
-  dir: string,
-  fromOid: string,
-  baseOid: string,
-  cache: Record<string, unknown> = {},
-  limit = 100,
-): Promise<SnapshotEntry[]> {
-  if (fromOid === baseOid) return [];
-  const walk = await startHistoryWalk(dir, cache, [baseOid, fromOid]);
-  /** Reached from `baseOid`: marked. */
-  const local = new Set([baseOid]);
-  /** Reached from `fromOid` through unmarked commits. */
-  const online = new Set([fromOid]);
-  /** Each walked commit's parents, to mark through it later. */
-  const parentsOf = new Map<string, string[]>();
-  /** Walked while unmarked, in walk order; marked later if `baseOid` reaches them after all. */
-  const listed: ReadCommitResult[] = [];
-  let shared = false;
-  const mark = (oid: string): void => {
-    const stack = [oid];
-    for (let next = stack.pop(); next !== undefined; next = stack.pop()) {
-      if (local.has(next)) continue;
-      local.add(next);
-      if (online.has(next)) shared = true;
-      stack.push(...(parentsOf.get(next) ?? []));
-    }
-  };
-  const firstAhead = (): ReadCommitResult[] => {
-    const out: ReadCommitResult[] = [];
-    for (const c of listed) {
-      if (out.length === limit) break;
-      if (!local.has(c.oid)) out.push(c);
-    }
-    return out;
-  };
-  const time = (c: ReadCommitResult): number => c.commit.committer.timestamp;
-  for (;;) {
-    const searching = walk.tips.some((c) => !local.has(c.oid));
-    if (!searching || (shared && listed.length >= limit)) {
-      const shown = firstAhead();
-      if (!searching || shown.length === limit) {
-        const oldest = Math.min(...shown.map(time));
-        const newestMarked = walk.tips.findLast((c) => local.has(c.oid));
-        if (!newestMarked || time(newestMarked) < oldest - CLOCK_SKEW_SECONDS) break;
-      }
-    }
-    // One at a time: how far back the walk goes depends on what it finds.
-    const c = await nextInHistory(dir, walk, cache, 1);
-    if (!c) break;
-    const parents = walk.shallow.has(c.oid) ? [] : c.commit.parent;
-    parentsOf.set(c.oid, parents);
-    if (local.has(c.oid)) {
-      for (const p of parents) mark(p);
-      continue;
-    }
-    listed.push(c);
-    for (const p of parents) {
-      online.add(p);
-      if (local.has(p)) shared = true;
-    }
-  }
-  return shared ? firstAhead().map(toEntry) : [];
+  const head = await git.resolveRef({ fs, dir, ref: "HEAD" });
+  const onlyHere = await versionsApart(dir, {}, head, tip).then((apart) => new Set(apart.ours.map((v) => v.oid)), () => null);
+  return entries.map((entry) => ({ ...entry, backedUp: !!onlyHere && !onlyHere.has(entry.id) }));
 }
 
 /** A file changed on one side of a comparison; online, who changed it there last, and when. */
@@ -317,22 +205,20 @@ export async function compareWithOnline(options: {
     const tip = await trackingTip(dir);
     const local = await resolveOrNull(dir, await currentBranchOrThrow(dir));
     if (!local) return empty;
-    const base = tip ? ((await git.findMergeBase({ fs, dir, cache, oids: [local, tip] })) as string[])[0] : undefined;
-    if (!tip || !base) return { ...empty, here: null };
-    const book = await bookScope(options.projectDir);
-    const here = await changedFiles(dir, cache, base, null, book);
-    const online = base === tip ? [] : await changedFiles(dir, cache, base, tip, book);
+    const beside = tip ? await bookBeside(options.projectDir, dir, cache, local, tip, true) : null;
+    if (!beside) return { ...empty, here: null };
+    const online = beside.files.filter((f) => f.theirs !== f.base);
     // Who changed each online file last: the newest version not here that changed it.
     const changedBy = new Map<string, SnapshotEntry>();
-    for (const entry of await commitsAhead(dir, tip, local, cache)) {
+    for (const entry of online.length ? beside.theirs.slice(0, 100).map(toEntry) : []) {
       for (const f of await changesOf(dir, cache, entry.id)) if (!changedBy.has(f.path)) changedBy.set(f.path, entry);
     }
     return {
       ...empty,
-      here,
+      here: beside.files.filter((f) => f.ours !== f.base).map((f) => ({ path: f.path, kind: changeKind(f.base, f.ours) })),
       online: online.map((f) => {
         const by = changedBy.get(f.path);
-        return by ? { ...f, ...(by.author ? { author: by.author } : {}), at: by.timestamp } : f;
+        return { path: f.path, kind: changeKind(f.base, f.theirs), ...(by && { ...(by.author ? { author: by.author } : {}), at: by.timestamp }) };
       }),
     };
   } catch {
@@ -355,37 +241,43 @@ export async function inBook(projectDir: string): Promise<(f: { path: string }) 
 }
 
 /**
- * The book's files that differ between commit `from` and `to` (a commit, or
- * null for the files on disk now, ignored files left out), sorted by path.
+ * The open book's files that `here` and `there` hold differently ({@link differencesBetween}).
+ * `onDisk`: `here` is the open draft, and counts as its files are on disk now. Null when the
+ * two share no version.
  */
-async function changedFiles(
-  dir: string,
-  cache: Record<string, unknown>,
-  from: string,
-  to: string | null,
-  book: { prefix: string; skip: string[] },
-): Promise<ComparedFile[]> {
-  const found: ComparedFile[] = [];
+export async function bookBeside(projectDir: string, dir: string, cache: Record<string, unknown>, here: string, there: string, onDisk: boolean): Promise<Differences | null> {
+  const found = await differencesBetween(dir, cache, here, there);
+  if (!found) return null;
+  const files = new Map(found.files.filter(await inBook(projectDir)).map((f) => [f.path, f]));
+  for (const { path: file, was, now } of onDisk ? await editedFiles(dir, here, await bookScope(projectDir)) : []) {
+    // A file both hold the same: that is the last state they shared.
+    const known = files.get(file) ?? { path: file, base: was, ours: was, theirs: was };
+    if (now === known.theirs) files.delete(file);
+    else files.set(file, { ...known, ours: now });
+  }
+  return { ...found, files: [...files.values()].sort((a, b) => a.path.localeCompare(b.path)) };
+}
+
+/** The book's files that are not on disk as version `head` has them (their ids; null: no such file), ignored files left out. */
+async function editedFiles(dir: string, head: string, book: { prefix: string; skip: string[] }): Promise<Array<{ path: string; was: string | null; now: string | null }>> {
+  const found: Array<{ path: string; was: string | null; now: string | null }> = [];
   await git.walk({
-    fs,
-    dir,
-    cache,
-    trees: [git.TREE({ ref: from }), to ? git.TREE({ ref: to }) : git.WORKDIR()],
-    map: async (filepath: string, [before, now]: Array<WalkerEntry | null>) => {
+    ...looking(dir),
+    trees: [git.TREE({ ref: head }), git.WORKDIR({ refresh: false })],
+    map: async (filepath: string, [before, disk]: Array<WalkerEntry | null>) => {
       if (filepath === ".") return true;
       const inBook = filepath.startsWith(book.prefix) || book.prefix.startsWith(`${filepath}/`);
       if (!inBook || book.skip.some((p) => `${filepath}/`.startsWith(p)) || filepath === ".git") return null;
-      if (!to && !before && (await git.isIgnored({ fs, dir, filepath }))) return null;
-      const types = await Promise.all([before, now].map((e) => (e ? e.type() : Promise.resolve(undefined))));
+      if (!before && (await git.isIgnored({ ...looking(dir), filepath }))) return null;
+      const types = await Promise.all([before, disk].map((e) => (e ? e.type() : Promise.resolve(undefined))));
       if (types.some((t) => t === "tree")) return true;
       if (types.some((t) => t !== undefined && t !== "blob")) return null;
-      const [beforeOid, nowOid] = await Promise.all([before?.oid(), now?.oid()]);
-      if (beforeOid === nowOid) return null;
-      found.push({ path: filepath, kind: changeKind(beforeOid, nowOid) });
+      const [was, now] = await Promise.all([before?.oid(), disk?.oid()]);
+      if (was !== now) found.push({ path: filepath, was: was ?? null, now: now ?? null });
       return null;
     },
   });
-  return found.sort((a, b) => a.path.localeCompare(b.path));
+  return found;
 }
 
 /**

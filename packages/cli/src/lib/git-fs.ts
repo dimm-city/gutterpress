@@ -30,6 +30,11 @@
  * packs here (packed-object.ts), which reads that object only. isomorphic-git
  * would read the entire pack.
  *
+ * NO FILE READ FOR ITS TIMES. git's index records file times exactly and Node
+ * rounds them; isomorphic-git wants them equal, so it took every file of a book
+ * git had written for a changed one, and read it. The index is handed to it with
+ * the times as Node reports them (`asNodeReports`).
+ *
  * NOT A DURABILITY BARRIER. There is deliberately no `fsync`: this closes the
  * PROCESS-DEATH window, where the page cache survives and `rename` is atomic
  * to every reader. Surviving sudden power loss would mean fsync-ing the temp
@@ -39,7 +44,9 @@
  * Everything not named below passes through to `node:fs` unchanged, so
  * `import { gitFs as fs }` is a drop-in for `import * as fs from "node:fs"`.
  */
+import { createHash } from "node:crypto";
 import * as nodeFs from "node:fs";
+import path from "node:path";
 import { packedObject } from "./packed-object.ts";
 
 /**
@@ -93,21 +100,54 @@ function isTornLooseObject(file: unknown, data: { length: number }): file is str
   return typeof file === "string" && data.length === 0 && LOOSE_OBJECT.test(file);
 }
 
+const INDEX = /(?:^|[\\/])\.git[\\/]index$/;
+/**
+ * git's index (versions 2 and 3, the ones isomorphic-git reads) with every time rounded as Node
+ * does; as it is when it is damaged. `bySizeAndTime`: see {@link looking}.
+ */
+function asNodeReports(index: Buffer, bySizeAndTime: boolean): Buffer {
+  const body = index.subarray(0, -20);
+  const checksum = () => createHash("sha1").update(body).digest();
+  if (index.length < 32 || index.readUInt32BE(4) > 3 || !checksum().equals(index.subarray(-20))) return index;
+  let at = 12;
+  for (let left = index.readUInt32BE(8); left > 0; left--) {
+    const [changed, modified] = [at, at + 8];
+    if (bySizeAndTime) {
+      index.copy(index, changed, modified, modified + 8);
+      index.fill(0, at + 20, at + 24); // where it is on the disk
+      index.fill(0, at + 28, at + 36); // whose it is
+    }
+    for (const time of [changed, modified]) {
+      const ms = index.readUInt32BE(time) * 1000;
+      index.writeUInt32BE(Math.floor((ms + index.readUInt32BE(time + 4) / 1e6 - ms) * 1e6), time + 4);
+    }
+    const name = at + (index.readUInt16BE(at + 60) & 0x4000 ? 64 : 62);
+    at += (index.indexOf(0, name) - at + 8) & ~7;
+  }
+  checksum().copy(index, index.length - 20);
+  return index;
+}
+
 /**
  * Promise-style `readFile` — a loose object that is missing, or torn, is
  * answered from the packs, and reported missing when it isn't there. This is
  * the reader isomorphic-git actually binds: `gitFs.promises` is an enumerable
  * own property, and isomorphic-git prefers an enumerable `promises`.
  */
-async function readFilePromise(file: never, options?: never): Promise<string | Buffer> {
+async function readFilePromise(bySizeAndTime: boolean, file: never, options?: never): Promise<string | Buffer> {
+  // An object never changes, so one known to be in a pack isn't looked for anywhere else.
+  if (typeof file === "string") file = path.normalize(file) as never;
+  const known = LOOSE_OBJECT.test(file) && packedObject(file, false);
+  if (known) return known;
   try {
     const data = (await nodeFs.promises.readFile(file, options)) as string | Buffer;
+    if (INDEX.test(file) && Buffer.isBuffer(data)) return asNodeReports(data, bySizeAndTime);
     if (!isTornLooseObject(file, data)) return data;
     await nodeFs.promises.unlink(file).catch(() => {});
   } catch (e) {
     if ((e as NodeJS.ErrnoException).code !== "ENOENT" || !LOOSE_OBJECT.test(file)) throw e;
   }
-  const packed = packedObject(file);
+  const packed = packedObject(file, true);
   if (packed) return packed;
   throw notFound(file);
 }
@@ -168,12 +208,6 @@ async function writeFilePromise(
   }
 }
 
-const promises: typeof nodeFs.promises = {
-  ...nodeFs.promises,
-  readFile: readFilePromise as typeof nodeFs.promises.readFile,
-  writeFile: writeFilePromise as typeof nodeFs.promises.writeFile,
-};
-
 /**
  * `node:fs` with the two writers above swapped in — the object callers import
  * as `fs` and hand to isomorphic-git. Everything else passes through
@@ -185,8 +219,33 @@ const promises: typeof nodeFs.promises = {
  * emitted, so the built lib throws `ReferenceError: node_fs is not defined`
  * on import. A plain spread has no such hazard.
  */
-export const gitFs: typeof nodeFs = {
+const fsFor = (bySizeAndTime: boolean): typeof nodeFs => ({
   ...nodeFs,
   writeFile: writeFile as typeof nodeFs.writeFile,
-  promises,
-};
+  promises: {
+    ...nodeFs.promises,
+    readFile: readFilePromise.bind(null, bySizeAndTime) as typeof nodeFs.promises.readFile,
+    writeFile: writeFilePromise as typeof nodeFs.promises.writeFile,
+    ...(bySizeAndTime && {
+      lstat: (async (file: nodeFs.PathLike) => {
+        const stats = await nodeFs.promises.lstat(file);
+        return Object.assign(stats, { ctimeMs: stats.mtimeMs, ino: 0, uid: 0, gid: 0 });
+      }) as typeof nodeFs.promises.lstat,
+    }),
+  },
+});
+
+/** On Windows git's change time is when a file was made and Node's is when it last changed, so there it goes by size and time too. */
+export const gitFs = fsFor(process.platform === "win32");
+
+const lookFs = fsFor(true);
+/**
+ * What isomorphic-git is given to list what the author changed, never to save it. A file counts
+ * as the one git recorded when its size and the time it was written are the same, so a book that
+ * was copied, moved or restored from a backup is listed without reading every file in it.
+ *
+ * The `.` lets a look past a save: isomorphic-git takes turns at an index by its path, and the
+ * scan before a save keeps its turn for as long as it reads files. A look needs none: git's
+ * files are replaced, never rewritten (`needsAtomicWrite`).
+ */
+export const looking = (dir: string) => ({ fs: lookFs, dir, gitdir: `${dir}/.git/.`, cache: {} });

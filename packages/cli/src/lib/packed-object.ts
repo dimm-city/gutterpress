@@ -17,13 +17,14 @@ type Packs = { places: Map<string, { pack: string; offset: number }>; recent: Ma
 const TYPES: Record<number, string> = { 1: "commit", 2: "tree", 3: "blob", 4: "tag" };
 const RECENT_BYTES = 32 * 1024 * 1024;
 
-/** The packs of the repository read last; read again when one comes or goes. */
-let last: { key: string; packs: Packs } | undefined;
+/** The packs of the repository read last. */
+let last: { folder: string; names: string; packs: Packs } | undefined;
 
+/** The packs in `folder` now: read again when one came or went. */
 function packsIn(folder: string): Packs {
-  const names = readdirSync(folder).filter((n) => n.endsWith(".idx"));
-  const key = [folder, ...names].join("\n");
-  if (last?.key !== key) last = { key, packs: readIndexes(names.map((n) => path.join(folder, n))) };
+  const files = readdirSync(folder).filter((n) => n.endsWith(".idx"));
+  const names = files.join();
+  if (last?.folder !== folder || last.names !== names) last = { folder, names, packs: readIndexes(files.map((n) => path.join(folder, n))) };
   return last.packs;
 }
 
@@ -60,6 +61,8 @@ function reader(bytes: Buffer) {
 
 function find(packs: Packs, id: string): GitObject {
   const { pack, offset } = packs.places.get(id)!;
+  const known = packs.recent.get(`${pack}:${offset}`);
+  if (known) return known;
   const file = openSync(pack, "r");
   try {
     return readAt(packs, pack, file, offset);
@@ -119,12 +122,18 @@ function applyDifferences(base: Buffer, differences: Buffer): Buffer {
   return result;
 }
 
-/** What the file of an object (`…/objects/<2 hex>/<38 hex>`) would hold, when it is in a pack instead; null when it isn't. */
-export function packedObject(file: string): Buffer | null {
-  const folder = path.dirname(file);
+/**
+ * What the file of an object (`…/objects/<2 hex>/<38 hex>`) would hold, when it is in a pack
+ * instead; null when it isn't. `look`: list the packs again, for one that came or went.
+ */
+export function packedObject(file: string, look: boolean): Buffer | null {
+  const objects = path.dirname(path.dirname(file));
+  const folder = path.join(objects, "pack");
+  const id = path.relative(objects, file).replace(/[\\/]/, "");
   try {
-    const packs = packsIn(path.join(path.dirname(folder), "pack"));
-    const { type, data } = find(packs, path.basename(folder) + path.basename(file));
+    const packs = look ? packsIn(folder) : last?.folder === folder ? last.packs : undefined;
+    if (!packs?.places.has(id)) return null;
+    const { type, data } = find(packs, id);
     return deflateSync(Buffer.concat([Buffer.from(`${type} ${data.length}\0`), data]), { level: 0 });
   } catch {
     return null;

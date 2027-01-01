@@ -21,15 +21,13 @@ import { isUtf8 } from "node:buffer";
 import path from "node:path";
 import { open as openFile, readFile } from "node:fs/promises";
 import git from "isomorphic-git";
-import { gitFs as fs } from "./git-fs.ts";
+import { gitFs as fs, looking } from "./git-fs.ts";
 import {
   AUTO_SNAPSHOT_MESSAGE,
   beginSwitchJournal,
   DEFAULT_BRANCH,
   endSwitchJournal,
   gitDirFor,
-  isContained,
-  listWorkdirChanges,
   readRevisionRefs,
   repairInterruptedSwitchUnlocked,
   resolveGitAuthor,
@@ -39,9 +37,9 @@ import {
   writeAtomically,
 } from "./source-provider.ts";
 import { ALL_IMAGE_EXTS, FONT_EXTS } from "../checks/asset/extensions.ts";
-import { differencesBetween, fileIds, type FileDifference } from "./three-way.ts";
+import { differencesBetween, fileIds, versionsApart } from "./three-way.ts";
 import { TWO_VERSIONS_CLOSE, TWO_VERSIONS_OPEN, TWO_VERSIONS_SEPARATOR } from "./two-versions-markers.ts";
-import { assertRepoRelative, blobOrNull, bookScope, changeKind, inBook, looksBinary, type ComparedFile } from "./version-changes.ts";
+import { assertRepoRelative, blobOrNull, bookBeside, bookScope, changeKind, inBook, looksBinary, type ComparedFile } from "./version-changes.ts";
 import { leavesTwoTakes, MARKER_UNSAFE_EXT, mergeWithMarkers } from "./remote-auth/converge-merge.ts";
 import { siblingPath } from "./remote-auth/sync-messages.ts";
 import type { GitCache, KeptBothFile } from "./remote-auth/sync-types.ts";
@@ -75,27 +73,11 @@ async function draftTips(dir: string, name: string, cache: GitCache): Promise<st
   const here = local.get(name);
   const there = online.get(name);
   if (!here) return there ? [there] : [];
-  if (!there || name === current || (await isContained(dir, there, here, cache))) return [here];
-  if (await isContained(dir, here, there, cache)) return [there];
+  if (!there || name === current) return [here];
+  const apart = await versionsApart(dir, cache, here, there);
+  if (!apart.theirs.length) return [here];
+  if (!apart.ours.length) return [there];
   return name === DEFAULT_BRANCH ? [here, there] : [here];
-}
-
-/** `files` (from {@link differencesBetween}) with the open draft's edits that are in no version yet, as the files on disk are now. */
-async function withUnsaved(dir: string, cache: GitCache, head: string, files: FileDifference[]): Promise<FileDifference[]> {
-  const { adds, removes } = await listWorkdirChanges(dir);
-  if (!adds.length && !removes.length) return files;
-  const { tree } = (await git.readCommit({ fs, dir, cache, oid: head })).commit;
-  const ids = fileIds(dir, cache);
-  const all = new Map(files.map((f) => [f.path, f]));
-  for (const file of [...adds, ...removes]) {
-    // A file both drafts hold the same: that is the last state they shared.
-    const id = await ids.at(tree, file);
-    const was = all.get(file) ?? { path: file, base: id, ours: id, theirs: id };
-    const ours = await stateOnDisk(dir, file);
-    if (ours === was.theirs) all.delete(file);
-    else all.set(file, { ...was, ours });
-  }
-  return [...all.values()].sort((a, b) => a.path.localeCompare(b.path));
 }
 
 /**
@@ -112,14 +94,12 @@ export async function compareWithMainDraft(projectDir: string, draft?: string): 
   const cache: GitCache = {};
   const [[tip], main] = await Promise.all([draftTips(dir, name, cache), draftTips(dir, DEFAULT_BRANCH, cache)]);
   if (!tip || !main.length) return null;
-  const mine = await inBook(projectDir);
   const notInMain: ComparedFile[] = [];
   const newInMain = new Map<string, ComparedFile>();
   for (const [i, theirs] of main.entries()) {
-    const found = await differencesBetween(dir, cache, tip, theirs);
-    if (!found) return null;
-    const files = name === current ? await withUnsaved(dir, cache, tip, found.files) : found.files;
-    for (const f of files.filter(mine)) {
+    const beside = await bookBeside(projectDir, dir, cache, tip, theirs, name === current);
+    if (!beside) return null;
+    for (const f of beside.files) {
       if (i === 0 && f.ours !== f.base) notInMain.push({ path: f.path, kind: changeKind(f.theirs, f.ours) });
       if (f.theirs !== f.base && !newInMain.has(f.path)) newInMain.set(f.path, { path: f.path, kind: changeKind(f.ours, f.theirs) });
     }
@@ -139,7 +119,7 @@ export async function compareWithMainDraftFile(
   let main = here ? await blobOrNull(dir, here, filepath) : null;
   if (here && online) {
     // New work both here and online: whichever of the two changed this file.
-    const parted = ((await git.findMergeBase({ fs, dir, cache, oids: [here, online] })) as string[])[0];
+    const parted = (await versionsApart(dir, cache, here, online)).shared;
     const was = parted ? await blobOrNull(dir, parted, filepath) : null;
     if (sameBytes(main, was)) main = await blobOrNull(dir, online, filepath);
   }
@@ -227,7 +207,7 @@ export async function combineDraft(options: CombineDraftOptions): Promise<Combin
         // `force`: a file the book ignores is still part of the draft it came from.
         else await git.add({ fs, dir, cache, filepath, force: true });
       }
-      if (everything && differences.base === head) {
+      if (everything && differences.shared === head) {
         // Nothing of its own here: the open draft moves on to the other's newest version.
         await git.writeRef({ fs, dir, ref: `refs/heads/${open}`, value: tip, force: true });
       } else {
@@ -414,7 +394,7 @@ export async function filesToDecide(projectDir: string): Promise<FileToDecide[]>
   const sources = readSources(dir);
   const open = (await git.currentBranch({ fs, dir }).catch(() => undefined)) || "";
   const found: FileToDecide[] = [];
-  for (const file of (await git.listFiles({ fs, dir })).filter((file) => mine({ path: file })).sort()) {
+  for (const file of (await git.listFiles(looking(dir))).filter((file) => mine({ path: file })).sort()) {
     const passages = await passagesIn(dir, file);
     const from = sources[takesOf(open, file)];
     if (passages.length) found.push({ path: file, passages, ...(from && { from }) });

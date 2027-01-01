@@ -2118,11 +2118,30 @@ describe("sync diagnostics", () => {
     } finally { await h.cleanup(); }
   });
 
+  test("sending, and getting when nothing is new here, never merge: that reads the whole history", async () => {
+    const h = await setupClone();
+    const merge = spyOn(git, "merge");
+    try {
+      await writeFile(path.join(h.projectDir, "local.md"), "draft");
+      expect((await syncProject({ projectDir: h.projectDir })).status).toBe("synced");
+      await serverCommit(h.serverDir, { "chapter-01.md": "remote edit" }, "remote edit");
+      expect(await syncProject({ projectDir: h.projectDir })).toMatchObject({ status: "up-to-date", filesChanged: true });
+      expect(await readFile(path.join(h.projectDir, "chapter-01.md"), "utf8")).toBe("remote edit");
+      expect(merge).not.toHaveBeenCalled();
+      // Work on both sides is combined.
+      await serverCommit(h.serverDir, { "chapter-01.md": "remote edit two" }, "remote edit two");
+      await writeFile(path.join(h.projectDir, "local.md"), "draft two");
+      expect((await syncProject({ projectDir: h.projectDir })).status).toBe("synced");
+      expect(merge).toHaveBeenCalledTimes(1);
+    } finally { merge.mockRestore(); await h.cleanup(); }
+  });
+
   test("an unsupported related merge does not claim the remote is unrelated", async () => {
     const h = await setupClone();
     let mergeSpy: ReturnType<typeof spyOn> | undefined;
     try {
       await serverCommit(h.serverDir, { "chapter-01.md": "remote edit" }, "remote edit");
+      await writeFile(path.join(h.projectDir, "local.md"), "draft"); // work on both sides: a merge is needed
       mergeSpy = spyOn(git, "merge").mockRejectedValue(Object.assign(new Error("unsupported file type conflict"), { code: "MergeNotSupportedError" }));
       const result = await syncProject({ projectDir: h.projectDir });
       expect(result.status).toBe("error");

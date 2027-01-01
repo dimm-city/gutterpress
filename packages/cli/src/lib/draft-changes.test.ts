@@ -4,7 +4,8 @@
  * back from a version, the online copy or a draft, a passage with two takes
  * decided on disk, and where each take came from.
  */
-import { afterEach, describe, expect, test } from "bun:test";
+import { afterEach, describe, expect, spyOn, test } from "bun:test";
+import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import { mkdir, mkdtemp, readFile, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -20,7 +21,7 @@ import {
   filesToDecide,
   restoreFiles,
 } from "./draft-changes";
-import { RESTORE_BACKUP_MESSAGE, providerFor, switchBranch, withRepoLock } from "./source-provider";
+import { listWorkdirChanges, RESTORE_BACKUP_MESSAGE, providerFor, switchBranch, withRepoLock } from "./source-provider";
 import { detectProjectSource } from "./project-source";
 import { refreshRemoteCopies } from "./remote-auth/sync";
 import { differencesBetween } from "./three-way";
@@ -180,6 +181,31 @@ describe("reading a big book", () => {
     } finally {
       finish();
       await holding;
+    }
+  });
+
+  test("what changed in a copied book is listed without reading the files that didn't; saving checks them all", async () => {
+    const dir = await book();
+    await start(dir, "Second-edition");
+    await save(dir, { "title-page.md": "Draft\n" }, "Draft");
+    const copy = `${dir}-copy`;
+    cleanups.push(() => rm(copy, { recursive: true, force: true }));
+    execFileSync("cp", ["-a", dir, copy]); // every file as it was, in another place on the disk
+    await put(copy, "new.md", "New\n");
+    const index = await readFile(path.join(copy, ".git", "index"));
+    const reads = spyOn(fs.promises, "readFile");
+    const filesRead = () => reads.mock.calls.map(([f]) => path.relative(copy, String(f))).filter((f) => !f.startsWith(".")).sort();
+    try {
+      expect(named(await compareWithMainDraft(copy))).toEqual({ draft: ["new.md", "title-page.md"], main: [] });
+      expect(filesRead()).toEqual(["new.md"]);
+      expect(await readFile(path.join(copy, ".git", "index"))).toEqual(index); // looking wrote nothing
+      // Changed by something that put the old time back: saving still finds it.
+      const { atime, mtime } = fs.statSync(path.join(copy, "title-page.md"));
+      await put(copy, "title-page.md", "Drift\n");
+      fs.utimesSync(path.join(copy, "title-page.md"), atime, mtime);
+      expect((await listWorkdirChanges(copy)).adds.sort()).toEqual(["new.md", "title-page.md"]);
+    } finally {
+      reads.mockRestore();
     }
   });
 

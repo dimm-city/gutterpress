@@ -67,9 +67,14 @@ This project follows [Semantic Versioning](https://semver.org/).
 - **Changes, Earlier versions and Drafts are quick in a book with many pictures.** In
   0.11.32-beta.3, opening Changes read every picture in the book and showed nothing until it was
   done, and opening a book compared every draft with the Main draft; saving, switching drafts and
-  sending waited for both. Changes now reads no pictures, makes nothing wait, and shows each list as
-  soon as it is ready; one that can't be read no longer hides the others. In a 237 MB book it opens
-  in about 4 seconds the first time, which was 35, and in about half a second after that.
+  sending waited for both. Changes now reads only the files you changed, also in a book that was just
+  downloaded or copied, makes nothing wait, and shows each list as soon as it is ready; one that
+  can't be read no longer hides the others. In a book with 1.6 GB of history it opens in under a
+  second the first time, which was 53.
+- **Send, Get, opening another draft and restoring a book no longer go through its whole history.**
+  They now look back only to where two drafts, or your book and the online copy, parted. In the same
+  book, opening another draft took over 8 seconds and now takes about one; Send took over 5 and now
+  takes about one. Combining work from both sides still looks through the history once.
 - **Looking at versions no longer loads the book's whole history into memory.** To show one version's
   name or one old page, Gutterpress read everything the book had ever held, every picture of every
   version included. It now reads only what it is looking for: for a book with 1.6 GB of history, the

@@ -5,14 +5,13 @@
  * and what would come in (over the in-process git server), a file's two texts for the compare view, and a
  * version's files written out for the preview.
  */
-import { afterAll, beforeAll, describe, expect, test } from "bun:test";
+import { afterAll, beforeAll, describe, expect, spyOn, test } from "bun:test";
 import fs from "node:fs";
 import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import git from "isomorphic-git";
 import {
-  commitsAhead,
   compareVersionFile,
   compareWithOnline,
   compareWithOnlineFile,
@@ -22,6 +21,7 @@ import {
 } from "./version-changes";
 import { detectProjectSource } from "./project-source";
 import { providerFor } from "./source-provider";
+import { versionsApart } from "./three-way";
 import { serverCommit, setupClone } from "./remote-auth/test-support/sync-harness";
 
 const author = { name: "Test Writer", email: "writer@example.test" };
@@ -244,16 +244,17 @@ async function writeTwoCopies(repo: string, steps: number) {
   return { ...writer, tips };
 }
 
-describe("commitsAhead", () => {
+const ahead = async (repo: string, from: string, base: string) => (await versionsApart(repo, {}, from, base)).ours;
+const ids = (versions: { oid: string }[]) => versions.map((v) => v.oid);
+
+describe("versionsApart", () => {
   test("lists the online branch's commits above the merge base, newest first, and none when level", async () => {
-    const ahead = await commitsAhead(dir, online2, c3);
-    expect(ahead.map((e) => [e.id, e.message])).toEqual([
-      [online2, "Online version two"],
-      [online1, "Online version one"],
-    ]);
-    expect(await commitsAhead(dir, c3, c3)).toEqual([]);
+    const apart = await versionsApart(dir, {}, online2, c3);
+    expect(ids(apart.ours)).toEqual([online2, online1]);
+    expect(apart.shared).toBe((await git.findMergeBase({ fs, dir, oids: [online2, c3] }))[0]);
+    expect(await versionsApart(dir, {}, c3, c3)).toEqual({ ours: [], theirs: [], shared: c3 });
     // The local tip is ahead of the online one: nothing to get.
-    expect(await commitsAhead(dir, c2, c3)).toEqual([]);
+    expect(await ahead(dir, c2, c3)).toEqual([]);
   });
 
   test("lists every version only one copy has, once, newest first, after merges (#477)", async () => {
@@ -290,24 +291,18 @@ describe("commitsAhead", () => {
       for (const tip of new Set([tips.at(-1)!.online, tips.at(-1)!.local])) {
         const logged = (await git.log({ fs, dir: repo, ref: tip })).map((c) => c.oid);
         expect(historyOrder(tip)).toEqual([...new Set(logged)]);
-        // Far ahead, through many merges, the log repeats versions within the
-        // limit: the limit counts versions, not the repeats.
-        expect(new Set(logged.slice(0, 20)).size).toBeLessThan(20);
-        const ahead = await commitsAhead(repo, tip, first, {}, 20);
-        expect(ahead.map((e) => e.id)).toEqual(historyOrder(tip).slice(0, 20));
+        // Far ahead, through many merges, the log repeats versions; this lists each once.
+        expect(ids(await ahead(repo, tip, first))).toEqual(historyOrder(tip).filter((oid) => oid !== first));
       }
 
-      const covered = { datedBeforeBase: 0, crissCross: 0, overLimit: 0 };
+      const covered = { datedBeforeBase: 0, crissCross: 0 };
       for (const [from, base] of tips.flatMap((t) => [[t.online, t.local], [t.local, t.online]] as const)) {
         const local = reach(base);
         const expected = historyOrder(from).filter((oid) => !local.has(oid));
         // Every version only `from` has, once, newest first; none `base` has.
-        expect((await commitsAhead(repo, from, base)).map((e) => e.id)).toEqual(expected);
-        if (expected.length > 5) {
-          // The limit counts versions, not the log's repeats.
-          expect((await commitsAhead(repo, from, base, {}, 5)).map((e) => e.id)).toEqual(expected.slice(0, 5));
-          covered.overLimit++;
-        }
+        const apart = await versionsApart(repo, {}, from, base);
+        expect(ids(apart.ours)).toEqual(expected);
+        expect(await git.findMergeBase({ fs, dir: repo, oids: [from, base] })).toContain(apart.shared!);
         // The merge bases: versions both have that a version only `from` has
         // builds on, and that no other of them has.
         const shared = new Set(expected.flatMap((oid) => parentsOf.get(oid)!).filter((oid) => local.has(oid)));
@@ -318,11 +313,21 @@ describe("commitsAhead", () => {
       // The history has what makes the walk hard, many times over.
       expect(covered.datedBeforeBase).toBeGreaterThan(5);
       expect(covered.crissCross).toBeGreaterThan(5);
-      expect(covered.overLimit).toBeGreaterThan(5);
 
       // Two copies that share no history: another book's online copy.
       const other = await versionWriter(repo).version("Another book", [], 1_790_000_000);
-      expect(await commitsAhead(repo, other, tips.at(-1)!.local)).toEqual([]);
+      expect((await versionsApart(repo, {}, other, tips.at(-1)!.local)).shared).toBeNull();
+
+      // One version ahead of a long history: it reads that one and what it builds on, not the history.
+      const last = tips.at(-1)!.local;
+      const next = await versionWriter(repo).version("Automatic version", [last], dateOf.get(last)! + 3600);
+      const reads = spyOn(git, "readCommit");
+      try {
+        expect(ids(await ahead(repo, next, last))).toEqual([next]);
+        expect(reads.mock.calls.length).toBeLessThan(6);
+      } finally {
+        reads.mockRestore();
+      }
     } finally {
       await rm(repo, { recursive: true, force: true });
     }
@@ -345,7 +350,7 @@ describe("commitsAhead", () => {
       // The collaborator, moved on from their version, combines this computer's backup.
       const theirs = await version("Collaborator's version", [collaborator], t + 150);
       const online = await version(COMBINED, [theirs, local], t + 250);
-      expect((await commitsAhead(repo, online, local)).map((e) => e.id)).toEqual([online, theirs]);
+      expect(ids(await ahead(repo, online, local))).toEqual([online, theirs]);
     } finally {
       await rm(repo, { recursive: true, force: true });
     }

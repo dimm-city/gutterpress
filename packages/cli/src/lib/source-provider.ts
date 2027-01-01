@@ -27,6 +27,7 @@ import {
 } from "./project-source.ts";
 import { createFileLogger } from "./remote-auth/operation-log.ts";
 import { EXTENSIONS_DIR, LEGACY_PLUGINS_DIR, VENDORED_NPM_DIR } from "./plugin-vendor.ts";
+import { versionsApart } from "./three-way.ts";
 
 const noopLogger: { debug(): void; info(): void; warn(): void; error(): void } = {
   debug: () => {},
@@ -577,10 +578,9 @@ class LocalFolderSourceProvider implements SourceProvider {
  * newest commit time first), visiting each commit once (#472). `git.log` has
  * no visited set: after a merge it lists a commit again, with everything older,
  * and the repeats used up a page. Starting the next page's log at the last id
- * also dropped the side of a merge that id does not descend from. Shared with
- * the online-only versions (`commitsAhead`, #477), which walks two tips at once.
+ * also dropped the side of a merge that id does not descend from.
  */
-export interface HistoryWalk {
+interface HistoryWalk {
   /** Commits read but not listed yet, sorted so the newest is last. */
   tips: ReadCommitResult[];
   /** Every commit ever put in `tips`. */
@@ -601,7 +601,7 @@ export interface HistoryWalk {
 let lastHistoryWalk: { dir: string; head: string; last: string; walk: HistoryWalk } | null = null;
 
 /** A walk back from `heads` (the history of each of them, together). */
-export async function startHistoryWalk(
+async function startHistoryWalk(
   dir: string,
   cache: GitCache,
   heads: string[],
@@ -624,7 +624,7 @@ export async function startHistoryWalk(
  * `needed` is how many more commits the page needs, to bound a read-ahead
  * (none for 1: a caller that cannot tell how far it will go reads one by one).
  */
-export async function nextInHistory(
+async function nextInHistory(
   dir: string,
   walk: HistoryWalk,
   cache: GitCache,
@@ -1019,7 +1019,9 @@ async function targetOnlyFiles(dir: string, from: string, to: string, cache: Git
       cache,
       trees: [git.TREE({ ref: from }), git.TREE({ ref: to })],
       map: async (filepath, [a, b]) => {
-        if (filepath === "." || a || !b) return;
+        if (filepath === ".") return;
+        if (!b) return null; // nothing to find inside
+        if (a) return (await a.oid()) === (await b.oid()) ? null : undefined;
         if ((await b.type()) === "blob") found.push(filepath);
       },
     })
@@ -1642,25 +1644,9 @@ export async function readRevisionRefs(dir: string): Promise<RevisionRefs> {
   };
 }
 
-/** Longest history walk a comparison between two tips makes before it gives up and answers "not provably". */
-const ANCESTRY_DEPTH = 1000;
-
-/**
- * True when every version of `tip` is also in `inTip` (it is `inTip`, or an
- * earlier version of it). Tips are compared first; the walk is bounded (see the
- * note in remote-auth/sync.ts on unbounded `isDescendent` walks), and a walk
- * that runs out or meets a missing object answers false.
- */
-export async function isContained(
-  dir: string,
-  tip: string,
-  inTip: string,
-  cache: GitCache,
-): Promise<boolean> {
-  if (tip === inTip) return true;
-  return git
-    .isDescendent({ fs, dir, cache, oid: inTip, ancestor: tip, depth: ANCESTRY_DEPTH })
-    .catch(() => false);
+/** True when every version of `tip` is also in `inTip`; false when that can't be read. */
+export async function isContained(dir: string, tip: string, inTip: string, cache: GitCache): Promise<boolean> {
+  return versionsApart(dir, cache, tip, inTip).then(({ ours }) => !ours.length, () => false);
 }
 
 /**
@@ -1690,7 +1676,7 @@ export async function listRevisions(dir: string): Promise<RevisionList | null> {
         name,
         current: name === current,
         where: here && there ? "online" : here ? "this-computer" : "online-only",
-        notBackedUp: Boolean(here && there && !(await isContained(repoDir, here, there, cache))),
+        notBackedUp: Boolean(here && there && (await versionsApart(repoDir, cache, here, there)).ours.length),
         ...(tip ? { savedAt: tip.commit.committer.timestamp * 1000 } : {}),
       };
     }),
@@ -1845,18 +1831,10 @@ async function diffCommitPaths(
     trees: [git.TREE({ ref: fromOid }), git.TREE({ ref: toOid })],
     map: async (filepath, [from, to]) => {
       if (filepath === ".") return;
-      const [fType, tType] = await Promise.all([
-        from ? from.type() : Promise.resolve(undefined),
-        to ? to.type() : Promise.resolve(undefined),
-      ]);
-      if (fType === "tree" || tType === "tree") return; // recurse
-      if (!fType && !tType) return;
-      if (!fType || !tType) {
-        changed.push(filepath); // added on one side, absent on the other
-        return;
-      }
-      const [fOid, tOid] = await Promise.all([from!.oid(), to!.oid()]);
-      if (fOid !== tOid) changed.push(filepath);
+      // The same file, or folders holding the same files.
+      if (from && to && (await from.oid()) === (await to.oid())) return null;
+      const types = await Promise.all([from?.type(), to?.type()]);
+      if (!types.includes("tree")) changed.push(filepath);
     },
   });
   return changed;
