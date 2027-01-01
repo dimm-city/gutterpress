@@ -39,7 +39,7 @@
 // Atomic writes for git metadata — see git-fs.ts. Drop-in for node:fs.
 import { gitFs as fs } from "../git-fs.ts";
 
-import git, { type ReadCommitResult, type WalkerEntry } from "isomorphic-git";
+import git, { type ReadCommitResult } from "isomorphic-git";
 import { randomUUID } from "node:crypto";
 import pkg from "../../../package.json" with { type: "json" };
 import { defaultGitHttp } from "./git-http.ts";
@@ -49,6 +49,7 @@ import { errorLogData, type LogData, resolveLogger } from "./operation-log.ts";
 import { convergeMerge } from "./converge-merge.ts";
 import { pushRef } from "./push.ts";
 import { gitReadCache } from "../git-read-cache.ts";
+import { differencesBetween } from "../three-way.ts";
 import {
   MSG_BUSY,
   SYNC_LATE_EDIT_MESSAGE,
@@ -338,74 +339,12 @@ export async function syncProject(
         // On any other draft the Main draft is fetched too, as often as the draft
         // itself, so what it has that this draft lacks is known on the same
         // schedule (#524). Quiet when it fails: that never fails the pass.
-        let mainTip: string | null = null;
         if (branch !== DEFAULT_BRANCH) {
           step("fetch-main", { remote: transport.remote });
-          try {
-            mainTip = await fetchRemoteTip(dir, DEFAULT_BRANCH, transport, http, cache);
-          } catch (e) {
-            if (options.bringInMainDraft) throw e;
-            logger.warn("fetch-main", "couldn't read the Main draft", errorLogData(e));
-          }
+          await fetchRemoteTip(dir, DEFAULT_BRANCH, transport, http, cache).catch((e) =>
+            logger.warn("fetch-main", "couldn't read the Main draft", errorLogData(e)),
+          );
         }
-        // "Bring them in" (#524): the online Main draft's work, combined into this
-        // draft before the usual pass, by the one converge-merge every sync uses.
-        // The pass below then sends the result, or (pull-only) keeps it here.
-        if (options.bringInMainDraft && mainTip) {
-          const theirs = mainTip;
-          const failed = await withRepoLock(dir, async (): Promise<SyncOutcome | null> => {
-            // Another draft was opened while the Main draft was being read: leave it be.
-            if ((await currentBranchOrThrow(dir)) !== branch) return null;
-            // Whatever is on disk is committed first, so it is combined, not overwritten.
-            step("snapshot-before-main");
-            const saved = await snapshotBeforeAction({
-              projectDir: options.projectDir,
-              dir,
-              message: options.message,
-              authorName: options.authorName,
-              authorEmail: options.authorEmail,
-              cache,
-            });
-            if (saved) snapshotId = saved;
-            const before = await git.resolveRef({ fs, dir, ref: branch });
-            step("author");
-            const author = await resolveGitAuthor(dir, options.authorName, options.authorEmail);
-            let converge;
-            try {
-              step("merge-main", { local: before, main: theirs });
-              converge = await convergeMerge({
-                dir,
-                cache,
-                branch,
-                theirs,
-                author,
-                onStep: step,
-                logger,
-                authorName: options.authorName,
-                authorEmail: options.authorEmail,
-              });
-            } catch (e) {
-              if (isUnrelatedHistories(e)) {
-                logger.warn(stage, "unrelated histories — refusing to combine the Main draft", errorLogData(e));
-                return { status: "error", message: MSG_UNRELATED, ...base() };
-              }
-              throw e;
-            }
-            if (converge.oid !== before) {
-              pulled = true;
-              const [was, now] = await Promise.all([
-                git.readCommit({ fs, dir, cache, oid: before }),
-                git.readCommit({ fs, dir, cache, oid: converge.oid }),
-              ]);
-              filesChanged = filesChanged || was.commit.tree !== now.commit.tree;
-              for (const f of converge.combinedFiles) combinedFiles.add(f);
-              keptBothFiles.push(...converge.keptBothFiles);
-            }
-            return null;
-          });
-          if (failed) return failed;
-        }
-
         for (let attempt = 0; attempt < attempts; attempt++) {
           logger.info("sync", `sync pass ${attempt + 1}/${attempts}`);
           step("fetch", { attempt: attempt + 1, branch, remote: transport.remote });
@@ -635,8 +574,8 @@ const AHEAD_DEPTH = 1000;
  * heard-from online tip holds versions this computer has not got. `null` for a
  * book with no history or no online copy of this revision to compare with
  * (never backed up counts as `unsent`: everything here is unsent). On a draft
- * other than the Main draft, `fromMain` counts the versions the online Main
- * draft (as last heard from) has that this draft has not (#524).
+ * other than the Main draft, `fromMain` counts the files the online Main
+ * draft (as last heard from) changed that this draft lacks (#524).
  */
 export async function localBackupStatus(
   projectDir: string,
@@ -650,7 +589,7 @@ export async function localBackupStatus(
   // Commit reads only, after every pass: the shared read cache keeps the pack
   // loaded between ticks instead of reading it again for each walk.
   const cache = await gitReadCache(dir);
-  const fromMain = current === DEFAULT_BRANCH ? 0 : (await mainDraftVersionsMissing(dir, online.get(DEFAULT_BRANCH), here, cache)).length;
+  const fromMain = current === DEFAULT_BRANCH ? 0 : await newInMainDraft(dir, online.get(DEFAULT_BRANCH), here, cache);
   const main = fromMain > 0 ? { fromMain } : {};
   // Work saved to disk but not yet in a version (edited outside the app, or the
   // app stopped before its automatic version) is not backed up either.
@@ -688,45 +627,13 @@ async function missingCommits(dir: string, from: string | null | undefined, base
 }
 
 /**
- * The online Main draft's versions this draft has not got, as an author means
- * it (#524). A merge version is left out: it carries no work of its own. And
- * when bringing the Main draft in would change none of this draft's files —
- * this draft was merged into it, say, by a pull request — there is nothing to
- * bring, so none are listed.
+ * How many files the online Main draft (`mainTip`) changed that this draft
+ * lacks (#524), by content: none once its work is here, however it came.
  */
-export async function mainDraftVersionsMissing(
-  dir: string,
-  mainTip: string | null | undefined,
-  here: string,
-  cache: GitCache,
-): Promise<ReadCommitResult[]> {
-  const theirs = (await missingCommits(dir, mainTip, here, cache)).filter((c) => c.commit.parent.length < 2);
-  if (!theirs.length || !(await bringsWork(dir, cache, here, mainTip!))) return [];
-  return theirs;
-}
-
-/** True when combining `theirs` into `ours` would change a file: one `theirs` changed since they parted that `ours` does not already have. */
-async function bringsWork(dir: string, cache: GitCache, ours: string, theirs: string): Promise<boolean> {
-  const base = ((await git.findMergeBase({ fs, dir, cache, oids: [ours, theirs] }).catch(() => [])) as string[])[0];
-  if (!base) return true; // nothing shared: say so rather than claim there is nothing
-  if (base === theirs) return false;
-  let brings = false;
-  await git.walk({
-    fs,
-    dir,
-    cache,
-    trees: [git.TREE({ ref: base }), git.TREE({ ref: theirs }), git.TREE({ ref: ours })],
-    map: async (_path: string, [then, there, here]: Array<WalkerEntry | null>) => {
-      if (brings) return null;
-      const [thenOid, thereOid, hereOid] = await Promise.all([then?.oid(), there?.oid(), here?.oid()]);
-      if (thereOid === thenOid || thereOid === hereOid) return null; // unchanged there, or already here
-      const types = await Promise.all([then, there, here].map((e) => (e ? e.type() : Promise.resolve(undefined))));
-      if (types.includes("tree")) return true; // look inside
-      brings = true;
-      return null;
-    },
-  });
-  return brings;
+async function newInMainDraft(dir: string, mainTip: string | undefined, here: string, cache: GitCache): Promise<number> {
+  if (!mainTip || mainTip === here) return 0;
+  const found = await differencesBetween(dir, cache, { oid: here }, { oid: mainTip }).catch(() => null);
+  return found?.files.filter((f) => f.theirs !== f.base).length ?? 0;
 }
 
 /** The book's online copy changed hands (sign-in changed, disconnected, new address): drop what was known about it. */

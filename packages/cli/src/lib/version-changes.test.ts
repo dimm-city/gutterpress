@@ -1,9 +1,8 @@
 /**
  * version-changes.ts over a real (temporary) repository built with
  * isomorphic-git: what a version changed, whether each is backed up,
- * which commits an online tip has that the local tip lacks, what is in the
- * online copy (over the in-process git server) and what each of those
- * versions changed, a file's two texts for the compare view, and a
+ * which commits an online tip has that the local tip lacks, what would be sent
+ * and what would come in (over the in-process git server), a file's two texts for the compare view, and a
  * version's files written out for the preview.
  */
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
@@ -13,16 +12,13 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import git from "isomorphic-git";
 import {
-  changeHint,
   commitsAhead,
   compareVersionFile,
   compareWithOnline,
   compareWithOnlineFile,
   describeVersions,
   exportVersionTree,
-  listOnlineVersions,
   listVersionChanges,
-  VERSION_CHANGES_SHOWN,
 } from "./version-changes";
 import { detectProjectSource } from "./project-source";
 import { providerFor } from "./source-provider";
@@ -83,42 +79,27 @@ afterAll(async () => {
   await rm(dir, { recursive: true, force: true });
 });
 
-describe("changeHint", () => {
-  test("prose counts paragraphs, stylesheets count rules, other text counts lines", () => {
-    expect(changeHint("a.md", "p1\n\np2\n\np3\n", "p1\n\nP2\n\np3\n\np4\n")).toBe("2 paragraphs changed");
-    expect(changeHint("a.md", "p1\n\np2\n", "p1\n\nP2\n")).toBe("1 paragraph changed");
-    expect(changeHint("s.css", "h1 { color: red; }\np { margin: 0; }\n", "h1 { color: blue; }\np { margin: 0; }\n")).toBe("1 rule changed");
-    expect(changeHint("m.yaml", "a: 1\nb: 2\n", "a: 1\nb: 3\nc: 4\n")).toBe("2 lines changed");
-  });
-
-  test("only spacing moved: 'changed' with no count", () => {
-    expect(changeHint("a.md", "p1\n\np2\n", "p1\n\n\np2\n")).toBe("changed");
-  });
-});
-
 describe("listVersionChanges", () => {
-  test("names every file a version changed with a plain hint, sorted by path", async () => {
-    const { files, more } = await listVersionChanges(dir, c2);
-    expect(more).toBe(0);
-    expect(files).toEqual([
-      { path: "art/cover.png", kind: "changed", hint: "replaced", text: false },
-      { path: "chapter-01.md", kind: "changed", hint: "1 paragraph changed", text: true },
-      { path: "notes.md", kind: "added", hint: "added", text: true },
-      { path: "styles/book.css", kind: "changed", hint: "1 rule changed", text: true },
+  test("names every file a version changed, sorted by path", async () => {
+    expect(await listVersionChanges(dir, c2)).toEqual([
+      { path: "art/cover.png", kind: "changed", text: false },
+      { path: "chapter-01.md", kind: "changed", text: true },
+      { path: "notes.md", kind: "added", text: true },
+      { path: "styles/book.css", kind: "changed", text: true },
     ]);
   });
 
   test("the first version adds everything; a removal is reported as removed", async () => {
     const first = await listVersionChanges(dir, c1);
-    expect(first.files.map((f) => [f.path, f.hint])).toEqual([
+    expect(first.map((f) => [f.path, f.kind])).toEqual([
       ["art/cover.png", "added"],
       ["chapter-01.md", "added"],
       ["manifest.yaml", "added"],
       ["styles/book.css", "added"],
     ]);
-    expect(first.files.find((f) => f.path === "art/cover.png")!.text).toBe(false);
+    expect(first.find((f) => f.path === "art/cover.png")!.text).toBe(false);
     const third = await listVersionChanges(dir, c3);
-    expect(third.files).toEqual([{ path: "notes.md", kind: "removed", hint: "removed", text: true }]);
+    expect(third).toEqual([{ path: "notes.md", kind: "removed", text: true }]);
   });
 });
 
@@ -131,7 +112,7 @@ describe("listVersionChanges remembers each version's changes", () => {
       await git.add({ fs, dir: own, filepath: "a.md" });
       const oid = await git.commit({ fs, dir: own, message: "One", author });
       const first = await listVersionChanges(own, oid);
-      expect(first.files.map((f) => f.path)).toEqual(["a.md"]);
+      expect(first.map((f) => f.path)).toEqual(["a.md"]);
       // With every object gone only a remembered answer can come back.
       await rm(path.join(own, ".git", "objects"), { recursive: true, force: true });
       expect(await listVersionChanges(own, oid)).toEqual(first);
@@ -180,43 +161,6 @@ describe("describeVersions", () => {
     } finally {
       await git.deleteRef({ fs, dir, ref: "refs/remotes/origin/main" });
       await git.deleteRemote({ fs, dir, remote: "origin" });
-    }
-  });
-});
-
-describe("another revision's history", () => {
-  test("every version of it, here or only online, each with where it is kept; the open revision is untouched", async () => {
-    const own = await mkdtemp(path.join(tmpdir(), "gutterpress-revision-history-"));
-    try {
-      await git.init({ fs, dir: own, defaultBranch: "main" });
-      await git.addRemote({ fs, dir: own, remote: "origin", url: "https://example.test/book.git" });
-      const { version } = versionWriter(own);
-      const first = await version("First version", [], 1000);
-      const here = await version("Saved here", [first], 2000);
-      const online = await version("Saved elsewhere", [first], 3000);
-      const main = await version("Main draft work", [first], 4000);
-      const refs = {
-        "refs/heads/main": main,
-        "refs/heads/second-edition": here,
-        "refs/remotes/origin/second-edition": online,
-        "refs/remotes/origin/online-only": online,
-      };
-      for (const [ref, value] of Object.entries(refs)) await git.writeRef({ fs, dir: own, ref, value });
-      const provider = providerFor(await detectProjectSource(own));
-      const history = async (revision?: string) => {
-        const { entries } = await provider.listHistoryPage(own, { revision });
-        return (await describeVersions(own, entries, revision)).map((e) => [e.id, e.backedUp]);
-      };
-      expect(await history("second-edition")).toEqual([[online, true], [here, false], [first, true]]);
-      expect(await history("online-only")).toEqual([[online, true], [first, true]]);
-      expect(await history()).toEqual([[main, null], [first, null]]);
-      expect(await history("deleted-meanwhile")).toEqual([]);
-
-      const page1 = await provider.listHistoryPage(own, { revision: "second-edition", limit: 2 });
-      const page2 = await provider.listHistoryPage(own, { revision: "second-edition", limit: 2, before: here });
-      expect([page1.hasMore, page2.entries.map((e) => e.id), page2.hasMore]).toEqual([true, [first], false]);
-    } finally {
-      await rm(own, { recursive: true, force: true });
     }
   });
 });
@@ -409,55 +353,6 @@ describe("commitsAhead", () => {
   });
 });
 
-describe("listOnlineVersions", () => {
-  test("lists each version online and not here, newest first, with the files it changed (#484)", async () => {
-    const h = await setupClone();
-    try {
-      expect(await listOnlineVersions({ projectDir: h.projectDir })).toMatchObject({ entries: [] });
-      const ten = Object.fromEntries(Array.from({ length: 10 }, (_, i) => [`notes-${i}.md`, `Note ${i}\n`]));
-      const notes = await serverCommit(h.serverDir, ten, "Automatic version");
-      const reworded = await serverCommit(
-        h.serverDir,
-        { "chapter-01.md": "# One\n\nThird draft.\n\nA new paragraph.\n", "notes-0.md": null },
-        "Tightened chapter one",
-      );
-      const { entries, reason } = await listOnlineVersions({ projectDir: h.projectDir });
-      expect(reason).toBeUndefined();
-      expect(entries.map((e) => [e.id, e.message, e.author, e.backedUp])).toEqual([
-        [reworded, "Tightened chapter one", "Server", true],
-        [notes, "Automatic version", "Server", true],
-      ]);
-      expect(entries[0]!.changes).toEqual([
-        { path: "chapter-01.md", kind: "changed", hint: "2 paragraphs changed", text: true },
-        { path: "notes-0.md", kind: "removed", hint: "removed", text: true },
-      ]);
-      expect(entries[0]!.moreChanges).toBe(0);
-      // Capped as a card lists them: the first eight by path, "and 2 more".
-      expect(entries[1]!.changes.map((c) => [c.path, c.hint])).toEqual(
-        Array.from({ length: VERSION_CHANGES_SHOWN }, (_, i) => [`notes-${i}.md`, "added"]),
-      );
-      expect(entries[1]!.moreChanges).toBe(10 - VERSION_CHANGES_SHOWN);
-      // The same answer the version-changes route gives for each one.
-      for (const entry of entries) {
-        expect(await listVersionChanges(h.projectDir, entry.id)).toEqual({ files: entry.changes, more: entry.moreChanges });
-      }
-    } finally {
-      await h.cleanup();
-    }
-  });
-
-  test("an online copy it can't reach lists nothing and says why", async () => {
-    const h = await setupClone();
-    try {
-      await serverCommit(h.serverDir, { "chapter-02.md": "# Two\n" }, "Added chapter two");
-      await h.server.close();
-      expect(await listOnlineVersions({ projectDir: h.projectDir })).toMatchObject({ entries: [], reason: "offline" });
-    } finally {
-      await h.cleanup().catch(() => {});
-    }
-  });
-});
-
 describe("compareWithOnline", () => {
   test("lists by file what would be sent and what would come in, with who changed it online", async () => {
     const h = await setupClone();
@@ -476,14 +371,14 @@ describe("compareWithOnline", () => {
       await serverCommit(h.serverDir, { "chapter-01.md": "# One\n\nTheir draft.\n" }, "Tightened chapter one");
       const { here, online, reason } = await compareWithOnline({ projectDir: d });
       expect(reason).toBeUndefined();
-      expect(here!.map((f) => [f.path, f.hint])).toEqual([
+      expect(here!.map((f) => [f.path, f.kind])).toEqual([
         [".gitignore", "added"],
-        ["chapter-01.md", "1 paragraph changed"],
+        ["chapter-01.md", "changed"],
         ["notes.md", "added"],
       ]);
-      expect(online.map((f) => [f.path, f.hint, f.author, f.message])).toEqual([
-        ["chapter-01.md", "1 paragraph changed", "Server", "Tightened chapter one"],
-        ["chapter-02.md", "added", "Server", "Added chapter two"],
+      expect(online.map((f) => [f.path, f.kind, f.author, typeof f.at])).toEqual([
+        ["chapter-01.md", "changed", "Server", "number"],
+        ["chapter-02.md", "added", "Server", "number"],
       ]);
       expect(await compareWithOnlineFile(d, "chapter-01.md")).toEqual({
         binary: false,
@@ -496,17 +391,11 @@ describe("compareWithOnline", () => {
     }
   });
 
-  test("a draft never sent: all of it goes (here is null), and what the Main draft has", async () => {
+  test("a draft never sent: all of it goes (here is null)", async () => {
     const h = await setupClone();
     try {
       await git.branch({ fs, dir: h.projectDir, ref: "drafts/new", checkout: true });
-      await serverCommit(h.serverDir, { "chapter-02.md": "# Two\n" }, "Added chapter two");
-      // And what the online Main draft has that this draft has not.
-      expect(await compareWithOnline({ projectDir: h.projectDir })).toMatchObject({
-        here: null,
-        online: [],
-        mainDraft: { count: 1, authors: ["Server"] },
-      });
+      expect(await compareWithOnline({ projectDir: h.projectDir })).toMatchObject({ here: null, online: [] });
     } finally {
       await h.cleanup();
     }
@@ -527,30 +416,17 @@ describe("compareVersionFile", () => {
   const ONE = "# One\n\nFirst paragraph.\n\nSecond paragraph.\n";
   const ONE_REWORDED = "# One\n\nFirst paragraph.\n\nSecond paragraph, reworded.\n";
 
-  test("by default, what the version changed: its first parent's text beside its own", async () => {
-    expect(await compareVersionFile(dir, c2, "chapter-01.md")).toEqual({ binary: false, before: ONE, after: ONE_REWORDED });
+  test("the version's text beside the file as it is on disk now", async () => {
+    expect(await compareVersionFile(dir, c1, "chapter-01.md")).toEqual({ binary: false, then: ONE, now: ONE_REWORDED });
+    // Removed from the folder since: nothing now. Not in the version yet: nothing then.
+    expect(await compareVersionFile(dir, c2, "notes.md")).toEqual({ binary: false, then: "# Notes\n", now: "" });
+    expect(await compareVersionFile(dir, c1, "notes.md")).toEqual({ binary: false, then: "", now: "" });
   });
 
-  test("the first version compares with an empty file", async () => {
-    expect(await compareVersionFile(dir, c1, "chapter-01.md", "previous")).toEqual({ binary: false, before: "", after: ONE });
-  });
-
-  test("a file the version added has an empty before; one it removed, an empty after", async () => {
-    expect(await compareVersionFile(dir, c2, "notes.md")).toEqual({ binary: false, before: "", after: "# Notes\n" });
-    expect(await compareVersionFile(dir, c3, "notes.md")).toEqual({ binary: false, before: "# Notes\n", after: "" });
-  });
-
-  test("base current: the version's text beside the file as it is on disk now", async () => {
-    expect(await compareVersionFile(dir, c1, "chapter-01.md", "current")).toEqual({ binary: false, before: ONE, after: ONE_REWORDED });
-    // Removed from the folder since: an empty after.
-    expect(await compareVersionFile(dir, c2, "notes.md", "current")).toEqual({ binary: false, before: "# Notes\n", after: "" });
-  });
-
-  test("a picture is binary on either base; a path outside the book is refused", async () => {
-    expect(await compareVersionFile(dir, c2, "art/cover.png")).toEqual({ binary: true });
-    expect(await compareVersionFile(dir, c1, "art/cover.png", "current")).toEqual({ binary: true });
+  test("a picture is binary; a path outside the book is refused", async () => {
+    expect(await compareVersionFile(dir, c1, "art/cover.png")).toEqual({ binary: true });
     await expect(compareVersionFile(dir, c1, "../etc/passwd")).rejects.toThrow("inside the book");
-    await expect(compareVersionFile(dir, c1, "/etc/passwd", "current")).rejects.toThrow("inside the book");
+    await expect(compareVersionFile(dir, c1, "/etc/passwd")).rejects.toThrow("inside the book");
   });
 });
 

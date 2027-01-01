@@ -122,8 +122,6 @@ export interface ListHistoryOptions {
    * The returned page starts strictly after it (newest-first order).
    */
   before?: string;
-  /** Another revision's history, by name: every version of it, on this computer or only in the online copy. The open one's when omitted. */
-  revision?: string;
 }
 
 /** One page of version history (see {@link SourceProvider.listHistoryPage}). */
@@ -725,23 +723,15 @@ class LocalGitSourceProvider implements SourceProvider {
     const before = options.before;
     const cache = await gitReadCache(dir);
     try {
-      // Whole-repo history (a project is its git repo), walked from HEAD, or from
-      // where another revision is on this computer and online.
-      let heads: string[];
-      if (options.revision === undefined) {
-        heads = [await git.resolveRef({ fs, dir, ref: "HEAD" })];
-      } else {
-        const { local, online } = await readRevisionRefs(dir);
-        heads = [...new Set([local.get(options.revision), online.get(options.revision)])].filter((tip) => tip !== undefined);
-      }
-      const head = heads.join();
+      // Whole-repo history (a project is its git repo), walked from HEAD.
+      const head = await git.resolveRef({ fs, dir, ref: "HEAD" });
       let walk: HistoryWalk;
       const saved = lastHistoryWalk;
       if (before && saved?.dir === dir && saved.head === head && saved.last === before) {
         walk = saved.walk;
         lastHistoryWalk = null;
       } else {
-        walk = await startHistoryWalk(dir, cache, heads);
+        walk = await startHistoryWalk(dir, cache, [head]);
         if (before) {
           // No saved walk to carry on (asked out of turn, or HEAD moved): walk
           // to the cursor. A garbage/expired one must not crash the view.
@@ -1013,7 +1003,7 @@ interface SwitchJournal {
 const switchJournalPath = (dir: string): string => path.join(gitDirFor(dir), SWITCH_JOURNAL);
 const switchNoticePath = (dir: string): string => path.join(gitDirFor(dir), SWITCH_NOTICE);
 
-function writeAtomically(file: string, text: string, durable = false): void {
+export function writeAtomically(file: string, text: string, durable = false): void {
   const tmp = `${file}.${process.pid}.tmp`;
   const fd = fs.openSync(tmp, "w");
   try {
@@ -1058,7 +1048,7 @@ const ancestorsOf = (file: string): string[] => {
   return out;
 };
 
-async function beginSwitchJournal(dir: string, journal: Pick<SwitchJournal, "kind" | "to" | "branch">): Promise<void> {
+export async function beginSwitchJournal(dir: string, journal: Pick<SwitchJournal, "kind" | "to" | "branch">): Promise<void> {
   const from = await git.resolveRef({ fs, dir, ref: "HEAD" }).catch(() => undefined);
   if (!from) return; // no version to go back to
   const fromBranch = (await git.currentBranch({ fs, dir }).catch(() => undefined)) || undefined;
@@ -1076,7 +1066,7 @@ async function beginSwitchJournal(dir: string, journal: Pick<SwitchJournal, "kin
   writeAtomically(switchJournalPath(dir), JSON.stringify(full), true);
 }
 
-const endSwitchJournal = (dir: string): void => fs.rmSync(switchJournalPath(dir), { force: true });
+export const endSwitchJournal = (dir: string): void => fs.rmSync(switchJournalPath(dir), { force: true });
 
 /** Remove `file`'s parent folders while they are empty and were not there before the move. */
 function pruneNewEmptyDirs(dir: string, file: string, keep: Set<string>): void {
@@ -1226,7 +1216,7 @@ export async function repairInterruptedSwitchUnlocked(dir: string): Promise<stri
     if (unreadable) message += " The record of the interrupted change could not be read, so any leftover files from it were kept.";
     if (kept) {
       message +=
-        " A copy of the files as they were before this repair was kept. Book setup → Drafts lists it, " +
+        " A copy of the files as they were before this repair was kept. Manage drafts lists it, " +
         "where you can put back the files you changed or discard it.";
     }
     if (left.length) {
@@ -1296,7 +1286,7 @@ export async function unfinishedSwitchState(projectDir: string): Promise<Unfinis
   return {
     message:
       "This book is part-way through switching revisions, so its files may be a mix of two revisions and " +
-      "it can't be built or saved yet. In Gutterpress, Book setup → Drafts says how to put it right.",
+      "it can't be built or saved yet. In Gutterpress, Manage drafts says how to put it right.",
     ...(copy ? { copy } : {}),
   };
 }
@@ -1495,8 +1485,8 @@ async function repairCopyFor(projectDir: string, id: string) {
  * copy stays until it is discarded or pruned.
  */
 export async function restoreRepairCopy(
-  options: Omit<RestoreVersionOptions, "id"> & { id: string },
-): Promise<RestoreVersionResult & { files: number }> {
+  options: { projectDir: string; id: string; authorName?: string; authorEmail?: string },
+): Promise<{ restoredId: string; backupId?: string; files: number }> {
   const { projectDir, authorName, authorEmail } = options;
   const { source, dir, copy } = await repairCopyFor(projectDir, options.id);
   const provider = new LocalGitSourceProvider(source);
@@ -1504,7 +1494,7 @@ export async function restoreRepairCopy(
     await repairInterruptedSwitchUnlocked(dir).catch(() => undefined);
     if (fs.existsSync(switchJournalPath(dir))) {
       throw new Error(
-        "This book is still part-way through switching revisions. Put that right first (Book setup → Drafts), then restore from the copy.",
+        "This book is still part-way through switching revisions. Put that right first (Manage drafts), then restore from the copy.",
       );
     }
     const files = await changedInCopy(dir, copy);
@@ -1547,31 +1537,7 @@ export async function discardRepairCopy(projectDir: string, id: string, options:
   });
 }
 
-// ── Safe restore (#13) ────────────────────────────────────────────────────────
-
-/** Inputs for {@link restoreVersionWithBackup}. */
-export interface RestoreVersionOptions {
-  projectDir: string;
-  /** Snapshot id (commit SHA) to restore the working tree to. */
-  id: string;
-  /** Identity recorded on the automatic pre-restore safety snapshot. */
-  authorName?: string;
-  authorEmail?: string;
-}
-
-/** Result of {@link restoreVersionWithBackup}. */
-export interface RestoreVersionResult {
-  /** The snapshot id the working tree was restored to. */
-  restoredId: string;
-  /**
-   * Id of the automatic safety snapshot taken of the pre-restore state, or
-   * `undefined` when the working tree was already clean (its state is already
-   * the latest snapshot, so no backup was needed).
-   */
-  backupId?: string;
-}
-
-/** Message recorded on the automatic pre-restore safety snapshot. */
+/** Message recorded on the version saved before files are put back (draft-changes.ts `restoreFiles`). */
 export const RESTORE_BACKUP_MESSAGE = "Automatic version before restoring";
 
 // ── Automatic snapshots (RC1-3) ───────────────────────────────────────────────
@@ -1587,65 +1553,10 @@ export const AUTO_SNAPSHOT_MESSAGE = "Automatic version";
 // lives in `host-policy.ts` — a cohesive, Git-free policy module the CLI and
 // desktop both consume. This file owns SourceProvider operations only.
 
-/**
- * Restore the working tree to a prior snapshot SAFELY (#13): if the current
- * state has unsaved-to-history changes, an automatic safety snapshot is
- * committed FIRST, so a restore can never lose work — the pre-restore state
- * stays reachable through the same View History UI. This is the operation the
- * desktop's "Restore Version" action calls; the raw `provider.restore()` is the
- * low-level primitive.
- *
- * Pure isomorphic-git via the provider layer (CLAUDE.md §7). Throws when the
- * folder has no version history.
- */
-export async function restoreVersionWithBackup(
-  options: RestoreVersionOptions,
-): Promise<RestoreVersionResult> {
-  const { projectDir, id, authorName, authorEmail } = options;
-  const source = await detectProjectSource(projectDir);
-  if (source.type !== "local-git-folder") throw new Error(NO_VERSION_HISTORY);
-  const provider = new LocalGitSourceProvider(source);
-  const repoDir = gitScopeFor(source);
-  // One lock span for the whole backup+restore sequence so nothing can slip
-  // in between the safety snapshot and the restore (uses the providers'
-  // *Unlocked internals — taking the per-method lock here would deadlock).
-  // Lock + pending-check key on the repo root (whole tree).
-  return withRepoLock(repoDir, async () => {
-    let backupId: string | undefined;
-    if (await hasPendingChanges(repoDir)) {
-      const backup = await provider.snapshotUnlocked({
-        projectDir,
-        message: RESTORE_BACKUP_MESSAGE,
-        authorName,
-        authorEmail,
-      });
-      backupId = backup.id;
-    }
-    try {
-      await beginSwitchJournal(repoDir, { kind: "restore", to: id });
-      await provider.restoreUnlocked({ projectDir, id });
-      endSwitchJournal(repoDir);
-    } catch (cause) {
-      await repairInterruptedSwitchUnlocked(repoDir).catch(() => undefined);
-      // The restore itself failed AFTER any safety snapshot was committed.
-      // Tell the author their work is safe — the backup is already in their
-      // version history — and keep the underlying failure on `cause`.
-      throw new Error(
-        backupId
-          ? "Going back to that version didn't finish, but your work is safe — it was " +
-            "saved as an automatic version and appears in your version history."
-          : "Going back to that version didn't finish. Your book files were not changed.",
-        { cause },
-      );
-    }
-    return { restoredId: id, backupId };
-  });
-}
-
 // ── Revisions (#273, #448) ───────────────────────────────────────────────────
 //
 // A book can hold several revisions of itself (git branches): separate lines of
-// work such as "Second edition". Book setup → Drafts lists them, says where
+// work such as "Second edition". The desktop's Drafts tab lists them, says where
 // each is kept, and starts, switches, renames and deletes them. A revision counts
 // whether or not it exists on this computer yet: one that so far lives only in
 // the online copy is switched to by creating the local branch from it, which is

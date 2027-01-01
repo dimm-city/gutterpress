@@ -64,7 +64,7 @@ import { onlineSiblingPath } from "./sync-messages.ts";
 // The marker labels live in their own zero-import leaf for the same reason:
 // the merge-marker check and the markdown rule that renders a combined
 // passage read them back, and all three must agree byte for byte.
-import { ONLINE_VERSION_LABEL, YOUR_VERSION_LABEL } from "../two-versions-markers.ts";
+import { ONLINE_VERSION_LABEL, TWO_VERSIONS_OPEN, YOUR_VERSION_LABEL } from "../two-versions-markers.ts";
 
 import {
   hasPendingChanges,
@@ -133,7 +133,7 @@ export const CONVERGE_MERGE_MESSAGE =
  * lines make the XML unparseable. Every raster format carries NULs in its
  * header and is caught by the sniff, so this list stays at the one exception.
  */
-const MARKER_UNSAFE_EXT = /\.svg$/i;
+export const MARKER_UNSAFE_EXT = /\.svg$/i;
 
 /** Marker labels — author language, never git jargon (two-versions-markers.ts). */
 const OUR_LABEL = YOUR_VERSION_LABEL;
@@ -181,6 +181,11 @@ export function mergeWithMarkers(
     }
   }
   return merged;
+}
+
+/** True when a combine left the file a passage to decide that it did not have before. */
+export function leavesTwoTakes(before: string, merged: string): boolean {
+  return merged.split(TWO_VERSIONS_OPEN).length > before.split(TWO_VERSIONS_OPEN).length;
 }
 
 /** Conflict lists name blobs that must exist. Preserve read errors instead of
@@ -317,11 +322,9 @@ export async function convergeMerge(params: {
           // settles it byte-exactly. The returned text is never committed.
           return { cleanMerge: false, mergedText: ours };
         }
-        combined.add(filepath);
-        return {
-          cleanMerge: true,
-          mergedText: mergeWithMarkers(base, ours, theirsContent),
-        };
+        const mergedText = mergeWithMarkers(base, ours, theirsContent);
+        if (leavesTwoTakes(ours, mergedText)) combined.add(filepath);
+        return { cleanMerge: true, mergedText };
       },
     });
   };

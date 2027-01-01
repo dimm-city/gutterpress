@@ -284,7 +284,6 @@ export type { PageMargin, PageSetup, PageSetupChange, PageSizeChoice, PageSizePo
 
 export {
   providerFor,
-  restoreVersionWithBackup,
   isNoChangesError,
   listUnversionedChanges,
   whenGitIdle,
@@ -323,14 +322,24 @@ export type {
 export {
   describeVersions,
   listVersionChanges,
-  listOnlineVersions,
   compareVersionFile,
   compareWithOnline,
   compareWithOnlineFile,
   exportVersionTree,
-  VERSION_CHANGES_SHOWN,
 } from "../lib/version-changes.ts";
-export type { VersionEntry, OnlineVersionEntry, MainDraftAhead, VersionChanges, VersionFileChange, CompareBase, ComparedFile, OnlineComparison } from "../lib/version-changes.ts";
+export type { VersionEntry, VersionFileChange, ComparedFile, OnlineComparison } from "../lib/version-changes.ts";
+
+// ── Drafts by file: compare, combine, put files back, decide a passage ────────
+export {
+  compareWithMainDraft,
+  compareWithMainDraftFile,
+  draftFileCounts,
+  combineDraft,
+  restoreFiles,
+  decidePassage,
+  takeSources,
+} from "../lib/draft-changes.ts";
+export type { DraftComparison, CombineDraftResult, RestoreSource, TakeSource } from "../lib/draft-changes.ts";
 
 // ── Host-timer cadence policy (auto-snapshot / auto-sync delays) ──────────────
 export {
@@ -512,8 +521,6 @@ export type {
   InitVersionHistoryOptions,
   SnapshotOptions,
   RestoreSnapshotOptions,
-  RestoreVersionOptions,
-  RestoreVersionResult,
   SourceProvider,
 } from "../lib/source-provider.ts";
 
