@@ -235,8 +235,7 @@ const fsFor = (bySizeAndTime: boolean): typeof nodeFs => ({
   },
 });
 
-/** On Windows git's change time is when a file was made and Node's is when it last changed, so there it goes by size and time too. */
-export const gitFs = fsFor(process.platform === "win32");
+export const gitFs = fsFor(false);
 
 const lookFs = fsFor(true);
 /**

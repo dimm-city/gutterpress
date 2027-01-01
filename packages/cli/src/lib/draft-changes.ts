@@ -33,6 +33,7 @@ import {
   resolveGitAuthor,
   RESTORE_BACKUP_MESSAGE,
   restoreTreeUnlocked,
+  snapshotStagingMarkerPath,
   withRepoLock,
   writeAtomically,
 } from "./source-provider.ts";
@@ -200,6 +201,8 @@ export async function combineDraft(options: CombineDraftOptions): Promise<Combin
       if (!changes.length && !(everything && news.length)) continue;
       await replaceFiles(dir, cache, tip, changes);
       filesChanged ||= changes.length > 0;
+      // Stopped before the version below is saved, the next save finds these files.
+      fs.writeFileSync(snapshotStagingMarkerPath(dir), "");
       for (const { path: filepath, now } of changes) {
         if (now === null) await git.remove({ fs, dir, cache, filepath });
         // Already stored, by the other draft: recorded as it is, not read and stored again.
@@ -220,6 +223,7 @@ export async function combineDraft(options: CombineDraftOptions): Promise<Combin
           parent: everything ? [head, tip] : [head],
         });
       }
+      fs.rmSync(snapshotStagingMarkerPath(dir), { force: true });
     }
     if (combined.size) {
       const sources = await unsettledSources(dir, open);
@@ -260,9 +264,13 @@ export async function restoreFiles(options: RestoreFilesOptions): Promise<void> 
     const { tree } = (await git.readCommit({ fs, dir, cache, oid: source })).commit;
     await snapshotBeforeAction({ projectDir, dir, message: RESTORE_BACKUP_MESSAGE, authorName, authorEmail, cache });
     if (!files) {
+      const index = path.join(gitDirFor(dir), "index");
+      const saved = fs.readFileSync(index);
       await beginSwitchJournal(dir, { kind: "restore", to: source }, cache);
       try {
         await restoreTreeUnlocked(dir, source, (await bookScope(projectDir)).prefix);
+        // Checkout records what it wrote as saved. It is in no version yet, and a save or a sync has to find it.
+        await fs.promises.writeFile(index, saved);
       } catch (cause) {
         await repairInterruptedSwitchUnlocked(dir);
         throw new Error(PUT_BACK, { cause });

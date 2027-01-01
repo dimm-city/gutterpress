@@ -411,13 +411,18 @@ const scenes = {
     await ui.confirm("Restore");
     await ui.toast("Whole book restored").waitFor();
     check(unlike(first) === "" && !existsSync(join(book.dir, "99-added-later.md")), "every file is as it was in that version, and one added since is gone");
+    check(git(book.dir, "Ada", "diff", "--name-only").includes("01-alpha.md"), "what came back is unsaved work, for the next version to hold");
     check((await row("First version").getAttribute("aria-current")) === "true", "the version is still the one shown");
     const before = git(book.dir, "Ada", "rev-parse", "HEAD");
     await screen.locator("button.version").first().click(); // the automatic versions, folded
     await screen.locator(".session button.version").first().click();
     await ui.button("Restore the whole book to this version…").click();
     await ui.confirm("Restore");
-    await until("how the book was is back whole", async () => unlike(before) === "" && book.read("99-added-later.md") === "# Added later\n");
+    await until("how the book was is back", async () => existsSync(join(book.dir, "99-added-later.md")) && book.read("03-gamma.md").includes("Gamma before the rewrite"));
+    await ui.button("Save a version").click();
+    await page.locator(".dlg-shell input").fill("As it was");
+    await ui.confirm("Save version");
+    await until("and a version holds it, whole", async () => (await screen.locator("button.version").first().innerText()).includes("As it was") && unlike(before) === "");
 
     // A long history: what is open stays where it is while the list is read again.
     await page.keyboard.press("Escape");

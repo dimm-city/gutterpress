@@ -124,9 +124,7 @@ async function objectsToSend(
   tip: string,
   online: string[],
 ): Promise<{ commits: number; objects: string[] }> {
-  // An online version this computer hasn't got says nothing about what it lacks.
-  const known = await Promise.all(online.map((oid) => git.readCommit({ fs, dir, cache, oid }).then(() => [oid], () => [])));
-  const { ours: commits } = await versionsApart(dir, cache, tip, known.flat());
+  const { ours: commits } = await versionsApart(dir, cache, tip, online);
   const mine = new Set(commits.map(({ oid }) => oid));
 
   // What the online copy already holds: the trees of the commits the new ones start from.

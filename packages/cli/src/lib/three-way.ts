@@ -58,7 +58,9 @@ export async function versionsApart(dir: string, cache: Record<string, unknown>,
   const marked = (marks: number, oids: string[]) => oids.filter((oid) => reached.get(oid)!.marks === marks);
 
   reach(await read(ours), OURS);
-  for (const oid of [theirs].flat()) reach(await read(oid), THEIRS);
+  if (typeof theirs === "string") reach(await read(theirs), THEIRS);
+  // Of several, one that can't be read says nothing of what it holds.
+  else for (const oid of theirs) await read(oid).then((version) => reach(version, THEIRS), () => {});
   const walked = new Set<string>();
   while (waiting.length) {
     const oid = waiting.reduce((a, b) => (time(b) >= time(a) ? b : a));

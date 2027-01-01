@@ -1676,7 +1676,7 @@ export async function listRevisions(dir: string): Promise<RevisionList | null> {
         name,
         current: name === current,
         where: here && there ? "online" : here ? "this-computer" : "online-only",
-        notBackedUp: Boolean(here && there && (await versionsApart(repoDir, cache, here, there)).ours.length),
+        notBackedUp: Boolean(here && there && !(await isContained(repoDir, here, there, cache))),
         ...(tip ? { savedAt: tip.commit.committer.timestamp * 1000 } : {}),
       };
     }),

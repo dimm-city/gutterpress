@@ -21,7 +21,7 @@ import {
   filesToDecide,
   restoreFiles,
 } from "./draft-changes";
-import { listWorkdirChanges, RESTORE_BACKUP_MESSAGE, providerFor, switchBranch, withRepoLock } from "./source-provider";
+import { listUnversionedChanges, listWorkdirChanges, RESTORE_BACKUP_MESSAGE, providerFor, switchBranch, withRepoLock } from "./source-provider";
 import { detectProjectSource } from "./project-source";
 import { refreshRemoteCopies } from "./remote-auth/sync";
 import { differencesBetween } from "./three-way";
@@ -227,6 +227,20 @@ describe("reading a big book", () => {
 });
 
 describe("combineDraft", () => {
+  test("stopped before its version is saved: the next save holds what it brought", async () => {
+    const dir = await book();
+    await start(dir, "Second-edition");
+    await save(dir, { "title-page.md": "# The Salt Road, again\n" }, "New title");
+    await open(dir, "main");
+    await save(dir, { "01-arrival.md": "Elsewhere\n" }, "Main moved too");
+    const commit = spyOn(git, "commit").mockRejectedValue(new Error("no space left"));
+    await combineDraft({ projectDir: dir, from: "Second-edition" }).then(() => { throw new Error("it went through"); }, () => {});
+    commit.mockRestore();
+    await providerFor(await detectProjectSource(dir)).snapshot({ projectDir: dir, message: "After" });
+    const { blob } = await git.readBlob({ fs, dir, oid: await git.resolveRef({ fs, dir, ref: "HEAD" }), filepath: "title-page.md" });
+    expect(Buffer.from(blob).toString()).toBe("# The Salt Road, again\n");
+  });
+
   /** A draft and the Main draft, each with work of its own and one passage both changed. */
   async function both(): Promise<string> {
     const dir = await book();
@@ -580,6 +594,18 @@ describe("restoreFiles", () => {
     expect(await text(dir, "title-page.md")).toBe("Not in a version\n");
     expect(await text(dir, "start.md")).toBe("Its own file\n");
     expect(await text(dir, "maps/north.md")).toBe("Map\n");
+  });
+
+  test("a restored book is unsaved work: it is listed, and the next version holds it", async () => {
+    const dir = await book();
+    const then = await git.resolveRef({ fs, dir, ref: "HEAD" });
+    await save(dir, { "01-arrival.md": "Later\n", "maps/north.md": "Map\n", "title-page.md": null }, "Later");
+    await restoreFiles({ projectDir: dir, files: null, from: { version: then } });
+    expect((await listUnversionedChanges(dir))!.files).toEqual(["01-arrival.md", "maps/north.md", "title-page.md"]);
+    await providerFor(await detectProjectSource(dir)).snapshot({ projectDir: dir, message: "Back" });
+    const [[top], old] = await Promise.all([git.log({ fs, dir, depth: 1 }), git.readCommit({ fs, dir, oid: then })]);
+    expect(top!.commit.tree).toBe(old.commit.tree);
+    expect(await clean(dir)).toBe(true);
   });
 
   test("a book that shares its repository goes back alone", async () => {

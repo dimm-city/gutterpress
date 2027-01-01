@@ -74,6 +74,9 @@ This project follows [Semantic Versioning](https://semver.org/).
   They now look back only to where two drafts, or your book and the online copy, parted. In the same
   book, opening another draft took over 8 seconds and now takes about one; Send took over 5 and now
   takes about one. Combining work from both sides still looks through the history once.
+- **A book restored to an earlier version stays restored.** The restored files didn't count as
+  changed, so **Save a version** said there was nothing to save, and the next Send or Get put the
+  newer files back without a word. They are now saved and sent like any other change.
 - **Looking at versions no longer loads the book's whole history into memory.** To show one version's
   name or one old page, Gutterpress read everything the book had ever held, every picture of every
   version included. It now reads only what it is looking for: for a book with 1.6 GB of history, the

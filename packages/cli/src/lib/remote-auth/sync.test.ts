@@ -39,7 +39,7 @@ import {
 import { createRevision, listRevisions, providerFor, switchBranch } from "../source-provider.ts";
 import { detectProjectSource } from "../project-source.ts";
 import { mergeWithMarkers } from "./converge-merge.ts";
-import { combineDraft } from "../draft-changes.ts";
+import { combineDraft, restoreFiles } from "../draft-changes.ts";
 import { compareWithOnline } from "../version-changes.ts";
 import { MSG_HISTORY_UNREADABLE, MSG_NOT_FOUND, MSG_NOT_FOUND_GITHUB } from "./sync-messages.ts";
 import type { HostCredential } from "./token-store.ts";
@@ -2115,6 +2115,25 @@ describe("sync diagnostics", () => {
       expect(results[0]).toContain("status=synced");
       expect(results[1]).toContain("push=false");
       expect(results[2]).toContain("stage=transport");
+    } finally { await h.cleanup(); }
+  });
+
+  test("a book restored to an earlier version is sent, and someone else's send doesn't undo it", async () => {
+    const h = await setupClone();
+    try {
+      const { projectDir } = h;
+      const then = await git.resolveRef({ fs, dir: projectDir, ref: "HEAD" });
+      const chapter = path.join(projectDir, "chapter-01.md");
+      const before = await readFile(chapter, "utf8");
+      await writeFile(chapter, "later");
+      expect((await syncProject({ projectDir })).status).toBe("synced");
+      await restoreFiles({ projectDir, files: null, from: { version: then } });
+      expect((await localBackupStatus(projectDir))!.state).toBe("unsent");
+      await serverCommit(h.serverDir, { "theirs.md": "hello" }, "theirs");
+      expect((await syncProject({ projectDir })).status).toBe("synced");
+      expect(await readFile(chapter, "utf8")).toBe(before);
+      expect(await readFile(path.join(projectDir, "theirs.md"), "utf8")).toBe("hello");
+      expect((await localBackupStatus(projectDir))!.state).toBe("synced");
     } finally { await h.cleanup(); }
   });
 
