@@ -22,7 +22,6 @@ import path from "node:path";
 import { open as openFile, readFile } from "node:fs/promises";
 import git from "isomorphic-git";
 import { gitFs as fs } from "./git-fs.ts";
-import { gitReadCache } from "./git-read-cache.ts";
 import {
   AUTO_SNAPSHOT_MESSAGE,
   beginSwitchJournal,
@@ -32,15 +31,17 @@ import {
   isContained,
   listWorkdirChanges,
   readRevisionRefs,
+  repairInterruptedSwitchUnlocked,
   resolveGitAuthor,
   RESTORE_BACKUP_MESSAGE,
+  restoreTreeUnlocked,
   withRepoLock,
   writeAtomically,
 } from "./source-provider.ts";
 import { ALL_IMAGE_EXTS, FONT_EXTS } from "../checks/asset/extensions.ts";
 import { differencesBetween, fileIds, type FileDifference } from "./three-way.ts";
 import { TWO_VERSIONS_CLOSE, TWO_VERSIONS_OPEN, TWO_VERSIONS_SEPARATOR } from "./two-versions-markers.ts";
-import { assertRepoRelative, blobOrNull, changeKind, inBook, looksBinary, type ComparedFile } from "./version-changes.ts";
+import { assertRepoRelative, blobOrNull, bookScope, changeKind, inBook, looksBinary, type ComparedFile } from "./version-changes.ts";
 import { leavesTwoTakes, MARKER_UNSAFE_EXT, mergeWithMarkers } from "./remote-auth/converge-merge.ts";
 import { siblingPath } from "./remote-auth/sync-messages.ts";
 import type { GitCache, KeptBothFile } from "./remote-auth/sync-types.ts";
@@ -108,7 +109,7 @@ export async function compareWithMainDraft(projectDir: string, draft?: string): 
   const current = (await git.currentBranch({ fs, dir }).catch(() => undefined)) || undefined;
   const name = draft ?? current;
   if (!name || name === DEFAULT_BRANCH) return null;
-  const cache = await gitReadCache(dir);
+  const cache: GitCache = {};
   const [[tip], main] = await Promise.all([draftTips(dir, name, cache), draftTips(dir, DEFAULT_BRANCH, cache)]);
   if (!tip || !main.length) return null;
   const mine = await inBook(projectDir);
@@ -133,7 +134,7 @@ export async function compareWithMainDraftFile(
 ): Promise<{ binary: true } | { binary: false; main: string; draft: string }> {
   assertRepoRelative(filepath);
   const dir = await repoDirFor(projectDir);
-  const cache = await gitReadCache(dir);
+  const cache: GitCache = {};
   const [here, online] = await draftTips(dir, DEFAULT_BRANCH, cache);
   let main = here ? await blobOrNull(dir, here, filepath) : null;
   if (here && online) {
@@ -256,8 +257,8 @@ export type RestoreSource = { version: string } | { online: true } | { draft: st
 
 export interface RestoreFilesOptions {
   projectDir: string;
-  /** Repo-relative paths. */
-  files: string[];
+  /** Repo-relative paths; null for the whole book. */
+  files: string[] | null;
   from: RestoreSource;
   authorName?: string;
   authorEmail?: string;
@@ -271,13 +272,23 @@ export interface RestoreFilesOptions {
  */
 export async function restoreFiles(options: RestoreFilesOptions): Promise<void> {
   const { projectDir, files, from, authorName, authorEmail } = options;
-  files.forEach(assertRepoRelative);
+  files?.forEach(assertRepoRelative);
   const dir = await repoDirFor(projectDir);
   await withRepoLock(dir, async () => {
     const cache: GitCache = {};
     const source = await sourceVersion(dir, from, cache);
     const { tree } = (await git.readCommit({ fs, dir, cache, oid: source })).commit;
     await snapshotBeforeAction({ projectDir, dir, message: RESTORE_BACKUP_MESSAGE, authorName, authorEmail, cache });
+    if (!files) {
+      await beginSwitchJournal(dir, { kind: "restore", to: source }, cache);
+      try {
+        await restoreTreeUnlocked(dir, source, (await bookScope(projectDir)).prefix);
+      } catch (cause) {
+        await repairInterruptedSwitchUnlocked(dir);
+        throw new Error(PUT_BACK, { cause });
+      }
+      return endSwitchJournal(dir);
+    }
     const ids = fileIds(dir, cache);
     const saved = await savedTree(dir, cache);
     const changes: FileChange[] = [];
@@ -434,6 +445,7 @@ interface FileChange {
   now: string | Uint8Array | null;
 }
 
+const PUT_BACK = "That didn't finish, so your book's files were put back as they were.";
 const lf = (s: string) => s.replace(/\r\n/g, "\n");
 const missingDraft = (name: string) => new Error(`Couldn't find the draft "${name}". It may have been renamed or deleted.`);
 /** UTF-8 that keeps a byte order mark, unlike TextDecoder. */
@@ -533,7 +545,7 @@ async function replaceFiles(dir: string, cache: GitCache, to: string, changes: F
       if (f.before !== null || f.now !== null) await write(f.abs, f.before).catch(() => {});
     }
     endSwitchJournal(dir);
-    throw new Error("That didn't finish, so your book's files were put back as they were.", { cause });
+    throw new Error(PUT_BACK, { cause });
   }
   endSwitchJournal(dir);
 }

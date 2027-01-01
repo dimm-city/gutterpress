@@ -88,7 +88,7 @@
     }
   }
 
-  async function restore(files: string[], from: RestoreSource, to: string, gone: number): Promise<boolean> {
+  async function restore(files: string[] | null, from: RestoreSource, to: string, gone: number): Promise<boolean> {
     const ask = restoreAsk(files, to, gone);
     if (!(await confirm({ title: ask.title, body: ask.body, confirmLabel: "Restore" }))) return false;
     if (!(await attempt(() => api.vcs.restoreFiles(projectDir, files, from)))) return false;

@@ -21,7 +21,6 @@ import path from "node:path";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import git, { type ReadCommitResult, type WalkerEntry } from "isomorphic-git";
 import { gitFs as fs } from "./git-fs.ts";
-import { gitReadCache } from "./git-read-cache.ts";
 import { detectProjectSource, syncRemoteFor } from "./project-source.ts";
 import { EXTENSIONS_DIR, LEGACY_PLUGINS_DIR, VENDORED_NPM_DIR } from "./plugin-vendor.ts";
 import { gitScopeFor, nextInHistory, startHistoryWalk, type SnapshotEntry } from "./source-provider.ts";
@@ -61,7 +60,7 @@ export const changeKind = (before: string | null | undefined, now: string | null
  */
 export async function listVersionChanges(projectDir: string, oid: string): Promise<VersionFileChange[]> {
   const dir = await repoDirFor(projectDir);
-  return changesOf(dir, await gitReadCache(dir), oid);
+  return changesOf(dir, {}, oid);
 }
 
 /** How many versions' changes {@link changesOf} remembers. */
@@ -95,13 +94,14 @@ async function workOutChanges(dir: string, cache: object, oid: string): Promise<
       if (filepath === ".") return true;
       const now = entries[0] ?? null;
       const before = entries[1] ?? null;
+      const [nowOid, beforeOid] = await Promise.all([now?.oid(), before?.oid()]);
+      // The same file, or folders holding the same files.
+      if (nowOid === beforeOid) return null;
       const types = await Promise.all([now, before].map((e) => (e ? e.type() : Promise.resolve(undefined))));
       // Recurse into directories; anything that is neither file nor directory
       // (a submodule) has no versions to compare.
       if (types.some((t) => t === "tree")) return true;
       if (types.some((t) => t !== undefined && t !== "blob")) return null;
-      const [nowOid, beforeOid] = await Promise.all([now?.oid(), before?.oid()]);
-      if (nowOid === beforeOid) return null;
       found.push({ path: filepath, kind: changeKind(beforeOid, nowOid) });
       return null;
     },
@@ -151,7 +151,7 @@ export async function describeVersions(projectDir: string, entries: SnapshotEntr
   const dir = await repoDirFor(projectDir);
   const tip = await trackingTip(dir);
   if (!tip) return entries.map((entry) => ({ ...entry, backedUp: null }));
-  const cache = await gitReadCache(dir);
+  const cache = {};
   const shallow = await readFile(path.join(dir, ".git", "shallow"), "utf8").catch(() => "");
   /** The tip and every parent of a commit walked so far. */
   const reached = new Set([tip]);
@@ -313,7 +313,7 @@ export async function compareWithOnline(options: {
   try {
     const dir = await repoDirFor(options.projectDir);
     if (!(await syncRemoteFor(dir))) return { ...empty, reason: "no-remote" };
-    const cache = await gitReadCache(dir);
+    const cache = {};
     const tip = await trackingTip(dir);
     const local = await resolveOrNull(dir, await currentBranchOrThrow(dir));
     if (!local) return empty;
@@ -341,7 +341,7 @@ export async function compareWithOnline(options: {
 }
 
 /** The open book's folder inside the repository (its prefix) and the app-written folders in it. */
-async function bookScope(projectDir: string): Promise<{ prefix: string; skip: string[] }> {
+export async function bookScope(projectDir: string): Promise<{ prefix: string; skip: string[] }> {
   const source = await detectProjectSource(projectDir);
   const subPath = source.type === "local-git-folder" ? source.subPath || "" : "";
   const prefix = subPath ? `${subPath.replace(/\/+$/, "")}/` : "";
@@ -420,7 +420,7 @@ export function assertRepoRelative(filepath: string): void {
 /** The file at commit `oid`, or null where that version has no such file. */
 export async function blobOrNull(dir: string, oid: string, filepath: string): Promise<Uint8Array | null> {
   try {
-    return (await git.readBlob({ fs, dir, cache: await gitReadCache(dir), oid, filepath })).blob;
+    return (await git.readBlob({ fs, dir, cache: {}, oid, filepath })).blob;
   } catch (e) {
     if ((e as { code?: string })?.code !== "NotFoundError") throw e;
     return null;
@@ -467,7 +467,7 @@ export async function exportVersionTree(
   await git.walk({
     fs,
     dir,
-    cache: await gitReadCache(dir),
+    cache: {},
     trees: [git.TREE({ ref: id })],
     map: async (filepath: string, entries: Array<WalkerEntry | null>) => {
       if (filepath === ".") return true;

@@ -2,7 +2,7 @@
   /**
    * VersionsTab — Earlier versions of the open draft: pick a version, see one of
    * its files beside the book now (or the version as pages), and put that file,
-   * or all the files it changed, back.
+   * all the files it changed, or the whole book back.
    *
    * The list is grouped by day, and within a day a run of automatic versions
    * folds into an editing session that names the files it touched. What each
@@ -32,7 +32,7 @@
     onAction: (id: StatusActionId) => void;
     /** Ask for a name and save a version; false when none was saved. */
     onSaveVersion: () => Promise<boolean>;
-    onRestore: (files: string[], from: RestoreSource, to: string, gone: number) => Promise<boolean>;
+    onRestore: (files: string[] | null, from: RestoreSource, to: string, gone: number) => Promise<boolean>;
   } = $props();
 
   const first = $derived(firstLine("versions", line));
@@ -134,9 +134,10 @@
     if (await onSaveVersion()) await load(true);
   }
 
-  async function restore(changed: VersionFileChange[]): Promise<void> {
-    const gone = changed.filter((f) => f.kind === "removed").length;
-    if (await onRestore(changed.map((f) => f.path), { version: selected!.id }, "this version", gone)) await refresh(true);
+  /** Put files, or the whole book (null), back to the selected version. */
+  async function restore(changed: VersionFileChange[] | null): Promise<void> {
+    const gone = changed?.filter((f) => f.kind === "removed").length ?? 0;
+    if (await onRestore(changed && changed.map((f) => f.path), { version: selected!.id }, "this version", gone)) await refresh(true);
   }
 
   async function texts(id: string, path: string): Promise<ComparedTexts> {
@@ -250,19 +251,22 @@
       <span>{rowTitle(entry.message, changed)}<small>{@render under([entry])}</small></span>
       <span class="when">{time(entry.timestamp)}</span>
     </button>
-    {#if open && changed && changed.length > 1}
+    {#if open && changed}
       <div class="files">
-        <ul aria-label="Files in this version">
-          {#each listed(changed, entry.id) as f (f.path)}
-            <li>
-              <button class="cs-row" aria-current={f.path === openPath ? "true" : undefined} title={f.path} onclick={() => { wanted = f.path; listOpen = false; }}>
-                <Icon name="file-text" size={14} /><span class="cs-name">{fileName(f.path)}</span>
-              </button>
-            </li>
-          {/each}
-        </ul>
-        {#if listed(changed, entry.id).length < changed.length}<button class="cs-btn" onclick={() => (all = entry.id)}>Show all {changed.length} files</button>{/if}
-        <button class="cs-btn" disabled={busy} onclick={() => void restore(changed)}><Icon name="rotate-ccw" size={14} /> Restore all {changed.length} files</button>
+        {#if changed.length > 1}
+          <ul aria-label="Files in this version">
+            {#each listed(changed, entry.id) as f (f.path)}
+              <li>
+                <button class="cs-row" aria-current={f.path === openPath ? "true" : undefined} title={f.path} onclick={() => { wanted = f.path; listOpen = false; }}>
+                  <Icon name="file-text" size={14} /><span class="cs-name">{fileName(f.path)}</span>
+                </button>
+              </li>
+            {/each}
+          </ul>
+          {#if listed(changed, entry.id).length < changed.length}<button class="cs-btn" onclick={() => (all = entry.id)}>Show all {changed.length} files</button>{/if}
+          <button class="cs-btn" disabled={busy} onclick={() => void restore(changed)}><Icon name="rotate-ccw" size={14} /> Restore all {changed.length} files</button>
+        {/if}
+        <button class="cs-btn" disabled={busy} onclick={() => void restore(null)}><Icon name="rotate-ccw" size={14} /> Restore the whole book to this version…</button>
       </div>
     {/if}
   </li>

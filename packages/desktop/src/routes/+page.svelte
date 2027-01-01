@@ -456,6 +456,13 @@
     onSyncFilesChanged();
   }
 
+  /** Write what is typed (false stops the change), and count the reloads while files are rewritten as the app's own. */
+  async function beforeFilesRewritten(): Promise<boolean> {
+    if (!(await leaveEditorBuffer())) return false;
+    syncController.noteFilesWritten();
+    return true;
+  }
+
   /** The open draft, or what it holds, changed (DraftDialogs). */
   function onDraftChanged(dir: string): void {
     if (lifecycle.currentDir !== dir) return;
@@ -3592,7 +3599,7 @@
         drafts={draftDialogs!}
         {toast}
         confirm={confirmInDialog}
-        beforeChange={() => leaveEditorBuffer()}
+        beforeChange={beforeFilesRewritten}
         onClose={closeScreen}
         onAction={onStatusAction}
         onChecked={(c) => lifecycle.currentDir && syncController.noteChanges(lifecycle.currentDir, { available: c.online.length > 0, unsent: c.here === null || c.here.length > 0, reason: c.reason })}
@@ -3706,7 +3713,7 @@
     bind:this={draftDialogs}
     projectDir={lifecycle.currentDir}
     {toast}
-    beforeChange={() => leaveEditorBuffer()}
+    beforeChange={beforeFilesRewritten}
     onChanged={onDraftChanged}
     onOpened={() => { if (screenTab !== "drafts") closeScreen(); }}
     onCopied={() => void openScreen("changes")}

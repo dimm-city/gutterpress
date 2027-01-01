@@ -14,7 +14,6 @@
  */
 // Atomic writes for git metadata — see git-fs.ts. Drop-in for node:fs.
 import { gitFs as fs } from "./git-fs.ts";
-import { gitReadCache } from "./git-read-cache.ts";
 import path from "node:path";
 
 import git, { type ReadCommitResult } from "isomorphic-git";
@@ -37,12 +36,8 @@ const noopLogger: { debug(): void; info(): void; warn(): void; error(): void } =
 };
 
 /**
- * isomorphic-git object cache. Reading any object from a packfile loads the
- * ENTIRE pack into it (multi-GB RSS on large repos), so it is never kept in
- * module state here: a write (snapshot, checkout, restore, sync) gets one for
- * that one operation, released with it, and the history reads share the
- * bounded per-repository cache from git-read-cache.ts. See the matching note
- * in remote-auth/sync-types.ts.
+ * isomorphic-git's cache, for ONE operation and released with it: it holds the
+ * index, which must not outlive a write. Objects are read one by one (git-fs.ts).
  */
 type GitCache = Record<string, unknown>;
 
@@ -310,8 +305,7 @@ export interface WorkdirChanges {
 /**
  * List workdir-vs-index differences with the library's `git.walk` over the
  * `WORKDIR` and `STAGE` walkers — deliberately NO `TREE` (HEAD) walker, so a
- * snapshot check never reads historical packfiles (multi-GB RSS on large
- * repos). Whole-tree (a project is its git repo). Honours `.gitignore` for
+ * snapshot check reads no history. Whole-tree (a project is its git repo). Honours `.gitignore` for
  * untracked paths (which also prunes `.git` itself — `isIgnored` always
  * ignores it), exactly like `statusMatrix` does.
  */
@@ -417,8 +411,7 @@ export async function listWorkdirChanges(
  * Apply a {@link WorkdirChanges} diff to the index (`git add -A` semantics).
  * Exported so callers that already computed a `WorkdirChanges` via
  * {@link listWorkdirChanges} (e.g. the detached-HEAD recovery handler) can
- * stage it without re-walking the tree or falling back to `git.statusMatrix`,
- * which loads whole packfiles into memory on large repos.
+ * stage it without re-walking the tree.
  */
 export async function stageChanges(
   dir: string,
@@ -721,7 +714,7 @@ class LocalGitSourceProvider implements SourceProvider {
     const dir = this.dir;
     const limit = Math.min(500, Math.max(1, options.limit ?? HISTORY_PAGE_LIMIT));
     const before = options.before;
-    const cache = await gitReadCache(dir);
+    const cache: GitCache = {};
     try {
       // Whole-repo history (a project is its git repo), walked from HEAD.
       const head = await git.resolveRef({ fs, dir, ref: "HEAD" });
@@ -767,24 +760,16 @@ class LocalGitSourceProvider implements SourceProvider {
   }
 
   restore(options: RestoreSnapshotOptions): Promise<void> {
-    return withRepoLock(this.dir, () => this.restoreUnlocked(options));
-  }
-
-  /** Lock-free restore impl — callers must already hold the repo lock. */
-  async restoreUnlocked(options: RestoreSnapshotOptions): Promise<void> {
-    // Restore the WHOLE working tree to the given commit, keeping HEAD on its
-    // branch (a non-destructive "restore files to this point" — does not
-    // rewrite history). `force` overwrites the working tree with the snapshot.
-    await git.checkout({
-      fs,
-      dir: this.dir,
-      cache: {}, // a write: its own cache, released with it (see git-read-cache.ts)
-      ref: options.id,
-      force: true,
-      noUpdateHead: true,
-    });
+    return withRepoLock(this.dir, () => restoreTreeUnlocked(this.dir, options.id));
   }
 }
+
+/**
+ * Put every file back to version `id`, or only those under `folder` ("" for all, else ending in "/"), overwriting
+ * what is there. The open draft and its versions stay as they are. Some files at a time, so a book of pictures is never all in memory.
+ */
+export const restoreTreeUnlocked = (dir: string, id: string, folder = ""): Promise<void> =>
+  git.checkout({ fs, dir, cache: {}, ref: id, force: true, noUpdateHead: true, nonBlocking: true, batchSize: 10, ...(folder && { filepaths: [folder] }) });
 
 /**
  * Lock-free snapshot of the full working tree (stage everything + commit).
@@ -1691,7 +1676,7 @@ export async function listRevisions(dir: string): Promise<RevisionList | null> {
   if (source.type !== "local-git-folder") return null;
   const repoDir = gitScopeFor(source);
   const { current, local, online } = await readRevisionRefs(repoDir);
-  const cache = await gitReadCache(repoDir);
+  const cache: GitCache = {};
   const names = [...new Set([...local.keys(), ...online.keys()])].sort((a, b) => a.localeCompare(b));
   const revisions = await Promise.all(
     names.map(async (name): Promise<Revision> => {

@@ -31,16 +31,17 @@ This project follows [Semantic Versioning](https://semver.org/).
     side; keep yours, the online one or both right there. In another draft it also lists what is new
     in the Main draft, with **Get**, and what your draft has that the Main draft doesn't.
   - **Earlier versions** compares a version with your book now. **Restore this file** puts one file
-    back, or **Restore all 3 files** every file that version changed; how they were is kept as a
-    version first. This takes the place of restoring the whole book. The search box, its filters, and
-    comparing a version with the one before it are gone.
+    back, **Restore all 3 files** every file that version changed, and **Restore the whole book to
+    this version…** everything. How your files were is kept as a version first. The search box, its
+    filters, and comparing a version with the one before it are gone.
   - **Drafts** says what each draft has that the Main draft doesn't. **Copy to the Main draft** brings
     it over: choose the files, and a passage changed in both becomes one to decide.
   - **Get** is the one word for bringing changes in, and **Send** for putting yours online. They were
     Get latest, Get changes, Bring them in, Send now and Get theirs, then send.
   - Library (`gutterpress/api`): `compareWithMainDraft`, `combineDraft`, `restoreFiles`,
-    `decidePassage` and `filesToDecide` are new. `restoreVersionWithBackup`, `listOnlineVersions` and
-    `VERSION_CHANGES_SHOWN`, which only the old screens used, are gone.
+    `decidePassage` and `filesToDecide` are new. `restoreFiles` with `files: null` restores the whole
+    book, in place of `restoreVersionWithBackup`. `listOnlineVersions` and `VERSION_CHANGES_SHOWN`,
+    which only the old screens used, are gone.
   - Known limit: in the preview, the two takes of a passage are labelled **Your take** and **Online
     take** even when one came from a draft.
 
@@ -69,7 +70,14 @@ This project follows [Semantic Versioning](https://semver.org/).
   sending waited for both. Changes now reads no pictures, makes nothing wait, and shows each list as
   soon as it is ready; one that can't be read no longer hides the others. In a 237 MB book it opens
   in about 4 seconds the first time, which was 35, and in about half a second after that.
+- **Looking at versions no longer loads the book's whole history into memory.** To show one version's
+  name or one old page, Gutterpress read everything the book had ever held, every picture of every
+  version included. It now reads only what it is looking for: for a book with 1.6 GB of history, the
+  list of versions took 3.4 GB of memory and now takes 0.3 GB.
+- **Restoring the whole book leaves the other books alone** when several are kept in one repository.
+  It used to put all of them back.
 - **Other faults of 0.11.32-beta.3's new screen.**
+  - **Restore the whole book to this version…**, which was missing, is back in Earlier versions.
   - Earlier versions stays where you are when the book is saved or sent, instead of going back to
     the newest version.
   - **Get** settles a chapter the Main draft deleted and your draft changed: yours stays, and it is

@@ -257,6 +257,8 @@ describe("operations that change the book's files", () => {
       [combineDraft, { from: "  " }],
       [combineDraft, { from: "x", files: [] }],
       [restoreFiles, { files: [], from: { online: true } }],
+      [restoreFiles, { from: { version: SHA } }],
+      [restoreFiles, { files: null, from: { version: SHA.slice(0, 12) } }],
       [restoreFiles, { files: "a.md", from: { online: true } }],
       [restoreFiles, { files: ["a.md"] }],
       [restoreFiles, { files: ["a.md"], from: { version: "main" } }],

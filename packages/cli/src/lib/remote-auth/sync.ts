@@ -49,7 +49,6 @@ import { inBook } from "../version-changes.ts";
 import { errorLogData, type LogData, resolveLogger } from "./operation-log.ts";
 import { convergeMerge } from "./converge-merge.ts";
 import { pushRef } from "./push.ts";
-import { gitReadCache } from "../git-read-cache.ts";
 import { differencesBetween } from "../three-way.ts";
 import {
   MSG_BUSY,
@@ -483,9 +482,8 @@ export async function syncProject(
           }
 
           // No pre-push "is the remote ahead?" history walk here: on a large
-          // repository an isDescendent walk over old history loads entire
-          // packfiles (gigabytes of RSS). The push rejection below is the
-          // authoritative guard — pushRef refuses a non-fast-forward
+          // repository it reads every old version. The push rejection below is
+          // the authoritative guard — pushRef refuses a non-fast-forward
           // client-side against the fresh ref advertisement, and the server
           // rejects any race after that. The exact version goes, not the draft's
           // name: the author may save or switch drafts while it is on its way.
@@ -587,9 +585,7 @@ export async function localBackupStatus(
   if (!current) return null;
   const here = local.get(current);
   if (!here) return null;
-  // Commit reads only, after every pass: the shared read cache keeps the pack
-  // loaded between ticks instead of reading it again for each walk.
-  const cache = await gitReadCache(dir);
+  const cache: GitCache = {};
   const fromMain = current === DEFAULT_BRANCH ? 0 : await newInMainDraft(projectDir, dir, online.get(DEFAULT_BRANCH), here, cache);
   const main = fromMain > 0 ? { fromMain } : {};
   // Work saved to disk but not yet in a version (edited outside the app, or the

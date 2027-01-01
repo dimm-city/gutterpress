@@ -55,7 +55,7 @@ export const POST: RequestHandler = defineRoute<{ path: string; projectDir: stri
       // "Nothing new to save" means the pre-delete state is ALREADY the most
       // recent snapshot — safe to proceed. Any other snapshot failure must
       // abort the delete rather than delete with no safety net (mirrors
-      // restoreVersionWithBackup: a failed backup blocks the destructive op).
+      // restoreFiles: a failed backup blocks the destructive op).
       if (!lib.isNoChangesError(e)) {
         throw new Error(
           `Couldn't save a version before deleting — nothing was deleted. (${

@@ -10,7 +10,8 @@
  *   online  Get; Send; a passage changed in both places, decided on the screen
  *           and in the editor.
  *   versions  Restore this file over unsaved typing; Earlier versions: save,
- *           restore one file, restore all, as pages; a list of over a hundred.
+ *           restore one file, restore all, as pages, restore the whole book;
+ *           a list of over a hundred.
  *   drafts  a draft's changes beside the Main draft; Get from the Main draft;
  *           Copy to the Main draft, one file left out; copying over a passage
  *           the Main draft changed too; rename, a name already taken, delete.
@@ -398,6 +399,26 @@ const scenes = {
     await until("another version is shown as pages too", async () => (await ui.button("View as pages").getAttribute("aria-pressed")) === "true" && (await screen.locator(".pages iframe").count()) === 1);
     await ui.button("View as pages").click();
     await until("and compared again when that is turned off", async () => (await screen.locator(".file").innerText()).includes("This version"));
+
+    // The whole book: back to the first version, then forward again to how it was before that.
+    const unlike = (version) => git(book.dir, "Ada", "diff", "--name-only", version) + git(book.dir, "Ada", "ls-files", "--others", "--exclude-standard");
+    const first = git(book.dir, "Ada", "rev-list", "--max-parents=0", "HEAD");
+    book.write("99-added-later.md", "# Added later\n");
+    await ui.button("Restore the whole book to this version…").click();
+    await ui.shot("restore-book-ask");
+    await ui.confirm("Cancel");
+    check(existsSync(join(book.dir, "99-added-later.md")), "Cancel changes nothing");
+    await ui.button("Restore the whole book to this version…").click();
+    await ui.confirm("Restore");
+    await ui.toast("Whole book restored").waitFor();
+    check(unlike(first) === "" && !existsSync(join(book.dir, "99-added-later.md")), "every file is as it was in that version, and one added since is gone");
+    check((await row("First version").getAttribute("aria-current")) === "true", "the version is still the one shown");
+    const before = git(book.dir, "Ada", "rev-parse", "HEAD");
+    await screen.locator("button.version").first().click(); // the automatic versions, folded
+    await screen.locator(".session button.version").first().click();
+    await ui.button("Restore the whole book to this version…").click();
+    await ui.confirm("Restore");
+    await until("how the book was is back whole", async () => unlike(before) === "" && book.read("99-added-later.md") === "# Added later\n");
 
     // A long history: what is open stays where it is while the list is read again.
     await page.keyboard.press("Escape");

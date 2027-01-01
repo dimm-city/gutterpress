@@ -190,6 +190,11 @@ test("what a restore asks first", () => {
     body: "They go back to this version. How they are now is kept in Earlier versions.",
     done: "5 files restored",
   });
+  expect(restoreAsk(null, "this version")).toEqual({
+    title: "Restore the whole book to this version?",
+    body: "Every file goes back to how it was then, and files added since are removed. How they are now is kept in Earlier versions.",
+    done: "Whole book restored",
+  });
   // A file that isn't there goes from here too, and that is said before it does.
   expect(restoreAsk(["new.md"], "how it is online", 1).body).toBe("It goes back to how it is online, which removes it. How it is now is kept in Earlier versions.");
   expect(restoreAsk(["a", "b", "c"], "this version", 1).body).toBe("They go back to this version, which removes 1 of them. How they are now is kept in Earlier versions.");

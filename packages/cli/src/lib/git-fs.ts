@@ -26,6 +26,10 @@
  * and reports it missing: isomorphic-git then falls through to the packs, and
  * the next write of that object can recreate it.
  *
+ * NO WHOLE PACKS. An object that isn't in a file of its own is looked for in the
+ * packs here (packed-object.ts), which reads that object only. isomorphic-git
+ * would read the entire pack.
+ *
  * NOT A DURABILITY BARRIER. There is deliberately no `fsync`: this closes the
  * PROCESS-DEATH window, where the page cache survives and `rename` is atomic
  * to every reader. Surviving sudden power loss would mean fsync-ing the temp
@@ -36,6 +40,7 @@
  * `import { gitFs as fs }` is a drop-in for `import * as fs from "node:fs"`.
  */
 import * as nodeFs from "node:fs";
+import { packedObject } from "./packed-object.ts";
 
 /**
  * Git's mutable metadata, matched INSIDE a `.git` directory so a working-tree
@@ -89,17 +94,22 @@ function isTornLooseObject(file: unknown, data: { length: number }): file is str
 }
 
 /**
- * Promise-style `readFile` — reports a torn loose object as missing. This is
+ * Promise-style `readFile` — a loose object that is missing, or torn, is
+ * answered from the packs, and reported missing when it isn't there. This is
  * the reader isomorphic-git actually binds: `gitFs.promises` is an enumerable
  * own property, and isomorphic-git prefers an enumerable `promises`.
  */
 async function readFilePromise(file: never, options?: never): Promise<string | Buffer> {
-  const data = (await nodeFs.promises.readFile(file, options)) as string | Buffer;
-  if (isTornLooseObject(file, data)) {
+  try {
+    const data = (await nodeFs.promises.readFile(file, options)) as string | Buffer;
+    if (!isTornLooseObject(file, data)) return data;
     await nodeFs.promises.unlink(file).catch(() => {});
-    throw notFound(file);
+  } catch (e) {
+    if ((e as NodeJS.ErrnoException).code !== "ENOENT" || !LOOSE_OBJECT.test(file)) throw e;
   }
-  return data;
+  const packed = packedObject(file);
+  if (packed) return packed;
+  throw notFound(file);
 }
 
 /**

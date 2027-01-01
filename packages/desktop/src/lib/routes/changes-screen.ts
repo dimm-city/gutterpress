@@ -253,10 +253,17 @@ export const copiedText = (files: number, from: string): string => `${count(file
 // ── Restore ──────────────────────────────────────────────────────────────────
 
 /**
- * What restoring `files` asks first, and says after; `to` is "this version" or
+ * What restoring `files`, or the whole book (null), asks first, and says after; `to` is "this version" or
  * "how it is online", and `gone` how many of the files are not there, so go from here too.
  */
-export function restoreAsk(files: string[], to: string, gone = 0): { title: string; body: string; done: string } {
+export function restoreAsk(files: string[] | null, to: string, gone = 0): { title: string; body: string; done: string } {
+  if (!files) {
+    return {
+      title: `Restore the whole book to ${to}?`,
+      body: "Every file goes back to how it was then, and files added since are removed. How they are now is kept in Earlier versions.",
+      done: "Whole book restored",
+    };
+  }
   const one = files.length === 1;
   const name = one ? fileName(files[0]!) : `${files.length} files`;
   const removed = gone ? `, which removes ${one ? "it" : gone === files.length ? "them" : `${gone} of them`}` : "";

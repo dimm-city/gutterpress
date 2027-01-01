@@ -532,6 +532,38 @@ describe("restoreFiles", () => {
     expect(await clean(dir)).toBe(true);
   });
 
+  test("the whole book goes back to a version: changed, removed, added and linked files, and scripts", async () => {
+    const dir = await book({ ...BASE, "tools/build.sh": "#!/bin/sh\n" });
+    fs.chmodSync(path.join(dir, "tools/build.sh"), 0o755);
+    await symlink("title-page.md", path.join(dir, "start.md"));
+    await git.add({ fs, dir, filepath: ["tools/build.sh", "start.md"] });
+    const then = await git.commit({ fs, dir, message: "Linked", author });
+    await rm(path.join(dir, "start.md"));
+    await save(dir, { "01-arrival.md": "Later\n", "maps/north.md": "Map\n", "start.md": "Its own file\n", "tools/build.sh": null }, "Later");
+    await put(dir, "title-page.md", "Not in a version\n");
+    await restoreFiles({ projectDir: dir, files: null, from: { version: then }, authorName: "Ada" });
+    expect(await text(dir, "01-arrival.md")).toBe(BASE["01-arrival.md"]);
+    expect(await text(dir, "title-page.md")).toBe(BASE["title-page.md"]);
+    expect(exists(dir, "maps/north.md")).toBe(false);
+    expect(fs.readlinkSync(path.join(dir, "start.md"))).toBe("title-page.md");
+    expect(fs.statSync(path.join(dir, "tools/build.sh")).mode & 0o111).not.toBe(0);
+    const [top] = await git.log({ fs, dir, depth: 1 });
+    expect([top!.commit.message.trim(), top!.commit.author.name]).toEqual([RESTORE_BACKUP_MESSAGE, "Ada"]);
+    // And forward again, to the version just kept.
+    await restoreFiles({ projectDir: dir, files: null, from: { version: top!.oid } });
+    expect(await text(dir, "title-page.md")).toBe("Not in a version\n");
+    expect(await text(dir, "start.md")).toBe("Its own file\n");
+    expect(await text(dir, "maps/north.md")).toBe("Map\n");
+  });
+
+  test("a book that shares its repository goes back alone", async () => {
+    const dir = await book({ "one/manifest.yaml": "title: One\n", "one/a.md": "A\n", "one-notes.md": "N\n", "two/manifest.yaml": "title: Two\n", "two/b.md": "B\n" });
+    const then = await git.resolveRef({ fs, dir, ref: "HEAD" });
+    await save(dir, { "one/a.md": "A later\n", "one/new.md": "New\n", "one-notes.md": "N later\n", "two/b.md": "B later\n" }, "Later");
+    await restoreFiles({ projectDir: path.join(dir, "one"), files: null, from: { version: then } });
+    expect([await text(dir, "one/a.md"), exists(dir, "one/new.md"), await text(dir, "one-notes.md"), await text(dir, "two/b.md")]).toEqual(["A\n", false, "N later\n", "B later\n"]);
+  });
+
   test("a file goes back to how it is in another draft", async () => {
     const dir = await book();
     await start(dir, "Second-edition");

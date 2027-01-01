@@ -768,9 +768,9 @@ export const api = {
     /** Bring what draft `from` has into the open draft: everything, or only `files`. */
     combineDraft: (projectDir: string, from: string, files?: string[]) =>
       post<CombineDraftResult>('/api/vcs/combine-draft', { projectDir, from, files }),
-    /** Put files back to how they are in `from`; how they were is saved as a version first. */
-    restoreFiles: (projectDir: string, files: string[], from: RestoreSource) =>
-      post<{ restored: number }>('/api/vcs/restore-files', { projectDir, files, from }),
+    /** Put files, or the whole book (null), back to how they are in `from`; how they were is saved as a version first. */
+    restoreFiles: (projectDir: string, files: string[] | null, from: RestoreSource) =>
+      post<{ restored: true }>('/api/vcs/restore-files', { projectDir, files, from }),
     /** Settle one passage with two takes, `at` its place in the file's list: `keep` replaces it in the file. */
     decidePassage: (projectDir: string, passage: { path: string; at: number; yours: string; other: string; keep: string }) =>
       post<{ decided: true }>('/api/vcs/decide-passage', { projectDir, ...passage }),
