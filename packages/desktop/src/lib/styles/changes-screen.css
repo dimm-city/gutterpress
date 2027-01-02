@@ -5,10 +5,6 @@
  * config-section-shared.css for why.
  */
 
-/* ── The tabs, in the header where a view's title is ── */
-:global(.changes-screen .tab-bar) { align-self: stretch; margin-bottom: -1px; border-bottom: 0; }
-:global(.changes-screen .tab-bar .tab) { padding: 0 12px; font-size: 14px; font-weight: 500; }
-
 /* ── Buttons ── */
 :global(.changes-screen .cs-btn) {
   display: inline-flex; align-items: center; gap: 6px; height: 26px; padding: 0 11px; border-radius: 5px;

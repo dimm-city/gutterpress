@@ -4,7 +4,7 @@ import { defineRoute, loadLib, requireProjectDir } from '../../_lib/route';
 import type { RequestHandler } from './$types';
 
 /**
- * The files one version changed (#408): what an Earlier versions row names
+ * The files one version changed (#408): what a History row names
  * once it scrolls into view (#484), and the selected version's files. Asked
  * per version, not per history page, so listing versions stays cheap.
  * Read-only.

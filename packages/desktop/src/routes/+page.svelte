@@ -3191,10 +3191,10 @@
   <title>{`${lifecycle.docTitle ? `${lifecycle.docTitle} — ` : ""}Gutterpress${appVersion ? ` v${appVersion}` : ""}`}</title>
 </svelte:head>
 
-<!-- inert while the start screen or Book setup is up: the workspace keeps
+<!-- inert while the start screen, Book setup or Changes is up: the workspace keeps
       rendering (a stylesheet written from Book setup re-renders the preview
       live) but never accepts interaction underneath the layer. -->
-<div class="app-root" inert={landingVisible || settingsOpen || accountsOpen || projectSettingsOpen || publishOpen} use:activity.track={activityStages}>
+<div class="app-root" inert={landingVisible || settingsOpen || accountsOpen || projectSettingsOpen || publishOpen || screenTab !== null} use:activity.track={activityStages}>
 {#if (updateController.readyVersion || updateController.availableVersion) && !updateController.bannerDismissed}
   <div class="update-banner" role="status" aria-live="polite">
     {#if updateController.readyVersion}

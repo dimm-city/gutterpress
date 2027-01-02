@@ -225,9 +225,8 @@ export function folderOf(path: string): string {
  * The file a version opens to: the one the author had open, when this
  * version changed it too; else its first chapter or style sheet; else its first file.
  */
-export function pickFile(files: VersionFileChange[], wanted: string | null): string | null {
-  if (wanted && files.some((f) => f.path === wanted)) return wanted;
-  return (files.find((f) => /\.(md|css)$/i.test(f.path)) ?? files[0])?.path ?? null;
+export function pickFile(files: VersionFileChange[], wanted: string | null): VersionFileChange | null {
+  return files.find((f) => f.path === wanted) ?? files.find((f) => /\.(md|css)$/i.test(f.path)) ?? files[0] ?? null;
 }
 
 /** How many names a version's row gives: a folder of pictures brought in is thousands of them. */

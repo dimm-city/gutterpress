@@ -9,11 +9,11 @@
  *
  * Pure: no reads, no clock (callers pass `now`). Words: docs/ux-design-contract.md.
  */
-import type { ComparedFile, DraftComparison, FileToDecide, OnlineComparison, RestoreSource, Revision } from "#lib/api.ts";
+import type { ComparedFile, DraftComparison, FileToDecide, OnlineComparison, RestoreSource, Revision, VersionEntry, VersionFileChange } from "#lib/api.ts";
 import { agoShort } from "#lib/format.ts";
 import { draftName } from "#lib/revision-name.ts";
 import type { StatusKey, StatusLine } from "#lib/save-status.ts";
-import { fileName } from "./version-timeline.ts";
+import { fileName, rowTitle, whenShort } from "./version-timeline.ts";
 
 /** The stored name of the draft every book starts with. */
 export const MAIN = "main";
@@ -68,6 +68,8 @@ export interface ChangeRow {
   hereFirst: boolean;
   /** Restore this file: where it goes back to, and how the question says it. */
   restore?: { from: RestoreSource; to: string };
+  /** The version whose text is compared, in place of the file as it is now: a file of a version not online yet. */
+  version?: string;
   /** The file's passages with two takes, in the group to decide. */
   decide?: FileToDecide;
 }
@@ -195,11 +197,64 @@ export function changeGroups(i: ChangesInput): ChangeGroup[] {
   return groups;
 }
 
-/** The Send on the row of one version not online yet; `earlier`: how many older ones go with it. */
-export function sendUpTo(earlier: number): { label: string; tip: string } {
-  return earlier
-    ? { label: "Send this and earlier", tip: `Sends this version and the ${count(earlier, "version")} before it. Later versions stay on this computer.` }
-    : { label: "Send this version", tip: "Sends this version only. Later versions stay on this computer." };
+/** The Send on the row of one version not online yet; `earlier`: how many older ones go with it, null when more than are listed. */
+export function sendUpTo(earlier: number | null): { label: string; tip: string } {
+  return earlier === 0
+    ? { label: "Send this version", tip: "Sends this version only. Later versions are not sent now." }
+    : { label: "Send this and earlier", tip: `Sends this version and the ${earlier === null ? "ones" : count(earlier, "version")} before it. Later versions are not sent now.` };
+}
+
+/** One row of Not online yet that opens to its files: a version, or the changes in no version yet. */
+export interface UnsentRow {
+  /** The version's id; "loose" for the changes in no version yet. */
+  id: string;
+  title: string;
+  under: string;
+  /** Once read. */
+  files?: ChangeRow[];
+  /** Its own Send; none on the row the list's Send stops at. */
+  send: ReturnType<typeof sendUpTo> | null;
+}
+
+export interface UnsentInput {
+  /** The Not online yet group's rows: each file as it is now, beside the online one. */
+  rows: ChangeRow[];
+  /** The versions not online yet, newest first. */
+  versions: VersionEntry[];
+  /** Older ones are not online either, and are not listed. */
+  more: boolean;
+  /** Files changed since the last version. */
+  loose: string[];
+  /** What each version changed, by id, once read. */
+  changed: Record<string, VersionFileChange[] | undefined>;
+  now: number;
+}
+
+/** What Not online yet lists once a version is to send: the changes in no version yet, then the versions, newest first. */
+export function unsentRows(i: UnsentInput): UnsentRow[] {
+  const now = new Map(i.rows.map((r) => [r.path, r]));
+  // The file as it is now beside the online one; made here for a file that is as it is online again.
+  const fileNow = (path: string): ChangeRow =>
+    now.get(path) ?? { id: `send:${path}`, path, kind: "changed", clash: false, meta: "", labels: ["Online", "Yours"], beside: "online", hereFirst: false };
+  const versions = i.versions.map((v, at): UnsentRow => {
+    const changed = i.changed[v.id];
+    return {
+      id: v.id,
+      title: rowTitle(v.message, changed),
+      under: [whenShort(v.timestamp, i.now), v.author, changed && count(changed.length, "file")].filter(Boolean).join(" · "),
+      files: changed?.map(({ path }): ChangeRow => {
+        const r = fileNow(path);
+        // The newest version's file, unchanged since, is the file as it is now. Any other is compared as its version has it.
+        if (at === 0 && !i.loose.includes(path)) return r;
+        return { id: `send:${v.id}:${path}`, path, kind: r.kind, clash: r.clash, meta: "", labels: ["Online", "This version"], beside: "online", hereFirst: false, version: v.id };
+      }),
+      // The newest one's Send would be the list's own, unless newer changes are in no version yet.
+      send: at > 0 || i.loose.length ? sendUpTo(i.more ? null : i.versions.length - 1 - at) : null,
+    };
+  });
+  return i.loose.length
+    ? [{ id: "loose", title: "Changes since the last version", under: count(i.loose.length, "file"), files: i.loose.map(fileNow), send: null }, ...versions]
+    : versions;
 }
 
 // ── A passage changed in two places ──────────────────────────────────────────
@@ -245,9 +300,13 @@ export interface DraftGroups {
   inMain: Revision[];
 }
 
-/** The Drafts list: the Main draft, then the others by `files` (how many files each has that the Main draft lacks), each group newest first. */
-export function draftGroups(drafts: Revision[], files: Record<string, number | undefined>): DraftGroups {
-  const others = drafts.filter((r) => r.name !== MAIN).sort((a, b) => (b.savedAt ?? 0) - (a.savedAt ?? 0));
+/**
+ * The Drafts list: the Main draft, then the others by `files` (how many files each has that the Main
+ * draft lacks; null when it couldn't be compared), each group newest first. A draft not counted yet
+ * is left out, so it is never listed in one place and then moved.
+ */
+export function draftGroups(drafts: Revision[], files: Record<string, number | null>): DraftGroups {
+  const others = drafts.filter((r) => r.name !== MAIN && r.name in files).sort((a, b) => (b.savedAt ?? 0) - (a.savedAt ?? 0));
   return { main: drafts.find((r) => r.name === MAIN), notInMain: others.filter((r) => files[r.name] !== 0), inMain: others.filter((r) => files[r.name] === 0) };
 }
 

@@ -167,6 +167,11 @@ export function dialogBehavior(node: HTMLElement, options: DialogOptions) {
       offKeydown();
       doc.removeEventListener("keydown", onDocumentKeydown);
       openDialogs.splice(openDialogs.indexOf(node), 1);
+      // Only when closing left focus on nothing. Focus that has already gone
+      // somewhere (another screen that opened as this one closed, the editor
+      // a file was opened in) stays there.
+      const active = doc.activeElement;
+      if (active && active !== doc.body && !node.contains(active)) return;
       const restore = opts.triggerEl ?? previouslyFocused;
       restore?.focus?.();
     },

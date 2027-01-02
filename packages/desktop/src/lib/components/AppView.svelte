@@ -32,8 +32,7 @@
     closeLabel = "Close this screen",
     closeTitle = "Close and return to your book (Esc)",
     class: className = "",
-    heading,
-    wide = false,
+    fill = false,
     actions,
     children,
   }: {
@@ -50,10 +49,8 @@
     closeLabel?: string;
     closeTitle?: string;
     class?: string;
-    /** Shown in the title's place (a tab strip); the title is then only the view's name. */
-    heading?: Snippet;
-    /** The view fills the window instead of a reading column. */
-    wide?: boolean;
+    /** The content is as tall as the window and scrolls inside itself (two lists side by side), instead of the view scrolling as a page. */
+    fill?: boolean;
     /** Extra header controls, rendered before the close button. */
     actions?: Snippet;
     children: Snippet;
@@ -79,7 +76,7 @@
 
 <section
   class="app-view {className}"
-  class:wide
+  class:fill
   use:portal
   use:dialogBehavior={{
     onClose,
@@ -92,14 +89,9 @@
 >
   <div class="view-col" style:--view-measure="{measure}px">
     <header class="view-head">
-      {#if heading}
-        <h1 class="dlg-sr-only" id={titleId}>{title}</h1>
-        {@render heading()}
-      {:else}
-        <h1 class="view-title" id={titleId}>
-          {#if icon}<Icon name={icon} size={18} />{/if}{title}
-        </h1>
-      {/if}
+      <h1 class="view-title" id={titleId}>
+        {#if icon}<Icon name={icon} size={18} />{/if}{title}
+      </h1>
       <div class="view-head-right">
         {@render actions?.()}
         <button type="button" class="view-close" onclick={onClose} title={closeTitle} aria-label={closeLabel}>
@@ -137,9 +129,7 @@
     gap: 22px;
     padding: 32px 0;
   }
-  .wide { overflow: hidden; scrollbar-gutter: auto; }
-  .wide .view-col { width: 100%; height: 100%; padding: 0; gap: 0; }
-  .wide .view-head { flex: none; height: 48px; padding: 0 8px 0 4px; border-bottom: 1px solid var(--app-border); }
+  .fill .view-col { height: 100%; box-sizing: border-box; }
   .view-head {
     display: flex;
     align-items: center;

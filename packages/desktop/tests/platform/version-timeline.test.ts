@@ -237,13 +237,13 @@ describe("pickFile — the file a version opens to", () => {
   const files = [change("images/plate.png"), change("ch05.md"), change("ch19.md")];
 
   test("the file the author had open, when this version changed it too", () => {
-    expect(pickFile(files, "ch19.md")).toBe("ch19.md");
+    expect(pickFile(files, "ch19.md")?.path).toBe("ch19.md");
   });
 
   test("else its first chapter or style sheet, else its first file, else nothing", () => {
-    expect(pickFile(files, "ch01.md")).toBe("ch05.md");
-    expect(pickFile(files, null)).toBe("ch05.md");
-    expect(pickFile([change("a.png")], null)).toBe("a.png");
+    expect(pickFile(files, "ch01.md")?.path).toBe("ch05.md");
+    expect(pickFile(files, null)?.path).toBe("ch05.md");
+    expect(pickFile([change("a.png")], null)?.path).toBe("a.png");
     expect(pickFile([], "ch05.md")).toBeNull();
   });
 });

@@ -1,3 +1,4 @@
+import { error } from '@sveltejs/kit';
 import { basename } from 'node:path';
 import { handleRemoteErrors } from '../../../../../electron/server-bridge/friendly-errors';
 import { gitIdentityArgs } from '#lib/server/settings.ts';
@@ -13,12 +14,13 @@ import type { RequestHandler } from './$types';
 export const POST: RequestHandler = defineRoute<{ projectDir: string; message?: string; push: boolean; upTo?: string }>({
   validate: async (raw) => {
     const body = raw as { projectDir?: string; message?: string; push?: unknown; upTo?: unknown };
-    return {
-      projectDir: await requireProjectDir(body?.projectDir, 'remote:sync'),
-      message: body?.message,
-      push: body?.push !== false,
-      ...(typeof body?.upTo === 'string' && /^[0-9a-f]{40}$/.test(body.upTo) ? { upTo: body.upTo } : {}),
-    };
+    const projectDir = await requireProjectDir(body?.projectDir, 'remote:sync');
+    const upTo = body?.upTo;
+    // Never a wider send than was asked for: a version that can't be read stops the pass.
+    if (upTo !== undefined && (typeof upTo !== 'string' || !/^[0-9a-f]{40}$/i.test(upTo))) {
+      error(400, 'remote:sync requires a valid version id for upTo');
+    }
+    return { projectDir, message: body?.message, push: body?.push !== false, ...(upTo ? { upTo } : {}) };
   },
   call: async ({ body }) =>
     handleRemoteErrors('remote:sync', async () => {

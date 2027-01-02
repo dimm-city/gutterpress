@@ -35,6 +35,33 @@ export class VersionChangesController {
     private readonly atOnce = CARDS_AT_ONCE,
   ) {}
 
+  #observer: IntersectionObserver | null = null;
+  #rowIds = new WeakMap<Element, string[]>();
+
+  /** For a row of a list (`use:`): its versions' changes are asked for while the row is in the list's view. */
+  inView = (node: HTMLElement, ids: string[]) => {
+    this.#observer ??= new IntersectionObserver(
+      (seen) => {
+        for (const row of seen) {
+          for (const id of this.#rowIds.get(row.target) ?? []) {
+            if (row.isIntersecting) this.show(id);
+            else this.hide(id);
+          }
+        }
+      },
+      // A little ahead of the view, so a row scrolled to usually has its files already.
+      { root: node.closest("nav"), rootMargin: "120px 0px" },
+    );
+    this.#rowIds.set(node, ids);
+    this.#observer.observe(node);
+    return {
+      destroy: () => {
+        this.#observer?.unobserve(node);
+        for (const id of ids) this.hide(id);
+      },
+    };
+  };
+
   /** A card came into view: list its changes when its turn comes. */
   show(id: string): void {
     if (this.loaded[id] || this.#running.has(id) || this.#queue.includes(id)) return;

@@ -59,7 +59,8 @@
   let filesError = $state<string | null>(null);
   /** The file the author last chose; kept open on other versions that changed it too. */
   let wanted = $state<string | null>(null);
-  const openPath = $derived(files ? pickFile(files, wanted) : null);
+  const openFile = $derived(files ? pickFile(files, wanted) : null);
+  const openPath = $derived(openFile?.path ?? null);
   /** The version whose files are all listed: a long list starts with its first rows, and always reaches the open one. */
   let all = $state<string | null>(null);
   const listed = (changed: VersionFileChange[], id: string) =>
@@ -136,7 +137,7 @@
 
   /** Put files, or the whole book (null), back to the selected version. */
   async function restore(file: VersionFileChange | null): Promise<void> {
-    if (await onRestore(file && file.path, { version: selected!.id }, "this version", file?.kind === "removed")) await refresh(true);
+    if (selected && (await onRestore(file && file.path, { version: selected.id }, "this version", file?.kind === "removed"))) await refresh(true);
   }
 
   async function texts(id: string, path: string): Promise<ComparedTexts> {
@@ -161,31 +162,10 @@
     void api.vcs.closeVersionPreview().catch(() => {});
   }
   function showPages(on: boolean): void {
-    if (on === pages) return;
+    if (on === pages || !selected) return;
     pages = on;
-    if (pages) void openPages(selected!);
+    if (pages) void openPages(selected);
     else closePages();
-  }
-
-  // ── Rows coming into and leaving the list's view ──────────────────────────
-  let observer: IntersectionObserver | null = null;
-  const rowIds = new WeakMap<Element, string[]>();
-  function inView(node: HTMLElement, ids: string[]) {
-    observer ??= new IntersectionObserver(
-      (seen) => {
-        for (const row of seen) for (const id of rowIds.get(row.target) ?? []) row.isIntersecting ? changesOf.show(id) : changesOf.hide(id);
-      },
-      // A little ahead of the view, so a row scrolled to usually has its files already.
-      { root: node.closest("nav"), rootMargin: "120px 0px" },
-    );
-    rowIds.set(node, ids);
-    observer.observe(node);
-    return {
-      destroy() {
-        observer?.unobserve(node);
-        for (const id of ids) changesOf.hide(id);
-      },
-    };
   }
 
   /** ↑/↓, Home/End: move through the versions; landing on one selects it. */
@@ -212,10 +192,10 @@
     row?.scrollIntoView({ block: "nearest" });
   }
 
-  /** ←/→ anywhere but the tabs or the comparison's text: the selected version's previous or next file. */
+  /** ←/→ anywhere but the tabs, the comparison's text or a dialog over the screen: the selected version's previous or next file. */
   function onWindowKeydown(e: KeyboardEvent): void {
     if (e.altKey || e.ctrlKey || e.metaKey || (e.key !== "ArrowLeft" && e.key !== "ArrowRight")) return;
-    if (pages || !files || (e.target as HTMLElement | null)?.closest("input, [role=tab], [role=dialog], .cm-editor")) return;
+    if (pages || !files || (e.target as HTMLElement | null)?.closest("input, [role=tab], [role=dialog]:not(.changes-screen), .cm-editor")) return;
     const next = files[files.findIndex((f) => f.path === openPath) + (e.key === "ArrowRight" ? 1 : -1)];
     if (!next) return;
     e.preventDefault();
@@ -230,10 +210,7 @@
   onMount(() => {
     if (!off) void load();
   });
-  onDestroy(() => {
-    observer?.disconnect();
-    closePages();
-  });
+  onDestroy(closePages);
 </script>
 
 <svelte:window onkeydown={onWindowKeydown} />
@@ -250,7 +227,7 @@
 {#snippet versionRow(entry: VersionEntry)}
   {@const changed = changesOf.loaded[entry.id]}
   {@const open = selected?.id === entry.id}
-  <li use:inView={[entry.id]}>
+  <li use:changesOf.inView={[entry.id]}>
     <div class="row">
       <button class="version" aria-current={open ? "true" : undefined} tabindex={open ? 0 : -1} data-stop={entry.id} onclick={() => choose(entry)}>
         <span class="mark">{#if changed && changed.length > 1}<Icon name={open ? "chevron-down" : "chevron-right"} size={14} />{/if}</span>
@@ -285,7 +262,7 @@
       aria-expanded={open}
       tabindex={!open && row.entries.some((e) => e.id === selected?.id) ? 0 : -1}
       data-stop={row.key}
-      use:inView={row.entries.map((e) => e.id)}
+      use:changesOf.inView={row.entries.map((e) => e.id)}
       onclick={() => (expanded[row.key] = !open)}
     >
       <span class="mark"><Icon name={open ? "chevron-down" : "chevron-right"} size={14} /></span>
@@ -327,7 +304,8 @@
   {/snippet}
 
   {#if selected && !off}
-    {#if openPath}
+    {@const version = selected}
+    {#if openFile && openPath}
       <div class="cs-filehead">
         <h2 title={openPath}><span class="cs-folder">{folderOf(openPath)}</span>{fileName(openPath)}</h2>
         <div>
@@ -335,12 +313,12 @@
             <button aria-pressed={!pages} onclick={() => showPages(false)}>Text</button>
             <button aria-pressed={pages} onclick={() => showPages(true)}>Pages</button>
           </div>
-          <button class="cs-btn" disabled={same || busy} onclick={() => void restore(files!.find((f) => f.path === openPath)!)}><Icon name="rotate-ccw" size={14} /> Restore this file</button>
+          <button class="cs-btn" disabled={same || busy} onclick={() => void restore(openFile)}><Icon name="rotate-ccw" size={14} /> Restore this file</button>
         </div>
       </div>
     {/if}
     {#if filesError}
-      <p class="cs-note error pad" role="alert">Couldn't list what this version changed. {filesError} <button class="cs-btn" onclick={() => void select(selected)}>Try again</button></p>
+      <p class="cs-note error pad" role="alert">Couldn't list what this version changed. {filesError} <button class="cs-btn" onclick={() => void select(version)}>Try again</button></p>
     {:else if files && !openPath}
       <p class="cs-note pad">This version changed nothing.</p>
     {:else if openPath && pages}
@@ -350,15 +328,14 @@
             <PreviewFrame url={pagesUrl} onClientReady={(c: PreviewClient) => c.setExpectedOrigin(pagesUrl ?? undefined)} />
           {/key}
         {:else if pagesError}
-          <p class="cs-note error pad" role="alert">Couldn't show this version's pages. {pagesError} <button class="cs-btn" onclick={() => void openPages(selected!)}>Try again</button></p>
+          <p class="cs-note error pad" role="alert">Couldn't show this version's pages. {pagesError} <button class="cs-btn" onclick={() => void openPages(version)}>Try again</button></p>
         {:else}
           <p class="waiting" role="status"><Spinner size={16} /> Getting this version's pages ready…</p>
         {/if}
       </div>
     {:else if openPath}
-      {@const { id } = selected}
-      {#key `${id}:${openPath}:${stamp}`}
-        <VersionCompareView path={openPath} labels={["This version", "Your book now"]} load={() => texts(id, openPath)} bind:same />
+      {#key `${version.id}:${openPath}:${stamp}`}
+        <VersionCompareView path={openPath} labels={["This version", "Your book now"]} load={() => texts(version.id, openPath)} bind:same />
       {/key}
     {/if}
   {/if}
@@ -391,5 +368,4 @@
   .pages :global(iframe) { flex: 1; width: 100%; height: 100%; border: 0; }
   .pad { padding: 14px 16px; margin: 0; }
   .waiting { flex: 1; display: flex; align-items: center; justify-content: center; gap: 8px; margin: 0; font-size: 14px; color: var(--app-text-secondary); }
-
 </style>

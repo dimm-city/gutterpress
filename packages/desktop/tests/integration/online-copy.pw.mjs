@@ -5,7 +5,7 @@
  * --remote-debugging-port).
  *
  * What it verifies against the BUILT app (out/main/main.js or a packaged exe).
- * Changes, Earlier versions and Drafts have their own script, against a real
+ * Changes, History and Drafts have their own script, against a real
  * online copy: changes-screen.pw.mjs.
  *   1. An author opens a temp git book whose online copy is on GitHub. The
  *      status bar has ONE status control and no second save indicator or sync
@@ -273,7 +273,8 @@ async function openOnline() {
   check(await waitFor(`!!document.querySelector('#project-settings-tab-online-copy')`), "Book setup opened");
   await click("#project-settings-tab-online-copy");
 }
-const closeDialog = () => evalJs(`document.querySelector('[role="dialog"]')?.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })); true`);
+// The one on top: Book setup opens over Changes, which is a dialog too.
+const closeDialog = () => evalJs(`[...document.querySelectorAll('[role="dialog"]')].at(-1)?.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })); true`);
 const changes = `document.querySelector('section.changes-screen')`;
 
 // ── 6. one status control, which opens Changes ───────────────────────────────

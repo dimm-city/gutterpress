@@ -52,7 +52,8 @@
 
   // svelte-ignore state_referenced_locally
   let known = $state.raw<onlineCopy.OnlineCopySnapshot | null>(onlineCopy.peek(projectDir) ?? null);
-  const current = $derived(known?.revisions?.current ?? null);
+  const list = $derived(known?.revisions ?? null);
+  const current = $derived(list?.current ?? null);
   /** Goes up when another draft opens; not when the open one's name is first read, which changes nothing below. */
   let opened = $state(0);
   // svelte-ignore state_referenced_locally
@@ -65,7 +66,7 @@
     name = now;
   }
   const draft = $derived(
-    !current || current === MAIN ? null : (draftLabels(known!.revisions!.revisions.map((r) => r.name)).get(current) ?? draftName(current)),
+    !list || !current || current === MAIN ? null : (draftLabels(list.revisions.map((r) => r.name)).get(current) ?? draftName(current)),
   );
 
   let open = $state<{ refresh: (filesChanged: boolean) => Promise<void> } | null>(null);
@@ -101,10 +102,8 @@
   });
 </script>
 
-<AppView title="Changes, history and drafts" class="changes-screen" wide initialFocus='[role="tab"][aria-selected="true"]' {onClose}>
-  {#snippet heading()}
-    <Tabs tabs={TABS} active={tab} label="Views" idPrefix="changes-screen" onselect={(id) => (tab = id)} />
-  {/snippet}
+<AppView title="Changes, history and drafts" icon="history" measure={1600} fill class="changes-screen" initialFocus='[role="tab"][aria-selected="true"]' {onClose}>
+  <Tabs tabs={TABS} active={tab} label="Views" idPrefix="changes-screen" onselect={(id) => (tab = id)} />
   <div class="panel" role="tabpanel" id="changes-screen-panel" aria-labelledby="changes-screen-tab-{tab}">
     {#if tab === "drafts"}
       <DraftsTab {projectDir} {known} {line} {busy} {drafts} {onAction} />

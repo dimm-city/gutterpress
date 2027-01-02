@@ -88,14 +88,14 @@ describe("Get and Send", () => {
 
   test("Help names them, and where they are", () => {
     const help = markup("lib/components/HelpContent.svelte");
-    for (const word of ["<strong>Changes</strong>", "<strong>Earlier versions</strong>", "<strong>Drafts</strong>", "<em>Get</em>", "<em>Send</em>", "<em>Copy to the Main draft</em>"]) expect(help).toContain(word);
+    for (const word of ["<strong>Changes</strong>", "<strong>History</strong>", "<strong>Drafts</strong>", "<em>Get</em>", "<em>Send</em>", "<em>Copy to the Main draft</em>"]) expect(help).toContain(word);
   });
 });
 
-describe("Changes, Earlier versions and Drafts", () => {
+describe("Changes, History and Drafts", () => {
   test("three tabs, in order, on one screen; nothing else lists versions, drafts or changes", () => {
     const screen = read("lib/components/ChangesScreen.svelte");
-    const order = ['label: "Changes"', 'label: "Earlier versions"', 'label: "Drafts"'].map((t) => screen.indexOf(t));
+    const order = ['label: "Changes"', 'label: "History"', 'label: "Drafts"'].map((t) => screen.indexOf(t));
     expect(order.every((i) => i > -1)).toBe(true);
     expect([...order].sort((a, b) => a - b)).toEqual(order);
     const page = read("routes/+page.svelte");
@@ -103,9 +103,9 @@ describe("Changes, Earlier versions and Drafts", () => {
     expect(page).not.toMatch(/VersionHistoryView|RevisionsList|WaitingChanges/);
   });
 
-  test("Earlier versions: restore a file, or the whole book", () => {
+  test("History: restore a file, or the whole book, and see a version as text or as pages", () => {
     const view = markup("lib/components/VersionsTab.svelte");
-    for (const text of ["Save a version", "Restore this file", "Restore the whole book to this version…", "View as pages"]) expect(view).toContain(text);
+    for (const text of ["Save a version", "Restore this file", "Restore the whole book to this version…", ">Text<", ">Pages<"]) expect(view).toContain(text);
   });
 
   test("Drafts: where each draft stands, and the actions the design names", () => {

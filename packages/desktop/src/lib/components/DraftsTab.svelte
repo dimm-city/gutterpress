@@ -1,6 +1,6 @@
 <script module lang="ts">
   /** The last count of each book's drafts, by its folder. */
-  const counted = new Map<string, Record<string, number | undefined>>();
+  const counted = new Map<string, Record<string, number | null>>();
   /** How many drafts already in the Main draft are listed before "Show all". */
   const FEW_DRAFTS = 5;
 </script>
@@ -14,17 +14,16 @@
    * didn't finish, and files a repair kept, come before the list.
    */
   import { onMount } from "svelte";
-  import { api } from "#lib/api.ts";
+  import { api, type Revision } from "#lib/api.ts";
   import FirstLine from "#lib/components/FirstLine.svelte";
   import Icon from "#lib/components/Icon.svelte";
   import type { DraftActions } from "#lib/components/DraftDialogs.svelte";
   import { draftLabels } from "#lib/revision-name.ts";
   import Spinner from "#lib/components/Spinner.svelte";
-  import { count as countOf, draftGroups, draftKept, firstLine, lastSaved, MAIN } from "#lib/routes/changes-screen.ts";
+  import { count, draftGroups, draftKept, firstLine, lastSaved, MAIN } from "#lib/routes/changes-screen.ts";
   import * as onlineCopy from "#lib/routes/online-copy-cache.ts";
   import { whenShort } from "#lib/routes/version-timeline.ts";
   import type { StatusActionId, StatusLine } from "#lib/save-status.ts";
-  import type { Revision } from "#lib/api.ts";
 
   let { projectDir, known, line, busy, drafts, onAction }: {
     projectDir: string;
@@ -45,28 +44,31 @@
   const hasOnlineCopy = $derived(!!known?.diag?.remoteUrl);
 
   /**
-   * How many files each draft has that the Main draft lacks: counted one draft at a time, and shown once
-   * all are, so no row changes place after it is painted. The last count paints at once the next time.
+   * How many files each draft has that the Main draft lacks (null: it couldn't be compared), counted one
+   * draft at a time; a draft is listed once it is counted. The first time, the list waits for every count,
+   * so no row changes place after it is painted. After that each count shows as it arrives, and a draft
+   * not counted before (a new one, a renamed one) goes first.
    */
   // svelte-ignore state_referenced_locally
-  let counts = $state.raw<Record<string, number | undefined> | null>(counted.get(projectDir) ?? null);
+  let counts = $state.raw<Record<string, number | null> | null>(counted.get(projectDir) ?? null);
   let counting = 0;
-  async function count(snapshot: onlineCopy.OnlineCopySnapshot | null | undefined): Promise<void> {
-    const drafts = snapshot?.revisions?.revisions;
-    if (!drafts) return;
+  async function countFiles(snapshot: onlineCopy.OnlineCopySnapshot | null | undefined): Promise<void> {
+    const names = snapshot?.revisions?.revisions.map((r) => r.name).filter((name) => name !== MAIN);
+    if (!names) return;
     const run = ++counting;
-    const next: Record<string, number | undefined> = {};
-    for (const { name } of drafts) {
-      if (name === MAIN) continue;
+    const before = counts ?? {};
+    const next: Record<string, number | null> = {};
+    for (const name of names.sort((a, b) => Number(a in before) - Number(b in before))) {
       const beside = await api.vcs.compareDraft(projectDir, name).catch(() => null);
       if (run !== counting) return;
-      next[name] = beside?.notInMain.length;
+      next[name] = beside?.notInMain.length ?? null;
+      if (counts) counts = { ...counts, [name]: next[name] };
     }
     counted.set(projectDir, (counts = next));
   }
   onMount(() => {
-    void count(known);
-    const stop = onlineCopy.subscribe(projectDir, (next) => void count(next));
+    void countFiles(known);
+    const stop = onlineCopy.subscribe(projectDir, (next) => void countFiles(next));
     return () => {
       stop();
       counting++;
@@ -80,7 +82,9 @@
   let opening = $state<{ name: string; long: boolean } | null>(null);
   async function open(name: string): Promise<void> {
     opening = { name, long: false };
-    const slow = setTimeout(() => opening && (opening.long = true), 5000);
+    const slow = setTimeout(() => {
+      if (opening) opening.long = true;
+    }, 5000);
     await drafts.open(name);
     clearTimeout(slow);
     opening = null;
@@ -99,6 +103,17 @@
   }
 </script>
 
+<!-- One group of the list, its first `shown` rows. -->
+{#snippet group(title: string, rows: Revision[], shown: number)}
+  {#if rows.length}
+    <h2 class="group">{title} <span>{rows.length}</span></h2>
+    <ul aria-label={title}>
+      {#each rows.slice(0, shown) as r (r.name)}{@render draftRow(r)}{/each}
+    </ul>
+    {#if rows.length > shown}<button class="more" onclick={() => (all = true)}>Show all {rows.length} drafts</button>{/if}
+  {/if}
+{/snippet}
+
 {#snippet draftRow(r: Revision)}
   {@const name = labels.get(r.name) ?? r.name}
   {@const files = counts?.[r.name]}
@@ -106,7 +121,7 @@
     <span class="name">
       {name}{#if r.current} <span class="here"><Icon name="check" size={13} /> You are here</span>{/if}
       {#if r.name === MAIN}<small>The book everyone shares</small>
-      {:else if files !== 0}<small>{files === undefined ? "Couldn't compare it with the Main draft" : countOf(files, "file")}</small>{/if}
+      {:else if files !== 0}<small>{files == null ? "Couldn't compare it with the Main draft" : count(files, "file")}</small>{/if}
     </span>
     <span class="fact">{lastSaved(r, Date.now())}</span>
     {#if hasOnlineCopy}<span class="fact" class:only={r.where === "this-computer"}>{#if r.where === "this-computer"}<Icon name="cloud-off" size={14} /> {/if}{draftKept(r)}</span>{/if}
@@ -182,22 +197,12 @@
         <ul aria-label="Drafts">
           {#if groups.main}{@render draftRow(groups.main)}{/if}
         </ul>
-        {#each [["Not in the Main draft yet", groups.notInMain, groups.notInMain.length], ["Already in the Main draft", groups.inMain, all ? groups.inMain.length : FEW_DRAFTS]] as const as [title, rows, shown] (title)}
-          {#if rows.length}
-            <h2 class="group">{title} <span>{rows.length}</span></h2>
-            <ul aria-label={title}>
-              {#each rows.slice(0, shown) as r (r.name)}{@render draftRow(r)}{/each}
-            </ul>
-            {#if rows.length > shown}<button class="more" onclick={() => (all = true)}>Show all {rows.length} drafts</button>{/if}
-          {/if}
-        {/each}
+        {@render group("Not in the Main draft yet", groups.notInMain, groups.notInMain.length)}
+        {@render group("Already in the Main draft", groups.inMain, all ? groups.inMain.length : FEW_DRAFTS)}
       </div>
-    {:else}
-      <p class="cs-note" role="status"><Spinner size={13} /> Listing the drafts…</p>
     {/if}
-  {:else}
-    <p class="cs-note" role="status"><Spinner size={13} /> Listing the drafts…</p>
   {/if}
+  {#if !first && !groups}<p class="cs-note" role="status"><Spinner size={13} /> Listing the drafts…</p>{/if}
 </div>
 
 <style>

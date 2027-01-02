@@ -9,7 +9,8 @@
  *   3. Escape-closes — a keydown Escape inside the dialog invokes onClose (and
  *      is consumed so it doesn't leak to the page).
  *   4. Focus-restore — on destroy, focus returns to the injected triggerEl
- *      (falling back to whatever was focused when the dialog opened).
+ *      (falling back to whatever was focused when the dialog opened), unless
+ *      it has already gone somewhere else.
  *
  * DOM is provided by happy-dom (an explicit `new Window()` — the same harness
  * tests/preview-bridge.test.mjs uses). happy-dom does no layout, so we avoid
@@ -219,6 +220,28 @@ describe("dialogBehavior action", () => {
     first.focus();
     handle?.destroy?.();
     expect(doc.activeElement).toBe(second);
+  });
+});
+
+describe("focus that has already gone somewhere when the dialog closes", () => {
+  test("stays there: another screen that opened, or the editor, keeps it", () => {
+    const { doc, dialog, trigger } = setup();
+    const elsewhere = doc.createElement("button");
+    doc.body.appendChild(elsewhere);
+    const handle = dialogBehavior(dialog, { onClose: () => {}, triggerEl: trigger });
+    elsewhere.focus();
+    handle?.destroy?.();
+    expect(doc.activeElement).toBe(elsewhere);
+  });
+
+  test("left on nothing: back to the trigger", () => {
+    const { doc, dialog, trigger, first } = setup();
+    const handle = dialogBehavior(dialog, { onClose: () => {}, triggerEl: trigger });
+    first.focus();
+    first.blur();
+    expect(doc.activeElement).toBe(doc.body);
+    handle?.destroy?.();
+    expect(doc.activeElement).toBe(trigger);
   });
 });
 

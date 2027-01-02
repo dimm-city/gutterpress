@@ -23,24 +23,30 @@ This project follows [Semantic Versioning](https://semver.org/).
 
 ### Changed
 
-- **Changes, Earlier versions and Drafts are one screen.** Click the save status at the bottom left.
-  It replaces the status panel, the list on Online, Book setup's Drafts and the Version history
-  screen, so there is one place for each.
+- **Changes, History and Drafts are one screen.** Click the save status at the bottom left. It opens
+  like Book setup, over the whole window, and **×** or Esc closes it. It replaces the status panel,
+  the list on Online, Book setup's Drafts and the Version history screen, so there is one place for
+  each.
   - **Changes** lists what is new online, with **Get**, and what isn't online yet, with **Send**.
     Click a file to see what changed in it. A passage you both changed shows the two takes side by
     side; keep yours, the online one or both right there. In another draft it also lists what is new
-    in the Main draft, with **Get**, and what your draft has that the Main draft doesn't.
-  - **Earlier versions** compares a version with your book now. **Restore this file** puts one file
+    in the Main draft, with **Get**, and what your draft has that the Main draft doesn't. Versions
+    that are not online yet are listed, each with its files: **Send all** sends everything, and a
+    version's own **Send this and earlier** sends that version and the ones before it. A file is
+    listed with its folder.
+  - **History** compares a version with your book now, or shows it as pages (**Text | Pages**). **Restore this file** puts one file
     back, and **Restore the whole book to this version…** everything. How your files were is kept as a
     version first. The search box, its filters, and comparing a version with the one before it are gone.
-  - **Drafts** says what each draft has that the Main draft doesn't. **Copy to the Main draft** brings
-    it over: choose the files, and a passage changed in both becomes one to decide.
+  - **Drafts** lists the Main draft, then the drafts with files it lacks, then the ones already in
+    it. Each row says when the draft was last saved, by whom, and where it is kept, and a draft being
+    opened says so. **Copy to the Main draft** brings a draft's files over: choose the files, and a passage changed in both becomes one to decide.
   - **Get** is the one word for bringing changes in, and **Send** for putting yours online. They were
     Get latest, Get changes, Bring them in, Send now and Get theirs, then send.
   - Library (`gutterpress/api`): `compareWithMainDraft`, `combineDraft`, `restoreFiles`,
     `decidePassage` and `filesToDecide` are new. `restoreFiles` with `files: null` restores the whole
     book, in place of `restoreVersionWithBackup`. `listOnlineVersions` and `VERSION_CHANGES_SHOWN`,
-    which only the old screens used, are gone.
+    which only the old screens used, are gone. `syncProject` takes `upTo`, to send up to one version,
+    and a draft in `listRevisions` carries `savedBy`.
   - Known limit: in the preview, the two takes of a passage are labelled **Your take** and **Online
     take** even when one came from a draft.
 
@@ -63,7 +69,7 @@ This project follows [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 
-- **Changes, Earlier versions and Drafts are quick in a book with many pictures.** In
+- **Changes, History and Drafts are quick in a book with many pictures.** In
   0.11.32-beta.3, opening Changes read every picture in the book and showed nothing until it was
   done, and opening a book compared every draft with the Main draft; saving, switching drafts and
   sending waited for both. Changes now reads only the files you changed, also in a book that was just
@@ -84,8 +90,8 @@ This project follows [Semantic Versioning](https://semver.org/).
 - **Restoring the whole book leaves the other books alone** when several are kept in one repository.
   It used to put all of them back.
 - **Other faults of 0.11.32-beta.3's new screen.**
-  - **Restore the whole book to this version…**, which was missing, is back in Earlier versions.
-  - Earlier versions stays where you are when the book is saved or sent, instead of going back to
+  - **Restore the whole book to this version…**, which was missing, is back in History.
+  - History stays where you are when the book is saved or sent, instead of going back to
     the newest version.
   - **Get** settles a chapter the Main draft deleted and your draft changed: yours stays, and it is
     no longer listed as new.
@@ -114,7 +120,7 @@ This project follows [Semantic Versioning](https://semver.org/).
     **Copy to the Main draft** and a restore. The git library planned that change and never made
     it; its newer release does (isomorphic-git 1.45).
   - Library (`gutterpress/api`): `exportVersionTree` is replaced by `bookAtVersion`.
-- **View as pages opens at once** in a book that shares its repository with others. It used to write
+- **A version's pages open at once** in a book that shares its repository with others. It used to write
   out every file of every book first: 14 seconds a version, now under half a second. A stylesheet or
   plugin the book uses from beside its own folder is shown as it is now, not as it was then.
 - **"N versions not online yet" counts what Send would send.** After **Get** on a draft it counted the
