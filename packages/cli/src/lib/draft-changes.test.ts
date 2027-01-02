@@ -545,45 +545,6 @@ describe("combineDraft", () => {
     expect(await text(dir, "title-page.md")).toBe("# The Salt Road\n");
   });
 
-  test("a file in the way when a picture was changed in both: everything is put back, and both pictures are kept once it is moved", async () => {
-    const dir = await book();
-    await start(dir, "Second-edition");
-    await save(dir, { "art/cover.png": PNG(2), "scratch.md": "The draft's\n" }, "Draft");
-    await open(dir, "main");
-    await save(dir, { "art/cover.png": PNG(3) }, "Main");
-    await writeFile(path.join(dir, ".git", "info", "exclude"), "scratch.md\n");
-    await put(dir, "scratch.md", "Mine, kept out of versions\n");
-    const before = await git.resolveRef({ fs, dir, ref: "HEAD" });
-    const cover = async () => [...(await readFile(path.join(dir, "art/cover.png")))];
-    await expect(combineDraft({ projectDir: dir, from: "Second-edition" })).rejects.toThrow("put back as they were");
-    expect(await git.resolveRef({ fs, dir, ref: "HEAD" })).toBe(before);
-    expect(await cover()).toEqual([...PNG(3)]);
-    expect(await text(dir, "scratch.md")).toBe("Mine, kept out of versions\n");
-    await rm(path.join(dir, "scratch.md"));
-    expect((await combineDraft({ projectDir: dir, from: "Second-edition" })).keptBothFiles.map((f) => f.path)).toEqual(["art/cover.png"]);
-    expect(await cover()).toEqual([...PNG(3)]);
-  });
-
-  test("a file that can't be written part-way: the draft is back on the version it was on, with every file as it was", async () => {
-    const dir = await both();
-    await open(dir, "Second-edition");
-    await save(dir, { "maps/north.md": "Map\n" }, "Map");
-    await open(dir, "main");
-    const before = await git.resolveRef({ fs, dir, ref: "HEAD" });
-    const real = gitFs.promises.writeFile as (...args: unknown[]) => Promise<void>;
-    const spy = spyOn(gitFs.promises, "writeFile").mockImplementation(((file: unknown, ...rest: unknown[]) =>
-      String(file).endsWith("title-page.md") ? Promise.reject(Object.assign(new Error("EBUSY: resource busy or locked"), { code: "EBUSY" })) : real(file, ...rest)) as never);
-    const failed = await combineDraft({ projectDir: dir, from: "Second-edition" }).catch(String);
-    spy.mockRestore();
-    expect(failed).toContain("put back as they were");
-    expect(await git.resolveRef({ fs, dir, ref: "HEAD" })).toBe(before);
-    expect(await text(dir, "title-page.md")).toBe("# The Salt Road\n");
-    expect(await text(dir, "01-arrival.md")).toContain("old pier");
-    expect(exists(dir, "maps/north.md")).toBe(false);
-    expect(gitSees(dir)).toBe("");
-    expect(fs.existsSync(path.join(dir, ".git", "gutterpress-switch.json"))).toBe(false);
-  });
-
   test("a file the computer can't write leaves every file as it was", async () => {
     const dir = await both();
     const before = await git.resolveRef({ fs, dir, ref: "HEAD" });

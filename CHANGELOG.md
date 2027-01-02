@@ -103,8 +103,7 @@ This project follows [Semantic Versioning](https://semver.org/).
   took 56 seconds and now takes 12.
   - **Copy to the Main draft** with files left out is still one version. A file only the draft has
     changed since it was last copied comes as the draft has it now.
-  - When a file is in the way, the message names it. When a file can't be written part-way, the
-    draft goes back to the version it was on and its files are put back.
+  - When a file is in the way, the message names it.
   - A folder replaced by a file of the same name, or a file by a folder, now comes through **Get**,
     **Copy to the Main draft** and a restore. The git library planned that change and never made
     it; its newer release does (isomorphic-git 1.45).

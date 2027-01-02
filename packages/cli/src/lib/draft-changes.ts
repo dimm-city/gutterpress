@@ -206,14 +206,10 @@ export async function combineDraft(options: CombineDraftOptions): Promise<Combin
         // Combined from one of the shared versions: now recorded as holding the draft's own version, so the two share one again.
         if (crossed) await git.commit({ fs, dir, cache, author, message, parent: [head, tip], tree: await treeOf(await newest()) });
       } catch (cause) {
-        // Refused before a file was written, with no version made on the way: there is nothing to put back.
-        const inTheWay = isCheckoutConflict(cause) && (await newest()) === head && (cause as { data?: { filepaths?: string[] } }).data?.filepaths?.[0];
-        if (inTheWay) throw new Error(`"${inTheWay}" here would be overwritten, so nothing was changed. Try again, or move that file first.`, { cause });
-        // The draft goes back on the version it was on, and its files with it, the way a move cut short is put right.
-        await git.writeRef({ fs, dir, ref: `refs/heads/${open}`, value: head, force: true });
-        await beginSwitchJournal(dir, { kind: "combine", to: tip });
-        await repairInterruptedSwitchUnlocked(dir);
-        throw new Error(PUT_BACK, { cause });
+        // Refused before a file was written: one it would write has changed here, or is in the way.
+        const inTheWay = isCheckoutConflict(cause) && (cause as { data?: { filepaths?: string[] } }).data?.filepaths?.[0];
+        if (!inTheWay) throw cause;
+        throw new Error(`"${inTheWay}" here would be overwritten, so nothing was changed. Try again, or move that file first.`, { cause });
       }
       // The combine names a file by the last part of its path: the whole path is the one that gained a passage.
       for (const f of differences.files) {
