@@ -300,17 +300,15 @@ export async function convergeMerge(params: {
   const combined = new Set<string>();
   const keptBothFiles: KeptBothFile[] = [];
 
-  // The branch tip each merge attempt started from — the point the rollback
-  // below returns to when the working tree moves under us mid-merge.
-  let tipBeforeMerge = ourTip;
-  const attempt = async () => {
-    tipBeforeMerge = await git.resolveRef({ fs, dir, ref: branch });
-    step("merge", { local: tipBeforeMerge, fetched: theirs });
+  /** The version the branch is to move to. Nothing moves here: the files are written first, below. */
+  const attempt = async (): Promise<string> => {
+    const tip = await git.resolveRef({ fs, dir, ref: branch });
+    step("merge", { local: tip, fetched: theirs });
     // Only work on both sides needs a merge, which reads the whole history.
-    const apart = await versionsApart(dir, cache, tipBeforeMerge, theirs);
-    if (!apart.theirs.length) return;
-    if (!apart.ours.length) return git.writeRef({ fs, dir, ref: await git.expandRef({ fs, dir, ref: branch }), value: theirs, force: true });
-    await git.merge({
+    const apart = await versionsApart(dir, cache, tip, theirs);
+    if (!apart.theirs.length) return tip;
+    if (!apart.ours.length) return theirs;
+    const merged = await git.merge({
       fs,
       dir,
       cache,
@@ -318,6 +316,7 @@ export async function convergeMerge(params: {
       theirs,
       author,
       message: combinedMessage,
+      noUpdateBranch: true,
       // Always false: syncProject merges two views of ONE history.
       allowUnrelatedHistories: false,
       // `path` is only the file's BASENAME (isomorphic-git never passes the
@@ -342,6 +341,7 @@ export async function convergeMerge(params: {
         return { cleanMerge: true, mergedText };
       },
     });
+    return merged.oid!;
   };
 
   /**
@@ -396,8 +396,9 @@ export async function convergeMerge(params: {
     if (await hasPendingChanges(dir)) await snapshot(CONVERGE_PREPARE_MESSAGE);
   };
 
+  let version: string;
   try {
-    await attempt();
+    version = await attempt();
   } catch (e) {
     if (isMergeConflictError(e)) {
       logger.info("merge", "resolving conflicts", errorLogData(e));
@@ -409,7 +410,7 @@ export async function convergeMerge(params: {
         deleteByUs: e.data.deleteByUs ?? [],
         deleteByTheirs: e.data.deleteByTheirs ?? [],
       });
-      await attempt();
+      version = await attempt();
     } else if ((e as { code?: string })?.code === "MergeNotSupportedError") {
       // Added on both sides with different content — no merge base for the
       // driver to work from. Keep BOTH: ours stays at the path, theirs lands
@@ -430,13 +431,15 @@ export async function convergeMerge(params: {
       }
       if (added.length === 0) throw e; // unsupported merge, not unrelated histories
       await equalize({ binary: added, deleteByUs: [], deleteByTheirs: [] });
-      await attempt();
+      version = await attempt();
     } else {
       throw e;
     }
   }
 
-  // merge() moves the ref only — sync the working tree to the result.
+  // The files first, the branch after. Cut short part-way (a file that can't be written, a crash), the branch
+  // is still on its own version and what was written is an unsaved change. Moved first, every file not yet
+  // written would read as the other side's work taken back here, and the next save would record that.
   //
   // NOT `force: true`. A forced checkout rewrites every tracked file from the
   // merge result, including one an editor wrote to disk after we committed the
@@ -447,34 +450,12 @@ export async function convergeMerge(params: {
   // Plain checkout instead: it leaves alone any file the merge did not change
   // (so a late edit simply survives, and the next snapshot commits it) and
   // REFUSES — before writing anything — on a file the merge changed that also
-  // moved on disk. That refusal is handled below; it is never a silent
-  // overwrite.
+  // moved on disk. The caller reports a plain "try again"; the next sync
+  // snapshots that edit first and converges it properly.
   step("checkout");
-  try {
-    await git.checkout({ fs, dir, cache, ref: branch, force: false });
-  } catch (e) {
-    if (!isCheckoutConflict(e)) throw e;
-    // Something wrote to a merge-affected file in the few milliseconds between
-    // the merge and this checkout. Put the branch back where the merge started
-    // (the merge commit becomes unreferenced) so HEAD, the index and the
-    // working tree stay consistent and the late edit stays on disk,
-    // uncommitted. The caller reports a plain "try again"; the next sync
-    // snapshots that edit first and converges it properly. Never force here —
-    // "try again in two minutes" is always better than a lost paragraph.
-    // `writeRef` does NOT expand a short name (it would create `.git/main`),
-    // so expand it the way `git.merge` did when it moved the ref.
-    logger.warn("checkout", "checkout refused; restoring branch", errorLogData(e));
-    step("rollback", { local: tipBeforeMerge });
-    await git.writeRef({
-      fs,
-      dir,
-      ref: await git.expandRef({ fs, dir, ref: branch }),
-      value: tipBeforeMerge,
-      force: true,
-    });
-    step("checkout");
-    throw e;
-  }
+  await git.checkout({ fs, dir, cache, ref: version, force: false, noUpdateHead: true });
+  // `writeRef` does NOT expand a short name (it would create `.git/main`).
+  await git.writeRef({ fs, dir, ref: await git.expandRef({ fs, dir, ref: branch }), value: version, force: true });
 
   // Write the surviving content for the equalized-the-other-way files (our
   // binaries plus their `.online` siblings, edits that beat a deletion) as a

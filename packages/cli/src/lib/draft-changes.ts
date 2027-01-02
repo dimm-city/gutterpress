@@ -174,41 +174,26 @@ export async function combineDraft(options: CombineDraftOptions): Promise<Combin
       const wanted = files ? news.filter((f) => files.includes(f.path)) : news;
       if (!wanted.length) continue;
       const whole = wanted.length === news.length;
-      const [mine, other] = [await treeOf(head), await treeOf(tip)];
-      /** A version for this combine only, in no draft afterwards: this draft's files, with `text` in the ones it names. */
-      const made = async (parent: string[], text?: Array<[string, string | null]>) =>
-        git.commit({
-          fs,
-          dir,
-          cache,
-          author,
-          message,
-          parent,
-          noUpdateBranch: true,
-          tree: text ? ((await treeWith(dir, cache, mine, other, text)) ?? (await git.writeTree({ fs, dir, tree: [] }))) : mine,
-        });
       // Nothing of this draft's own and nothing left out: the other draft's version is simply its next.
-      let [onto, theirs] = [head, tip];
-      // Otherwise the combine starts each file from the last text both drafts had (three-way.ts). The history alone
-      // does not say what that was once files have been copied one by one, so it is given a start that holds it.
-      if (!whole || differences.ours.length) {
-        const start = await made([differences.shared!], wanted.map((f) => [f.path, f.base]));
-        theirs = await made([start], wanted.map((f) => [f.path, f.theirs]));
-        onto = await made([head, start]);
-        await git.writeRef({ fs, dir, ref: `refs/heads/${open}`, value: onto, force: true });
-      }
+      const next = whole && !differences.ours.length;
+      // Otherwise each file is combined from the version of this draft's where both drafts last had it the same
+      // (three-way.ts): this one, where only the other draft has changed it since. Those come first, with nothing to combine.
+      const starts = Map.groupBy(wanted, (f) => (f.ours === f.base ? head : (f.since ?? differences.shared!)));
       const gained = new Set<string>();
       try {
-        const result = await convergeMerge({ dir, cache, branch: open, theirs, from, author, authorName, authorEmail });
-        keptBothFiles.push(...result.keptBothFiles);
-        for (const name of result.combinedFiles) gained.add(name);
+        for (const [start, some] of [...starts].sort(([a], [b]) => Number(b === head) - Number(a === head))) {
+          // The other draft's files, on the version they are combined from. It is in no draft afterwards.
+          const put = async () => (await treeWith(dir, cache, await treeOf(start), await treeOf(tip), some.map((f) => [f.path, f.theirs]))) ?? (await git.writeTree({ fs, dir, tree: [] }));
+          const theirs = next ? tip : await git.commit({ fs, dir, cache, author, message, parent: [start], noUpdateBranch: true, tree: await put() });
+          const result = await convergeMerge({ dir, cache, branch: open, theirs, from, author, authorName, authorEmail });
+          keptBothFiles.push(...result.keptBothFiles);
+          for (const name of result.combinedFiles) gained.add(name);
+        }
         // One version: on the one this draft was on and, with nothing left out, on the other draft's as well.
-        if (onto !== head) await git.commit({ fs, dir, cache, author, message, parent: whole ? [head, tip] : [head], tree: await treeOf(await newest()) });
+        if (!next) await git.commit({ fs, dir, cache, author, message, parent: whole ? [head, tip] : [head], tree: await treeOf(await newest()) });
       } catch (cause) {
         // Refused before a file was written: one it would write has changed here, or is in the way.
-        const inTheWay = (await newest()) === onto && isCheckoutConflict(cause) && (cause as { data?: { filepaths?: string[] } }).data?.filepaths?.[0];
-        // The draft stays on the version it was on.
-        await git.writeRef({ fs, dir, ref: `refs/heads/${open}`, value: head, force: true });
+        const inTheWay = (await newest()) === head && isCheckoutConflict(cause) && (cause as { data?: { filepaths?: string[] } }).data?.filepaths?.[0];
         if (!inTheWay) throw cause;
         throw new Error(`"${inTheWay}" here would be overwritten, so nothing was changed. Try again, or move that file first.`, { cause });
       }

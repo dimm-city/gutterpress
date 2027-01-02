@@ -39,6 +39,7 @@ import {
 import { createRevision, listRevisions, providerFor, switchBranch } from "../source-provider.ts";
 import { detectProjectSource } from "../project-source.ts";
 import { mergeWithMarkers } from "./converge-merge.ts";
+import { gitFs } from "../git-fs.ts";
 import { combineDraft, restoreFiles } from "../draft-changes.ts";
 import { compareWithOnline } from "../version-changes.ts";
 import { MSG_HISTORY_UNREADABLE, MSG_NOT_FOUND, MSG_NOT_FOUND_GITHUB } from "./sync-messages.ts";
@@ -741,7 +742,6 @@ describe("an edit that lands on disk mid-sync is never discarded", () => {
       expect(merged).toBeGreaterThan(0);
       const log = await readFile(logFile, "utf8");
       expect(log).toContain("code=CheckoutConflictError");
-      expect(log).toContain("step=rollback");
       expect(log).toContain("stage=checkout");
       expect(log).toContain("chapter-01.md");
 
@@ -750,7 +750,7 @@ describe("an edit that lands on disk mid-sync is never discarded", () => {
       expect(outcome.status).toBe("error");
       expect(outcome.message).toContain("Your work is saved on this computer");
 
-      // The branch was rolled back off the merge it could not check out, so
+      // The branch never moved on to the merge it could not check out, so
       // HEAD, the index and the working tree still agree — no half-applied
       // merge for the next sync to trip over.
       const tip = await git.resolveRef({ fs, dir: h.projectDir, ref: "main" });
@@ -764,6 +764,30 @@ describe("an edit that lands on disk mid-sync is never discarded", () => {
       const content = await readFile(file, "utf8");
       expect(content).toContain("The sentence the author typed while syncing.");
       expect(content).toContain("Online rewrite.");
+      expect(await isClean(h.projectDir)).toBe(true);
+    } finally {
+      await h.cleanup();
+    }
+  });
+
+  test("a get cut short while its files are written leaves the draft on the version it was on", async () => {
+    const h = await setupClone();
+    try {
+      await serverCommit(h.serverDir, { "chapter-01.md": "# One\n\nOnline rewrite.\n", "notes.md": "Online notes.\n" }, "online edits");
+      const before = await git.resolveRef({ fs, dir: h.projectDir, ref: "main" });
+      const real = gitFs.promises.writeFile as (...args: unknown[]) => Promise<void>;
+      const spy = spyOn(gitFs.promises, "writeFile").mockImplementation(((file: unknown, ...rest: unknown[]) =>
+        String(file).endsWith("notes.md") ? Promise.reject(Object.assign(new Error("EBUSY: resource busy or locked"), { code: "EBUSY" })) : real(file, ...rest)) as never);
+      const outcome = await syncProject({ projectDir: h.projectDir }).finally(() => spy.mockRestore());
+      expect(outcome.status).toBe("error");
+      // The draft has not moved. The file that was written is an unsaved change; the one that was not
+      // does not read as the online copy's work taken back here.
+      expect(await git.resolveRef({ fs, dir: h.projectDir, ref: "main" })).toBe(before);
+      expect(await readFile(path.join(h.projectDir, "chapter-01.md"), "utf8")).toBe("# One\n\nOnline rewrite.\n");
+
+      const retry = await syncProject({ projectDir: h.projectDir });
+      expect(retry.status).toBe("synced");
+      expect(await readFile(path.join(h.projectDir, "notes.md"), "utf8")).toBe("Online notes.\n");
       expect(await isClean(h.projectDir)).toBe(true);
     } finally {
       await h.cleanup();

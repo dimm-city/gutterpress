@@ -105,6 +105,11 @@ This project follows [Semantic Versioning](https://semver.org/).
     is one to decide only when both drafts changed it since they last had it the same, also for a
     file that was copied before.
   - When a file is in the way, the message names it.
+  - **Get**, **Copy to the Main draft** and getting from the online copy write the files first and move
+    the draft to the new version after. Cut short part-way (a crash, a file that can't be written), the
+    draft is still on the version it was on and what was written is an unsaved change; doing it again
+    finishes it. Before, the draft had already moved, so the files not yet written looked like changes
+    made here.
   - A folder replaced by a file of the same name, or a file by a folder, now comes through **Get**,
     **Copy to the Main draft** and a restore. The git library planned that change and never made
     it; its newer release does (isomorphic-git 1.45).

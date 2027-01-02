@@ -581,6 +581,26 @@ describe("combineDraft", () => {
     expect(await text(dir, "title-page.md")).toBe("# The Salt Road\n");
   });
 
+  test("while the files are written the draft is on the version it was on; cut short, a second Get finishes it", async () => {
+    const dir = await both();
+    const before = await git.resolveRef({ fs, dir, ref: "HEAD" });
+    const real = gitFs.promises.writeFile as (...args: unknown[]) => Promise<void>;
+    let during: string | undefined;
+    const spy = spyOn(gitFs.promises, "writeFile").mockImplementation((async (file: unknown, ...rest: unknown[]) => {
+      if (!String(file).endsWith("title-page.md")) return real(file, ...rest);
+      during = await git.resolveRef({ fs, dir, ref: "HEAD" });
+      throw Object.assign(new Error("EBUSY: resource busy or locked"), { code: "EBUSY" });
+    }) as never);
+    await expect(combineDraft({ projectDir: dir, from: "Second-edition" }).finally(() => spy.mockRestore())).rejects.toThrow();
+    expect([during, await git.resolveRef({ fs, dir, ref: "HEAD" })]).toEqual([before, before]);
+
+    const again = await combineDraft({ projectDir: dir, from: "Second-edition" });
+    expect(again.combinedFiles).toEqual(["01-arrival.md"]);
+    expect(await text(dir, "title-page.md")).toBe("# The Salt Road\n\nSecond edition\n");
+    expect(await text(dir, "03-north-gate.md")).toContain("Open every day.");
+    expect(await clean(dir)).toBe(true);
+  });
+
   test("a file the computer can't write leaves every file as it was", async () => {
     const dir = await both();
     const before = await git.resolveRef({ fs, dir, ref: "HEAD" });

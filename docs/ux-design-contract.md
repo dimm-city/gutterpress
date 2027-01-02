@@ -595,8 +595,9 @@ buttons.
   combine (`convergeMerge`) for the online copy and for drafts, and one way to put a
   version's files on disk (the checkout), so a script stays a script and a link a link.
   Between drafts it starts each file from the text both drafts last had the same, and
-  is one version. A combine stops, with nothing changed and the file named, when a file
-  it would write has changed on disk or is in the way.
+  is one version. A combine writes the files first and moves the draft after, so one
+  cut short leaves the draft on the version it was on. It stops, with nothing changed
+  and the file named, when a file it would write has changed on disk or is in the way.
 - **The comparison** (`VersionCompareView`) is shown **Side by side** (the
   default; a narrow window opens it **Inline**), remembered for the session, in the editor's syntax colours
   with line numbers, the changed words marked, and unchanged text collapsed. It
