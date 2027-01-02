@@ -67,7 +67,7 @@ Each of these asks first, and keeps how your files are now as a version, so you 
 
 To see another draft's versions, open that draft first.
 
-![History: the versions on the left, and the selected one's file beside the book now on the right](images/earlier-versions.jpg)
+![History: the versions on the left, and the selected one's file beside the book now on the right](images/history.jpg)
 
 ## Drafts
 

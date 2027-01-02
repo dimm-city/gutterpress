@@ -23,7 +23,7 @@
   import BookSwitcher from "#lib/components/BookSwitcher.svelte";
   import Icon from "#lib/components/Icon.svelte";
   import StatusPopover from "#lib/components/StatusPopover.svelte";
-  import { tabForStatus } from "#lib/routes/changes-screen.ts";
+  import { tabForStatus, type ScreenTab } from "#lib/routes/changes-screen.ts";
   import type { StatusActionId, StatusLine } from "#lib/save-status.ts";
   import type { ProjectBookEntry } from "#lib/routes/project-session-controller.svelte.ts";
 
@@ -49,7 +49,7 @@
     /** Called with a book's folder path when the author switches books. */
     onSwitchBook = undefined as ((path: string) => void) | undefined,
     /** The status was clicked and is not about saving: open the Changes screen, or close it. */
-    onStatus = undefined as (() => void) | undefined,
+    onStatus = undefined as ((tab: ScreenTab) => void) | undefined,
     /** The button of the status's own panel. */
     onStatusAction = undefined as ((id: StatusActionId) => void) | undefined,
     onOpenSettings = undefined as (() => void) | undefined,
@@ -69,7 +69,7 @@
     books?: ProjectBookEntry[];
     activeBookDir?: string | null;
     onSwitchBook?: (path: string) => void;
-    onStatus?: () => void;
+    onStatus?: (tab: ScreenTab) => void;
     onStatusAction?: (id: StatusActionId) => void;
     onOpenSettings?: () => void;
     onOpenHelp?: () => void;
@@ -85,8 +85,9 @@
   // only changes when the state does.
 
   let popoverOpen = $state(false);
-  /** The status is about saving to this computer: its own small panel, not the screen. */
-  const hasPopover = $derived(tabForStatus(line.key) === null);
+  /** The tab of the screen the status opens; null when it is about saving to this computer: its own small panel. */
+  const statusTab = $derived(tabForStatus(line.key));
+  const hasPopover = $derived(statusTab === null);
   let statusBtn = $state<HTMLButtonElement | null>(null);
   /** Close the popover; `refocus` puts focus back on the status control (Escape, or an action taken). */
   function closePopover(refocus = false): void {
@@ -95,8 +96,8 @@
   }
 
   function clickStatus(): void {
-    if (hasPopover) popoverOpen = !popoverOpen;
-    else onStatus?.();
+    if (statusTab) onStatus?.(statusTab);
+    else popoverOpen = !popoverOpen;
   }
 
   // Book switcher: only when the open repo actually has more than one book.

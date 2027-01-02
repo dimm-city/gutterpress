@@ -23,6 +23,8 @@ export const CARDS_AT_ONCE = 2;
 export class VersionChangesController {
   /** What each version changed, by id, once loaded. */
   loaded = $state<Record<string, VersionFileChange[]>>({});
+  /** Why a version's changes couldn't be listed, by id, until they are asked for again. */
+  failed = $state<Record<string, unknown>>({});
 
   #queue: string[] = [];
   #running = new Map<string, Promise<VersionFileChange[]>>();
@@ -30,10 +32,7 @@ export class VersionChangesController {
   /** Pages of versions being listed: no card starts loading meanwhile. */
   #listing = 0;
 
-  constructor(
-    private readonly fetchChanges: (id: string) => Promise<VersionFileChange[]>,
-    private readonly atOnce = CARDS_AT_ONCE,
-  ) {}
+  constructor(private readonly fetchChanges: (id: string) => Promise<VersionFileChange[]>) {}
 
   #observer: IntersectionObserver | null = null;
   #rowIds = new WeakMap<Element, string[]>();
@@ -52,12 +51,21 @@ export class VersionChangesController {
       // A little ahead of the view, so a row scrolled to usually has its files already.
       { root: node.closest("nav"), rootMargin: "120px 0px" },
     );
-    this.#rowIds.set(node, ids);
-    this.#observer.observe(node);
+    const observer = this.#observer;
+    const watch = (versions: string[]) => {
+      this.#rowIds.set(node, versions);
+      // Watched afresh, the row is reported again: in view, its versions are asked for.
+      observer.unobserve(node);
+      observer.observe(node);
+    };
+    watch(ids);
     return {
+      update: (next: string[]) => {
+        if (next.join() !== this.#rowIds.get(node)?.join()) watch(next);
+      },
       destroy: () => {
-        this.#observer?.unobserve(node);
-        for (const id of ids) this.hide(id);
+        observer.unobserve(node);
+        for (const id of this.#rowIds.get(node) ?? []) this.hide(id);
       },
     };
   };
@@ -98,18 +106,25 @@ export class VersionChangesController {
   }
 
   #start(id: string): Promise<VersionFileChange[]> {
+    delete this.failed[id];
     const run = this.fetchChanges(id)
-      .then((changes) => (this.loaded[id] = changes))
+      .then(
+        (changes) => (this.loaded[id] = changes),
+        (e: unknown) => {
+          this.failed[id] = e;
+          throw e;
+        },
+      )
       .finally(() => this.#running.delete(id));
     this.#running.set(id, run);
     return run;
   }
 
   #next(): void {
-    while (this.#listing === 0 && this.#cardsRunning < this.atOnce && this.#queue.length > 0) {
+    while (this.#listing === 0 && this.#cardsRunning < CARDS_AT_ONCE && this.#queue.length > 0) {
       const id = this.#queue.shift()!;
       this.#cardsRunning++;
-      // A card whose changes could not be listed shows none; showing it again asks again.
+      // Why a card's changes couldn't be listed is kept in `failed`; showing it again asks again.
       this.#start(id)
         .catch(() => {})
         .finally(() => {

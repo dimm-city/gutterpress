@@ -13,8 +13,8 @@
   import Tabs from "#lib/components/Tabs.svelte";
   import VersionsTab from "#lib/components/VersionsTab.svelte";
   import { api, type OnlineComparison, type RestoreSource } from "#lib/api.ts";
-  import { friendlyHostError, unwrapRouteError } from "#lib/errors.ts";
-  import { draftLabels, draftName } from "#lib/revision-name.ts";
+  import { errorText } from "#lib/errors.ts";
+  import { draftLabel } from "#lib/revision-name.ts";
   import { MAIN, restoreAsk, type ScreenTab } from "#lib/routes/changes-screen.ts";
   import * as onlineCopy from "#lib/routes/online-copy-cache.ts";
   import type { StatusActionId, StatusLine } from "#lib/save-status.ts";
@@ -66,7 +66,7 @@
     name = now;
   }
   const draft = $derived(
-    !list || !current || current === MAIN ? null : (draftLabels(list.revisions.map((r) => r.name)).get(current) ?? draftName(current)),
+    !list || !current || current === MAIN ? null : draftLabel(list.revisions.map((r) => r.name), current),
   );
 
   let open = $state<{ refresh: (filesChanged: boolean) => Promise<void> } | null>(null);
@@ -81,7 +81,7 @@
       await action();
       return true;
     } catch (e) {
-      toast?.error(friendlyHostError(unwrapRouteError(e instanceof Error ? e.message : String(e))));
+      toast?.error(errorText(e));
       return false;
     }
   }

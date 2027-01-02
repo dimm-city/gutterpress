@@ -105,6 +105,9 @@ export function friendlyPreviewError(raw: string): FriendlyPreviewError {
   };
 }
 
+/** What a failed `api.*` call says to an author: its message, out of the route's envelope and the host's plumbing. */
+export const errorText = (e: unknown): string => friendlyHostError(unwrapRouteError(e instanceof Error ? e.message : String(e)));
+
 /**
  * SvelteKit's `error(status, message)` serializes a thrown route error as
  * `{"message": "…"}` JSON (see routes/api/_lib/handler.ts's `jsonRoute`).

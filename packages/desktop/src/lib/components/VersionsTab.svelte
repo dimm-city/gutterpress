@@ -19,7 +19,7 @@
   import Spinner from "#lib/components/Spinner.svelte";
   import VersionCompareView, { type ComparedTexts } from "#lib/components/VersionCompareView.svelte";
   import { api, type RestoreSource, type VersionEntry, type VersionFileChange } from "#lib/api.ts";
-  import { friendlyHostError } from "#lib/errors.ts";
+  import { errorText } from "#lib/errors.ts";
   import type { PreviewClient } from "#lib/preview-client.ts";
   import { FEW, firstLine } from "#lib/routes/changes-screen.ts";
   import { VersionChangesController } from "#lib/routes/version-changes-controller.svelte.ts";
@@ -56,7 +56,7 @@
 
   let selected = $state.raw<VersionEntry | null>(null);
   const files = $derived(selected ? (changesOf.loaded[selected.id] ?? null) : null);
-  let filesError = $state<string | null>(null);
+  const filesError = $derived(selected && selected.id in changesOf.failed ? errorText(changesOf.failed[selected.id]) : null);
   /** The file the author last chose; kept open on other versions that changed it too. */
   let wanted = $state<string | null>(null);
   const openFile = $derived(files ? pickFile(files, wanted) : null);
@@ -73,8 +73,6 @@
   let pagesUrl = $state<string | null>(null);
   let pagesError = $state<string | null>(null);
 
-  const message = (e: unknown): string => friendlyHostError(e instanceof Error ? e.message : String(e));
-
   /** Read the newest versions, above the older ones already shown. */
   async function load(newest = false): Promise<void> {
     loading = true;
@@ -88,7 +86,7 @@
       const kept = newest ? undefined : entries.find((e) => e.id === selected?.id);
       await select(kept ?? entries[0] ?? null);
     } catch (e) {
-      error = message(e);
+      error = errorText(e);
     } finally {
       loading = false;
     }
@@ -104,7 +102,7 @@
       entries = [...entries, ...page.entries];
       hasMore = page.hasMore;
     } catch (e) {
-      error = message(e);
+      error = errorText(e);
     } finally {
       loadingOlder = false;
     }
@@ -119,25 +117,28 @@
   async function select(entry: VersionEntry | null): Promise<void> {
     const another = entry?.id !== selected?.id;
     selected = entry;
-    filesError = null;
     if (!entry) return;
     const session = days.flatMap((d) => d.rows).find((r) => r.kind === "session" && r.entries.some((e) => e.id === entry.id));
-    if (session) expanded[session.key] = true;
+    // Another version was chosen: its session opens. One the author closed stays closed when the list is read again.
+    if (session && another) expanded[session.key] = true;
     if (pages && (another || pagesError)) void openPages(entry);
-    try {
-      await changesOf.load(entry.id);
-    } catch (e) {
-      if (selected?.id === entry.id) filesError = message(e);
-    }
+    // Why they couldn't be listed is kept in `changesOf.failed`.
+    await changesOf.load(entry.id).catch(() => {});
   }
 
   async function save(): Promise<void> {
     if (await onSaveVersion()) await load(true);
   }
 
+  /** A restore is being asked about or written: no second one meanwhile. */
+  let restoring = $state(false);
   /** Put files, or the whole book (null), back to the selected version. */
   async function restore(file: VersionFileChange | null): Promise<void> {
-    if (selected && (await onRestore(file && file.path, { version: selected.id }, "this version", file?.kind === "removed"))) await refresh(true);
+    if (!selected || restoring) return;
+    restoring = true;
+    const done = await onRestore(file && file.path, { version: selected.id }, "this version", file?.kind === "removed");
+    restoring = false;
+    if (done) await refresh(true);
   }
 
   async function texts(id: string, path: string): Promise<ComparedTexts> {
@@ -154,7 +155,7 @@
       const opened = await api.vcs.openVersionPreview(projectDir, entry.id);
       if (opened && pages && selected?.id === entry.id) pagesUrl = opened.url;
     } catch (e) {
-      if (selected?.id === entry.id) pagesError = message(e);
+      if (selected?.id === entry.id) pagesError = errorText(e);
     }
   }
   function closePages(): void {
@@ -173,7 +174,7 @@
     if (e.altKey || e.ctrlKey || e.metaKey || !["ArrowDown", "ArrowUp", "Home", "End"].includes(e.key)) return;
     const list = e.currentTarget as HTMLElement;
     // An open session's own row is passed over: its versions are listed under it.
-    const stops = [...list.querySelectorAll<HTMLElement>('[data-stop]:not([aria-expanded="true"])')];
+    const stops = [...list.querySelectorAll<HTMLElement>('[data-stop]:not([data-session][aria-expanded="true"])')];
     if (!stops.length) return;
     e.preventDefault();
     let at = stops.indexOf(document.activeElement as HTMLElement);
@@ -192,10 +193,10 @@
     row?.scrollIntoView({ block: "nearest" });
   }
 
-  /** ←/→ anywhere but the tabs, the comparison's text or a dialog over the screen: the selected version's previous or next file. */
-  function onWindowKeydown(e: KeyboardEvent): void {
+  /** ←/→ anywhere in the list or the file, but in the comparison's text: the selected version's previous or next file. */
+  function onKeydown(e: KeyboardEvent): void {
     if (e.altKey || e.ctrlKey || e.metaKey || (e.key !== "ArrowLeft" && e.key !== "ArrowRight")) return;
-    if (pages || !files || (e.target as HTMLElement | null)?.closest("input, [role=tab], [role=dialog]:not(.changes-screen), .cm-editor")) return;
+    if (pages || !files || (e.target as HTMLElement | null)?.closest(".cm-editor")) return;
     const next = files[files.findIndex((f) => f.path === openPath) + (e.key === "ArrowRight" ? 1 : -1)];
     if (!next) return;
     e.preventDefault();
@@ -203,17 +204,19 @@
   }
 
   function choose(entry: VersionEntry): void {
-    if ((changesOf.loaded[entry.id]?.length ?? 2) < 2) listOpen = false;
+    // One file, or none: there is nothing more to pick in the list.
+    const changed = changesOf.loaded[entry.id]?.length;
+    if (changed !== undefined && changed < 2) listOpen = false;
     void select(entry);
   }
 
   onMount(() => {
     if (!off) void load();
   });
-  onDestroy(closePages);
+  onDestroy(() => {
+    if (pages) closePages();
+  });
 </script>
-
-<svelte:window onkeydown={onWindowKeydown} />
 
 {#snippet under(rows: VersionEntry[])}
   {[timeSpan(rows), [...new Set(rows.map((e) => e.author).filter(Boolean))].join(", ")].filter(Boolean).join(" · ")}
@@ -221,7 +224,7 @@
 {/snippet}
 
 {#snippet restoreIcon(label: string, disabled: boolean, file: VersionFileChange | null)}
-  <button class="cs-icon" title={label} aria-label={label} {disabled} onclick={() => void restore(file)}><Icon name="rotate-ccw" size={14} /></button>
+  <button class="cs-icon" title={label} aria-label={label} disabled={disabled || restoring} onclick={() => void restore(file)}><Icon name="rotate-ccw" size={14} /></button>
 {/snippet}
 
 {#snippet versionRow(entry: VersionEntry)}
@@ -229,14 +232,21 @@
   {@const open = selected?.id === entry.id}
   <li use:changesOf.inView={[entry.id]}>
     <div class="row">
-      <button class="version" aria-current={open ? "true" : undefined} tabindex={open ? 0 : -1} data-stop={entry.id} onclick={() => choose(entry)}>
-        <span class="mark">{#if changed && changed.length > 1}<Icon name={open ? "chevron-down" : "chevron-right"} size={14} />{/if}</span>
+      <button
+        class="cs-version"
+        aria-current={open ? "true" : undefined}
+        aria-expanded={changed && changed.length > 1 ? open : undefined}
+        tabindex={open ? 0 : -1}
+        data-stop={entry.id}
+        onclick={() => choose(entry)}
+      >
+        <span class="cs-mark">{#if changed && changed.length > 1}<Icon name={open ? "chevron-down" : "chevron-right"} size={14} />{/if}</span>
         <span>{rowTitle(entry.message, changed)}<small>{@render under([entry])}</small></span>
       </button>
       {#if open}{@render restoreIcon("Restore the whole book to this version…", busy, null)}{/if}
     </div>
     {#if open && changed && changed.length > 1}
-      <div class="files">
+      <div class="cs-under">
         <ul aria-label="Files in this version">
           {#each listed(changed, entry.id) as f (f.path)}
             <li class="row">
@@ -258,21 +268,22 @@
   {@const names = fileNames(row.entries.flatMap((e) => changesOf.loaded[e.id] ?? []))}
   <li>
     <button
-      class="version"
+      class="cs-version"
       aria-expanded={open}
       tabindex={!open && row.entries.some((e) => e.id === selected?.id) ? 0 : -1}
       data-stop={row.key}
+      data-session
       use:changesOf.inView={row.entries.map((e) => e.id)}
       onclick={() => (expanded[row.key] = !open)}
     >
-      <span class="mark"><Icon name={open ? "chevron-down" : "chevron-right"} size={14} /></span>
+      <span class="cs-mark"><Icon name={open ? "chevron-down" : "chevron-right"} size={14} /></span>
       <span>{sessionTitle(row.entries.length)}<small>{names}</small><small>{@render under(row.entries)}</small></span>
     </button>
     {#if open}<ul class="session">{#each row.entries as entry (entry.id)}{@render versionRow(entry)}{/each}</ul>{/if}
   </li>
 {/snippet}
 
-<ListAndFile label="Versions" bind:open={listOpen}>
+<ListAndFile label="Versions" bind:open={listOpen} onkeydown={onKeydown}>
   {#snippet list()}
     {#if first}<FirstLine line={first} {busy} onAction={(id) => (id === "save-version" ? void save() : onAction(id))} />{/if}
     {#if !off}
@@ -292,7 +303,7 @@
       </div>
       {#if error}
         <p class="cs-note error" role="alert">Couldn't list the versions. {error}</p>
-        <button class="cs-btn save" onclick={() => void (entries.length ? loadOlder() : load())}>Try again</button>
+        <button class="cs-btn save" onclick={() => void load()}>Try again</button>
       {:else if loading && !entries.length}
         <p class="cs-note" role="status">Listing the versions…</p>
       {:else if !entries.length}
@@ -305,15 +316,15 @@
 
   {#if selected && !off}
     {@const version = selected}
-    {#if openFile && openPath}
+    {#if openFile}
       <div class="cs-filehead">
-        <h2 title={openPath}><span class="cs-folder">{folderOf(openPath)}</span>{fileName(openPath)}</h2>
+        <h2 title={openFile.path}><span class="cs-folder">{folderOf(openFile.path)}</span>{fileName(openFile.path)}</h2>
         <div>
           <div class="seg" role="group" aria-label="View as">
             <button aria-pressed={!pages} onclick={() => showPages(false)}>Text</button>
             <button aria-pressed={pages} onclick={() => showPages(true)}>Pages</button>
           </div>
-          <button class="cs-btn" disabled={same || busy} onclick={() => void restore(openFile)}><Icon name="rotate-ccw" size={14} /> Restore this file</button>
+          <button class="cs-btn" disabled={same || busy || restoring} onclick={() => void restore(openFile)}><Icon name="rotate-ccw" size={14} /> Restore this file</button>
         </div>
       </div>
     {/if}
@@ -345,27 +356,16 @@
   ul { list-style: none; margin: 0; padding: 0; }
   .save { margin: 0 0 6px 6px; }
   .day { margin: 0; padding: 10px 6px 4px; font-size: 12px; font-weight: 600; color: var(--app-text-muted); }
-  /* Every row keeps the arrow's place, so the titles line up whether or not a row opens. */
-  .version {
-    display: grid; grid-template-columns: 14px minmax(0, 1fr); gap: 6px; width: 100%; padding: 8px 6px; border: 0; border-radius: 5px; background: none;
-    font: inherit; font-size: 14px; color: var(--app-text); text-align: left; overflow-wrap: anywhere; cursor: pointer;
-  }
-  .mark { display: inline-flex; margin-top: 3px; }
   /* A version's row and a file's: one button, with its restore icon on it at the end. */
   .row { display: grid; grid-template-columns: minmax(0, 1fr) 32px; align-items: center; }
   .row > :first-child { grid-area: 1 / 1 / 2 / -1; padding-right: 36px; }
   .row > .cs-icon { grid-area: 1 / 2; }
-  .version:hover { background: var(--app-surface-hover); }
-  .version[aria-current="true"] { background: var(--app-accent-subtle); }
-  .version :global(svg) { color: var(--app-text-muted); }
-  small { display: block; margin-top: 2px; font-size: 12px; color: var(--app-text-muted); font-variant-numeric: tabular-nums; }
+  .cs-version:hover { background: var(--app-surface-hover); }
+  .cs-version[aria-current="true"] { background: var(--app-accent-subtle); }
   small :global(svg) { vertical-align: -2px; }
   .local { white-space: nowrap; }
   .session { margin-left: 12px; }
-  .files { margin: 2px 0 10px 16px; padding-left: 8px; border-left: 1px solid var(--app-border); }
-  .files > .cs-btn { margin: 6px 0 0 6px; }
   .pages { flex: 1; min-height: 0; display: flex; margin-top: 12px; border-top: 1px solid var(--app-border); background: var(--app-surface-sunken); }
   .pages :global(iframe) { flex: 1; width: 100%; height: 100%; border: 0; }
-  .pad { padding: 14px 16px; margin: 0; }
   .waiting { flex: 1; display: flex; align-items: center; justify-content: center; gap: 8px; margin: 0; font-size: 14px; color: var(--app-text-secondary); }
 </style>

@@ -162,3 +162,68 @@ describe("VersionChangesController", () => {
     expect(ctrl.loaded.a).toBeUndefined();
   });
 });
+
+describe("a version whose changes couldn't be listed", () => {
+  test("is said (`failed`) until it is asked for again", async () => {
+    const host = makeHost();
+    const ctrl = new VersionChangesController(host.fetchChanges);
+    ctrl.show("a");
+    await host.fail("a");
+    expect((ctrl.failed.a as Error).message).toBe("Couldn't read that version");
+    const again = ctrl.load("a");
+    expect("a" in ctrl.failed).toBe(false);
+    await host.answer("a");
+    expect(await again).toEqual(changesFor("a"));
+  });
+});
+
+describe("a row of a list (`inView`)", () => {
+  /** The browser's observer: it reports a row it watches when the test says so. */
+  class Observer {
+    static made: Observer;
+    watched = new Set<unknown>();
+    constructor(readonly report: (seen: { target: unknown; isIntersecting: boolean }[]) => void) {
+      Observer.made = this;
+    }
+    observe(node: unknown) { this.watched.add(node); }
+    unobserve(node: unknown) { this.watched.delete(node); }
+    says(node: unknown, isIntersecting: boolean) {
+      if (this.watched.has(node)) this.report([{ target: node, isIntersecting }]);
+    }
+  }
+  (globalThis as unknown as { IntersectionObserver: unknown }).IntersectionObserver = Observer;
+  const row = () => ({ closest: () => null }) as unknown as HTMLElement;
+
+  test("its versions' changes are asked for while it is in view, and dropped when it leaves before its turn", async () => {
+    const host = makeHost();
+    const ctrl = new VersionChangesController(host.fetchChanges);
+    const [first, second, third] = [row(), row(), row()];
+    for (const [node, id] of [[first, "a"], [second, "b"], [third, "c"]] as const) ctrl.inView(node, [id]);
+    for (const node of [first, second, third]) Observer.made.says(node, true);
+    expect(host.asked).toEqual(["a", "b"]);
+    Observer.made.says(third, false);
+    await host.answer("a");
+    expect(host.asked).toEqual(["a", "b"]);
+  });
+  test("a row given other versions asks for those", () => {
+    const host = makeHost();
+    const ctrl = new VersionChangesController(host.fetchChanges);
+    const session = row();
+    const action = ctrl.inView(session, ["a"]);
+    Observer.made.says(session, true);
+    action.update(["b", "a"]);
+    Observer.made.says(session, true); // watched afresh, the browser reports the row again
+    expect(host.asked).toEqual(["a", "b"]);
+  });
+  test("a row that goes away is no longer watched, and its turn is given up", async () => {
+    const host = makeHost();
+    const ctrl = new VersionChangesController(host.fetchChanges);
+    const rows = [row(), row(), row()];
+    const actions = rows.map((node, i) => ctrl.inView(node, [`v${i}`]));
+    for (const node of rows) Observer.made.says(node, true);
+    actions[2]!.destroy();
+    expect(Observer.made.watched.has(rows[2])).toBe(false);
+    await host.answer("v0");
+    expect(host.asked).toEqual(["v0", "v1"]);
+  });
+});

@@ -110,10 +110,16 @@ function dayKey(ms: number): string {
   return `${d.getFullYear()}-${d.getMonth()}-${d.getDate()}`;
 }
 
+/** "Today" or "Yesterday" when `ms` is on that calendar day, as of `now`; any other day, null. */
+export function nearDay(ms: number, now: number): "Today" | "Yesterday" | null {
+  const midnight = (t: number) => new Date(t).setHours(0, 0, 0, 0);
+  const days = Math.round((midnight(now) - midnight(ms)) / 86_400_000);
+  return days === 0 ? "Today" : days === 1 ? "Yesterday" : null;
+}
+
 function dayLabel(ms: number, now: number): string {
-  const key = dayKey(ms);
-  if (key === dayKey(now)) return "Today";
-  if (key === dayKey(now - 86_400_000)) return "Yesterday";
+  const near = nearDay(ms, now);
+  if (near) return near;
   try {
     return new Date(ms).toLocaleDateString(undefined, {
       weekday: "long",
@@ -254,9 +260,6 @@ export function rowTitle(message: string, files: VersionFileChange[] | undefined
 /** "Today, 11:40 AM" / "Yesterday, 4:05 PM" / "Nov 5, 10:42 AM". */
 export function whenShort(ms: number, now: number): string {
   const d = new Date(ms);
-  const day = (t: number) => `${new Date(t).getFullYear()}-${new Date(t).getMonth()}-${new Date(t).getDate()}`;
   const time = d.toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" });
-  if (day(ms) === day(now)) return `Today, ${time}`;
-  if (day(ms) === day(now - 86_400_000)) return `Yesterday, ${time}`;
-  return `${d.toLocaleDateString(undefined, { month: "short", day: "numeric" })}, ${time}`;
+  return `${nearDay(ms, now) ?? d.toLocaleDateString(undefined, { month: "short", day: "numeric" })}, ${time}`;
 }

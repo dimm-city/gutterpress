@@ -284,7 +284,7 @@ const scenes = {
     await until("both lists name the three files", async () => (await ui.files("New changes online")).split(",").length === 3 && (await ui.files("Not online yet")).split(",").length === 3);
     check((await screen.getByRole("img", { name: "Changed in both places" }).count()) === 6, "each marked as changed in both places");
     check(await ui.send().isDisabled(), "Send waits");
-    check((await ui.group("Not online yet").innerText()).includes("Get the new changes first"), "and says what for, beside it");
+    check((await ui.group("Not online yet").innerText()).includes("Get the new changes first"), "and says what for, under its title");
     await ui.shot("both-places");
     await ui.button("Get").click();
     await until("three passages to decide come first", async () => (await ui.groups())[0] === "3 passages to decide");
@@ -427,8 +427,8 @@ const scenes = {
     await ui.shot("save-a-version");
     await ui.confirm("Save version");
     await ui.toast("Version saved").waitFor();
-    const row = (title) => screen.locator("button.version", { hasText: title });
-    await until("the new version is at the top, and open", async () => (await screen.locator("button.version").first().innerText()).includes("Before the rewrite") && (await row("Before the rewrite").getAttribute("aria-current")) === "true");
+    const row = (title) => screen.locator("button.cs-version", { hasText: title });
+    await until("the new version is at the top, and open", async () => (await screen.locator("button.cs-version").first().innerText()).includes("Before the rewrite") && (await row("Before the rewrite").getAttribute("aria-current")) === "true");
     await until("with the three files it changed", async () => (await ui.files("Files in this version")) === "01-alpha.md,02-beta.md,03-gamma.md");
     await until("nothing to restore: the book is the same", () => ui.button("Restore this file").isDisabled());
     const shown = async () => (await screen.locator(".cs-filehead h2").innerText()).trim();
@@ -443,7 +443,7 @@ const scenes = {
     await row("Before the rewrite").click();
     await until("the version beside the book now", async () => (await screen.locator(".file").innerText()).includes("Your book now"));
     await until("Restore this file is offered", () => ui.button("Restore this file").isEnabled());
-    await ui.shot("earlier-versions");
+    await ui.shot("history");
     await ui.button("Restore this file").click();
     await ui.confirm("Restore");
     await until("the one file is back, the other is not", async () => book.read("01-alpha.md").includes("Alpha before the rewrite") && book.read("03-gamma.md").includes("Rewritten"));
@@ -478,15 +478,15 @@ const scenes = {
     check(git(book.dir, "Ada", "diff", "--name-only").includes("01-alpha.md"), "what came back is unsaved work, for the next version to hold");
     check((await row("First version").getAttribute("aria-current")) === "true", "the version is still the one shown");
     const before = git(book.dir, "Ada", "rev-parse", "HEAD");
-    await screen.locator("button.version").first().click(); // the automatic versions, folded
-    await screen.locator(".session button.version").first().click();
+    await screen.locator("button.cs-version").first().click(); // the automatic versions, folded
+    await screen.locator(".session button.cs-version").first().click();
     await ui.button("Restore the whole book to this version…").click();
     await ui.confirm("Restore");
     await until("how the book was is back", async () => existsSync(join(book.dir, "99-added-later.md")) && book.read("03-gamma.md").includes("Gamma before the rewrite"));
     await ui.button("Save a version").click();
     await page.locator(".dlg-shell input").fill("As it was");
     await ui.confirm("Save version");
-    await until("and a version holds it, whole", async () => (await screen.locator("button.version").first().innerText()).includes("As it was") && unlike(before) === "");
+    await until("and a version holds it, whole", async () => (await screen.locator("button.cs-version").first().innerText()).includes("As it was") && unlike(before) === "");
 
     // A long history: what is open stays where it is while the list is read again.
     await page.keyboard.press("Escape");
@@ -505,7 +505,7 @@ const scenes = {
     await until("the file can be restored", () => ui.button("Restore this file").isEnabled());
     await ui.button("Restore this file").click();
     await ui.confirm("Restore");
-    await until("the newest version is the one kept before the restore", async () => !(await screen.locator("button.version").first().innerText()).includes("Read-through"));
+    await until("the newest version is the one kept before the restore", async () => !(await screen.locator("button.cs-version").first().innerText()).includes("Read-through"));
     check((await row("Before the rewrite").getAttribute("aria-current")) === "true", "the older versions are still listed, and the one open still is");
   },
 
@@ -644,7 +644,7 @@ const scenes = {
     for (const tab of ["History", "Changes", "Drafts"]) {
       await ui.tab(tab).click();
       await blocked("No version history", "No version history", "Turn on version history");
-      check((await screen.locator("button.version, .cs-row, .drafts li").count()) === 0, `${tab} has nothing else`);
+      check((await screen.locator("button.cs-version, .cs-row, .drafts li").count()) === 0, `${tab} has nothing else`);
     }
     await ui.button("Turn on version history").click();
 

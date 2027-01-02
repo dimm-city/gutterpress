@@ -19,7 +19,7 @@
    */
   import { onMount } from "svelte";
   import Icon from "#lib/components/Icon.svelte";
-  import { friendlyHostError, unwrapRouteError } from "#lib/errors.ts";
+  import { errorText } from "#lib/errors.ts";
   import { mountVersionDiff } from "#lib/editor/version-diff.ts";
 
   let { path, labels, load, same = $bindable(false) }: {
@@ -47,12 +47,13 @@
       texts = await load();
       same = !texts.binary && texts.before === texts.after;
     } catch (e) {
-      failed = friendlyHostError(unwrapRouteError(e instanceof Error ? e.message : String(e)));
+      failed = errorText(e);
     }
   }
   onMount(() => {
-    same = false;
     void read();
+    // Not shown any more, it says nothing about the file.
+    return () => (same = false);
   });
 
   function setMode(next: DiffMode): void {

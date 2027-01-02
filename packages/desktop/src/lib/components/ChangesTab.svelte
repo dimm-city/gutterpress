@@ -12,7 +12,7 @@
    * behind that: a slow server, or one list that can't be read, holds up nothing.
    * PWA-clean (§8): api.* routes only.
    */
-  import { onMount, tick } from "svelte";
+  import { onMount } from "svelte";
   import FirstLine from "#lib/components/FirstLine.svelte";
   import Icon from "#lib/components/Icon.svelte";
   import ListAndFile from "#lib/components/ListAndFile.svelte";
@@ -21,7 +21,7 @@
   import VersionCompareView, { type ComparedTexts } from "#lib/components/VersionCompareView.svelte";
   import { api, type DraftComparison, type FileToDecide, type OnlineComparison, type RestoreSource, type VersionEntry } from "#lib/api.ts";
   import { keptText, type TwoVersionsChoice } from "#lib/editor/two-versions.ts";
-  import { friendlyHostError, unwrapRouteError } from "#lib/errors.ts";
+  import { errorText } from "#lib/errors.ts";
   import { changeGroups, count, FEW, firstLine, takeWords, unsentRows, type ChangeGroup, type ChangeRow, type UnsentRow } from "#lib/routes/changes-screen.ts";
   import { VersionChangesController } from "#lib/routes/version-changes-controller.svelte.ts";
   import * as onlineView from "#lib/routes/online-view-cache.ts";
@@ -77,8 +77,8 @@
   /** Goes up when files changed, so the texts on the right are read again. */
   let stamp = $state(0);
 
-  /** The group whose button was pressed, or a passage being decided. */
-  let running = $state<ChangeGroup["key"] | null>(null);
+  /** What is running: the group whose button was pressed, a passage being decided ("decide"), or a file being restored. */
+  let running = $state<ChangeGroup["key"] | "restore" | null>(null);
   let wanted = $state<string | null>(null);
   let listOpen = $state(true);
 
@@ -131,7 +131,7 @@
         delete failures[list];
         put(answer.value);
       } else {
-        failures[list] = friendlyHostError(unwrapRouteError(answer.reason instanceof Error ? answer.reason.message : String(answer.reason)));
+        failures[list] = errorText(answer.reason);
       }
     };
     const putOnline = (compared: OnlineComparison): void => {
@@ -169,13 +169,6 @@
   // Opening it looks online. After that it reads what the syncs heard: they ask the online copy themselves.
   onMount(() => void load(true));
 
-  let root = $state<HTMLDivElement | null>(null);
-  /** What was pressed is gone or greyed: focus goes to the list's current row, not nowhere. */
-  async function keepFocus(): Promise<void> {
-    await tick();
-    if (document.activeElement === document.body) root?.querySelector<HTMLElement>('[aria-current="true"]')?.focus();
-  }
-
   /** Run one action, then show what is left, from the top of the lists. */
   async function run(key: ChangeGroup["key"], action: () => Promise<unknown>): Promise<void> {
     if (running) return;
@@ -183,7 +176,6 @@
     if (await attempt(action)) wanted = null;
     await refresh(true);
     running = null;
-    await keepFocus();
   }
 
   /** A group's button; `upTo`: the Send on one version's row. */
@@ -203,11 +195,15 @@
       onFilesChanged();
     });
 
+  /** Nothing else meanwhile, as in `run`; one the author called off changes nothing, so nothing is read again. */
   async function restore(row: ChangeRow, { from, to }: NonNullable<ChangeRow["restore"]>): Promise<void> {
-    if (!(await onRestore(row.path, from, to, row.kind === "added"))) return;
-    wanted = null;
-    await refresh(true);
-    await keepFocus();
+    if (running) return;
+    running = "restore";
+    if (await onRestore(row.path, from, to, row.kind === "added")) {
+      wanted = null;
+      await refresh(true);
+    }
+    running = null;
   }
 
   async function texts(row: ChangeRow): Promise<ComparedTexts> {
@@ -243,14 +239,22 @@
   </li>
 {/snippet}
 
+<!-- A list of files, by `key` in `all`: a long one starts with its first rows. -->
+{#snippet fileList(key: string, files: ChangeRow[], label: string)}
+  <ul class="cs-files" aria-label={label}>
+    {#each all[key] ? files : files.slice(0, FEW) as r (r.id)}{@render fileRow(r)}{/each}
+  </ul>
+  {#if files.length > FEW && !all[key]}<button class="cs-btn again" onclick={() => (all[key] = true)}>Show all {files.length} files</button>{/if}
+{/snippet}
+
 <!-- One row that opens to its files: a version not online yet, or the changes in no version yet. -->
 {#snippet versionRow(g: ChangeGroup, u: UnsentRow)}
   {@const open = isListed(u.id)}
   <!-- A version's files, until they are read, are asked for while its row is in view, as in History. -->
   <li use:changesOf.inView={u.files ? [] : [u.id]}>
     <div class="vrow">
-      <button class="version" aria-expanded={open} onclick={() => list(u.id)}>
-        <Icon name={open ? "chevron-down" : "chevron-right"} size={14} />
+      <button class="cs-version" aria-expanded={open} onclick={() => list(u.id)}>
+        <span class="cs-mark"><Icon name={open ? "chevron-down" : "chevron-right"} size={14} /></span>
         <span>{u.title}<small>{u.under}</small></span>
       </button>
       {#if u.send}
@@ -260,122 +264,111 @@
       {/if}
     </div>
     {#if open}
-      {#if u.files}
-        <ul class="cs-files inner" aria-label="Files of {u.title}">
-          {#each all[u.id] ? u.files : u.files.slice(0, FEW) as r (r.id)}{@render fileRow(r)}{/each}
-        </ul>
-        {#if u.files.length > FEW && !all[u.id]}<button class="cs-btn again" onclick={() => (all[u.id] = true)}>Show all {u.files.length} files</button>{/if}
-      {:else}
-        <p class="cs-note inner" role="status">Listing its files…</p>
-      {/if}
+      <div class="cs-under">
+        {#if u.files}
+          {@render fileList(u.id, u.files, `Files of ${u.title}`)}
+        {:else if u.id in changesOf.failed}
+          <p class="cs-note error" role="alert">Couldn't list its files. {errorText(changesOf.failed[u.id])} <button class="cs-btn" onclick={() => changesOf.show(u.id)}>Try again</button></p>
+        {:else}
+          <p class="cs-note" role="status">Listing its files…</p>
+        {/if}
+      </div>
     {/if}
   </li>
 {/snippet}
 
-<div class="tab" bind:this={root}>
-  <ListAndFile label="Changes" bind:open={listOpen}>
-    {#snippet list()}
-      {#if first}<FirstLine line={first} {busy} {onAction} />{/if}
-      {#each groups as g (g.key)}
-        <!-- By version once there is one to send; changes in no version yet are a plain list of files. -->
-        {@const versions = g.key === "send" ? unsentList : null}
-        <h2 class="group" class:warn={g.warn}>
-          <Icon name={g.icon} size={15} /> {g.title}
-          {#if versions}<span class="n">{unsentCount}</span>{/if}
-          {#if g.button}
-            {#if g.button.why}<span class="why">{g.button.why}</span>{/if}
-            <button
-              class="cs-btn"
-              class:app-btn-primary={g.button.primary}
-              disabled={!g.button.enabled || busy || running !== null}
-              onclick={() => void press(g)}
-            >
-              {#if running === g.key && !sendingUpTo}<Spinner size={12} /> {g.button.running}
-              {:else}{versions && versions.length > 1 ? "Send all" : g.button.label}{/if}
-            </button>
-          {/if}
-        </h2>
-        {#if g.note}<p class="cs-note">{g.note}</p>{/if}
-        {#if versions}
-          <ul class="unsent" aria-label={g.title}>
-            {#each versions as u (u.id)}{@render versionRow(g, u)}{/each}
-          </ul>
-          {#if unsentMore}<p class="cs-note">And the versions before these.</p>{/if}
-        {:else if g.rows.length}
-          <ul class="cs-files" aria-label={g.title}>
-            {#each all[g.key] ? g.rows : g.rows.slice(0, FEW) as r (r.id)}{@render fileRow(r)}{/each}
-          </ul>
-          {#if g.rows.length > FEW && !all[g.key]}<button class="cs-btn again" onclick={() => (all[g.key] = true)}>Show all {g.rows.length} files</button>{/if}
+<ListAndFile label="Changes" bind:open={listOpen}>
+  {#snippet list()}
+    {#if first}<FirstLine line={first} {busy} {onAction} />{/if}
+    {#each groups as g (g.key)}
+      <!-- By version once there is one to send; changes in no version yet are a plain list of files. -->
+      {@const versions = g.key === "send" ? unsentList : null}
+      <h2 class="group" class:warn={g.warn}>
+        <Icon name={g.icon} size={15} /> {g.title}
+        {#if versions}<span class="n">{unsentCount}</span>{/if}
+        {#if g.button}
+          {#if g.button.why}<span class="why">{g.button.why}</span>{/if}
+          <button
+            class="cs-btn"
+            class:app-btn-primary={g.button.primary}
+            disabled={!g.button.enabled || busy || running !== null}
+            onclick={() => void press(g)}
+          >
+            {#if running === g.key && !sendingUpTo}<Spinner size={12} /> {g.button.running}
+            {:else}{versions && versions.length > 1 ? "Send all" : g.button.label}{/if}
+          </button>
         {/if}
-      {:else}
-        <!-- A list that couldn't be read is said below instead. -->
-        {#if looking && !failed}
-          <p class="cs-note" role="status">{looking}</p>
-        {:else if nothing && !failed}
-          <p class="cs-note ok" role="status"><Icon name="circle-check" size={15} /> {nothing}</p>
-        {/if}
-      {/each}
-      {#if failed}
-        <p class="cs-note error" role="alert">Couldn't list all the changes. {failed}</p>
-        <button class="cs-btn again" onclick={() => void load(true)}>Try again</button>
+      </h2>
+      {#if g.note}<p class="cs-note">{g.note}</p>{/if}
+      {#if versions}
+        <ul class="unsent" aria-label={g.title}>
+          {#each versions as u (u.id)}{@render versionRow(g, u)}{/each}
+        </ul>
+        {#if unsentMore}<p class="cs-note">And the versions before these.</p>{/if}
+      {:else if g.rows.length}
+        {@render fileList(g.key, g.rows, g.title)}
       {/if}
-    {/snippet}
-
-    {#if selected?.decide}
-      {@const file = selected.decide}
-      <div class="cs-filehead">
-        <h2 title={file.path}><span class="cs-folder">{folderOf(file.path)}</span>{fileName(file.path)}</h2>
-        <button class="cs-btn" onclick={() => onOpenFile(file.path)}>View in editor</button>
-      </div>
-      <div class="takes">
-        {#each file.passages as passage, i (`${i}:${passage.yours}:${passage.other}`)}
-          {@const words = takeWords(passage, file.from)}
-          <div class="take" role="group" aria-label="Passage {i + 1} of {file.passages.length}">
-            <TakeColumns yours={passage.yours} other={passage.other} labels={words} isCss={file.path.endsWith(".css")} />
-            <div class="choices">
-              <button class="cs-btn" disabled={running !== null || busy} onclick={() => void keep(file, i, passage, "yours")}>{words.keepYours}</button>
-              <button class="cs-btn" disabled={running !== null || busy} onclick={() => void keep(file, i, passage, "online")}>{words.keepOther}</button>
-              {#if words.both}<button class="cs-btn" disabled={running !== null || busy} onclick={() => void keep(file, i, passage, "both")}>Keep both</button>{/if}
-            </div>
-          </div>
-        {/each}
-      </div>
-    {:else if selected}
-      {@const row = selected}
-      <div class="cs-filehead">
-        <h2 title={row.path}><span class="cs-folder">{folderOf(row.path)}</span>{fileName(row.path)}</h2>
-        {#if row.restore}
-          {@const back = row.restore}
-          <button class="cs-btn" disabled={running !== null || busy} onclick={() => void restore(row, back)}><Icon name="rotate-ccw" size={14} /> Restore this file</button>
-        {/if}
-      </div>
-      {#key `${row.id}:${stamp}`}
-        <VersionCompareView path={row.path} labels={row.labels} load={() => texts(row)} />
-      {/key}
+    {:else}
+      <!-- A list that couldn't be read is said below instead. -->
+      {#if looking && !failed}
+        <p class="cs-note" role="status">{looking}</p>
+      {:else if nothing && !failed}
+        <p class="cs-note ok" role="status"><Icon name="circle-check" size={15} /> {nothing}</p>
+      {/if}
+    {/each}
+    {#if failed}
+      <p class="cs-note error" role="alert">Couldn't list all the changes. {failed}</p>
+      <button class="cs-btn again" onclick={() => void load(true)}>Try again</button>
     {/if}
-  </ListAndFile>
-</div>
+  {/snippet}
+
+  {#if selected?.decide}
+    {@const file = selected.decide}
+    <div class="cs-filehead">
+      <h2 title={file.path}><span class="cs-folder">{folderOf(file.path)}</span>{fileName(file.path)}</h2>
+      <button class="cs-btn" onclick={() => onOpenFile(file.path)}>View in editor</button>
+    </div>
+    <div class="takes">
+      {#each file.passages as passage, i (`${i}:${passage.yours}:${passage.other}`)}
+        {@const words = takeWords(passage, file.from)}
+        <div class="take" role="group" aria-label="Passage {i + 1} of {file.passages.length}">
+          <TakeColumns yours={passage.yours} other={passage.other} labels={words} isCss={file.path.endsWith(".css")} />
+          <div class="choices">
+            <button class="cs-btn" disabled={running !== null || busy} onclick={() => void keep(file, i, passage, "yours")}>{words.keepYours}</button>
+            <button class="cs-btn" disabled={running !== null || busy} onclick={() => void keep(file, i, passage, "online")}>{words.keepOther}</button>
+            {#if words.both}<button class="cs-btn" disabled={running !== null || busy} onclick={() => void keep(file, i, passage, "both")}>Keep both</button>{/if}
+          </div>
+        </div>
+      {/each}
+    </div>
+  {:else if selected}
+    {@const row = selected}
+    <div class="cs-filehead">
+      <h2 title={row.path}><span class="cs-folder">{folderOf(row.path)}</span>{fileName(row.path)}</h2>
+      {#if row.restore}
+        {@const back = row.restore}
+        <button class="cs-btn" disabled={running !== null || busy} onclick={() => void restore(row, back)}><Icon name="rotate-ccw" size={14} /> Restore this file</button>
+      {/if}
+    </div>
+    {#key `${row.id}:${stamp}`}
+      <VersionCompareView path={row.path} labels={row.labels} load={() => texts(row)} />
+    {/key}
+  {/if}
+</ListAndFile>
 
 <style>
-  .tab { display: contents; }
-  .group { display: flex; align-items: center; gap: 8px; margin: 0 0 6px; min-height: 28px; padding: 0 6px; font-size: 13px; font-weight: 600; color: var(--app-text); }
+  .group { display: flex; flex-wrap: wrap; align-items: center; gap: 0 8px; margin: 0 0 6px; min-height: 28px; padding: 0 6px; font-size: 13px; font-weight: 600; color: var(--app-text); }
   .group :global(svg) { flex: none; color: var(--app-text-muted); }
   .warn, .warn :global(svg) { color: var(--app-warning-text); }
   .group .cs-btn { margin-left: auto; padding: 0 14px; }
   .n, .why { font-size: 12px; font-weight: 400; color: var(--app-text-muted); }
-  .why { margin-left: auto; }
-  .why + .cs-btn { margin-left: 0; }
+  /* Why the button is greyed: on a line of its own under the title, where it has room. */
+  .why { order: 1; flex-basis: 100%; margin-left: 23px; }
   .unsent { list-style: none; margin: 0 0 20px; padding: 0; }
-  /* A version's row, as on History: the button that opens it, and its Send at the end. */
+  /* A version's row: the button that opens it, and its Send at the end. */
   .vrow { display: flex; align-items: center; gap: 8px; padding-right: 6px; border-radius: 5px; }
   .vrow:hover { background: var(--app-surface-hover); }
-  .version {
-    flex: 1; min-width: 0; display: grid; grid-template-columns: 14px minmax(0, 1fr); gap: 8px; align-items: start; padding: 8px 6px;
-    border: 0; background: none; font: inherit; font-size: 14px; color: var(--app-text); text-align: left; overflow-wrap: anywhere; cursor: pointer;
-  }
-  .version :global(svg) { margin-top: 3px; color: var(--app-text-muted); }
-  .version small { display: block; margin-top: 2px; font-size: 12px; color: var(--app-text-muted); font-variant-numeric: tabular-nums; }
-  .inner { margin: 0 0 6px 20px; padding-left: 8px; border-left: 1px solid var(--app-border); }
+  .vrow .cs-version { flex: 1; min-width: 0; }
   .again { margin-left: 6px; }
   .takes { overflow: auto; padding: 14px 16px; }
   .take + .take { margin-top: 18px; padding-top: 18px; border-top: 1px solid var(--app-border-subtle); }

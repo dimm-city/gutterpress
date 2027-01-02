@@ -23,7 +23,7 @@
   import type { ProblemEntry } from "#lib/platform/dtos.ts";
   import { buildProblems, checkProblems, mergeProblems, problemCounts } from "#lib/problems.ts";
   import { NOTHING_NEW_NOTICE, saveFailureReason, statusLine, type StatusActionId } from "#lib/save-status.ts";
-  import { MAIN, tabForStatus, takeWords, type ScreenTab } from "#lib/routes/changes-screen.ts";
+  import { MAIN, takeWords, type ScreenTab } from "#lib/routes/changes-screen.ts";
   import StatusBar from "#lib/components/StatusBar.svelte";
   import ProblemsPanel from "#lib/components/ProblemsPanel.svelte";
   import ActivityIndicator from "#lib/components/ActivityIndicator.svelte";
@@ -369,7 +369,7 @@
     await flushIfAutosaving();
     if (lifecycle.currentDir) screenTab = tab;
   }
-  /** Anything that shows the workspace again closes it. */
+  /** Its own Close, View in editor, and the book closing or another opening. */
   function closeScreen(): void {
     screenTab = null;
   }
@@ -1009,9 +1009,6 @@
     }),
   );
   const syncBusy = $derived(syncController.forceSyncing || syncController.gettingLatest || syncController.backup?.state === "syncing");
-
-  /** A click on the status: the screen, on the tab the status is about. */
-  const openStatusScreen = () => void openScreen(tabForStatus(status.key) ?? "changes");
 
   /** The one button a status has, wherever it is shown. */
   function onStatusAction(id: StatusActionId): void {
@@ -1886,7 +1883,6 @@
   }
 
   function toggleLeftPanel() {
-    closeScreen();
     leftPanelOpen = !leftPanelOpen;
     persistLeftPanelPrefs();
   }
@@ -1944,7 +1940,6 @@
    *  The list lives in the editor pane, so show that first — the
    *  same pane handling `openProblem` does. */
   function openProblemsList(): void {
-    closeScreen();
     if (isNarrow) {
       setPaneMode("edit");
     } else if (!editorVisible) {
@@ -2071,7 +2066,6 @@
    */
   function openProblem(p: ProblemEntry) {
     if (!p.filePath || !lifecycle.currentDir) return;
-    closeScreen();
     if (p.source.startsWith("asset.")) {
       void api.shell.showInFolder(p.filePath).catch(() => toast?.error("Couldn't show this file in its folder."));
       return;
@@ -2539,10 +2533,10 @@
         toggleSettings();
         return;
       }
-      // The start screen and Settings own the rest of the keyboard while they
-      // are up (their own Esc handling); workspace shortcuts must not act on
-      // the inert UI behind them.
-      if (landingVisible || settingsOpen || accountsOpen) return;
+      // The start screen, Settings, Accounts and Changes own the rest of the
+      // keyboard while they are up (their own Esc handling); workspace
+      // shortcuts must not act on the inert UI behind them.
+      if (landingVisible || settingsOpen || accountsOpen || screenTab) return;
       // Esc leaves Focus, but ONLY when nothing else wants the key: an open
       // dialog/menu/popover, the find bar, or a handler that already consumed
       // it (editor, context menu) keeps Esc. An Esc pressed inside the preview
@@ -2890,7 +2884,6 @@
    * until it is).
    */
   function setMode(next: WorkspaceMode): void {
-    closeScreen();
     if (next === mode) return;
     if (next === "editor" && readerMode) return;
     settings.set({ preview: { mode: next } });
@@ -2931,7 +2924,6 @@
   function setFocus(on: boolean, returnFocus = false): void {
     if (on === focus || (on && !toolbarProjectOpen)) return;
     contextMenu.close();
-    closeScreen();
     focus = on;
     if (on) void loadFocusFiles();
     if (on && !focusHintShown) {
@@ -2997,7 +2989,6 @@
    * with the first markdown file loaded.
    */
   async function selectMobileTab(tab: MobileTab): Promise<void> {
-    closeScreen();
     if (tab === "markdown") {
       if (openFileIsCss && lifecycle.currentDir) {
         const path = await defaultEditorFile(lifecycle.currentDir, true);
@@ -3282,7 +3273,6 @@
 
   <!-- Global left panel — available in both preview and edit modes -->
   <div id="left-panel-region" class="left-panel-region" class:panel-open={leftPanelOpen} class:in-focus={inFocus} style="--left-panel-width: {leftPanelWidth}px">
-    <!-- Out of reach while the Changes screen covers it; the toolbar and the status bar are not. -->
     <LeftPanel
       bind:open={leftPanelOpen}
       bind:width={leftPanelWidth}
@@ -3584,28 +3574,6 @@
   {/if}
 
     </div> <!-- /main-content -->
-    {#if screenTab && lifecycle.currentDir}
-      <ChangesScreen
-        bind:this={screenRef}
-        bind:tab={screenTab}
-        projectDir={lifecycle.currentDir}
-        line={status}
-        busy={syncBusy}
-        drafts={draftDialogs!}
-        {toast}
-        confirm={confirmInDialog}
-        beforeChange={beforeFilesRewritten}
-        onClose={closeScreen}
-        onAction={onStatusAction}
-        onChecked={(c) => lifecycle.currentDir && syncController.noteChanges(lifecycle.currentDir, { available: c.online.length > 0, unsent: c.here === null || c.here.length > 0, reason: c.reason })}
-        onGet={() => syncController.handleGetLatest()}
-        onSend={(upTo) => syncController.handleForceSync(upTo)}
-        onGetFromMain={() => syncController.handleGetFromMain()}
-        onSaveVersion={saveVersion}
-        onFilesChanged={onFilesRewritten}
-        onOpenFile={(path) => void openFileInEditor(bookFilePath(path))}
-      />
-    {/if}
   </div> <!-- /left-panel-region -->
 
   <!-- StatusBar: always-visible bottom bar with the book switcher, the one
@@ -3625,7 +3593,7 @@
     books={projectSession.books}
     activeBookDir={projectSession.activeBookDir}
     onSwitchBook={(path) => void switchBook(path)}
-    onStatus={openStatusScreen}
+    onStatus={(tab) => void openScreen(tab)}
     {onStatusAction}
     onOpenSettings={() => openSettings()}
     onOpenHelp={openHelp}
@@ -3674,6 +3642,28 @@
   onOpenSettings={() => openSettings()}
   onOpenAccounts={() => (accountsOpen = true)}
 />
+{#if screenTab && lifecycle.currentDir}
+  <ChangesScreen
+    bind:this={screenRef}
+    bind:tab={screenTab}
+    projectDir={lifecycle.currentDir}
+    line={status}
+    busy={syncBusy}
+    drafts={draftDialogs!}
+    {toast}
+    confirm={confirmInDialog}
+    beforeChange={beforeFilesRewritten}
+    onClose={closeScreen}
+    onAction={onStatusAction}
+    onChecked={(c) => lifecycle.currentDir && syncController.noteChanges(lifecycle.currentDir, { available: c.online.length > 0, unsent: c.here === null || c.here.length > 0, reason: c.reason })}
+    onGet={() => syncController.handleGetLatest()}
+    onSend={(upTo) => syncController.handleForceSync(upTo)}
+    onGetFromMain={() => syncController.handleGetFromMain()}
+    onSaveVersion={saveVersion}
+    onFilesChanged={onFilesRewritten}
+    onOpenFile={(path) => void openFileInEditor(bookFilePath(path))}
+  />
+{/if}
 {#if projectSettingsOpen}
   <!-- Book setup (manifest), in the shared AppView layer. Mounted fresh per
        open; a project switch closes it (lifecycle resetExtras), so no stale
@@ -3710,7 +3700,6 @@
     {toast}
     beforeChange={beforeFilesRewritten}
     onChanged={onDraftChanged}
-    onOpened={() => { if (screenTab !== "drafts") closeScreen(); }}
     onCopied={() => void openScreen("changes")}
   />
 {/if}

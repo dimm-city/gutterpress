@@ -18,7 +18,7 @@
   import FirstLine from "#lib/components/FirstLine.svelte";
   import Icon from "#lib/components/Icon.svelte";
   import type { DraftActions } from "#lib/components/DraftDialogs.svelte";
-  import { draftLabels } from "#lib/revision-name.ts";
+  import { draftLabels, draftName } from "#lib/revision-name.ts";
   import Spinner from "#lib/components/Spinner.svelte";
   import { count, draftGroups, draftKept, firstLine, lastSaved, MAIN } from "#lib/routes/changes-screen.ts";
   import * as onlineCopy from "#lib/routes/online-copy-cache.ts";
@@ -52,9 +52,15 @@
   // svelte-ignore state_referenced_locally
   let counts = $state.raw<Record<string, number | null> | null>(counted.get(projectDir) ?? null);
   let counting = 0;
+  /** The drafts last counted, or being counted, with where each is kept and when it was last saved: the same again is not counted again. */
+  let countedFor = "";
   async function countFiles(snapshot: onlineCopy.OnlineCopySnapshot | null | undefined): Promise<void> {
-    const names = snapshot?.revisions?.revisions.map((r) => r.name).filter((name) => name !== MAIN);
-    if (!names) return;
+    const drafts = snapshot?.revisions?.revisions;
+    if (!drafts) return;
+    const asked = JSON.stringify(drafts.map((r) => [r.name, r.where, r.savedAt]));
+    if (asked === countedFor) return;
+    countedFor = asked;
+    const names = drafts.map((r) => r.name).filter((name) => name !== MAIN);
     const run = ++counting;
     const before = counts ?? {};
     const next: Record<string, number | null> = {};
@@ -115,7 +121,7 @@
 {/snippet}
 
 {#snippet draftRow(r: Revision)}
-  {@const name = labels.get(r.name) ?? r.name}
+  {@const name = labels.get(r.name) ?? draftName(r.name)}
   {@const files = counts?.[r.name]}
   <li class="row" aria-current={r.current ? "true" : undefined} aria-busy={opening?.name === r.name}>
     <span class="name">
@@ -175,7 +181,7 @@
             <ul aria-label="Saved copies after a repair">
               {#each copies as c (c.id)}
                 <li>
-                  <span class="name">Copy from {whenShort(c.savedAt, Date.now())}{#if c.revision}, from "{labels.get(c.revision) ?? c.revision}"{/if}<small>{c.saved ? "Your changes are saved in a version" : "Not saved anywhere else"}</small></span>
+                  <span class="name">Copy from {whenShort(c.savedAt, Date.now())}{#if c.revision}, from "{labels.get(c.revision) ?? draftName(c.revision)}"{/if}<small>{c.saved ? "Your changes are saved in a version" : "Not saved anywhere else"}</small></span>
                   <button class="cs-btn" onclick={() => drafts.restoreCopy(c)} disabled={busy}>Restore files from this copy</button>
                   <button class="cs-btn" onclick={() => drafts.discardCopy(c)} disabled={busy}>Discard</button>
                 </li>
@@ -202,7 +208,13 @@
       </div>
     {/if}
   {/if}
-  {#if !first && !groups}<p class="cs-note" role="status"><Spinner size={13} /> Listing the drafts…</p>{/if}
+  {#if !first && !groups}
+    {#if known && !list}
+      <p class="cs-note error" role="alert">Couldn't read this book's drafts. <button class="cs-btn" onclick={() => void onlineCopy.refresh(projectDir, { network: false })}>Try again</button></p>
+    {:else}
+      <p class="cs-note" role="status"><Spinner size={13} /> Listing the drafts…</p>
+    {/if}
+  {/if}
 </div>
 
 <style>

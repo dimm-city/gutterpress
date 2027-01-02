@@ -7,16 +7,19 @@
   import type { Snippet } from "svelte";
   import Icon from "#lib/components/Icon.svelte";
 
-  let { label, open = $bindable(true), list, children }: {
+  let { label, open = $bindable(true), onkeydown, list, children }: {
     /** What the list holds: its name, and the drawer button's. */
     label: string;
     open?: boolean;
+    /** Keys pressed anywhere in the list or the file. */
+    onkeydown?: (e: KeyboardEvent) => void;
     list: Snippet;
     children: Snippet;
   } = $props();
 </script>
 
-<div class="panes" class:open>
+<!-- svelte-ignore a11y_no_static_element_interactions -->
+<div class="panes" class:open {onkeydown}>
   <nav class="list" id="changes-screen-list" aria-label={label}>{@render list()}</nav>
   <button class="scrim" aria-label="Hide {label.toLowerCase()}" tabindex="-1" onclick={() => (open = false)}></button>
   <div class="file">

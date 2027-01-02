@@ -13,6 +13,7 @@ import {
   fileNames,
   pickFile,
   rowTitle,
+  nearDay,
 } from "../../src/lib/routes/version-timeline";
 import type { SnapshotEntry, VersionFileChange } from "../../src/lib/api";
 
@@ -281,5 +282,16 @@ describe("groupVersionsByDay — chronological day buckets", () => {
 
   test("empty input yields no day buckets", () => {
     expect(groupVersionsByDay([], now)).toEqual([]);
+  });
+});
+
+describe("nearDay", () => {
+  const at = (day: number, hour: number) => new Date(2026, 11, day, hour).getTime();
+  test("Today and Yesterday go by the calendar day, not by how many hours ago", () => {
+    const now = at(20, 1);
+    expect(nearDay(at(20, 0), now)).toBe("Today");
+    expect(nearDay(at(19, 23), now)).toBe("Yesterday");
+    expect(nearDay(at(19, 0), now)).toBe("Yesterday");
+    expect(nearDay(at(18, 23), now)).toBeNull();
   });
 });

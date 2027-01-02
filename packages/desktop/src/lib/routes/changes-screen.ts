@@ -13,7 +13,7 @@ import type { ComparedFile, DraftComparison, FileToDecide, OnlineComparison, Res
 import { agoShort } from "#lib/format.ts";
 import { draftName } from "#lib/revision-name.ts";
 import type { StatusKey, StatusLine } from "#lib/save-status.ts";
-import { fileName, rowTitle, whenShort } from "./version-timeline.ts";
+import { fileName, nearDay, rowTitle, whenShort } from "./version-timeline.ts";
 
 /** The stored name of the draft every book starts with. */
 export const MAIN = "main";
@@ -99,14 +99,17 @@ export interface ChangesInput {
   now: number;
 }
 
+/** One file's row in a list (`list`: a group's key, or what else makes its id unique). */
+const row = (
+  list: string, f: Pick<ComparedFile, "path" | "kind">, clash: boolean,
+  more: Pick<ChangeRow, "labels" | "beside" | "hereFirst" | "restore" | "version"> & { meta?: string },
+): ChangeRow => ({ id: `${list}:${f.path}`, path: f.path, kind: f.kind, clash, meta: "", ...more });
+
 /** The groups on Changes, top to bottom; one with nothing in it is left out. */
 export function changeGroups(i: ChangesInput): ChangeGroup[] {
   const groups: ChangeGroup[] = [];
   const has = (files: ComparedFile[] | null | undefined, path: string) => !!files?.some((f) => f.path === path);
   const deciding = new Set(i.decide.map((f) => f.path));
-  const row = (key: ChangeGroup["key"], f: ComparedFile, clash: boolean, more: Pick<ChangeRow, "labels" | "beside" | "hereFirst" | "restore"> & { meta?: string }): ChangeRow => ({
-    id: `${key}:${f.path}`, path: f.path, kind: f.kind, clash, meta: "", ...more,
-  });
 
   if (i.decide.length) {
     groups.push({
@@ -235,7 +238,7 @@ export function unsentRows(i: UnsentInput): UnsentRow[] {
   const now = new Map(i.rows.map((r) => [r.path, r]));
   // The file as it is now beside the online one; made here for a file that is as it is online again.
   const fileNow = (path: string): ChangeRow =>
-    now.get(path) ?? { id: `send:${path}`, path, kind: "changed", clash: false, meta: "", labels: ["Online", "Yours"], beside: "online", hereFirst: false };
+    now.get(path) ?? row("send", { path, kind: "changed" }, false, { labels: ["Online", "Yours"], beside: "online", hereFirst: false });
   const versions = i.versions.map((v, at): UnsentRow => {
     const changed = i.changed[v.id];
     return {
@@ -246,7 +249,7 @@ export function unsentRows(i: UnsentInput): UnsentRow[] {
         const r = fileNow(path);
         // The newest version's file, unchanged since, is the file as it is now. Any other is compared as its version has it.
         if (at === 0 && !i.loose.includes(path)) return r;
-        return { id: `send:${v.id}:${path}`, path, kind: r.kind, clash: r.clash, meta: "", labels: ["Online", "This version"], beside: "online", hereFirst: false, version: v.id };
+        return row(`send:${v.id}`, r, r.clash, { labels: ["Online", "This version"], beside: "online", hereFirst: false, version: v.id });
       }),
       // The newest one's Send would be the list's own, unless newer changes are in no version yet.
       send: at > 0 || i.loose.length ? sendUpTo(i.more ? null : i.versions.length - 1 - at) : null,
@@ -313,13 +316,10 @@ export function draftGroups(drafts: Revision[], files: Record<string, number | n
 /** When a draft was last saved and by whom: "Today · Ada", "Dec 12 · Hern"; with the year when it isn't this one. */
 export function lastSaved(r: Revision, now: number): string {
   if (r.savedAt === undefined) return "";
-  const [then, today] = [new Date(r.savedAt), new Date(now)];
-  const midnight = (d: Date) => new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
-  const days = Math.round((midnight(today) - midnight(then)) / 86_400_000);
+  const then = new Date(r.savedAt);
   const day =
-    days === 0 ? "Today"
-    : days === 1 ? "Yesterday"
-    : then.toLocaleDateString(undefined, { month: "short", day: "numeric", ...(then.getFullYear() !== today.getFullYear() && { year: "numeric" }) });
+    nearDay(r.savedAt, now) ??
+    then.toLocaleDateString(undefined, { month: "short", day: "numeric", ...(then.getFullYear() !== new Date(now).getFullYear() && { year: "numeric" }) });
   return [day, r.savedBy].filter(Boolean).join(" · ");
 }
 

@@ -557,7 +557,7 @@ buttons.
 - **Changes** compares the open draft with the online copy, and another draft
   with the Main draft too. Groups, top to bottom, each left out when empty:
   **N passages to decide**; **New changes online** (Get); **Not online yet**
-  (Send, off until the two above are empty, with the reason beside it); **New in
+  (Send, off until the two above are empty, with the reason under its title); **New in
   the Main draft** (Get); **Not in the Main draft**. Each file is a row, its name
   first and its folder after it; a file changed on both sides carries a triangle.
   Once a version is still to send, **Not online yet** lists the versions instead,
@@ -568,7 +568,8 @@ buttons.
   version". A file under a version is compared as that version has it (**Online |
   This version**); the newest one's, and a change in no version yet, as the file
   is now (**Online | Yours**), and only that can be restored. A version's files
-  are read while its row is in view, as in History; more than 100 versions to
+  are read while its row is in view, as in History, and a row whose files can't
+  be read says so, with **Try again**; more than 100 versions to
   send are listed as the newest 100 and "And the versions before these." Selecting a row compares its two texts. **Restore this
   file** is on your own changes and puts the file back to how it is online, or
   in the Main draft. A passage to decide shows its two takes in columns with
@@ -579,7 +580,8 @@ buttons.
   with **Save a version** at the top. Consecutive automatic versions fold into an
   editing session (a pause of an hour starts a new one). What a version changed
   loads as its row scrolls into view, and **Show older versions** pages (#461).
-  ↑/↓ and Home/End move the selection. A version saved with a note is titled by
+  ↑/↓ and Home/End move the selection; ←/→ show the selected version's file
+  before or after the open one. A version saved with a note is titled by
   it, any other by its files; the line under it says when, by whom, and "not online
   yet" while no draft online has it, which is also what the status bar counts and what Send sends. Selecting one compares its first file with the book now and lists its
   files when there are several; every row keeps the place of the arrow that says so. The restore icon on the version's row is **Restore
@@ -595,7 +597,8 @@ buttons.
   first, then **Not in the Main draft yet** (each with how many files), then
   **Already in the Main draft**, five of them and **Show all N drafts**; each
   group newest first. The list shows once every draft is counted, so no row
-  changes place after it is painted. A draft being opened says "Opening…" in its
+  changes place after it is painted; drafts that can't be read say so, with
+  **Try again**. A draft being opened says "Opening…" in its
   row. **New draft** is above the list. **Copy to the Main draft**
   lists the files to copy (untick what to leave), opens the Main draft and
   combines them into it. With files left out, a file only the draft changed comes as
