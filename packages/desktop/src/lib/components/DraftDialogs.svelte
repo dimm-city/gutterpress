@@ -3,8 +3,8 @@
 
   /** What the drafts panel in the status bar and the Drafts tab ask for. */
   export interface DraftActions {
-    /** Open a draft, by its stored name. */
-    open: (name: string) => void;
+    /** Open a draft, by its stored name; settles when it is open, or couldn't be (which is said). */
+    open: (name: string) => Promise<void>;
     create: () => void;
     rename: (draft: Revision) => void;
     remove: (draft: Revision) => void;
@@ -105,8 +105,7 @@
     if (!working) pending = null;
   }
 
-  export const open: DraftActions["open"] = (name) =>
-    void run(async (dir) => (await beforeChange()) && api.vcs.switchBranch(dir, name), onOpened);
+  export const open: DraftActions["open"] = (name) => run(async (dir) => (await beforeChange()) && api.vcs.switchBranch(dir, name), onOpened);
   export const create: DraftActions["create"] = () => ask({ kind: "new" });
   export const rename: DraftActions["rename"] = (draft) => ask({ kind: "rename", draft }, draftName(draft.name));
   export const remove: DraftActions["remove"] = async (draft) => {

@@ -356,8 +356,8 @@
   /** The mounted Book setup; undefined while it is closed. */
   let settingsViewRef = $state<{ close: () => Promise<boolean> } | undefined>(undefined);
 
-  // ── Changes, Earlier versions, Drafts ─────────────────────────────────────
-  /** The tab the screen over the workspace shows, or null while it is closed. */
+  // ── Changes, History, Drafts ─────────────────────────────────────
+  /** The tab the screen shows, or null while it is closed. */
   let screenTab = $state<ScreenTab | null>(null);
   let screenRef = $state<{ refresh: (filesChanged: boolean) => void } | undefined>(undefined);
   /** What can be done to a draft, from the status bar's panel and the Drafts tab alike. */
@@ -1010,11 +1010,8 @@
   );
   const syncBusy = $derived(syncController.forceSyncing || syncController.gettingLatest || syncController.backup?.state === "syncing");
 
-  /** A click on the status: the screen on the tab it is about, or closed again. */
-  function toggleScreen(): void {
-    if (screenTab) closeScreen();
-    else void openScreen(tabForStatus(status.key) ?? "changes");
-  }
+  /** A click on the status: the screen, on the tab the status is about. */
+  const openStatusScreen = () => void openScreen(tabForStatus(status.key) ?? "changes");
 
   /** The one button a status has, wherever it is shown. */
   function onStatusAction(id: StatusActionId): void {
@@ -3284,9 +3281,8 @@
   {/if}
 
   <!-- Global left panel — available in both preview and edit modes -->
-  <div id="left-panel-region" class="left-panel-region" class:panel-open={leftPanelOpen} class:in-focus={inFocus} class:screen-open={screenTab} style="--left-panel-width: {leftPanelWidth}px">
+  <div id="left-panel-region" class="left-panel-region" class:panel-open={leftPanelOpen} class:in-focus={inFocus} style="--left-panel-width: {leftPanelWidth}px">
     <!-- Out of reach while the Changes screen covers it; the toolbar and the status bar are not. -->
-    <div class="workspace-under" inert={!!screenTab}>
     <LeftPanel
       bind:open={leftPanelOpen}
       bind:width={leftPanelWidth}
@@ -3588,7 +3584,6 @@
   {/if}
 
     </div> <!-- /main-content -->
-    </div> <!-- /workspace-under -->
     {#if screenTab && lifecycle.currentDir}
       <ChangesScreen
         bind:this={screenRef}
@@ -3630,7 +3625,7 @@
     books={projectSession.books}
     activeBookDir={projectSession.activeBookDir}
     onSwitchBook={(path) => void switchBook(path)}
-    onStatus={toggleScreen}
+    onStatus={openStatusScreen}
     {onStatusAction}
     onOpenSettings={() => openSettings()}
     onOpenHelp={openHelp}
@@ -3862,10 +3857,6 @@
     overflow: clip;
     position: relative;
   }
-  /* The Changes screen stands over the region, under the toolbar's own menus. */
-  .left-panel-region.screen-open { isolation: isolate; }
-  /* Only there to be inert: its children are laid out by the region. */
-  .workspace-under { display: contents; }
   /* When panel is closed, the LeftPanel keeps its width (300px by default)
      but translateX(-100%)
      so it's off-screen. Margin-left on .main-content compensates: 0 when open,

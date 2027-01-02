@@ -1,9 +1,13 @@
 /**
- * The look Changes, Earlier versions and Drafts share (ChangesScreen imports it
+ * The look Changes, History and Drafts share (ChangesScreen imports it
  * once). Every rule sits under `.changes-screen`, the screen's root class, and
  * is `:global`, because the class names are used by the tabs it renders; see
  * config-section-shared.css for why.
  */
+
+/* ── The tabs, in the header where a view's title is ── */
+:global(.changes-screen .tab-bar) { align-self: stretch; margin-bottom: -1px; border-bottom: 0; }
+:global(.changes-screen .tab-bar .tab) { padding: 0 12px; font-size: 14px; font-weight: 500; }
 
 /* ── Buttons ── */
 :global(.changes-screen .cs-btn) {

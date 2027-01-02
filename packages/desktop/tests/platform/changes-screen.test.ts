@@ -7,8 +7,10 @@ import { describe, expect, test } from "bun:test";
 import {
   changeGroups,
   copiedText,
-  draftLine,
+  draftGroups,
+  draftKept,
   draftsInOrder,
+  lastSaved,
   firstLine,
   restoreAsk,
   tabForStatus,
@@ -157,20 +159,31 @@ describe("whose the two takes are", () => {
 
 describe("drafts", () => {
   const draft = (name: string, more: Partial<Revision> = {}): Revision => ({ name, current: false, where: "online", notBackedUp: false, ...more });
-  test("the line under a draft's name", () => {
-    expect(draftLine(draft("main"), true)).toBe("The book everyone shares");
-    expect(draftLine(draft("Ideas"), true)).toBe(""); // not counted yet
-    expect(draftLine(draft("Ideas"), true, 2)).toBe("2 files not in the Main draft");
-    expect(draftLine(draft("Ideas"), true, 1)).toBe("1 file not in the Main draft");
-    expect(draftLine(draft("Ideas"), true, 0)).toBe("Same as the Main draft");
+  test("the Main draft, then the drafts with files it lacks, then the ones with none; each newest first", () => {
+    const list = [draft("Old", { savedAt: 1 }), draft("Ideas", { savedAt: 3, current: true }), draft("main", { savedAt: 9 }), draft("Done", { savedAt: 5 }), draft("Zine", { savedAt: 7 })];
+    const groups = draftGroups(list, { Old: 2, Ideas: 0, Done: 0, Zine: 1 });
+    expect(groups.main?.name).toBe("main");
+    expect(groups.notInMain.map((r) => r.name)).toEqual(["Zine", "Old"]);
+    expect(groups.inMain.map((r) => r.name)).toEqual(["Done", "Ideas"]);
   });
-  test("where it is kept is said only when it could be lost or missed", () => {
-    expect(draftLine(draft("Ideas", { where: "this-computer" }), true, 2)).toBe("2 files not in the Main draft · Only on this computer");
-    expect(draftLine(draft("Ideas", { where: "online-only" }), true, 0)).toBe("Same as the Main draft · Online only, not on this computer yet");
-    expect(draftLine(draft("Ideas", { where: "this-computer" }), false, 2)).toBe("2 files not in the Main draft");
-    expect(draftLine(draft("master"), true)).toBe("");
+  test("a draft that couldn't be compared is listed with the ones that have files, never as already in", () => {
+    expect(draftGroups([draft("main"), draft("Odd")], {})).toMatchObject({ notInMain: [{ name: "Odd" }], inMain: [] });
   });
-  test("the Main draft first, the others as they are listed", () => {
+  test("when a draft was last saved, and by whom", () => {
+    const now = new Date(2026, 11, 20, 15, 0).getTime();
+    const at = (y: number, m: number, d: number, h = 9) => new Date(y, m, d, h).getTime();
+    expect(lastSaved(draft("a", { savedAt: at(2026, 11, 20), savedBy: "Ada" }), now)).toBe("Today · Ada");
+    expect(lastSaved(draft("a", { savedAt: at(2026, 11, 19, 23), savedBy: "Ada" }), now)).toBe("Yesterday · Ada");
+    expect(lastSaved(draft("a", { savedAt: at(2026, 11, 12) }), now)).toBe(new Date(2026, 11, 12).toLocaleDateString(undefined, { month: "short", day: "numeric" }));
+    expect(lastSaved(draft("a", { savedAt: at(2025, 11, 12), savedBy: "Hern" }), now)).toBe(`${new Date(2025, 11, 12).toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric" })} · Hern`);
+    expect(lastSaved(draft("a"), now)).toBe("");
+  });
+  test("where a draft is kept", () => {
+    expect(draftKept(draft("a"))).toBe("This computer and online");
+    expect(draftKept(draft("a", { where: "this-computer" }))).toBe("Only on this computer");
+    expect(draftKept(draft("a", { where: "online-only" }))).toBe("Only online");
+  });
+  test("the status bar's menu: the Main draft first, the others as they are listed", () => {
     expect(draftsInOrder([draft("Ideas", { current: true }), draft("main"), draft("Zine")]).map((r) => r.name)).toEqual(["main", "Ideas", "Zine"]);
   });
   test("what a copy says", () => {
@@ -182,14 +195,14 @@ describe("drafts", () => {
 test("what a restore asks first", () => {
   expect(restoreAsk("ch/01-arrival.md", "how it is online")).toEqual({
     title: "Restore 01-arrival.md?",
-    body: "It goes back to how it is online. How it is now is kept in Earlier versions.",
+    body: "It goes back to how it is online. How it is now is kept in History.",
     done: "01-arrival.md restored",
   });
   expect(restoreAsk(null, "this version")).toEqual({
     title: "Restore the whole book to this version?",
-    body: "Every file goes back to how it was then, and files added since are removed. How they are now is kept in Earlier versions.",
+    body: "Every file goes back to how it was then, and files added since are removed. How they are now is kept in History.",
     done: "Whole book restored",
   });
   // A file that isn't there goes from here too, and that is said before it does.
-  expect(restoreAsk("new.md", "how it is online", true).body).toBe("It goes back to how it is online, which removes it. How it is now is kept in Earlier versions.");
+  expect(restoreAsk("new.md", "how it is online", true).body).toBe("It goes back to how it is online, which removes it. How it is now is kept in History.");
 });

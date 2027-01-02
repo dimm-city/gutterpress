@@ -1,6 +1,6 @@
 <script lang="ts">
   /**
-   * VersionsTab — Earlier versions of the open draft: pick a version, see one of
+   * VersionsTab — History: the versions of the open draft: pick a version, see one of
    * its files beside the book now (or the version as pages), and put that file,
    * all the files it changed, or the whole book back.
    *

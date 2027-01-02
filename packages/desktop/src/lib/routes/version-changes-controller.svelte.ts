@@ -1,5 +1,5 @@
 /**
- * VersionChangesController — what each version in Earlier versions changed
+ * VersionChangesController — what each version in History changed
  * (#484): the files every row names, and the selected version's files.
  *
  * A card's changes load when the card scrolls into view (`show`), never a

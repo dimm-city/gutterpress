@@ -1,19 +1,15 @@
 <script lang="ts">
   /**
-   * ChangesScreen — Changes, Earlier versions and Drafts: one screen over the
-   * workspace, between the toolbar and the status bar. The status bar stays
-   * reachable, so a second click on the status closes it again and the draft can
-   * be changed from there; that is why it is a region and not a modal dialog.
-   *
-   * Opening moves focus to the tab, Escape or the X closes it, and closing hands
-   * focus back to what opened it. It owns what the tabs share: the open draft,
-   * and asking before files are put back.
+   * ChangesScreen — Changes, History and Drafts: one screen, opened and closed
+   * like Book setup (AppView: over the whole window, Close or Escape to leave).
+   * It owns what the tabs share: the open draft, and asking before files are put
+   * back.
    */
   import { onMount } from "svelte";
+  import AppView from "#lib/components/AppView.svelte";
   import ChangesTab from "#lib/components/ChangesTab.svelte";
   import DraftsTab from "#lib/components/DraftsTab.svelte";
   import type { DraftActions } from "#lib/components/DraftDialogs.svelte";
-  import Icon from "#lib/components/Icon.svelte";
   import Tabs from "#lib/components/Tabs.svelte";
   import VersionsTab from "#lib/components/VersionsTab.svelte";
   import { api, type OnlineComparison, type RestoreSource } from "#lib/api.ts";
@@ -49,7 +45,7 @@
 
   const TABS = [
     { id: "changes", label: "Changes" },
-    { id: "versions", label: "Earlier versions" },
+    { id: "versions", label: "History" },
     { id: "drafts", label: "Drafts" },
   ] as const;
 
@@ -97,29 +93,17 @@
     return true;
   }
 
-  let root = $state<HTMLElement | null>(null);
   onMount(() => {
-    const opener = document.activeElement as HTMLElement | null;
-    root?.querySelector<HTMLElement>('[role="tab"][aria-selected="true"]')?.focus();
     const stop = onlineCopy.subscribe(projectDir, know);
     void onlineCopy.get(projectDir).then(know, () => {});
-    return () => {
-      stop();
-      // Only when closing left focus on nothing: View in editor, or a click elsewhere, has its own place for it.
-      const active = document.activeElement;
-      if (!active || active === document.body || root?.contains(active)) opener?.focus?.();
-    };
+    return stop;
   });
 </script>
 
-<!-- An open dialog or panel takes its own Escape first and stops it there. -->
-<svelte:window onkeydown={(e) => { if (e.key === "Escape" && !e.defaultPrevented) { e.preventDefault(); onClose(); } }} />
-
-<section class="changes-screen" aria-label="Changes, earlier versions and drafts" bind:this={root}>
-  <div class="nav">
-    <Tabs tabs={TABS} active={tab} label="Changes, earlier versions and drafts" idPrefix="changes-screen" onselect={(id) => (tab = id)} />
-    <button class="cs-icon" onclick={onClose} title="Close (Esc)" aria-label="Close"><Icon name="x" size={16} /></button>
-  </div>
+<AppView title="Changes, history and drafts" class="changes-screen" wide initialFocus='[role="tab"][aria-selected="true"]' {onClose}>
+  {#snippet heading()}
+    <Tabs tabs={TABS} active={tab} label="Views" idPrefix="changes-screen" onselect={(id) => (tab = id)} />
+  {/snippet}
   <div class="panel" role="tabpanel" id="changes-screen-panel" aria-labelledby="changes-screen-tab-{tab}">
     {#if tab === "drafts"}
       <DraftsTab {projectDir} {known} {line} {busy} {drafts} {onAction} />
@@ -134,17 +118,10 @@
       {/key}
     {/if}
   </div>
-</section>
+</AppView>
 
 <style>
   @import "../styles/changes-screen.css";
 
-  /* Over the left panel, which is a drawer on a narrow window; under the status bar's own panels. */
-  .changes-screen { position: absolute; inset: 0; z-index: calc(var(--app-z-panel) + 1); display: flex; flex-direction: column; background: var(--app-bg); color: var(--app-text); }
-  .nav { display: flex; align-items: center; justify-content: space-between; gap: 4px; flex: none; height: 44px; padding: 0 10px 0 14px; border-bottom: 1px solid var(--app-border); }
-  .nav :global(.tab-bar) { align-self: stretch; margin-bottom: -1px; border-bottom: 0; }
-  .nav :global(.tab) { padding: 0 12px; }
-  /* Bold without the width: choosing a tab doesn't move the others. */
-  .nav :global(.tab.active) { -webkit-text-stroke: 0.3px; border-bottom-color: var(--app-accent-bright); }
   .panel { flex: 1; min-height: 0; display: flex; }
 </style>

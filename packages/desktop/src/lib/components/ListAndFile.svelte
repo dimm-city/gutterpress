@@ -1,6 +1,6 @@
 <script lang="ts">
   /**
-   * ListAndFile — the layout Changes and Earlier versions share: a list on the
+   * ListAndFile — the layout Changes and History share: a list on the
    * left, the file picked in it on the right. Below 1000 px the list is a
    * drawer over the file, open to begin with.
    */

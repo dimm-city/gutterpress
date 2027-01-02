@@ -1,8 +1,8 @@
 /**
- * The rules of the Changes, Earlier versions and Drafts screen (ChangesScreen):
+ * The rules of the Changes, History and Drafts screen (ChangesScreen):
  * which tab a click on the status opens, what has to happen first, what each
  * group on Changes holds and which of its buttons is the blue one, whose the
- * two takes of a passage are, and what a draft's line says.
+ * two takes of a passage are, and how the drafts are listed.
  *
  * A list carries the one button that acts on it, and at most one button is blue
  * at a time: Get, then decide, then Send. That order is the whole explanation.
@@ -230,22 +230,38 @@ export function takeWords(passage: { yours: string; other: string }, from?: File
 
 // ── Drafts ───────────────────────────────────────────────────────────────────
 
-/**
- * The line under a draft's name: what it has that the Main draft lacks (`notInMain`, in
- * files; absent until it is counted, and for a draft that can't be compared), and where it
- * is kept when that matters.
- */
-export function draftLine(r: Revision, hasOnlineCopy: boolean, notInMain?: number): string {
-  const where = !hasOnlineCopy || r.where === "online" ? "" : r.where === "online-only" ? "Online only, not on this computer yet" : "Only on this computer";
-  const what =
-    r.name === MAIN ? "The book everyone shares"
-    : notInMain === undefined ? ""
-    : notInMain ? `${count(notInMain, "file")} not in the Main draft`
-    : "Same as the Main draft";
-  return [what, where].filter(Boolean).join(" · ");
+export interface DraftGroups {
+  main?: Revision;
+  /** With files the Main draft lacks, and any that couldn't be compared with it. */
+  notInMain: Revision[];
+  /** With none. */
+  inMain: Revision[];
 }
 
-/** The Main draft first, the others as they are listed (by name). */
+/** The Drafts list: the Main draft, then the others by `files` (how many files each has that the Main draft lacks), each group newest first. */
+export function draftGroups(drafts: Revision[], files: Record<string, number | undefined>): DraftGroups {
+  const others = drafts.filter((r) => r.name !== MAIN).sort((a, b) => (b.savedAt ?? 0) - (a.savedAt ?? 0));
+  return { main: drafts.find((r) => r.name === MAIN), notInMain: others.filter((r) => files[r.name] !== 0), inMain: others.filter((r) => files[r.name] === 0) };
+}
+
+/** When a draft was last saved and by whom: "Today · Ada", "Dec 12 · Hern"; with the year when it isn't this one. */
+export function lastSaved(r: Revision, now: number): string {
+  if (r.savedAt === undefined) return "";
+  const [then, today] = [new Date(r.savedAt), new Date(now)];
+  const midnight = (d: Date) => new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
+  const days = Math.round((midnight(today) - midnight(then)) / 86_400_000);
+  const day =
+    days === 0 ? "Today"
+    : days === 1 ? "Yesterday"
+    : then.toLocaleDateString(undefined, { month: "short", day: "numeric", ...(then.getFullYear() !== today.getFullYear() && { year: "numeric" }) });
+  return [day, r.savedBy].filter(Boolean).join(" · ");
+}
+
+/** Where a draft is kept. */
+export const draftKept = (r: Revision): string =>
+  r.where === "online" ? "This computer and online" : r.where === "online-only" ? "Only online" : "Only on this computer";
+
+/** The Main draft first, the others as they are listed (by name): the status bar's menu. */
 export const draftsInOrder = (drafts: Revision[]): Revision[] => [...drafts.filter((r) => r.name === MAIN), ...drafts.filter((r) => r.name !== MAIN)];
 
 export const copiedText = (files: number, from: string): string => `${count(files, "file")} copied from ${from} to the Main draft`;
@@ -260,13 +276,13 @@ export function restoreAsk(file: string | null, to: string, gone = false): { tit
   if (file === null) {
     return {
       title: `Restore the whole book to ${to}?`,
-      body: "Every file goes back to how it was then, and files added since are removed. How they are now is kept in Earlier versions.",
+      body: "Every file goes back to how it was then, and files added since are removed. How they are now is kept in History.",
       done: "Whole book restored",
     };
   }
   return {
     title: `Restore ${fileName(file)}?`,
-    body: `It goes back to ${to}${gone ? ", which removes it" : ""}. How it is now is kept in Earlier versions.`,
+    body: `It goes back to ${to}${gone ? ", which removes it" : ""}. How it is now is kept in History.`,
     done: `${fileName(file)} restored`,
   };
 }
