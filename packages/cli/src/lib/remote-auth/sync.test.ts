@@ -2358,6 +2358,30 @@ describe("localBackupStatus", () => {
     }
   });
 
+  test("versions another draft already put online are not counted again", async () => {
+    const h = await setupClone();
+    const dir = h.projectDir;
+    const save = async (name: string) => {
+      await writeFile(path.join(dir, name), "x\n");
+      await git.add({ fs, dir, filepath: name });
+      return git.commit({ fs, dir, author: { name: "A", email: "a@example.com" }, message: name });
+    };
+    try {
+      // A draft is online where the Main draft was; the Main draft then gained two versions, online too.
+      await git.writeRef({ fs, dir, ref: "refs/remotes/origin/Ideas", value: await git.resolveRef({ fs, dir, ref: "HEAD" }) });
+      await save("main-1.md");
+      await git.writeRef({ fs, dir, ref: "refs/remotes/origin/main", value: await save("main-2.md"), force: true });
+      // The draft takes them, as Get does: its online copy lacks them, but nothing of them is left to put online.
+      await git.branch({ fs, dir, ref: "Ideas", checkout: true });
+      expect(await localBackupStatus(dir)).toEqual({ state: "unsent", ahead: 0, behind: false });
+      // A version of the draft's own is the one that counts.
+      await save("ideas.md");
+      expect(await localBackupStatus(dir)).toEqual({ state: "unsent", ahead: 1, behind: false });
+    } finally {
+      await h.cleanup();
+    }
+  });
+
   test("a book with no online copy of its revision is all unsent", async () => {
     const dir = await tempDir("gutterpress-localstatus-");
     try {

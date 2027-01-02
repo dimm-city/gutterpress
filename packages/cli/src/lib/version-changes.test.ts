@@ -146,6 +146,23 @@ describe("describeVersions", () => {
     }
   });
 
+  test("a version another draft put online is online, whether or not this draft's own copy has it", async () => {
+    await git.addRemote({ fs, dir, remote: "origin", url: "https://example.test/book.git" });
+    // This draft's own online copy is at c1; another draft online holds c2. Only c3 is nowhere online.
+    await git.writeRef({ fs, dir, ref: "refs/remotes/origin/main", value: c1, force: true });
+    await git.writeRef({ fs, dir, ref: "refs/remotes/origin/Ideas", value: c2, force: true });
+    try {
+      expect((await describeVersions(dir, entries())).map((e) => e.backedUp)).toEqual([false, true, true]);
+      // And a draft that has no online copy of its own yet.
+      await git.deleteRef({ fs, dir, ref: "refs/remotes/origin/main" });
+      expect((await describeVersions(dir, entries())).map((e) => e.backedUp)).toEqual([false, true, true]);
+    } finally {
+      await git.deleteRef({ fs, dir, ref: "refs/remotes/origin/main" }).catch(() => {});
+      await git.deleteRef({ fs, dir, ref: "refs/remotes/origin/Ideas" });
+      await git.deleteRemote({ fs, dir, remote: "origin" });
+    }
+  });
+
   test("answers what git.isDescendent answers, wherever the online copy is", async () => {
     await git.addRemote({ fs, dir, remote: "origin", url: "https://example.test/book.git" });
     try {

@@ -23,7 +23,7 @@ import git, { type WalkerEntry } from "isomorphic-git";
 import { gitFs as fs, looking } from "./git-fs.ts";
 import { detectProjectSource, syncRemoteFor } from "./project-source.ts";
 import { EXTENSIONS_DIR, LEGACY_PLUGINS_DIR, VENDORED_NPM_DIR } from "./plugin-vendor.ts";
-import { gitDirFor, restoreTreeUnlocked, type SnapshotEntry } from "./source-provider.ts";
+import { gitDirFor, readRevisionRefs, restoreTreeUnlocked, type SnapshotEntry } from "./source-provider.ts";
 import { differencesBetween, versionsApart, type Differences } from "./three-way.ts";
 import { currentBranchOrThrow, repoDirFor } from "./remote-auth/transport.ts";
 import { defaultGitHttp } from "./remote-auth/git-http.ts";
@@ -141,15 +141,16 @@ async function trackingTip(dir: string): Promise<string | null> {
 }
 
 /**
- * A history page of the open draft with whether each version is backed up: whether the online
- * tip is it, or builds on it.
+ * A history page of the open draft with whether each version is backed up: whether any draft
+ * online holds it, which is what Send counts (push.ts `objectsToSend`) and the status does
+ * (sync.ts `localBackupStatus`).
  */
 export async function describeVersions(projectDir: string, entries: SnapshotEntry[]): Promise<VersionEntry[]> {
   const dir = await repoDirFor(projectDir);
-  const tip = await trackingTip(dir);
-  if (!tip) return entries.map((entry) => ({ ...entry, backedUp: null }));
+  const online = [...(await readRevisionRefs(dir)).online.values()];
+  if (!online.length) return entries.map((entry) => ({ ...entry, backedUp: null }));
   const head = await git.resolveRef({ fs, dir, ref: "HEAD" });
-  const onlyHere = await versionsApart(dir, {}, head, tip).then((apart) => new Set(apart.ours.map((v) => v.oid)), () => null);
+  const onlyHere = await versionsApart(dir, {}, head, online).then((apart) => new Set(apart.ours.map((v) => v.oid)), () => null);
   return entries.map((entry) => ({ ...entry, backedUp: !!onlyHere && !onlyHere.has(entry.id) }));
 }
 

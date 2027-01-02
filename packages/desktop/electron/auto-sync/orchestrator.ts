@@ -679,16 +679,18 @@ export class AutoSyncOrchestrator {
    * passes running (backing up on, or a reader, who never sends) every pass
    * reports for itself, so this returns untouched; so it does for a book with
    * no usable online copy (the preview controller reports those) and while a
-   * pass is in flight.
+   * pass is in flight. `draftOpened`: another draft was just opened, so what
+   * was last said is about the one left: it reports whoever else does, and
+   * without the walk of the book's files, which are that draft's newest version.
    */
-  async reportUnsent(dir: string): Promise<void> {
+  async reportUnsent(dir: string, draftOpened = false): Promise<void> {
     try {
       const [lib, settings] = await Promise.all([this.deps.loadLib(), this.deps.readSettings()]);
       if (this.deps.getWatchedDir() !== dir || this.getState(dir)?.inFlight) return;
-      if (this.cadenceMs(lib, settings) !== null) return;
+      if (!draftOpened && this.cadenceMs(lib, settings) !== null) return;
       if (!(await this.syncGate(lib, dir))) return;
       if (await lib.unfinishedSwitchState(dir).catch(() => null)) return;
-      const local = await lib.localBackupStatus(dir);
+      const local = await lib.localBackupStatus(dir, draftOpened ? { countUnversioned: false } : undefined);
       if (!local) return;
       this.deps.emit({
         state: local.state,

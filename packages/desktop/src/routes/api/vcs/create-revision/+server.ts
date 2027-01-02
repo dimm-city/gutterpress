@@ -28,7 +28,7 @@ export const POST: RequestHandler = defineRoute<{ projectDir: string; name: stri
         name: body.name,
         ...(await gitIdentityArgs()),
       });
-      vcs.refreshOnlineStatus?.(body.projectDir);
+      vcs.refreshOnlineStatus?.(body.projectDir, true);
       return result;
     } finally {
       vcs.resumeTimers?.(body.projectDir);
