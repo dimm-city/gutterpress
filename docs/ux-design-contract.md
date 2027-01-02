@@ -564,18 +564,21 @@ buttons.
   loads as its row scrolls into view, and **Show older versions** pages (#461).
   ↑/↓ and Home/End move the selection. A version saved with a note is titled by
   it, any other by its files; the line under it says when, by whom, and "not online
-  yet" while it is only on this computer. Selecting one compares its first file with the book now and lists its
+  yet" while no draft online has it, which is also what the status bar counts and what Send sends. Selecting one compares its first file with the book now and lists its
   files when there are several. The restore icon on the version's row is **Restore
   the whole book to this version…**, the one on a file's row restores that file, as
   **Restore this file** does beside the comparison. Each asks once and saves the
   current work as a version first; a file the version didn't have is removed, one it had is made again. The whole book is the open book's folder:
   other books in the same repository stay as they are. **View as pages** renders the
-  version read-only, only when asked.
+  version read-only, only when asked, from the book's own folder: what a book uses from
+  beside its folder (a stylesheet several books share) is shown as it is now.
 - **Drafts** lists them, the Main draft first, each with what it has that the
   Main draft lacks and, only when it matters, where it is kept ("Only on this
   computer", "Online only, not on this computer yet"). **Copy to the Main draft**
   lists the files to copy (untick what to leave), opens the Main draft and
-  combines them into it. **Open** saves work in progress as a version first.
+  combines them into it. With files left out, one automatic version holds the copied
+  files, and the same lines changed again in the draft are a passage to decide at the
+  next copy. **Open** saves work in progress as a version first.
   Rename and Delete act at once and say what they do first: an online draft is
   renamed or deleted in the online copy too, when the author asks; Delete says
   how many files are not in the Main draft; and a draft holding versions found
@@ -587,9 +590,11 @@ buttons.
   open, **New draft** and **Manage drafts** (the Drafts tab). The save/leave gate
   runs before any of them; a cancelled or failed save stops it. Plain folders,
   URL sources and Readers have no such panel.
-- **Every restore and every combine saves a version before it writes**, writes a
-  file only when its bytes are still the ones it looked at, and keeps the open
-  editor's text safe through the same leave gate as switching files.
+- **Every restore and every combine saves a version before it writes**, and keeps the
+  open editor's text safe through the same leave gate as switching files. There is one
+  combine (`convergeMerge`) for the online copy and for drafts, and one way to put a
+  version's files on disk (the checkout), so a script stays a script and a link a link.
+  A combine stops, with nothing changed, when a file it would write has changed on disk.
 - **The comparison** (`VersionCompareView`) is shown **Side by side** (the
   default; a narrow window opens it **Inline**), remembered for the session, in the editor's syntax colours
   with line numbers, the changed words marked, and unchanged text collapsed. It

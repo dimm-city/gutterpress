@@ -96,6 +96,21 @@ This project follows [Semantic Versioning](https://semver.org/).
   - **Restore this file** says so when it will remove the file.
   - **Restore the whole book** and **Get** need less memory for a book with many pictures, and a list of more
     than 100 files starts with the first 100.
+- **Get, Copy to the Main draft and the two restores use the app's one way of combining and of
+  writing files.** The new screen had its own for each. Its copy wrote files without their kind, so a
+  script lost its executable mark and a link became a plain file, and it recorded files one at a time.
+  In a repository that holds several books, **Get** on a draft that was 3,181 files (921 MB) behind
+  took 56 seconds and now takes 12.
+  - **Copy to the Main draft** with files left out now adds one automatic version that holds the
+    copied files. If you change the same lines in the draft again and copy again, the passage becomes
+    one to decide.
+  - Library (`gutterpress/api`): `exportVersionTree` is replaced by `bookAtVersion`.
+- **View as pages opens at once** in a book that shares its repository with others. It used to write
+  out every file of every book first: 14 seconds a version, now under half a second. A stylesheet or
+  plugin the book uses from beside its own folder is shown as it is now, not as it was then.
+- **"N versions not online yet" counts what Send would send.** After **Get** on a draft it counted the
+  Main draft's versions, which are online already (263 of them in one book), and after opening another
+  draft it kept the count of the draft you left. History's **not online yet** follows the same rule.
 - **New draft no longer locks up while changes are being sent.** Sending or getting changes held
   the book for the whole upload or download, so New draft, opening a draft and saving a version
   waited for it. Now the book is held only while files on this computer change. What gets sent is

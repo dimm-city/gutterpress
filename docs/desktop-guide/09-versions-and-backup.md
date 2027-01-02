@@ -50,7 +50,9 @@ open. With an online copy, a version that isn't in it says **not online yet**.
 Click a version to see its first file beside your book now. When it changed several files they are
 listed under it; click one to see it.
 
-- **View as pages** shows the book as it was then, page by page. Nothing on disk changes.
+- **View as pages** shows the book as it was then, page by page. Nothing on disk changes. If the book
+  uses a stylesheet or plugin kept beside its folder, shared with other books, the pages use it as it
+  is now.
 - **Restore this file** puts the one file back to how it was in that version. The restore icon beside
   a file in the list does the same.
 - **Restore the whole book to this version…**, the restore icon beside the version, puts every file of
@@ -82,7 +84,8 @@ yet**.
   same way as leaving a file.
 - **Copy to the Main draft** lists the files the draft has that the Main draft doesn't. Untick any you
   want to leave, then click **Copy**. The Main draft opens with them in it, and your draft stays as it
-  was. A passage changed in both drafts becomes a passage to decide.
+  was. A passage changed in both drafts becomes a passage to decide. So does a passage you copied
+  with files left out, changed again in the draft, and copy again.
 - The pencil renames a draft. An online draft is renamed in the online copy too, right away (anyone
   else working on it keeps the old name until they open the new one). If the online copy has versions
   this computer doesn't, get the new changes first.
