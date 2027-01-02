@@ -44,14 +44,11 @@
   const hasOnlineCopy = $derived(!!known?.diag?.remoteUrl);
 
   /**
-   * How many files each draft has that the Main draft lacks (null: it couldn't be compared), counted one
-   * draft at a time; a draft is listed once it is counted. The first time, the list waits for every count,
-   * so no row changes place after it is painted. After that each count shows as it arrives, and a draft
-   * not counted before (a new one, a renamed one) goes first.
+   * How many files each draft has that the Main draft lacks (null: it couldn't be compared), in one answer
+   * for all of them. The list shows once it has the counts, so no row changes place after it is painted.
    */
   // svelte-ignore state_referenced_locally
   let counts = $state.raw<Record<string, number | null> | null>(counted.get(projectDir) ?? null);
-  let counting = 0;
   /** The drafts last counted, or being counted, with where each is kept and when it was last saved: the same again is not counted again. */
   let countedFor = "";
   async function countFiles(snapshot: onlineCopy.OnlineCopySnapshot | null | undefined): Promise<void> {
@@ -60,25 +57,14 @@
     const asked = JSON.stringify(drafts.map((r) => [r.name, r.where, r.savedAt]));
     if (asked === countedFor) return;
     countedFor = asked;
-    const names = drafts.map((r) => r.name).filter((name) => name !== MAIN);
-    const run = ++counting;
-    const before = counts ?? {};
-    const next: Record<string, number | null> = {};
-    for (const name of names.sort((a, b) => Number(a in before) - Number(b in before))) {
-      const beside = await api.vcs.compareDraft(projectDir, name).catch(() => null);
-      if (run !== counting) return;
-      next[name] = beside?.notInMain.length ?? null;
-      if (counts) counts = { ...counts, [name]: next[name] };
-    }
-    counted.set(projectDir, (counts = next));
+    const answer = await api.vcs.countNotInMain(projectDir).catch((): Record<string, number | null> => ({}));
+    if (asked !== countedFor) return;
+    // Every draft listed has a count: one the answer doesn't name couldn't be compared.
+    counted.set(projectDir, (counts = Object.fromEntries(drafts.map((r) => [r.name, answer[r.name] ?? null]))));
   }
   onMount(() => {
     void countFiles(known);
-    const stop = onlineCopy.subscribe(projectDir, (next) => void countFiles(next));
-    return () => {
-      stop();
-      counting++;
-    };
+    return onlineCopy.subscribe(projectDir, (next) => void countFiles(next));
   });
   const groups = $derived(list && counts ? draftGroups(list.revisions, counts) : null);
   /** The drafts already in the Main draft are all listed. */

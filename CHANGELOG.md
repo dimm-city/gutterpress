@@ -75,7 +75,9 @@ This project follows [Semantic Versioning](https://semver.org/).
   sending waited for both. Changes now reads only the files you changed, also in a book that was just
   downloaded or copied, makes nothing wait, and shows each list as soon as it is ready; one that
   can't be read no longer hides the others. In a book with 1.6 GB of history it opens in under a
-  second the first time, which was 53.
+  second the first time, which was 53. Drafts no longer compares the files of a draft that is
+  already wholly in the Main draft: with 21 drafts in that book the list shows in under a second,
+  which was three.
 - **Send, Get, opening another draft and restoring a book no longer go through its whole history.**
   They now look back only to where two drafts, or your book and the online copy, parted. In the same
   book, opening another draft took over 8 seconds and now takes about one; Send took over 5 and now

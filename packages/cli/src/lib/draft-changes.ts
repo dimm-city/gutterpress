@@ -100,6 +100,34 @@ export async function compareWithMainDraft(projectDir: string, draft?: string): 
   return { notInMain, newInMain: [...newInMain.values()].sort((a, b) => a.path.localeCompare(b.path)) };
 }
 
+/**
+ * For every draft but the Main draft, how many of the book's files it holds that
+ * the Main draft lacks ({@link compareWithMainDraft}'s `notInMain`, counted); null
+ * where the two can't be compared. A draft with no version the Main draft lacks
+ * holds nothing it lacks, so none of its folders is read: one search back through
+ * the versions finds those drafts. The open draft counts as it is on disk.
+ */
+export async function countNotInMainDraft(projectDir: string): Promise<Record<string, number | null>> {
+  const dir = await repoDirFor(projectDir);
+  const { current, local, online } = await readRevisionRefs(dir);
+  const cache: GitCache = {};
+  const [main] = await draftTips(dir, DEFAULT_BRANCH, cache);
+  const tips = new Map<string, string>();
+  for (const name of new Set([...local.keys(), ...online.keys()])) {
+    const [tip] = name === DEFAULT_BRANCH ? [] : await draftTips(dir, name, cache);
+    if (tip) tips.set(name, tip);
+  }
+  if (!tips.size) return {};
+  // The versions some draft has and the Main draft lacks.
+  const own = main && new Set((await versionsApart(dir, cache, main, [...tips.values()])).theirs.map((version) => version.oid));
+  const counts: Record<string, number | null> = {};
+  for (const [name, tip] of tips) {
+    const nothingOfItsOwn = own && !own.has(tip) && name !== current;
+    counts[name] = nothingOfItsOwn ? 0 : await compareWithMainDraft(projectDir, name).then((c) => c?.notInMain.length ?? null, () => null);
+  }
+  return counts;
+}
+
 /** One file's two texts for the compare view: the Main draft's beside the open draft's, as on disk now. */
 export async function compareWithMainDraftFile(
   projectDir: string,

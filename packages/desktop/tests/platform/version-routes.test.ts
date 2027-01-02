@@ -25,6 +25,7 @@ import { POST as onlineCompare } from "../../src/routes/api/vcs/online-compare/+
 import { POST as onlineCompareFile } from "../../src/routes/api/vcs/online-compare-file/+server";
 import { POST as compareDraft } from "../../src/routes/api/vcs/compare-draft/+server";
 import { POST as compareDraftFile } from "../../src/routes/api/vcs/compare-draft-file/+server";
+import { POST as countNotInMain } from "../../src/routes/api/vcs/count-not-in-main/+server";
 import { POST as combineDraft } from "../../src/routes/api/vcs/combine-draft/+server";
 import { POST as restoreFiles } from "../../src/routes/api/vcs/restore-files/+server";
 import { POST as decidePassage } from "../../src/routes/api/vcs/decide-passage/+server";
@@ -196,6 +197,15 @@ describe("comparing drafts", () => {
     await compareDraft({ request: request({ projectDir: PROJECT, draft: "Second-edition" }) } as never);
     expect(calls).toEqual([[PROJECT, undefined], [PROJECT, "Second-edition"]]);
     expect((await caught(compareDraft({ request: request({ projectDir: PROJECT, draft: 7 }) } as never))).status).toBe(400);
+  });
+
+  test("count-not-in-main answers for every draft of the book in one call", async () => {
+    openProject();
+    const calls: unknown[] = [];
+    fakeLib({ countNotInMainDraft: async (...args: unknown[]) => (calls.push(args), { "Second-edition": 2, Notes: 0, Odd: null }) });
+    const res = await countNotInMain({ request: request({ projectDir: PROJECT }) } as never);
+    expect(await res.json()).toEqual({ "Second-edition": 2, Notes: 0, Odd: null });
+    expect(calls).toEqual([[PROJECT]]);
   });
 
   test("compare-draft-file refuses a path outside the book, then forwards", async () => {

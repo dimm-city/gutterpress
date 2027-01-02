@@ -762,6 +762,9 @@ export const api = {
     /** A draft (the open one by default) beside the Main draft, by file; null when there is nothing to compare. */
     compareDraft: (projectDir: string, draft?: string) =>
       post<DraftComparison | null>('/api/vcs/compare-draft', { projectDir, draft }),
+    /** For every draft but the Main draft, how many files it holds that the Main draft lacks; null for one that can't be compared. */
+    countNotInMain: (projectDir: string) =>
+      post<Record<string, number | null>>('/api/vcs/count-not-in-main', { projectDir }),
     /** One file's text in the Main draft beside its text in the open draft now. */
     compareDraftFile: (projectDir: string, path: string) =>
       post<{ binary: true } | { binary: false; main: string; draft: string }>('/api/vcs/compare-draft-file', { projectDir, path }),

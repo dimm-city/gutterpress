@@ -15,6 +15,7 @@ import {
   combineDraft,
   compareWithMainDraft,
   compareWithMainDraftFile,
+  countNotInMainDraft,
   decidePassage,
   filesToDecide,
   restoreFiles,
@@ -164,6 +165,36 @@ describe("compareWithMainDraft", () => {
     await start(dir, "Second-edition");
     await save(dir, { "salt-road/a.md": "A two\n", "other/b.md": "B two\n" }, "Both books");
     expect(named(await compareWithMainDraft(path.join(dir, "salt-road")))).toEqual({ draft: ["salt-road/a.md"], main: [] });
+  });
+});
+
+describe("countNotInMainDraft", () => {
+  test("counts what comparing each draft lists; a draft with no version the Main draft lacks has none, and no folder of it is read", async () => {
+    const dir = await book();
+    await git.branch({ fs, dir, ref: "Notes" }); // made, and never changed
+    await start(dir, "Second-edition");
+    await save(dir, { "title-page.md": "# The Salt Road\n\nSecond edition\n" }, "Draft");
+    await open(dir, "main");
+    await save(dir, { "03-north-gate.md": "# Gate\n" }, "The Main draft goes on");
+    const walks = spyOn(git, "walk");
+    try {
+      expect(await countNotInMainDraft(dir)).toEqual({ Notes: 0, "Second-edition": 1 });
+      // Second-edition's folders beside the Main draft's, once; nothing of Notes.
+      expect(walks).toHaveBeenCalledTimes(1);
+    } finally {
+      walks.mockRestore();
+    }
+    expect((await compareWithMainDraft(dir, "Notes"))!.notInMain).toEqual([]);
+    expect((await compareWithMainDraft(dir, "Second-edition"))!.notInMain).toHaveLength(1);
+  });
+
+  test("the open draft counts as it is on disk; a draft that shares nothing with the Main draft is null; a book with no other draft has no counts", async () => {
+    const dir = await book();
+    expect(await countNotInMainDraft(dir)).toEqual({});
+    await git.commit({ fs, dir, message: "Website", author, parent: [], ref: "refs/heads/gh-pages" });
+    await start(dir, "Second-edition");
+    await put(dir, "new.md", "New\n"); // on disk, in no version yet
+    expect(await countNotInMainDraft(dir)).toEqual({ "Second-edition": 1, "gh-pages": null });
   });
 });
 
