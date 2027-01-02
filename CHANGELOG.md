@@ -42,8 +42,8 @@ This project follows [Semantic Versioning](https://semver.org/).
     opened says so. **Copy to the Main draft** brings a draft's files over: choose the files, and a passage changed in both becomes one to decide.
   - **Get** is the one word for bringing changes in, and **Send** for putting yours online. They were
     Get latest, Get changes, Bring them in, Send now and Get theirs, then send.
-  - Library (`gutterpress/api`): `compareWithMainDraft`, `combineDraft`, `restoreFiles`,
-    `decidePassage` and `filesToDecide` are new. `restoreFiles` with `files: null` restores the whole
+  - Library (`gutterpress/api`): `compareWithMainDraft`, `countNotInMainDraft`, `combineDraft`,
+    `restoreFiles`, `decidePassage` and `filesToDecide` are new. `restoreFiles` with `files: null` restores the whole
     book, in place of `restoreVersionWithBackup`. `listOnlineVersions` and `VERSION_CHANGES_SHOWN`,
     which only the old screens used, are gone. `syncProject` takes `upTo`, to send up to one version,
     and a draft in `listRevisions` carries `savedBy`.
