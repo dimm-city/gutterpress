@@ -38,10 +38,10 @@ import {
   writeAtomically,
 } from "./source-provider.ts";
 import { ALL_IMAGE_EXTS, FONT_EXTS } from "../checks/asset/extensions.ts";
-import { differencesBetween, versionsApart } from "./three-way.ts";
+import { differencesBetween, versionsApart, type FileDifference } from "./three-way.ts";
 import { TWO_VERSIONS_CLOSE, TWO_VERSIONS_OPEN, TWO_VERSIONS_SEPARATOR } from "./two-versions-markers.ts";
 import { assertRepoRelative, blobOrNull, bookBeside, bookScope, changeKind, inBook, looksBinary, type ComparedFile } from "./version-changes.ts";
-import { convergeMerge, isCheckoutConflict, leavesTwoTakes } from "./remote-auth/converge-merge.ts";
+import { COMBINE_MAIN_MESSAGE, convergeMerge, COPY_DRAFT_MESSAGE, isCheckoutConflict, leavesTwoTakes } from "./remote-auth/converge-merge.ts";
 import type { GitCache, KeptBothFile } from "./remote-auth/sync-types.ts";
 import { currentBranchOrThrow, repoDirFor, snapshotBeforeAction } from "./remote-auth/transport.ts";
 
@@ -161,6 +161,7 @@ export async function combineDraft(options: CombineDraftOptions): Promise<Combin
     const newest = () => git.resolveRef({ fs, dir, ref: "HEAD" });
     const treeOf = async (version: string) => (await git.readCommit({ fs, dir, cache, oid: version })).commit.tree;
     const before = await treeOf(await newest());
+    const message = from === DEFAULT_BRANCH ? COMBINE_MAIN_MESSAGE : COPY_DRAFT_MESSAGE;
     const combined = new Set<string>();
     const keptBothFiles: KeptBothFile[] = [];
     for (const tip of tips) {
@@ -172,28 +173,51 @@ export async function combineDraft(options: CombineDraftOptions): Promise<Combin
       const news = differences.files.filter((f) => f.theirs !== f.base);
       const wanted = files ? news.filter((f) => files.includes(f.path)) : news;
       if (!wanted.length) continue;
-      // Some left out: what comes in is the last shared version with only the wanted files as the draft has them.
-      const theirs =
+      /** A version made for this combine: `onto` with each of `some` as the other draft has it, or with all the other draft's files. */
+      const madeFor = async (onto: string, some?: FileDifference[]) =>
+        git.commit({
+          fs,
+          dir,
+          cache,
+          author,
+          message,
+          parent: [onto],
+          noUpdateBranch: true,
+          tree: !some
+            ? await treeOf(tip)
+            : ((await treeWith(dir, cache, await treeOf(onto), await treeOf(tip), some.map((f) => f.path))) ?? (await git.writeTree({ fs, dir, tree: [] }))),
+        });
+      // The combine starts from the one version both drafts have, and can't when they have more than one.
+      const crossed = wanted.length === news.length && differences.crossed;
+      const [taken, both] = [wanted.filter((f) => f.ours === f.base), wanted.filter((f) => f.ours !== f.base)];
+      // Nothing left out: the draft's own version comes in, so the two histories join. Some left out: a file only the other
+      // draft changed comes as that draft has it; one changed in both is combined from the last version both have.
+      const incoming =
         wanted.length === news.length
-          ? tip
-          : await git.commit({
-              fs,
-              dir,
-              cache,
-              author,
-              message: AUTO_SNAPSHOT_MESSAGE,
-              tree: (await treeWith(dir, cache, await treeOf(differences.shared!), await treeOf(tip), wanted.map((f) => f.path)))!,
-              parent: [differences.shared!],
-              noUpdateBranch: true,
-            });
-      const result = await convergeMerge({ dir, cache, branch: open, theirs, from, author, authorName, authorEmail }).catch((e) => {
-        if (!isCheckoutConflict(e)) throw e;
-        throw new Error("A file changed while this was being done, so nothing was changed. Try again.", { cause: e });
-      });
-      keptBothFiles.push(...result.keptBothFiles);
+          ? [crossed ? await madeFor(differences.shared!) : tip]
+          : [...(taken.length ? [await madeFor(head, taken)] : []), ...(both.length ? [await madeFor(differences.shared!, both)] : [])];
+      const gained = new Set<string>();
+      try {
+        for (const theirs of incoming) {
+          const result = await convergeMerge({ dir, cache, branch: open, theirs, from, author, authorName, authorEmail });
+          keptBothFiles.push(...result.keptBothFiles);
+          for (const name of result.combinedFiles) gained.add(name);
+        }
+        // Combined from one of the shared versions: now recorded as holding the draft's own version, so the two share one again.
+        if (crossed) await git.commit({ fs, dir, cache, author, message, parent: [head, tip], tree: await treeOf(await newest()) });
+      } catch (cause) {
+        // Refused before a file was written, with no version made on the way: there is nothing to put back.
+        const inTheWay = isCheckoutConflict(cause) && (await newest()) === head && (cause as { data?: { filepaths?: string[] } }).data?.filepaths?.[0];
+        if (inTheWay) throw new Error(`"${inTheWay}" here would be overwritten, so nothing was changed. Try again, or move that file first.`, { cause });
+        // The draft goes back on the version it was on, and its files with it, the way a move cut short is put right.
+        await git.writeRef({ fs, dir, ref: `refs/heads/${open}`, value: head, force: true });
+        await beginSwitchJournal(dir, { kind: "combine", to: tip });
+        await repairInterruptedSwitchUnlocked(dir);
+        throw new Error(PUT_BACK, { cause });
+      }
       // The combine names a file by the last part of its path: the whole path is the one that gained a passage.
-      for (const f of wanted) {
-        if (!result.combinedFiles.includes(path.posix.basename(f.path))) continue;
+      for (const f of differences.files) {
+        if (!gained.has(path.posix.basename(f.path))) continue;
         if (leavesTwoTakes(asText(await blobOrNull(dir, head, f.path)), asText(await onDisk(dir, f.path)))) combined.add(f.path);
       }
     }
@@ -244,6 +268,7 @@ export interface RestoreFilesOptions {
 export async function restoreFiles(options: RestoreFilesOptions): Promise<void> {
   const { projectDir, files, from, authorName, authorEmail } = options;
   files?.forEach(assertRepoRelative);
+  if (files?.length === 0) return;
   const dir = await repoDirFor(projectDir);
   await withRepoLock(dir, async () => {
     const cache: GitCache = {};
@@ -319,9 +344,14 @@ export async function decidePassage(options: DecidePassageOptions): Promise<void
     if (!found || take(found[1]!) !== yours || take(found[2]!) !== other) {
       throw new Error("That passage has changed since it was shown here. Look at it again, then choose.");
     }
+    const inside = path.relative(fs.realpathSync(dir), fs.realpathSync(path.dirname(path.join(dir, file))));
+    if (inside.split(path.sep)[0] === ".." || path.isAbsolute(inside)) throw new Error("A file path inside the book is required");
     const kept = Buffer.from(found[0].includes("\r\n") ? keep.replace(/\n/g, "\r\n") : keep);
     const after = Buffer.concat([before.subarray(0, found.index), kept, before.subarray(found.index + found[0].length)]);
     await snapshotBeforeAction({ projectDir, dir, message: AUTO_SNAPSHOT_MESSAGE, authorName, authorEmail, cache: {} });
+    if (!before.equals(Buffer.from((await onDisk(dir, file)) ?? []))) {
+      throw new Error(`"${file}" changed while this was being done, so nothing was changed. Try again.`);
+    }
     // This text is in no version, so there is nothing to check out: the one file is written where it is, as the editor saves a chapter.
     await writeFile(path.join(dir, file), after);
   });

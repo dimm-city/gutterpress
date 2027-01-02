@@ -969,7 +969,7 @@ const SWITCH_NOTICE = "gutterpress-switch-notice.json";
 export const BEFORE_REPAIR_REF_PREFIX = "refs/gutterpress/before-repair-";
 
 interface SwitchJournal {
-  kind: "switch" | "restore";
+  kind: "switch" | "restore" | "combine";
   /** The version the book was on (it holds everything: saved before the journal). */
   from: string;
   /** The revision the book was on, when it was on one. */
@@ -1154,7 +1154,7 @@ export async function repairInterruptedSwitchUnlocked(dir: string): Promise<stri
       fromBranch: (await git.currentBranch({ fs, dir }).catch(() => undefined)) || undefined,
     };
   }
-  const what = journal.kind === "restore" ? "Restoring a version" : "Switching drafts";
+  const what = { restore: "Restoring a version", combine: "Combining two drafts", switch: "Switching drafts" }[journal.kind];
   const open = await git.currentBranch({ fs, dir }).catch(() => undefined);
   let message: string;
   if (!unreadable && journal.kind === "switch" && journal.branch && open === journal.branch) {

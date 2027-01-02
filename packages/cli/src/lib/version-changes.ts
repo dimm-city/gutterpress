@@ -364,7 +364,7 @@ export async function bookAtVersion(projectDir: string, id: string, destDir: str
       if (beside.name === name || beside.name === ".git") continue;
       const [from, to] = [path.join(dir, folder, beside.name), path.join(destDir, folder, beside.name)];
       // Every system links a folder. Windows may refuse to link a file, which is copied there.
-      await symlink(from, to, beside.isDirectory() ? "junction" : "file").catch(() => (beside.isDirectory() ? undefined : copyFile(from, to)));
+      await symlink(from, to, beside.isDirectory() ? "junction" : "file").catch(() => (beside.isDirectory() ? undefined : copyFile(from, to).catch(() => undefined)));
     }
     folder = path.join(folder, name);
   }

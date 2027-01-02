@@ -84,8 +84,7 @@ yet**.
   same way as leaving a file.
 - **Copy to the Main draft** lists the files the draft has that the Main draft doesn't. Untick any you
   want to leave, then click **Copy**. The Main draft opens with them in it, and your draft stays as it
-  was. A passage changed in both drafts becomes a passage to decide. So does a passage you copied
-  with files left out, changed again in the draft, and copy again.
+  was. A passage changed in both drafts becomes a passage to decide.
 - The pencil renames a draft. An online draft is renamed in the online copy too, right away (anyone
   else working on it keeps the old name until they open the new one). If the online copy has versions
   this computer doesn't, get the new changes first.

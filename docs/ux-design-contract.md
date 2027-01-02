@@ -576,9 +576,9 @@ buttons.
   Main draft lacks and, only when it matters, where it is kept ("Only on this
   computer", "Online only, not on this computer yet"). **Copy to the Main draft**
   lists the files to copy (untick what to leave), opens the Main draft and
-  combines them into it. With files left out, one automatic version holds the copied
-  files, and the same lines changed again in the draft are a passage to decide at the
-  next copy. **Open** saves work in progress as a version first.
+  combines them into it. With files left out, a file only the draft changed comes as
+  the draft has it, in one version; one changed in both is combined passage by
+  passage. **Open** saves work in progress as a version first.
   Rename and Delete act at once and say what they do first: an online draft is
   renamed or deleted in the online copy too, when the author asks; Delete says
   how many files are not in the Main draft; and a draft holding versions found
@@ -594,7 +594,9 @@ buttons.
   open editor's text safe through the same leave gate as switching files. There is one
   combine (`convergeMerge`) for the online copy and for drafts, and one way to put a
   version's files on disk (the checkout), so a script stays a script and a link a link.
-  A combine stops, with nothing changed, when a file it would write has changed on disk.
+  A combine stops, with nothing changed and the file named, when a file it would write
+  has changed on disk or is in the way. One that fails part-way puts the draft back on
+  the version it was on, with its files.
 - **The comparison** (`VersionCompareView`) is shown **Side by side** (the
   default; a narrow window opens it **Inline**), remembered for the session, in the editor's syntax colours
   with line numbers, the changed words marked, and unchanged text collapsed. It

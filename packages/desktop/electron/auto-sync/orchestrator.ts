@@ -691,7 +691,7 @@ export class AutoSyncOrchestrator {
       if (!(await this.syncGate(lib, dir))) return;
       if (await lib.unfinishedSwitchState(dir).catch(() => null)) return;
       const local = await lib.localBackupStatus(dir, draftOpened ? { countUnversioned: false } : undefined);
-      if (!local) return;
+      if (!local || this.getState(dir)?.inFlight) return;
       this.deps.emit({
         state: local.state,
         projectDir: dir,

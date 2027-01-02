@@ -31,6 +31,8 @@ export interface Apart {
   ours: ReadCommitResult[];
   theirs: ReadCommitResult[];
   shared: string | null;
+  /** They share more than one newest version: each holds older work of the other's, combined on its own. */
+  crossed: boolean;
 }
 
 /** How much earlier than the version it builds on a version may be dated (a clock behind). */
@@ -81,7 +83,8 @@ export async function versionsApart(dir: string, cache: Record<string, unknown>,
     }
   }
   const versions = (marks: number) => marked(marks, [...walked]).map((oid) => reached.get(oid)!);
-  return { ours: versions(OURS), theirs: versions(THEIRS), shared: versions(OURS | THEIRS)[0]?.oid ?? null };
+  const shared = versions(OURS | THEIRS);
+  return { ours: versions(OURS), theirs: versions(THEIRS), shared: shared[0]?.oid ?? null, crossed: shared.length > 1 };
 }
 
 /**

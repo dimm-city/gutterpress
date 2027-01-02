@@ -20,6 +20,7 @@ import {
   restoreFiles,
 } from "./draft-changes";
 import { listUnversionedChanges, listWorkdirChanges, RESTORE_BACKUP_MESSAGE, providerFor, switchBranch, withRepoLock } from "./source-provider";
+import { gitFs } from "./git-fs";
 import { detectProjectSource } from "./project-source";
 import { COMBINE_MAIN_MESSAGE, COPY_DRAFT_MESSAGE } from "./remote-auth/converge-merge";
 import { refreshRemoteCopies } from "./remote-auth/sync";
@@ -125,11 +126,11 @@ describe("compareWithMainDraft", () => {
     await open(dir, "Second-edition");
     await save(dir, { "title-page.md": "Draft two\n" }, "More");
     expect(named(await compareWithMainDraft(dir))).toEqual({ draft: ["03-north-gate.md", "title-page.md"], main: [] });
-    // Copying it again asks which take to keep: the version the two drafts share is still the one from before the first copy.
+    // Copying it again takes the draft's newer text: only the draft has changed it since it was copied.
     await open(dir, "main");
     const again = await combineDraft({ projectDir: dir, from: "Second-edition", files: ["title-page.md"] });
-    expect(again.combinedFiles).toEqual(["title-page.md"]);
-    expect((await filesToDecide(dir))[0]!.passages).toEqual([{ yours: "Draft one\n", other: "Draft two\n" }]);
+    expect(again.combinedFiles).toEqual([]);
+    expect(await text(dir, "title-page.md")).toBe("Draft two\n");
   });
 
   test("null on the Main draft itself, in a book without one, and for a draft that shares nothing with it", async () => {
@@ -337,11 +338,86 @@ describe("combineDraft", () => {
     expect(await text(dir, "02-the-market.md")).toBe("Being written\n");
     const [top] = await git.log({ fs, dir, depth: 1 });
     expect(top!.commit.message.trim()).toBe(COPY_DRAFT_MESSAGE);
-    // It builds on what the Main draft held and on the ticked file as the draft has it: nothing else of the draft's.
-    const [, only] = top!.commit.parent;
-    expect(execFileSync("git", ["diff", "--name-only", `${only}~1`, only!], { cwd: dir }).toString().trim()).toBe("title-page.md");
+    // One version on what the Main draft held, with the ticked file as the draft has it: nothing else of the draft's.
+    expect(top!.commit.parent.length).toBe(1);
+    expect(execFileSync("git", ["diff", "--name-only", "HEAD~1", "HEAD"], { cwd: dir }).toString().trim()).toBe("title-page.md");
     expect(await git.isDescendent({ fs, dir, oid: top!.oid, ancestor: await git.resolveRef({ fs, dir, ref: "Second-edition" }) })).toBe(false);
     expect(named(await compareWithMainDraft(dir, "Second-edition"))!.draft).toEqual(["01-arrival.md"]);
+  });
+
+  test("a ticked file copied before comes again as the draft has it now: also where the draft took a change back", async () => {
+    const X = "Alpha\n\nBravo\n\nCharlie\n\nDelta\n\nEcho\n";
+    const dir = await book({ "x.md": X, "y.md": "y\n" });
+    await start(dir, "Ideas");
+    await save(dir, { "x.md": X.replace("Alpha", "Alpha ONE"), "y.md": "Draft y\n" }, "Draft 1");
+    await open(dir, "main");
+    const versions = (await git.log({ fs, dir })).length;
+    await combineDraft({ projectDir: dir, from: "Ideas", files: ["x.md"] });
+    expect((await git.log({ fs, dir })).length).toBe(versions + 1);
+    await open(dir, "Ideas");
+    await save(dir, { "x.md": X.replace("Echo", "Echo TWO") }, "Alpha back as it was, Echo changed");
+    await open(dir, "main");
+    expect(await combineDraft({ projectDir: dir, from: "Ideas", files: ["x.md"] })).toEqual({ filesChanged: true, combinedFiles: [], keptBothFiles: [] });
+    expect(await text(dir, "x.md")).toBe(X.replace("Echo", "Echo TWO"));
+    expect(named(await compareWithMainDraft(dir, "Ideas"))).toEqual({ draft: ["y.md"], main: [] });
+  });
+
+  test("two takes in a file the draft did not change since it was copied are reported, with whose they are", async () => {
+    const X = "Alpha\n\nBravo\n\nCharlie\n\nDelta\n\nEcho\n";
+    const dir = await book({ "x.md": X, "y.md": "y\n" });
+    await start(dir, "Ideas");
+    await save(dir, { "x.md": X.replace("Alpha", "Alpha ONE"), "y.md": "Draft y\n" }, "Draft 1");
+    await open(dir, "main");
+    await combineDraft({ projectDir: dir, from: "Ideas", files: ["x.md"] });
+    await save(dir, { "x.md": X.replace("Alpha", "Alpha ONE, polished") }, "Polished in the Main draft");
+    const r = await combineDraft({ projectDir: dir, from: "Ideas" });
+    expect(r.combinedFiles).toEqual((await filesToDecide(dir)).map((f) => f.path));
+    expect(Object.values(await waiting(dir))).toEqual(r.combinedFiles.map(() => ({ yours: "main", other: "Ideas" })));
+  });
+
+  test("a ticked deletion that leaves the book with no file is made", async () => {
+    const dir = await book({ "only.md": "Only\n" });
+    await start(dir, "Ideas");
+    await save(dir, { "only.md": null, "new.md": "New\n" }, "Draft");
+    await open(dir, "main");
+    await combineDraft({ projectDir: dir, from: "Ideas", files: ["only.md"] });
+    expect([exists(dir, "only.md"), exists(dir, "new.md")]).toEqual([false, false]);
+    expect(await clean(dir)).toBe(true);
+  });
+
+  test("drafts that each hold the other's older work, combined on its own, can still be combined", async () => {
+    const dir = await book();
+    const cli = (...args: string[]) => execFileSync("git", ["-c", "user.name=T", "-c", "user.email=t@example.test", ...args], { cwd: dir }).toString().trim();
+    cli("remote", "add", "origin", "https://example.test/book.git");
+    await start(dir, "Ideas");
+    await save(dir, { "title-page.md": "# Ideas title\n" }, "Ideas 1");
+    // The Main draft has work online that is not here, and work here that is not online.
+    await open(dir, "main");
+    await start(dir, "elsewhere");
+    const online = await save(dir, { "03-north-gate.md": "Online gate\n" }, "Online");
+    await open(dir, "main");
+    cli("update-ref", "refs/remotes/origin/main", online);
+    cli("branch", "-D", "elsewhere");
+    await save(dir, { "02-the-market.md": "Local market\n" }, "Local");
+    // Get on the draft takes both.
+    await open(dir, "Ideas");
+    await combineDraft({ projectDir: dir, from: "main" });
+    await save(dir, { "01-arrival.md": "Ideas arrival\n" }, "Ideas 2");
+    // Then the Main draft is combined with its online copy, as a sync does, and goes on.
+    await open(dir, "main");
+    cli("merge", "-q", "--no-edit", online);
+    await save(dir, { "02-the-market.md": "Local market, again\n" }, "Main 3");
+    const copied = await combineDraft({ projectDir: dir, from: "Ideas" });
+    expect([await text(dir, "title-page.md"), await text(dir, "01-arrival.md"), await text(dir, "03-north-gate.md")]).toEqual(["# Ideas title\n", "Ideas arrival\n", "Online gate\n"]);
+    // It starts from one of the versions both hold, so text one draft went on with since the other may be a passage to decide. None is lost.
+    expect(await text(dir, "02-the-market.md")).toContain("Local market, again\n");
+    expect(copied.combinedFiles).toEqual((await filesToDecide(dir)).map((f) => f.path));
+    expect(await clean(dir)).toBe(true);
+    // The histories have joined: the draft's version is part of the Main draft's, and Get on the draft simply moves it on.
+    expect(await git.isDescendent({ fs, dir, oid: await git.resolveRef({ fs, dir, ref: "HEAD" }), ancestor: await git.resolveRef({ fs, dir, ref: "Ideas" }) })).toBe(true);
+    await open(dir, "Ideas");
+    expect((await combineDraft({ projectDir: dir, from: "main" })).filesChanged).toBe(true);
+    expect(await git.resolveRef({ fs, dir, ref: "Ideas" })).toBe(await git.resolveRef({ fs, dir, ref: "main" }));
   });
 
   test("Copy of every file the draft has: the histories join, so the draft can be deleted without losing a version", async () => {
@@ -450,10 +526,49 @@ describe("combineDraft", () => {
     await writeFile(path.join(dir, ".git", "info", "exclude"), "scratch.md\n");
     await put(dir, "scratch.md", "Mine, kept out of versions\n");
     const before = await git.resolveRef({ fs, dir, ref: "HEAD" });
-    await expect(combineDraft({ projectDir: dir, from: "Second-edition" })).rejects.toThrow("nothing was changed");
+    await expect(combineDraft({ projectDir: dir, from: "Second-edition" })).rejects.toThrow('"scratch.md" here would be overwritten, so nothing was changed');
     expect(await git.resolveRef({ fs, dir, ref: "HEAD" })).toBe(before);
     expect(await text(dir, "scratch.md")).toBe("Mine, kept out of versions\n");
     expect(await text(dir, "title-page.md")).toBe("# The Salt Road\n");
+  });
+
+  test("a file in the way when a picture was changed in both: everything is put back, and both pictures are kept once it is moved", async () => {
+    const dir = await book();
+    await start(dir, "Second-edition");
+    await save(dir, { "art/cover.png": PNG(2), "scratch.md": "The draft's\n" }, "Draft");
+    await open(dir, "main");
+    await save(dir, { "art/cover.png": PNG(3) }, "Main");
+    await writeFile(path.join(dir, ".git", "info", "exclude"), "scratch.md\n");
+    await put(dir, "scratch.md", "Mine, kept out of versions\n");
+    const before = await git.resolveRef({ fs, dir, ref: "HEAD" });
+    const cover = async () => [...(await readFile(path.join(dir, "art/cover.png")))];
+    await expect(combineDraft({ projectDir: dir, from: "Second-edition" })).rejects.toThrow("put back as they were");
+    expect(await git.resolveRef({ fs, dir, ref: "HEAD" })).toBe(before);
+    expect(await cover()).toEqual([...PNG(3)]);
+    expect(await text(dir, "scratch.md")).toBe("Mine, kept out of versions\n");
+    await rm(path.join(dir, "scratch.md"));
+    expect((await combineDraft({ projectDir: dir, from: "Second-edition" })).keptBothFiles.map((f) => f.path)).toEqual(["art/cover.png"]);
+    expect(await cover()).toEqual([...PNG(3)]);
+  });
+
+  test("a file that can't be written part-way: the draft is back on the version it was on, with every file as it was", async () => {
+    const dir = await both();
+    await open(dir, "Second-edition");
+    await save(dir, { "maps/north.md": "Map\n" }, "Map");
+    await open(dir, "main");
+    const before = await git.resolveRef({ fs, dir, ref: "HEAD" });
+    const real = gitFs.promises.writeFile as (...args: unknown[]) => Promise<void>;
+    const spy = spyOn(gitFs.promises, "writeFile").mockImplementation(((file: unknown, ...rest: unknown[]) =>
+      String(file).endsWith("title-page.md") ? Promise.reject(Object.assign(new Error("EBUSY: resource busy or locked"), { code: "EBUSY" })) : real(file, ...rest)) as never);
+    const failed = await combineDraft({ projectDir: dir, from: "Second-edition" }).catch(String);
+    spy.mockRestore();
+    expect(failed).toContain("put back as they were");
+    expect(await git.resolveRef({ fs, dir, ref: "HEAD" })).toBe(before);
+    expect(await text(dir, "title-page.md")).toBe("# The Salt Road\n");
+    expect(await text(dir, "01-arrival.md")).toContain("old pier");
+    expect(exists(dir, "maps/north.md")).toBe(false);
+    expect(gitSees(dir)).toBe("");
+    expect(fs.existsSync(path.join(dir, ".git", "gutterpress-switch.json"))).toBe(false);
   });
 
   test("a file the computer can't write leaves every file as it was", async () => {
@@ -681,6 +796,14 @@ describe("restoreFiles", () => {
     expect(fs.existsSync(path.join(dir, ".git", "gutterpress-switch.json"))).toBe(false);
   });
 
+  test("no file chosen: nothing is put back", async () => {
+    const dir = await book();
+    const then = await git.resolveRef({ fs, dir, ref: "HEAD" });
+    await save(dir, { "01-arrival.md": "Later\n" }, "Later");
+    await restoreFiles({ projectDir: dir, files: [], from: { version: then } });
+    expect(await text(dir, "01-arrival.md")).toBe("Later\n");
+  });
+
   test("a path outside the book is refused, spelled out or through a link", async () => {
     const dir = await book();
     const then = await git.resolveRef({ fs, dir, ref: "HEAD" });
@@ -749,6 +872,38 @@ describe("decidePassage", () => {
     const dir = await book({ "a.md": before });
     await expect(decidePassage({ projectDir: dir, path: "a.md", at: 0, yours: "Mine.\n", other: "Theirs.\n", keep: "Mine.\n" })).rejects.toThrow("has changed");
     expect(await text(dir, "a.md")).toBe(before);
+  });
+
+  test("a file saved again while its passage is being settled keeps what was saved", async () => {
+    const dir = await book({ "a.md": `Intro.\n\n${block("Mine.\n", "Theirs.\n")}`, "other.md": "x\n" });
+    await put(dir, "other.md", "Not in a version yet, so one is made first\n");
+    const typed = `Intro, and a sentence just typed.\n\n${block("Mine.\n", "Theirs.\n")}`;
+    // The editor saves the chapter while that version is being made.
+    const real = gitFs.rmSync;
+    let saved = false;
+    const spy = spyOn(gitFs, "rmSync").mockImplementation(((file: fs.PathLike, options?: fs.RmOptions) => {
+      if (!saved && String(file).includes(".git") && !String(file).endsWith(".json")) {
+        saved = true;
+        fs.writeFileSync(path.join(dir, "a.md"), typed);
+      }
+      return real(file, options);
+    }) as typeof gitFs.rmSync);
+    const failed = await decidePassage({ projectDir: dir, path: "a.md", at: 0, yours: "Mine.\n", other: "Theirs.\n", keep: "Mine.\n" }).catch(String);
+    spy.mockRestore();
+    expect(failed).toContain('"a.md" changed while this was being done, so nothing was changed');
+    expect(saved).toBe(true);
+    expect(await text(dir, "a.md")).toBe(typed);
+  });
+
+  test("a path that leaves the book through a linked folder is refused", async () => {
+    const dir = await book({ "a.md": "A\n" });
+    const outside = await mkdtemp(path.join(tmpdir(), "gutterpress-outside-"));
+    cleanups.push(() => rm(outside, { recursive: true, force: true }));
+    await writeFile(path.join(outside, "a.md"), block("Mine.\n", "Theirs.\n"));
+    await symlink(outside, path.join(dir, "shared"));
+    const decided = decidePassage({ projectDir: dir, path: "shared/a.md", at: 0, yours: "Mine.\n", other: "Theirs.\n", keep: "Mine.\n" });
+    await expect(decided).rejects.toThrow("inside the book");
+    expect(await readFile(path.join(outside, "a.md"), "utf8")).toBe(block("Mine.\n", "Theirs.\n"));
   });
 
   test("what the file held is a version before it is rewritten", async () => {

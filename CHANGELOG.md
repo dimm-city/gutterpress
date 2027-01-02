@@ -101,9 +101,10 @@ This project follows [Semantic Versioning](https://semver.org/).
   script lost its executable mark and a link became a plain file, and it recorded files one at a time.
   In a repository that holds several books, **Get** on a draft that was 3,181 files (921 MB) behind
   took 56 seconds and now takes 12.
-  - **Copy to the Main draft** with files left out now adds one automatic version that holds the
-    copied files. If you change the same lines in the draft again and copy again, the passage becomes
-    one to decide.
+  - **Copy to the Main draft** with files left out is still one version. A file only the draft has
+    changed since it was last copied comes as the draft has it now.
+  - When a file is in the way, the message names it. When a file can't be written part-way, the
+    draft goes back to the version it was on and its files are put back.
   - Library (`gutterpress/api`): `exportVersionTree` is replaced by `bookAtVersion`.
 - **View as pages opens at once** in a book that shares its repository with others. It used to write
   out every file of every book first: 14 seconds a version, now under half a second. A stylesheet or
