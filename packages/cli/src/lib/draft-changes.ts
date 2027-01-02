@@ -14,12 +14,13 @@
  * Nothing here goes online: "online" is what the last check brought. A read
  * takes no lock and changes nothing, so it never waits for a sync or holds up a
  * save, and it opens no picture: a book can hold gigabytes of them. Everything
- * that rewrites a file holds the repo lock, saves a version first, and writes
- * all of its files or none, one in memory at a time.
+ * that rewrites a file holds the repo lock and saves a version first. Drafts are
+ * combined by the one combine (converge-merge.ts) and files put back by the one
+ * checkout (source-provider.ts `restoreTreeUnlocked`): there is no other way
+ * here to put a version's files on disk.
  */
-import { isUtf8 } from "node:buffer";
 import path from "node:path";
-import { open as openFile, readFile } from "node:fs/promises";
+import { open as openFile, readFile, writeFile } from "node:fs/promises";
 import git from "isomorphic-git";
 import { gitFs as fs, looking } from "./git-fs.ts";
 import {
@@ -33,25 +34,16 @@ import {
   resolveGitAuthor,
   RESTORE_BACKUP_MESSAGE,
   restoreTreeUnlocked,
-  snapshotStagingMarkerPath,
   withRepoLock,
   writeAtomically,
 } from "./source-provider.ts";
 import { ALL_IMAGE_EXTS, FONT_EXTS } from "../checks/asset/extensions.ts";
-import { differencesBetween, fileIds, versionsApart } from "./three-way.ts";
+import { differencesBetween, versionsApart } from "./three-way.ts";
 import { TWO_VERSIONS_CLOSE, TWO_VERSIONS_OPEN, TWO_VERSIONS_SEPARATOR } from "./two-versions-markers.ts";
 import { assertRepoRelative, blobOrNull, bookBeside, bookScope, changeKind, inBook, looksBinary, type ComparedFile } from "./version-changes.ts";
-import { leavesTwoTakes, MARKER_UNSAFE_EXT, mergeWithMarkers } from "./remote-auth/converge-merge.ts";
-import { siblingPath } from "./remote-auth/sync-messages.ts";
+import { convergeMerge, isCheckoutConflict, leavesTwoTakes } from "./remote-auth/converge-merge.ts";
 import type { GitCache, KeptBothFile } from "./remote-auth/sync-types.ts";
 import { currentBranchOrThrow, repoDirFor, snapshotBeforeAction } from "./remote-auth/transport.ts";
-
-// Recorded VERBATIM as version messages (docs/ux-design-contract.md, Vocabulary);
-// the desktop's version-timeline.ts matches them as literal strings.
-/** The version Get saves on a draft. */
-export const COMBINE_MAIN_MESSAGE = "Combined the Main draft's changes into this draft";
-/** The version Copy to the Main draft saves. */
-export const COPY_DRAFT_MESSAGE = "Copied a draft's changes into the Main draft";
 
 // ── Comparing ────────────────────────────────────────────────────────────────
 
@@ -151,10 +143,9 @@ export interface CombineDraftResult {
 }
 
 /**
- * Combine draft `from` into the open draft, file by file, by the one policy
- * every combine follows (converge-merge.ts): a passage changed in both keeps
- * both takes between marker lines; a picture changed in both is kept as two
- * files; an edit beats a deletion.
+ * Combine draft `from` into the open draft with the one combine every combine uses
+ * (converge-merge.ts): a passage changed in both keeps both takes between marker
+ * lines; a file that can't hold two takes is kept as two files; an edit beats a deletion.
  */
 export async function combineDraft(options: CombineDraftOptions): Promise<CombineDraftResult> {
   const { projectDir, from, files, authorName, authorEmail } = options;
@@ -167,71 +158,67 @@ export async function combineDraft(options: CombineDraftOptions): Promise<Combin
     if (!tips.length) throw missingDraft(from);
     await snapshotBeforeAction({ projectDir, dir, message: AUTO_SNAPSHOT_MESSAGE, authorName, authorEmail, cache });
     const author = await resolveGitAuthor(dir, authorName, authorEmail);
+    const newest = () => git.resolveRef({ fs, dir, ref: "HEAD" });
+    const treeOf = async (version: string) => (await git.readCommit({ fs, dir, cache, oid: version })).commit.tree;
+    const before = await treeOf(await newest());
     const combined = new Set<string>();
     const keptBothFiles: KeptBothFile[] = [];
-    let filesChanged = false;
     for (const tip of tips) {
-      const head = await git.resolveRef({ fs, dir, ref: "HEAD" });
+      const head = await newest();
       const differences = await differencesBetween(dir, cache, head, tip);
       if (!differences) {
         throw new Error("These two drafts have no versions in common, so they can't be combined. Nothing was changed.");
       }
       const news = differences.files.filter((f) => f.theirs !== f.base);
       const wanted = files ? news.filter((f) => files.includes(f.path)) : news;
-      const everything = wanted.length === news.length;
-      const changes: FileChange[] = [];
+      if (!wanted.length) continue;
+      // Some left out: what comes in is the last shared version with only the wanted files as the draft has them.
+      const theirs =
+        wanted.length === news.length
+          ? tip
+          : await git.commit({
+              fs,
+              dir,
+              cache,
+              author,
+              message: AUTO_SNAPSHOT_MESSAGE,
+              tree: (await treeWith(dir, cache, await treeOf(differences.shared!), await treeOf(tip), wanted.map((f) => f.path)))!,
+              parent: [differences.shared!],
+              noUpdateBranch: true,
+            });
+      const result = await convergeMerge({ dir, cache, branch: open, theirs, from, author, authorName, authorEmail }).catch((e) => {
+        if (!isCheckoutConflict(e)) throw e;
+        throw new Error("A file changed while this was being done, so nothing was changed. Try again.", { cause: e });
+      });
+      keptBothFiles.push(...result.keptBothFiles);
+      // The combine names a file by the last part of its path: the whole path is the one that gained a passage.
       for (const f of wanted) {
-        if (f.ours === f.base || f.ours === null) {
-          changes.push({ path: f.path, was: f.ours, now: f.theirs });
-          continue;
-        }
-        if (f.theirs === null) continue; // deleted there, edited here: the edit stays
-        const [base, ours, theirs] = await Promise.all([f.base, f.ours, f.theirs].map((id) => blobBytes(dir, cache, id)));
-        if (MARKER_UNSAFE_EXT.test(f.path) || [base, ours, theirs].some((b) => b && looksBinary(b))) {
-          const onlinePath = siblingPath(f.path, from.replaceAll("/", "-"));
-          changes.push({ path: onlinePath, was: await stateOnDisk(dir, onlinePath), now: f.theirs });
-          keptBothFiles.push({ path: f.path, onlinePath });
-          continue;
-        }
-        const merged = mergeWithMarkers(asText(base!), asText(ours!), asText(theirs!));
-        if (leavesTwoTakes(asText(ours!), merged)) combined.add(f.path);
-        changes.push({ path: f.path, was: f.ours, now: Buffer.from(merged) });
+        if (!result.combinedFiles.includes(path.posix.basename(f.path))) continue;
+        if (leavesTwoTakes(asText(await blobOrNull(dir, head, f.path)), asText(await onDisk(dir, f.path)))) combined.add(f.path);
       }
-      // Nothing to write, and nothing that only needs settling (a deletion there that an edit here outlives).
-      if (!changes.length && !(everything && news.length)) continue;
-      await replaceFiles(dir, cache, tip, changes);
-      filesChanged ||= changes.length > 0;
-      // Stopped before the version below is saved, the next save finds these files.
-      fs.writeFileSync(snapshotStagingMarkerPath(dir), "");
-      for (const { path: filepath, now } of changes) {
-        if (now === null) await git.remove({ fs, dir, cache, filepath });
-        // Already stored, by the other draft: recorded as it is, not read and stored again.
-        else if (typeof now === "string") await git.updateIndex({ fs, dir, cache, filepath, oid: now, add: true });
-        // `force`: a file the book ignores is still part of the draft it came from.
-        else await git.add({ fs, dir, cache, filepath, force: true });
-      }
-      if (everything && differences.shared === head) {
-        // Nothing of its own here: the open draft moves on to the other's newest version.
-        await git.writeRef({ fs, dir, ref: `refs/heads/${open}`, value: tip, force: true });
-      } else {
-        await git.commit({
-          fs,
-          dir,
-          cache,
-          author,
-          message: from === DEFAULT_BRANCH ? COMBINE_MAIN_MESSAGE : COPY_DRAFT_MESSAGE,
-          parent: everything ? [head, tip] : [head],
-        });
-      }
-      fs.rmSync(snapshotStagingMarkerPath(dir), { force: true });
     }
     if (combined.size) {
       const sources = await unsettledSources(dir, open);
       for (const file of combined) sources[takesOf(open, file)] = { yours: open, other: from };
       writeAtomically(sourcesPath(dir), JSON.stringify(sources));
     }
-    return { filesChanged, combinedFiles: [...combined].sort(), keptBothFiles };
+    return { filesChanged: before !== (await treeOf(await newest())), combinedFiles: [...combined].sort(), keptBothFiles };
   });
+}
+
+/** Folder `tree` with each of `files` as folder `from` holds it: gone where it has none, a script still a script, a link a link. */
+async function treeWith(dir: string, cache: GitCache, tree: string | undefined, from: string | undefined, files: string[]): Promise<string | undefined> {
+  const read = async (oid?: string) => new Map((oid ? (await git.readTree({ fs, dir, cache, oid })).tree : []).map((e) => [e.path, e]));
+  const [entries, theirs] = [await read(tree), await read(from)];
+  const folder = (name: string, held: typeof entries) => (held.get(name)?.type === "tree" ? held.get(name)!.oid : undefined);
+  for (const [name, under] of Map.groupBy(files, (f) => f.split("/")[0]!)) {
+    const deeper = under.map((f) => f.slice(name.length + 1)).filter(Boolean);
+    const inside = deeper.length ? await treeWith(dir, cache, folder(name, entries), folder(name, theirs), deeper) : undefined;
+    const entry = deeper.length ? inside && { mode: "040000", path: name, oid: inside, type: "tree" as const } : theirs.get(name);
+    if (entry) entries.set(name, entry);
+    else entries.delete(name);
+  }
+  return entries.size ? git.writeTree({ fs, dir, tree: [...entries.values()] }) : undefined;
 }
 
 // ── Restoring files ──────────────────────────────────────────────────────────
@@ -261,32 +248,20 @@ export async function restoreFiles(options: RestoreFilesOptions): Promise<void> 
   await withRepoLock(dir, async () => {
     const cache: GitCache = {};
     const source = await sourceVersion(dir, from, cache);
-    const { tree } = (await git.readCommit({ fs, dir, cache, oid: source })).commit;
+    await git.readCommit({ fs, dir, cache, oid: source }); // no such version: refused before anything is touched
     await snapshotBeforeAction({ projectDir, dir, message: RESTORE_BACKUP_MESSAGE, authorName, authorEmail, cache });
-    if (!files) {
-      const index = path.join(gitDirFor(dir), "index");
-      const saved = fs.readFileSync(index);
-      await beginSwitchJournal(dir, { kind: "restore", to: source }, cache);
-      try {
-        await restoreTreeUnlocked(dir, source, (await bookScope(projectDir)).prefix);
-        // Checkout records what it wrote as saved. It is in no version yet, and a save or a sync has to find it.
-        await fs.promises.writeFile(index, saved);
-      } catch (cause) {
-        await repairInterruptedSwitchUnlocked(dir);
-        throw new Error(PUT_BACK, { cause });
-      }
-      return endSwitchJournal(dir);
+    const index = path.join(gitDirFor(dir), "index");
+    const saved = fs.readFileSync(index);
+    await beginSwitchJournal(dir, { kind: "restore", to: source }, cache);
+    try {
+      await restoreTreeUnlocked(dir, source, files ?? [(await bookScope(projectDir)).prefix].filter(Boolean));
+      // Checkout records what it wrote as saved. It is in no version yet, and a save or a sync has to find it.
+      await fs.promises.writeFile(index, saved);
+    } catch (cause) {
+      await repairInterruptedSwitchUnlocked(dir);
+      throw new Error(PUT_BACK, { cause });
     }
-    const ids = fileIds(dir, cache);
-    const saved = await savedTree(dir, cache);
-    const changes: FileChange[] = [];
-    for (const file of files) {
-      const now = await ids.at(tree, file);
-      // Everything on disk is in the version just saved: a file it holds the same is as it should be already.
-      if (now && now === (await ids.at(saved, file))) continue;
-      changes.push({ path: file, was: await stateOnDisk(dir, file), now });
-    }
-    await replaceFiles(dir, cache, source, changes);
+    endSwitchJournal(dir);
   });
 }
 
@@ -346,10 +321,9 @@ export async function decidePassage(options: DecidePassageOptions): Promise<void
     }
     const kept = Buffer.from(found[0].includes("\r\n") ? keep.replace(/\n/g, "\r\n") : keep);
     const after = Buffer.concat([before.subarray(0, found.index), kept, before.subarray(found.index + found[0].length)]);
-    const cache: GitCache = {};
-    await snapshotBeforeAction({ projectDir, dir, message: AUTO_SNAPSHOT_MESSAGE, authorName, authorEmail, cache });
-    const head = await git.resolveRef({ fs, dir, ref: "HEAD" });
-    await replaceFiles(dir, cache, head, [{ path: file, was: await storedId(dir, before), now: after }]);
+    await snapshotBeforeAction({ projectDir, dir, message: AUTO_SNAPSHOT_MESSAGE, authorName, authorEmail, cache: {} });
+    // This text is in no version, so there is nothing to check out: the one file is written where it is, as the editor saves a chapter.
+    await writeFile(path.join(dir, file), after);
   });
 }
 
@@ -426,30 +400,12 @@ async function unsettledSources(dir: string, open: string): Promise<Record<strin
 
 // ── Files ────────────────────────────────────────────────────────────────────
 
-/** One file to write: what it holds now (`was`, a blob id) and what it will (`now`, a stored blob's id or new text); null for no file. */
-interface FileChange {
-  path: string;
-  was: string | null;
-  now: string | Uint8Array | null;
-}
-
 const PUT_BACK = "That didn't finish, so your book's files were put back as they were.";
 const lf = (s: string) => s.replace(/\r\n/g, "\n");
 const missingDraft = (name: string) => new Error(`Couldn't find the draft "${name}". It may have been renamed or deleted.`);
 /** UTF-8 that keeps a byte order mark, unlike TextDecoder. */
 const asText = (bytes: Uint8Array | null): string => (bytes ? Buffer.from(bytes).toString("utf8") : "");
 const sameBytes = (a: Uint8Array | null, b: Uint8Array | null) => (a && b ? Buffer.compare(a, b) === 0 : a === b);
-const blobId = async (object: Uint8Array): Promise<string> => (await git.hashBlob({ object })).oid;
-
-/** The id a version gives `bytes`. A book set to keep Windows line endings on disk only has its text stored without them. */
-async function storedId(dir: string, bytes: Uint8Array): Promise<string> {
-  const onDiskOnly = (await git.getConfig({ fs, dir, path: "core.autocrlf" })) === "true" && isUtf8(bytes);
-  return blobId(onDiskOnly ? Buffer.from(lf(asText(bytes))) : bytes);
-}
-
-async function blobBytes(dir: string, cache: GitCache, oid: string | null): Promise<Uint8Array | null> {
-  return oid ? (await git.readBlob({ fs, dir, cache, oid })).blob : null;
-}
 
 async function onDisk(dir: string, filepath: string): Promise<Uint8Array | null> {
   try {
@@ -472,68 +428,4 @@ async function isText(abs: string): Promise<boolean> {
   } finally {
     await file.close();
   }
-}
-
-/** The folder id of the newest version of the open draft. */
-const savedTree = async (dir: string, cache: GitCache): Promise<string> =>
-  (await git.readCommit({ fs, dir, cache, oid: await git.resolveRef({ fs, dir, ref: "HEAD" }) })).commit.tree;
-
-async function stateOnDisk(dir: string, filepath: string): Promise<string | null> {
-  const bytes = await onDisk(dir, filepath);
-  return bytes && storedId(dir, bytes);
-}
-
-/** `filepath` on disk, refused when it is spelled outside the book or a linked folder leads there. */
-function fileInBook(dir: string, filepath: string): string {
-  assertRepoRelative(filepath);
-  const abs = path.join(dir, filepath);
-  let folder = path.dirname(abs);
-  while (!fs.existsSync(folder)) folder = path.dirname(folder);
-  const inside = path.relative(fs.realpathSync(dir), fs.realpathSync(folder));
-  if (inside.split(path.sep)[0] === ".." || path.isAbsolute(inside)) throw new Error("A file path inside the book is required");
-  return abs;
-}
-
-/**
- * Write every change, or none: refused before anything is written when a file
- * moved on since it was read; put back by hand when a write fails; put back by
- * the switch journal's repair when the app stops part-way (`to` is the version
- * the new files come from). Caller holds the repo lock and has saved a version.
- */
-async function replaceFiles(dir: string, cache: GitCache, to: string, changes: FileChange[]): Promise<void> {
-  if (!changes.length) return;
-  const ids = fileIds(dir, cache);
-  const saved = await savedTree(dir, cache);
-  const files: { abs: string; before: FileChange["now"]; now: FileChange["now"] }[] = [];
-  for (const { path: file, was, now } of changes) {
-    const abs = fileInBook(dir, file);
-    const bytes = await onDisk(dir, file);
-    if ((bytes && (await storedId(dir, bytes))) !== was) {
-      throw new Error(`"${file}" changed while this was being done, so nothing was changed. Try again.`);
-    }
-    // Put back from the version just saved, when that holds these very bytes.
-    const id = bytes && (await blobId(bytes));
-    files.push({ abs, before: id && id === (await ids.at(saved, file)) ? id : bytes, now });
-  }
-  // Files that go come first: one may make way for a folder of the same name.
-  files.sort((a, b) => Number(a.now !== null) - Number(b.now !== null));
-  const write = async (abs: string, now: FileChange["now"]): Promise<void> => {
-    if (now === null) return fs.rmSync(abs, { force: true });
-    const bytes = typeof now === "string" ? (await blobBytes(dir, cache, now))! : now;
-    fs.mkdirSync(path.dirname(abs), { recursive: true });
-    fs.writeFileSync(abs, bytes);
-  };
-  await beginSwitchJournal(dir, { kind: "restore", to }, cache);
-  let done = 0;
-  try {
-    for (; done < files.length; done++) await write(files[done]!.abs, files[done]!.now);
-  } catch (cause) {
-    for (const f of files.slice(0, done + 1).reverse()) {
-      // The file whose write failed may not be there to put back; the others still are.
-      if (f.before !== null || f.now !== null) await write(f.abs, f.before).catch(() => {});
-    }
-    endSwitchJournal(dir);
-    throw new Error(PUT_BACK, { cause });
-  }
-  endSwitchJournal(dir);
 }

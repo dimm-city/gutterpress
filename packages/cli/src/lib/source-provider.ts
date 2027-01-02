@@ -765,11 +765,12 @@ class LocalGitSourceProvider implements SourceProvider {
 }
 
 /**
- * Put every file back to version `id`, or only those under `folder` ("" for all, else ending in "/"), overwriting
- * what is there. The open draft and its versions stay as they are. Some files at a time, so a book of pictures is never all in memory.
+ * Put every file back to version `id`, or only `paths` (files, or folders ending in "/"), overwriting what is there:
+ * a file the version lacks goes, a script stays a script, a link a link. The open draft and its versions stay as
+ * they are. Some files at a time, so a book of pictures is never all in memory.
  */
-export const restoreTreeUnlocked = (dir: string, id: string, folder = ""): Promise<void> =>
-  git.checkout({ fs, dir, cache: {}, ref: id, force: true, noUpdateHead: true, nonBlocking: true, batchSize: 10, ...(folder && { filepaths: [folder] }) });
+export const restoreTreeUnlocked = (dir: string, id: string, paths: string[] = []): Promise<void> =>
+  git.checkout({ fs, dir, cache: {}, ref: id, force: true, noUpdateHead: true, nonBlocking: true, batchSize: 10, ...(paths.length && { filepaths: paths }) });
 
 /**
  * Lock-free snapshot of the full working tree (stage everything + commit).

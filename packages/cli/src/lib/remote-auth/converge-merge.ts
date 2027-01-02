@@ -60,7 +60,7 @@ import diff3Merge from "diff3";
 // The keep-both sibling contract lives in the zero-import leaf so the
 // markdown resolver and the merge-marker check can share it without
 // pulling isomorphic-git in.
-import { onlineSiblingPath } from "./sync-messages.ts";
+import { siblingPath } from "./sync-messages.ts";
 // The marker labels live in their own zero-import leaf for the same reason:
 // the merge-marker check and the markdown rule that renders a combined
 // passage read them back, and all three must agree byte for byte.
@@ -68,6 +68,7 @@ import { ONLINE_VERSION_LABEL, TWO_VERSIONS_OPEN, YOUR_VERSION_LABEL } from "../
 import { versionsApart } from "../three-way.ts";
 
 import {
+  DEFAULT_BRANCH,
   hasPendingChanges,
   snapshotWorkingTreeUnlocked,
 } from "../source-provider.ts";
@@ -127,6 +128,10 @@ export const CONVERGE_RESTORE_MESSAGE =
 /** The merge commit message. */
 export const CONVERGE_MERGE_MESSAGE =
   "Combined your changes with the online copy's";
+/** The same, when the other side is the Main draft (Get on a draft). */
+export const COMBINE_MAIN_MESSAGE = "Combined the Main draft's changes into this draft";
+/** The same, when the other side is a draft (Copy to the Main draft). */
+export const COPY_DRAFT_MESSAGE = "Copied a draft's changes into the Main draft";
 
 /**
  * Extensions the NUL-byte sniff below cannot catch but that conflict markers
@@ -262,13 +267,19 @@ export async function convergeMerge(params: {
   cache: GitCache;
   branch: string;
   theirs: string;
+  /**
+   * The draft whose work `theirs` is, when it is not the online copy's. A file kept as a pair
+   * and the version's message both say whose the other side was, so they need its name.
+   */
+  from?: string;
   author: { name: string; email: string };
   authorName?: string;
   authorEmail?: string;
   onStep?: (stage: string, data?: LogData) => void;
   logger?: OperationLogger;
 }): Promise<ConvergeResult> {
-  const { dir, cache, branch, theirs, author } = params;
+  const { dir, cache, branch, theirs, author, from } = params;
+  const combinedMessage = !from ? CONVERGE_MERGE_MESSAGE : from === DEFAULT_BRANCH ? COMBINE_MAIN_MESSAGE : COPY_DRAFT_MESSAGE;
   const step = params.onStep ?? (() => {});
   const logger = params.logger ?? resolveLogger(undefined, "sync");
 
@@ -306,7 +317,7 @@ export async function convergeMerge(params: {
       ours: branch,
       theirs,
       author,
-      message: CONVERGE_MERGE_MESSAGE,
+      message: combinedMessage,
       // Always false: syncProject merges two views of ONE history.
       allowUnrelatedHistories: false,
       // `path` is only the file's BASENAME (isomorphic-git never passes the
@@ -358,7 +369,7 @@ export async function convergeMerge(params: {
       // bytes through the string driver.
       step("write-conflict-file", { filepath: p });
       await writeTreeFile(dir, p, theirBlob.blob);
-      const onlinePath = onlineSiblingPath(p);
+      const onlinePath = siblingPath(p, from?.replaceAll("/", "-") ?? "online");
       postRestore.push({ path: p, bytes: ourBlob.blob });
       postRestore.push({ path: onlinePath, bytes: theirBlob.blob });
       keptBothFiles.push({ path: p, onlinePath });
@@ -474,7 +485,7 @@ export async function convergeMerge(params: {
       await writeTreeFile(dir, r.path, r.bytes);
     }
     step("snapshot-restored");
-    if (await hasPendingChanges(dir)) await snapshot(CONVERGE_RESTORE_MESSAGE);
+    if (await hasPendingChanges(dir)) await snapshot(from ? combinedMessage : CONVERGE_RESTORE_MESSAGE);
   }
 
   step("merged-ref");
