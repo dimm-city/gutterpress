@@ -101,8 +101,9 @@ This project follows [Semantic Versioning](https://semver.org/).
   script lost its executable mark and a link became a plain file, and it recorded files one at a time.
   In a repository that holds several books, **Get** on a draft that was 3,181 files (921 MB) behind
   took 56 seconds and now takes 12.
-  - **Copy to the Main draft** with files left out is still one version. A file only the draft has
-    changed since it was last copied comes as the draft has it now.
+  - **Get** and **Copy to the Main draft** are one version each, also with files left out. A passage
+    is one to decide only when both drafts changed it since they last had it the same, also for a
+    file that was copied before.
   - When a file is in the way, the message names it.
   - A folder replaced by a file of the same name, or a file by a folder, now comes through **Get**,
     **Copy to the Main draft** and a restore. The git library planned that change and never made

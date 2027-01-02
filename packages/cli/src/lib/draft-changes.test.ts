@@ -291,6 +291,33 @@ describe("combineDraft", () => {
     expect(await clean(dir)).toBe(true);
   });
 
+  test("Copy of ticked files: a ticked file where a folder was, and a ticked folder where a file was, are copied", async () => {
+    const dir = await book({ "notes/a.md": "A\n", "notes/b.md": "B\n", ideas: "One file of ideas\n", "01.md": "One\n" });
+    await start(dir, "Ideas");
+    await save(dir, { "notes/a.md": null, "notes/b.md": null, ideas: null, "01.md": "One, in the draft\n" }, "Both gone");
+    fs.rmSync(path.join(dir, "notes"), { recursive: true });
+    await save(dir, { notes: "All the notes\n", "ideas/a.md": "An idea\n" }, "A file where the folder was, a folder where the file was");
+    await open(dir, "main");
+    await save(dir, { "02.md": "Two\n" }, "Main goes on");
+    await combineDraft({ projectDir: dir, from: "Ideas", files: ["notes", "notes/a.md", "notes/b.md", "ideas", "ideas/a.md"] });
+    expect([await text(dir, "notes"), await text(dir, "ideas/a.md"), await text(dir, "01.md")]).toEqual(["All the notes\n", "An idea\n", "One\n"]);
+    expect(await clean(dir)).toBe(true);
+  });
+
+  test("Get on a draft with work of its own: a folder replaced with a file of the same name, and a file with a folder, still come", async () => {
+    const dir = await book({ "notes/a.md": "A\n", "notes/b.md": "B\n", ideas: "One file of ideas\n", "01.md": "One\n" });
+    await start(dir, "Ideas");
+    await save(dir, { "01.md": "One, in the draft\n" }, "The draft's own");
+    await open(dir, "main");
+    await save(dir, { "notes/a.md": null, "notes/b.md": null, ideas: null }, "Both gone");
+    fs.rmSync(path.join(dir, "notes"), { recursive: true });
+    await save(dir, { notes: "All the notes\n", "ideas/a.md": "An idea\n" }, "A file where the folder was, a folder where the file was");
+    await open(dir, "Ideas");
+    await combineDraft({ projectDir: dir, from: "main" });
+    expect([await text(dir, "notes"), await text(dir, "ideas/a.md"), await text(dir, "01.md")]).toEqual(["All the notes\n", "An idea\n", "One, in the draft\n"]);
+    expect(await clean(dir)).toBe(true);
+  });
+
   test("Copy of ticked files: a ticked script stays a script and a ticked link a link", async () => {
     const dir = await withScriptAndLink();
     await save(dir, { "03-north-gate.md": "Not ticked\n" }, "More in Main");
@@ -375,17 +402,26 @@ describe("combineDraft", () => {
     expect(named(await compareWithMainDraft(dir, "Ideas"))).toEqual({ draft: ["y.md"], main: [] });
   });
 
-  test("two takes in a file the draft did not change since it was copied are reported, with whose they are", async () => {
+  test("a file copied before starts from the text that was copied: only a passage both changed since is one to decide", async () => {
     const X = "Alpha\n\nBravo\n\nCharlie\n\nDelta\n\nEcho\n";
-    const dir = await book({ "x.md": X, "y.md": "y\n" });
+    const dir = await book({ "x.md": X, "y.md": "y\n", "z.md": X });
     await start(dir, "Ideas");
-    await save(dir, { "x.md": X.replace("Alpha", "Alpha ONE"), "y.md": "Draft y\n" }, "Draft 1");
+    await save(dir, { "x.md": X.replace("Alpha", "Alpha ONE"), "y.md": "Draft y\n", "z.md": X.replace("Alpha", "Alpha ONE") }, "Draft 1");
     await open(dir, "main");
-    await combineDraft({ projectDir: dir, from: "Ideas", files: ["x.md"] });
-    await save(dir, { "x.md": X.replace("Alpha", "Alpha ONE, polished") }, "Polished in the Main draft");
-    const r = await combineDraft({ projectDir: dir, from: "Ideas" });
-    expect(r.combinedFiles).toEqual((await filesToDecide(dir)).map((f) => f.path));
-    expect(Object.values(await waiting(dir))).toEqual(r.combinedFiles.map(() => ({ yours: "main", other: "Ideas" })));
+    await combineDraft({ projectDir: dir, from: "Ideas", files: ["x.md", "z.md"] });
+    // The Main draft goes on with the copied passage of x.md, and with another passage of z.md.
+    await save(dir, { "x.md": X.replace("Alpha", "Alpha ONE, polished"), "z.md": X.replace("Alpha", "Alpha ONE").replace("Echo", "Echo, in Main") }, "Main goes on");
+    // The draft leaves x.md alone and changes the copied passage of z.md again.
+    await open(dir, "Ideas");
+    await save(dir, { "z.md": X.replace("Alpha", "Alpha TWO") }, "Draft 2");
+    await open(dir, "main");
+    const was = await git.resolveRef({ fs, dir, ref: "HEAD" });
+    expect(await combineDraft({ projectDir: dir, from: "Ideas" })).toEqual({ filesChanged: true, combinedFiles: [], keptBothFiles: [] });
+    expect([await text(dir, "x.md"), await text(dir, "y.md")]).toEqual([X.replace("Alpha", "Alpha ONE, polished"), "Draft y\n"]);
+    expect(await text(dir, "z.md")).toBe(X.replace("Alpha", "Alpha TWO").replace("Echo", "Echo, in Main"));
+    // One version on top of the one before, which holds the draft's too: the histories have joined.
+    expect((await git.readCommit({ fs, dir, oid: await git.resolveRef({ fs, dir, ref: "HEAD" }) })).commit.parent).toEqual([was, await git.resolveRef({ fs, dir, ref: "Ideas" })]);
+    expect(await clean(dir)).toBe(true);
   });
 
   test("a ticked deletion that leaves the book with no file is made", async () => {
@@ -422,9 +458,9 @@ describe("combineDraft", () => {
     await save(dir, { "02-the-market.md": "Local market, again\n" }, "Main 3");
     const copied = await combineDraft({ projectDir: dir, from: "Ideas" });
     expect([await text(dir, "title-page.md"), await text(dir, "01-arrival.md"), await text(dir, "03-north-gate.md")]).toEqual(["# Ideas title\n", "Ideas arrival\n", "Online gate\n"]);
-    // It starts from one of the versions both hold, so text one draft went on with since the other may be a passage to decide. None is lost.
-    expect(await text(dir, "02-the-market.md")).toContain("Local market, again\n");
-    expect(copied.combinedFiles).toEqual((await filesToDecide(dir)).map((f) => f.path));
+    // Only the Main draft changed the market since both last had it the same: nothing to decide.
+    expect(await text(dir, "02-the-market.md")).toBe("Local market, again\n");
+    expect(copied.combinedFiles).toEqual([]);
     expect(await clean(dir)).toBe(true);
     // The histories have joined: the draft's version is part of the Main draft's, and Get on the draft simply moves it on.
     expect(await git.isDescendent({ fs, dir, oid: await git.resolveRef({ fs, dir, ref: "HEAD" }), ancestor: await git.resolveRef({ fs, dir, ref: "Ideas" }) })).toBe(true);

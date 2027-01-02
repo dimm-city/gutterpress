@@ -269,7 +269,7 @@ describe("versionsApart", () => {
     const apart = await versionsApart(dir, {}, online2, c3);
     expect(ids(apart.ours)).toEqual([online2, online1]);
     expect(apart.shared).toBe((await git.findMergeBase({ fs, dir, oids: [online2, c3] }))[0]);
-    expect(await versionsApart(dir, {}, c3, c3)).toEqual({ ours: [], theirs: [], shared: c3, crossed: false });
+    expect(await versionsApart(dir, {}, c3, c3)).toEqual({ ours: [], theirs: [], shared: c3 });
     // The local tip is ahead of the online one: nothing to get.
     expect(await ahead(dir, c2, c3)).toEqual([]);
   });

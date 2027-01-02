@@ -38,7 +38,7 @@ import {
   writeAtomically,
 } from "./source-provider.ts";
 import { ALL_IMAGE_EXTS, FONT_EXTS } from "../checks/asset/extensions.ts";
-import { differencesBetween, versionsApart, type FileDifference } from "./three-way.ts";
+import { differencesBetween, versionsApart } from "./three-way.ts";
 import { TWO_VERSIONS_CLOSE, TWO_VERSIONS_OPEN, TWO_VERSIONS_SEPARATOR } from "./two-versions-markers.ts";
 import { assertRepoRelative, blobOrNull, bookBeside, bookScope, changeKind, inBook, looksBinary, type ComparedFile } from "./version-changes.ts";
 import { COMBINE_MAIN_MESSAGE, convergeMerge, COPY_DRAFT_MESSAGE, isCheckoutConflict, leavesTwoTakes } from "./remote-auth/converge-merge.ts";
@@ -173,41 +173,42 @@ export async function combineDraft(options: CombineDraftOptions): Promise<Combin
       const news = differences.files.filter((f) => f.theirs !== f.base);
       const wanted = files ? news.filter((f) => files.includes(f.path)) : news;
       if (!wanted.length) continue;
-      /** A version made for this combine: `onto` with each of `some` as the other draft has it, or with all the other draft's files. */
-      const madeFor = async (onto: string, some?: FileDifference[]) =>
+      const whole = wanted.length === news.length;
+      const [mine, other] = [await treeOf(head), await treeOf(tip)];
+      /** A version for this combine only, in no draft afterwards: this draft's files, with `text` in the ones it names. */
+      const made = async (parent: string[], text?: Array<[string, string | null]>) =>
         git.commit({
           fs,
           dir,
           cache,
           author,
           message,
-          parent: [onto],
+          parent,
           noUpdateBranch: true,
-          tree: !some
-            ? await treeOf(tip)
-            : ((await treeWith(dir, cache, await treeOf(onto), await treeOf(tip), some.map((f) => f.path))) ?? (await git.writeTree({ fs, dir, tree: [] }))),
+          tree: text ? ((await treeWith(dir, cache, mine, other, text)) ?? (await git.writeTree({ fs, dir, tree: [] }))) : mine,
         });
-      // The combine starts from the one version both drafts have, and can't when they have more than one.
-      const crossed = wanted.length === news.length && differences.crossed;
-      const [taken, both] = [wanted.filter((f) => f.ours === f.base), wanted.filter((f) => f.ours !== f.base)];
-      // Nothing left out: the draft's own version comes in, so the two histories join. Some left out: a file only the other
-      // draft changed comes as that draft has it; one changed in both is combined from the last version both have.
-      const incoming =
-        wanted.length === news.length
-          ? [crossed ? await madeFor(differences.shared!) : tip]
-          : [...(taken.length ? [await madeFor(head, taken)] : []), ...(both.length ? [await madeFor(differences.shared!, both)] : [])];
+      // Nothing of this draft's own and nothing left out: the other draft's version is simply its next.
+      let [onto, theirs] = [head, tip];
+      // Otherwise the combine starts each file from the last text both drafts had (three-way.ts). The history alone
+      // does not say what that was once files have been copied one by one, so it is given a start that holds it.
+      if (!whole || differences.ours.length) {
+        const start = await made([differences.shared!], wanted.map((f) => [f.path, f.base]));
+        theirs = await made([start], wanted.map((f) => [f.path, f.theirs]));
+        onto = await made([head, start]);
+        await git.writeRef({ fs, dir, ref: `refs/heads/${open}`, value: onto, force: true });
+      }
       const gained = new Set<string>();
       try {
-        for (const theirs of incoming) {
-          const result = await convergeMerge({ dir, cache, branch: open, theirs, from, author, authorName, authorEmail });
-          keptBothFiles.push(...result.keptBothFiles);
-          for (const name of result.combinedFiles) gained.add(name);
-        }
-        // Combined from one of the shared versions: now recorded as holding the draft's own version, so the two share one again.
-        if (crossed) await git.commit({ fs, dir, cache, author, message, parent: [head, tip], tree: await treeOf(await newest()) });
+        const result = await convergeMerge({ dir, cache, branch: open, theirs, from, author, authorName, authorEmail });
+        keptBothFiles.push(...result.keptBothFiles);
+        for (const name of result.combinedFiles) gained.add(name);
+        // One version: on the one this draft was on and, with nothing left out, on the other draft's as well.
+        if (onto !== head) await git.commit({ fs, dir, cache, author, message, parent: whole ? [head, tip] : [head], tree: await treeOf(await newest()) });
       } catch (cause) {
         // Refused before a file was written: one it would write has changed here, or is in the way.
-        const inTheWay = isCheckoutConflict(cause) && (cause as { data?: { filepaths?: string[] } }).data?.filepaths?.[0];
+        const inTheWay = (await newest()) === onto && isCheckoutConflict(cause) && (cause as { data?: { filepaths?: string[] } }).data?.filepaths?.[0];
+        // The draft stays on the version it was on.
+        await git.writeRef({ fs, dir, ref: `refs/heads/${open}`, value: head, force: true });
         if (!inTheWay) throw cause;
         throw new Error(`"${inTheWay}" here would be overwritten, so nothing was changed. Try again, or move that file first.`, { cause });
       }
@@ -226,15 +227,17 @@ export async function combineDraft(options: CombineDraftOptions): Promise<Combin
   });
 }
 
-/** Folder `tree` with each of `files` as folder `from` holds it: gone where it has none, a script still a script, a link a link. */
-async function treeWith(dir: string, cache: GitCache, tree: string | undefined, from: string | undefined, files: string[]): Promise<string | undefined> {
+/** Folder `tree` with the text named for each file of `text` (null: gone), as the kind of file it is in folder `from` or, failing that, here. */
+async function treeWith(dir: string, cache: GitCache, tree: string | undefined, from: string | undefined, text: Array<[string, string | null]>): Promise<string | undefined> {
   const read = async (oid?: string) => new Map((oid ? (await git.readTree({ fs, dir, cache, oid })).tree : []).map((e) => [e.path, e]));
   const [entries, theirs] = [await read(tree), await read(from)];
   const folder = (name: string, held: typeof entries) => (held.get(name)?.type === "tree" ? held.get(name)!.oid : undefined);
-  for (const [name, under] of Map.groupBy(files, (f) => f.split("/")[0]!)) {
-    const deeper = under.map((f) => f.slice(name.length + 1)).filter(Boolean);
+  for (const [name, under] of Map.groupBy(text, ([file]) => file.split("/")[0]!)) {
+    const deeper = under.filter(([file]) => file !== name).map(([file, id]): [string, string | null] => [file.slice(name.length + 1), id]);
     const inside = deeper.length ? await treeWith(dir, cache, folder(name, entries), folder(name, theirs), deeper) : undefined;
-    const entry = deeper.length ? inside && { mode: "040000", path: name, oid: inside, type: "tree" as const } : theirs.get(name);
+    const id = under.find(([file]) => file === name)?.[1];
+    const kind = [theirs.get(name), entries.get(name)].find((e) => e?.type === "blob");
+    const entry = id && kind ? { ...kind, oid: id } : inside && { mode: "040000", path: name, oid: inside, type: "tree" as const };
     if (entry) entries.set(name, entry);
     else entries.delete(name);
   }
