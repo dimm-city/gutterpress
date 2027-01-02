@@ -574,11 +574,9 @@ class LocalFolderSourceProvider implements SourceProvider {
 }
 
 /**
- * A walk back through a repo's history in the order `git.log` lists it (the
- * newest commit time first), visiting each commit once (#472). `git.log` has
- * no visited set: after a merge it lists a commit again, with everything older,
- * and the repeats used up a page. Starting the next page's log at the last id
- * also dropped the side of a merge that id does not descend from.
+ * A walk back through a repo's history, the newest commit time first, visiting
+ * each commit once (#472). `git.log` can't page it: started at the last id of a
+ * page, it drops the side of a merge that id does not descend from.
  */
 interface HistoryWalk {
   /** Commits read but not listed yet, sorted so the newest is last. */
@@ -647,7 +645,7 @@ async function nextInHistory(
     walk.tips.push(walk.readAhead.get(oid) ?? (await git.readCommit({ fs, dir, cache, oid })));
     walk.readAhead.delete(oid);
   }
-  // The order git.log uses: a stable sort by commit time, newest taken first.
+  // Newest first: a stable sort by commit time, the newest taken next.
   walk.tips.sort((a, b) => a.commit.committer.timestamp - b.commit.committer.timestamp);
   return commit;
 }

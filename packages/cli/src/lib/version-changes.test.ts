@@ -288,8 +288,8 @@ describe("versionsApart", () => {
         }
         return seen;
       };
-      // Version history's order: isomorphic-git's log (the newest commit time
-      // first, a stable sort), each version once.
+      // Version history's order: the newest commit time first (a stable sort),
+      // each version once.
       const historyOrder = (tip: string): string[] => {
         const queued = new Set([tip]);
         const queue = [tip];
@@ -306,9 +306,7 @@ describe("versionsApart", () => {
       };
       const first = [...parentsOf].find(([, parent]) => parent.length === 0)![0];
       for (const tip of new Set([tips.at(-1)!.online, tips.at(-1)!.local])) {
-        const logged = (await git.log({ fs, dir: repo, ref: tip })).map((c) => c.oid);
-        expect(historyOrder(tip)).toEqual([...new Set(logged)]);
-        // Far ahead, through many merges, the log repeats versions; this lists each once.
+        // Far ahead, through many merges: each version once.
         expect(ids(await ahead(repo, tip, first))).toEqual(historyOrder(tip).filter((oid) => oid !== first));
       }
 

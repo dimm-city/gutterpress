@@ -278,6 +278,19 @@ describe("combineDraft", () => {
     }
   });
 
+  test("Get: a folder the Main draft replaced with a file of the same name comes as the file, and a file as the folder", async () => {
+    const dir = await book({ "notes/a.md": "A\n", "notes/b.md": "B\n", ideas: "One file of ideas\n", "01.md": "One\n" });
+    await start(dir, "Ideas");
+    await open(dir, "main");
+    await save(dir, { "notes/a.md": null, "notes/b.md": null, ideas: null }, "Both gone");
+    fs.rmSync(path.join(dir, "notes"), { recursive: true });
+    await save(dir, { notes: "All the notes\n", "ideas/a.md": "An idea\n" }, "A file where the folder was, a folder where the file was");
+    await open(dir, "Ideas");
+    await combineDraft({ projectDir: dir, from: "main" });
+    expect([await text(dir, "notes"), await text(dir, "ideas/a.md")]).toEqual(["All the notes\n", "An idea\n"]);
+    expect(await clean(dir)).toBe(true);
+  });
+
   test("Copy of ticked files: a ticked script stays a script and a ticked link a link", async () => {
     const dir = await withScriptAndLink();
     await save(dir, { "03-north-gate.md": "Not ticked\n" }, "More in Main");
@@ -738,6 +751,16 @@ describe("restoreFiles", () => {
     expect(await text(dir, "title-page.md")).toBe("Not in a version\n");
     expect(await text(dir, "start.md")).toBe("Its own file\n");
     expect(await text(dir, "maps/north.md")).toBe("Map\n");
+  });
+
+  test("the whole book goes back to a version where a folder was a file, and a file a folder", async () => {
+    const dir = await book({ notes: "All the notes\n", "ideas/a.md": "An idea\n", "01.md": "One\n" });
+    const first = await git.resolveRef({ fs, dir, ref: "HEAD" });
+    await save(dir, { notes: null, "ideas/a.md": null }, "Both gone");
+    fs.rmSync(path.join(dir, "ideas"), { recursive: true });
+    await save(dir, { "notes/a.md": "A\n", ideas: "One file of ideas\n" }, "A folder where the file was, a file where the folder was");
+    await restoreFiles({ projectDir: dir, files: null, from: { version: first } });
+    expect([await text(dir, "notes"), await text(dir, "ideas/a.md")]).toEqual(["All the notes\n", "An idea\n"]);
   });
 
   test("some files go back to a version: a script as a script, a link as a link", async () => {
