@@ -325,7 +325,7 @@ export {
   compareVersionFile,
   compareWithOnline,
   compareWithOnlineFile,
-  exportVersionTree,
+  bookAtVersion,
 } from "../lib/version-changes.ts";
 export type { VersionEntry, VersionFileChange, ComparedFile, OnlineComparison } from "../lib/version-changes.ts";
 

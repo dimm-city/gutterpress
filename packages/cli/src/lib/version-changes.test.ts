@@ -12,11 +12,11 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import git from "isomorphic-git";
 import {
+  bookAtVersion,
   compareVersionFile,
   compareWithOnline,
   compareWithOnlineFile,
   describeVersions,
-  exportVersionTree,
   listVersionChanges,
 } from "./version-changes";
 import { detectProjectSource } from "./project-source";
@@ -439,18 +439,53 @@ describe("compareVersionFile", () => {
   });
 });
 
-describe("exportVersionTree", () => {
-  test("writes every file of the version and points at the book's folder", async () => {
+describe("bookAtVersion", () => {
+  test("a version's files are checked out for its pages, and the book itself is left alone", async () => {
     const dest = await mkdtemp(path.join(tmpdir(), "gutterpress-version-export-"));
+    const index = await readFile(path.join(dir, ".git", "index"));
     try {
-      const { inputDir } = await exportVersionTree(dir, c2, dest);
+      const { inputDir } = await bookAtVersion(dir, c2, dest);
       expect(inputDir).toBe(dest);
       expect(await readFile(path.join(dest, "chapter-01.md"), "utf8")).toContain("reworded");
       expect(await readFile(path.join(dest, "notes.md"), "utf8")).toBe("# Notes\n");
       expect(new Uint8Array(await readFile(path.join(dest, "art/cover.png")))).toEqual(PNG_B);
       expect(await readFile(path.join(dest, "styles/book.css"), "utf8")).toContain("blue");
+      expect(await readFile(path.join(dir, ".git", "index"))).toEqual(index);
+      expect(fs.existsSync(path.join(dir, "notes.md"))).toBe(false);
     } finally {
       await rm(dest, { recursive: true, force: true });
+    }
+  });
+
+  test("a book that shares its repository: only its folder comes from the version, the rest is as it is now", async () => {
+    const repo = await mkdtemp(path.join(tmpdir(), "gutterpress-versions-shared-"));
+    const dest = await mkdtemp(path.join(tmpdir(), "gutterpress-version-export-"));
+    const put = async (files: Record<string, string>, message: string) => {
+      for (const [rel, content] of Object.entries(files)) {
+        await mkdir(path.dirname(path.join(repo, rel)), { recursive: true });
+        await writeFile(path.join(repo, rel), content);
+      }
+      await git.add({ fs, dir: repo, filepath: Object.keys(files) });
+      return git.commit({ fs, dir: repo, message, author });
+    };
+    try {
+      await git.init({ fs, dir: repo, defaultBranch: "main" });
+      const then = await put({ "books/one/manifest.yaml": "title: One\n", "books/one/a.md": "Then\n", "books/two/b.md": "B\n", "shared/guide.css": "then\n", "readme.md": "R\n" }, "Then");
+      await put({ "books/one/a.md": "Now\n", "shared/guide.css": "now\n" }, "Now");
+      const { inputDir } = await bookAtVersion(path.join(repo, "books/one"), then, dest);
+      expect(inputDir).toBe(path.join(dest, "books/one"));
+      expect(await readFile(path.join(inputDir, "a.md"), "utf8")).toBe("Then\n");
+      // What the book uses from beside its folder is there, as it is now; no other book is written out.
+      expect(await readFile(path.join(inputDir, "../../shared/guide.css"), "utf8")).toBe("now\n");
+      expect(await readFile(path.join(inputDir, "../two/b.md"), "utf8")).toBe("B\n");
+      expect([path.join(dest, "shared"), path.join(dest, "books/two"), path.join(dest, "readme.md")].map((f) => fs.lstatSync(f).isSymbolicLink())).toEqual([true, true, true]);
+      // Dropping the copy leaves the book's own files where they are.
+      await rm(dest, { recursive: true, force: true });
+      expect(await readFile(path.join(repo, "shared/guide.css"), "utf8")).toBe("now\n");
+      expect(await readFile(path.join(repo, "books/one/a.md"), "utf8")).toBe("Now\n");
+    } finally {
+      await rm(dest, { recursive: true, force: true });
+      await rm(repo, { recursive: true, force: true });
     }
   });
 });

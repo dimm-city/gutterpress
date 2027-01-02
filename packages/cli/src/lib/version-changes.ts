@@ -12,18 +12,18 @@
  *      branch (refs only move; nothing is merged or checked out) and the
  *      files each side changed since the last version both have.
  *   3. A version's files: one text file's two texts for the compare view —
- *      the version's beside the book's as it is now; or the whole tree written to a folder for the preview to
+ *      the version's beside the book's as it is now; or the book checked out to a folder for the preview to
  *      render read-only.
  *
  * Shared by the desktop's vcs routes. Nothing here writes to the project.
  */
 import path from "node:path";
-import { mkdir, readFile, writeFile } from "node:fs/promises";
+import { copyFile, mkdir, readdir, readFile, symlink, writeFile } from "node:fs/promises";
 import git, { type WalkerEntry } from "isomorphic-git";
 import { gitFs as fs, looking } from "./git-fs.ts";
 import { detectProjectSource, syncRemoteFor } from "./project-source.ts";
 import { EXTENSIONS_DIR, LEGACY_PLUGINS_DIR, VENDORED_NPM_DIR } from "./plugin-vendor.ts";
-import { gitScopeFor, type SnapshotEntry } from "./source-provider.ts";
+import { gitDirFor, restoreTreeUnlocked, type SnapshotEntry } from "./source-provider.ts";
 import { differencesBetween, versionsApart, type Differences } from "./three-way.ts";
 import { currentBranchOrThrow, repoDirFor } from "./remote-auth/transport.ts";
 import { defaultGitHttp } from "./remote-auth/git-http.ts";
@@ -343,38 +343,29 @@ export async function compareVersionFile(
 }
 
 /**
- * Write every file of version `id` under `destDir` (the whole repository
- * tree, so a book inside a larger repository still finds its shared
- * stylesheets) and return the folder the preview should render — the
- * book's own subfolder of it.
+ * The book as version `id` holds it, under the empty folder `destDir`, for its pages: the one
+ * checkout (source-provider.ts `restoreTreeUnlocked`) of the book's own folder, into a folder that
+ * reads the book's stored versions and keeps a record of its own, so the book's is not touched.
+ * What lies beside the book's folder (a stylesheet several books share) is linked as it is now.
+ * Returns the folder to render.
  */
-export async function exportVersionTree(
-  projectDir: string,
-  id: string,
-  destDir: string,
-): Promise<{ inputDir: string }> {
-  const source = await detectProjectSource(projectDir);
-  const dir = source.type === "local-git-folder" ? gitScopeFor(source) : projectDir;
-  const subPath = source.type === "local-git-folder" ? source.subPath || "" : "";
-  await git.walk({
-    fs,
-    dir,
-    cache: {},
-    trees: [git.TREE({ ref: id })],
-    map: async (filepath: string, entries: Array<WalkerEntry | null>) => {
-      if (filepath === ".") return true;
-      const entry = entries[0];
-      if (!entry) return null;
-      const type = await entry.type();
-      if (type === "tree") return true;
-      if (type !== "blob") return null;
-      const content = await entry.content();
-      if (!content) return null;
-      const abs = path.join(destDir, filepath);
-      await mkdir(path.dirname(abs), { recursive: true });
-      await writeFile(abs, content);
-      return null;
-    },
-  });
-  return { inputDir: path.join(destDir, subPath) };
+export async function bookAtVersion(projectDir: string, id: string, destDir: string): Promise<{ inputDir: string }> {
+  const dir = await repoDirFor(projectDir);
+  const { prefix } = await bookScope(projectDir);
+  await mkdir(path.join(destDir, ".git"));
+  await symlink(path.join(gitDirFor(dir), "objects"), path.join(destDir, ".git", "objects"), "junction");
+  await writeFile(path.join(destDir, ".git", "HEAD"), "ref: refs/heads/pages\n");
+  await restoreTreeUnlocked(destDir, id, [prefix].filter(Boolean));
+  let folder = "";
+  for (const name of prefix.split("/").filter(Boolean)) {
+    await mkdir(path.join(destDir, folder), { recursive: true });
+    for (const beside of await readdir(path.join(dir, folder), { withFileTypes: true })) {
+      if (beside.name === name || beside.name === ".git") continue;
+      const [from, to] = [path.join(dir, folder, beside.name), path.join(destDir, folder, beside.name)];
+      // Every system links a folder. Windows may refuse to link a file, which is copied there.
+      await symlink(from, to, beside.isDirectory() ? "junction" : "file").catch(() => (beside.isDirectory() ? undefined : copyFile(from, to)));
+    }
+    folder = path.join(folder, name);
+  }
+  return { inputDir: path.join(destDir, folder) };
 }
