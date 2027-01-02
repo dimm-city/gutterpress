@@ -23,7 +23,7 @@
 
 <section class="block" aria-labelledby="advanced-stylesheets">
   <h3 id="advanced-stylesheets">Stylesheets</h3>
-  <p class="hint">Your book's own .css files, in the order they load: a later one wins where two disagree. They load after every extension. Remove only takes a stylesheet off this list; the file stays in your book.</p>
+  <p class="hint">Your book's own .css files, loaded in this order after every extension. A later one wins where two disagree.</p>
   {#if controller.error}
     <p class="error" role="alert">{controller.error}</p>
   {/if}

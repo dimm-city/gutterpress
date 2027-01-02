@@ -9,25 +9,20 @@ import {
   SESSION_GAP_MS,
   sessionTitle,
   timeSpan,
-  sessionFiles,
-  changedSummary,
-  shortHint,
   fileName,
-  isNamed,
-  matchesVersion,
+  fileNames,
   pickFile,
-  usualAuthor,
-  onlineSummary,
-  mainDraftLine,
+  rowTitle,
+  nearDay,
 } from "../../src/lib/routes/version-timeline";
-import type { SnapshotEntry, VersionEntry, VersionFileChange } from "../../src/lib/api";
+import type { SnapshotEntry, VersionFileChange } from "../../src/lib/api";
 
 function snap(over: Partial<SnapshotEntry> & { timestamp: number }): SnapshotEntry {
   return { id: `id-${over.timestamp}`, message: "note", ...over };
 }
 
-function change(path: string, hint = "1 paragraph changed", text = true): VersionFileChange {
-  return { path, kind: "changed", hint, text };
+function change(path: string): VersionFileChange {
+  return { path, kind: "changed" };
 }
 
 // Every message the app itself records into history — current spellings AND
@@ -52,6 +47,11 @@ const AUTOMATIC_MESSAGES = [
   "Repaired online backup",
   "Getting your changes ready to combine with the online version",
 ];
+/** Combining the open draft with the Main draft, and what its row says. */
+const DRAFT_MESSAGES: [string, string][] = [
+  ["Combined the Main draft's changes into this draft", "Combined with the Main draft"], // COMBINE_MAIN_MESSAGE
+  ["Copied a draft's changes into the Main draft", "Copied from a draft"], // COPY_DRAFT_MESSAGE
+];
 const COMBINED_MESSAGES = [
   "Combined your changes with the online copy's", // CONVERGE_MERGE_MESSAGE
   "Kept both takes of the files that can't be combined", // CONVERGE_RESTORE_MESSAGE
@@ -65,7 +65,7 @@ const CREATED_MESSAGES = [
   "Created project", // project-scaffold (new project)
   "Set up as a gutterpress book", // project-scaffold (adopted folder)
 ];
-const ALL_MACHINE_MESSAGES = [...AUTOMATIC_MESSAGES, ...COMBINED_MESSAGES, ...CREATED_MESSAGES];
+const ALL_MACHINE_MESSAGES = [...AUTOMATIC_MESSAGES, ...COMBINED_MESSAGES, ...DRAFT_MESSAGES.map(([m]) => m), ...CREATED_MESSAGES];
 
 describe("versionKind / versionLabel — writer-facing classification from message", () => {
   test("every automatic machine message (old and new spellings) is automatic", () => {
@@ -79,6 +79,13 @@ describe("versionKind / versionLabel — writer-facing classification from messa
     for (const m of COMBINED_MESSAGES) {
       expect(versionKind(m)).toBe("combined");
       expect(versionLabel(m)).toBe("Combined with the online copy");
+    }
+  });
+
+  test("combining drafts says which way it went", () => {
+    for (const [m, label] of DRAFT_MESSAGES) {
+      expect(versionKind(m)).toBe("combined");
+      expect(versionLabel(m)).toBe(label);
     }
   });
 
@@ -191,88 +198,54 @@ describe("a session's row copy", () => {
     expect(timeSpan([snap({ timestamp: t + 500 }), snap({ timestamp: t })])).not.toContain("–");
   });
 
-  test("the files it touched, each named once, without folders, '+N' past four", () => {
-    const c = (...paths: string[]) => ({ files: paths.map((p) => change(p)), more: 0 });
-    expect(sessionFiles([c("ch05.md"), undefined, c("ch19.md", "ch05.md")])).toBe("ch05.md, ch19.md");
-    expect(sessionFiles([c("a.md", "b.md", "c.md"), c("d.md", "themes/book.css", "f.md")])).toBe("a.md, b.md, c.md, d.md +2");
-    expect(sessionFiles([undefined, undefined])).toBe("");
-  });
-});
-
-describe("a version row's changed files", () => {
-  test("one file says how much: 'ch14.md · 1 paragraph'", () => {
-    expect(changedSummary({ files: [change("ch14.md", "1 paragraph changed")], more: 0 })).toBe("ch14.md · 1 paragraph");
-    expect(changedSummary({ files: [change("images/plate.png", "replaced")], more: 0 })).toBe("plate.png · replaced");
-  });
-
-  test("several are named, '+N' past four and for the ones not listed", () => {
-    expect(changedSummary({ files: [change("ch03.md"), change("ch04.md")], more: 0 })).toBe("ch03.md, ch04.md");
-    expect(changedSummary({ files: [change("ch03.md")], more: 9 })).toBe("ch03.md +9");
-    expect(changedSummary({ files: [], more: 0 })).toBe("No changes");
-  });
-
-  test("hints drop the 'changed' every one says", () => {
-    expect(shortHint("3 paragraphs changed")).toBe("3 paragraphs");
-    expect(shortHint("replaced")).toBe("replaced");
+  test("the files it touched, each named once, without folders", () => {
+    expect(fileNames([change("text/ch05.md"), change("themes/book.css"), change("text/ch05.md")])).toBe("ch05.md, book.css");
+    expect(fileNames([])).toBe("");
     expect(fileName("themes/book.css")).toBe("book.css");
   });
 });
 
-describe("finding a version", () => {
-  const v = (message: string, backedUp: boolean | null = null): VersionEntry => ({ ...snap({ timestamp: 1, message }), backedUp });
+describe("rowTitle — a version's row says what it is by its note, or by its files", () => {
+  const files = [change("ch03.md"), change("text/ch04.md")];
 
-  test("Named keeps the versions the author saved; Not online yet the ones only here", () => {
-    expect(isNamed("Before cutting chapter 12")).toBe(true);
-    expect(isNamed("Automatic version")).toBe(false);
-    expect(matchesVersion(v("Before cutting chapter 12"), "named", "")).toBe(true);
-    expect(matchesVersion(v("Automatic version"), "named", "")).toBe(false);
-    expect(matchesVersion(v("Automatic version", false), "local", "")).toBe(true);
-    expect(matchesVersion(v("Automatic version", true), "local", "")).toBe(false);
-    expect(matchesVersion(v("Automatic version", null), "local", "")).toBe(false);
+  test("the author's own note wins", () => {
+    expect(rowTitle("Sent to printer", files)).toBe("Sent to printer");
   });
 
-  test("the search matches a note or title, any case", () => {
-    expect(matchesVersion(v("Sent to printer for a proof"), "all", "PRINTER")).toBe(true);
-    expect(matchesVersion(v("Automatic snapshot"), "all", "automatic version")).toBe(true);
-    expect(matchesVersion(v("Sent to printer"), "all", "ch07")).toBe(false);
+  test("without one, the files it changed, for automatic versions and ones saved without a note", () => {
+    expect(rowTitle("Automatic version", files)).toBe("ch03.md, ch04.md");
+    expect(rowTitle("Saved a version", files)).toBe("ch03.md, ch04.md");
   });
 
-  test("it matches a changed file only once that version's changes have loaded", () => {
-    const entry = v("Automatic version");
-    expect(matchesVersion(entry, "all", "ch07")).toBe(false);
-    expect(matchesVersion(entry, "all", "ch07", { files: [change("text/ch07.md")], more: 0 })).toBe(true);
-    expect(matchesVersion(entry, "named", "ch07", { files: [change("text/ch07.md")], more: 0 })).toBe(false);
+  test("a first version, and work brought together, say so", () => {
+    expect(rowTitle("First version", files)).toBe("First version");
+    expect(rowTitle("Combined your changes with the online copy's", files)).toBe("Combined with the online copy");
+    expect(rowTitle("Copied a draft's changes into the Main draft", files)).toBe("Copied from a draft");
   });
+
+  test("until its files have loaded, and when it changed none, what kind it is", () => {
+    expect(rowTitle("Automatic version", undefined)).toBe("Automatic version");
+    expect(rowTitle("Saved a version", [])).toBe("Version saved by you");
+  });
+});
+
+test("a version that brought in a folder of pictures names the first few, not thousands", () => {
+  const many = Array.from({ length: 5000 }, (_, i) => change(`images/p${i}.jpg`));
+  expect(rowTitle("Automatic version", many)).toBe(`${Array.from({ length: 12 }, (_, i) => `p${i}.jpg`).join(", ")} and 4988 more`);
 });
 
 describe("pickFile — the file a version opens to", () => {
-  const files = [change("images/plate.png", "replaced", false), change("ch05.md"), change("ch19.md")];
+  const files = [change("images/plate.png"), change("ch05.md"), change("ch19.md")];
 
   test("the file the author had open, when this version changed it too", () => {
-    expect(pickFile(files, "ch19.md")).toBe("ch19.md");
+    expect(pickFile(files, "ch19.md")?.path).toBe("ch19.md");
   });
 
-  test("else its first text file, else its first file, else nothing", () => {
-    expect(pickFile(files, "ch01.md")).toBe("ch05.md");
-    expect(pickFile(files, null)).toBe("ch05.md");
-    expect(pickFile([change("a.png", "added", false)], null)).toBe("a.png");
+  test("else its first chapter or style sheet, else its first file, else nothing", () => {
+    expect(pickFile(files, "ch01.md")?.path).toBe("ch05.md");
+    expect(pickFile(files, null)?.path).toBe("ch05.md");
+    expect(pickFile([change("a.png")], null)?.path).toBe("a.png");
     expect(pickFile([], "ch05.md")).toBeNull();
-  });
-});
-
-describe("authors and the online banner", () => {
-  test("the usual author is the one most versions carry", () => {
-    const by = (author?: string) => snap({ timestamp: 1, author });
-    expect(usualAuthor([by("Ada"), by("Grace"), by("Ada"), by()])).toBe("Ada");
-    expect(usualAuthor([by(), by()])).toBeNull();
-  });
-
-  test("the banner says how many and from whom", () => {
-    const from = (author?: string) => snap({ timestamp: 1, author });
-    expect(onlineSummary([from("Grace"), from("Grace")])).toBe("2 versions from Grace aren't on this computer yet");
-    expect(onlineSummary([from("Grace")])).toBe("1 version from Grace isn't on this computer yet");
-    expect(onlineSummary([from("Grace"), from("Bo"), from("Ada")])).toBe("3 versions from Grace, Bo and Ada aren't on this computer yet");
-    expect(onlineSummary([from(), from()])).toBe("2 versions aren't on this computer yet");
   });
 });
 
@@ -312,21 +285,13 @@ describe("groupVersionsByDay — chronological day buckets", () => {
   });
 });
 
-describe("mainDraftLine — the Main draft's work, on another draft (#524)", () => {
-  const now = new Date(2026, 10, 12, 18, 0).getTime();
-  const yesterday = new Date(2026, 10, 11, 16, 46).getTime();
-  test("counts the changes and says who made them and when", () => {
-    const line = mainDraftLine({ count: 4, authors: ["Hern"], latestAt: yesterday }, now);
-    expect(line.title).toBe("The Main draft has 4 changes this draft doesn't have yet.");
-    expect(line.by).toMatch(/^by Hern · Yesterday, /);
-  });
-  test("one change, several authors, and no author", () => {
-    expect(mainDraftLine({ count: 1, authors: [], latestAt: yesterday }, now).title).toBe("The Main draft has 1 change this draft doesn't have yet.");
-    expect(mainDraftLine({ count: 3, authors: ["Hern", "Grace", "Ada"], latestAt: yesterday }, now).by).toMatch(/^by Hern, Grace and Ada · /);
-    expect(mainDraftLine({ count: 1, authors: [], latestAt: yesterday }, now).by).toMatch(/^Yesterday, /);
-  });
-  test("uses none of the words authors are not shown", () => {
-    const line = mainDraftLine({ count: 2, authors: ["Hern"], latestAt: yesterday }, now);
-    expect(bannedTermsIn(`${line.title} ${line.by}`)).toEqual([]);
+describe("nearDay", () => {
+  const at = (day: number, hour: number) => new Date(2026, 11, day, hour).getTime();
+  test("Today and Yesterday go by the calendar day, not by how many hours ago", () => {
+    const now = at(20, 1);
+    expect(nearDay(at(20, 0), now)).toBe("Today");
+    expect(nearDay(at(19, 23), now)).toBe("Yesterday");
+    expect(nearDay(at(19, 0), now)).toBe("Yesterday");
+    expect(nearDay(at(18, 23), now)).toBeNull();
   });
 });

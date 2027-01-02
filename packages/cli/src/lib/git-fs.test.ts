@@ -11,7 +11,8 @@
  *
  * TEST RUNNER: bun:test only.
  */
-import { describe, expect, test } from "bun:test";
+import { describe, expect, spyOn, test } from "bun:test";
+import { execFileSync } from "node:child_process";
 
 import * as fs from "node:fs";
 import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
@@ -21,7 +22,7 @@ import path from "node:path";
 import git from "isomorphic-git";
 
 import { gitFs, needsAtomicWrite } from "./git-fs.ts";
-import { snapshotWorkingTreeUnlocked } from "./source-provider.ts";
+import { listWorkdirChanges, snapshotWorkingTreeUnlocked } from "./source-provider.ts";
 
 describe("needsAtomicWrite", () => {
   test("git's mutable metadata is atomic", () => {
@@ -293,5 +294,54 @@ test("objects written through gitFs land complete and leave no temp files", asyn
     expect(head?.commit.message.trim()).toBe("objects");
   } finally {
     await h.cleanup();
+  }
+});
+
+test("a book git itself has just written is looked at without reading its files", async () => {
+  const dir = await mkdtemp(path.join(tmpdir(), "gp-git-fs-"));
+  const run = (...args: string[]) => execFileSync("git", ["-c", "user.name=Ada", "-c", "user.email=ada@example.test", ...args], { cwd: dir }).toString();
+  const read = spyOn(fs.promises, "readFile");
+  const filesRead = () => read.mock.calls.map(([file]) => String(file)).filter((file) => file.startsWith(dir) && !file.startsWith(path.join(dir, ".git")));
+  try {
+    run("init", "-q", "-b", "main");
+    for (let i = 0; i < 40; i++) {
+      await writeFile(path.join(dir, `picture-${i}.png`), `picture ${i}`);
+      // Older than git's record of it, as files are in a book that isn't being written this second.
+      fs.utimesSync(path.join(dir, `picture-${i}.png`), 1_700_000_000, 1_700_000_000.123456 + i / 7);
+    }
+    run("add", "-A");
+    run("commit", "-q", "-m", "First version");
+
+    read.mockClear();
+    expect(await listWorkdirChanges(dir)).toEqual({ adds: [], removes: [] });
+    expect(filesRead()).toEqual([]);
+    await git.checkout({ fs: gitFs, dir, ref: "main" });
+    expect(filesRead()).toEqual([]);
+
+    // A real change is still seen: another length, and the same length at another time.
+    await writeFile(path.join(dir, "picture-3.png"), "picture three");
+    await writeFile(path.join(dir, "picture-4.png"), "picture F");
+    fs.utimesSync(path.join(dir, "picture-4.png"), 1_700_000_000, 1_700_000_005.9);
+    expect((await listWorkdirChanges(dir)).adds.sort()).toEqual(["picture-3.png", "picture-4.png"]);
+    // And what the app writes back is what git expects.
+    expect(run("status", "--porcelain").split("\n").filter(Boolean)).toEqual([" M picture-3.png", " M picture-4.png"]);
+  } finally {
+    read.mockRestore();
+    await rm(dir, { recursive: true, force: true });
+  }
+});
+
+test("a damaged index is still reported as damaged", async () => {
+  const dir = await mkdtemp(path.join(tmpdir(), "gp-git-fs-"));
+  try {
+    await git.init({ fs: gitFs, dir, defaultBranch: "main" });
+    await writeFile(path.join(dir, "a.md"), "A");
+    await git.add({ fs: gitFs, dir, filepath: "a.md" });
+    const index = await readFile(path.join(dir, ".git", "index"));
+    index[20]! ^= 1;
+    await writeFile(path.join(dir, ".git", "index"), index);
+    await expect(git.listFiles({ fs: gitFs, dir })).rejects.toThrow("Invalid checksum");
+  } finally {
+    await rm(dir, { recursive: true, force: true });
   }
 });

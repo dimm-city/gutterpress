@@ -8,9 +8,9 @@ import path from "node:path";
 
 import git from "isomorphic-git";
 
+import { restoreFiles } from "./draft-changes.ts";
 import {
   repairInterruptedSwitch,
-  restoreVersionWithBackup,
   switchBranch,
   takeSwitchRepairNotice,
   listUnversionedChanges,
@@ -240,18 +240,16 @@ describe("repairInterruptedSwitch", () => {
   });
 });
 
-describe("a failed restore", () => {
-  test("a checkout that throws part-way is rolled back and the safety version holds the work", async () => {
-    const dir = await book();
-    const target = await git.resolveRef({ fs, dir, ref: "refs/heads/second" });
-    put(dir, "ch2.md", "two edited");
-    await failingCheckout(() => put(dir, "ch1.md", "torn"), () =>
-      expect(restoreVersionWithBackup({ projectDir: dir, id: target })).rejects.toThrow("your work is safe"),
-    );
-    expect(read(dir, "ch1.md")).toBe("one");
-    expect(read(dir, "ch2.md")).toBe("two edited");
-    expect(fs.existsSync(journal(dir))).toBe(false);
-  });
+test("restoring the whole book, stopped part-way: every file is as it was, and a version holds it", async () => {
+  const dir = await book();
+  const target = await git.resolveRef({ fs, dir, ref: "refs/heads/second" });
+  put(dir, "ch2.md", "two edited");
+  await failingCheckout(() => put(dir, "ch1.md", "torn"), () =>
+    expect(restoreFiles({ projectDir: dir, files: null, from: { version: target } })).rejects.toThrow("put back as they were"),
+  );
+  expect(read(dir, "ch1.md")).toBe("one");
+  expect(read(dir, "ch2.md")).toBe("two edited");
+  expect(fs.existsSync(journal(dir))).toBe(false);
 });
 
 /** The files of the side ref a repair kept, by path. */
@@ -277,7 +275,7 @@ describe("a repair never loses what was written after the journal", () => {
     const kept = await keptCopy(dir);
     expect(await kept.read("ch2.md")).toBe("typed after relaunch");
     expect(await kept.read("notes/new.md")).toBe("new file");
-    expect(message).toContain("Book setup"); // points at the app, never at git
+    expect(message).toContain("Manage drafts"); // points at the app, never at git
     expect(read(dir, "ch2.md")).toBe("two"); // the tree is the saved version
   });
 
@@ -359,7 +357,7 @@ describe("an unreadable journal", () => {
     expect(await kept.read("ch2.md")).toBe("unsaved edit");
     expect(await kept.read("notes/untracked.md")).toBe("mine");
     expect(read(dir, "notes/untracked.md")).toBe("mine");
-    expect(message).toContain("Book setup"); // points at the app, never at git
+    expect(message).toContain("Manage drafts"); // points at the app, never at git
     expect(fs.existsSync(journal(dir))).toBe(false);
   });
 });
@@ -371,10 +369,10 @@ describe("messages", () => {
     expect(await repairInterruptedSwitch(dir)).toContain("Restoring a version was interrupted");
   });
 
-  test("an interrupted switch says switching revisions was interrupted", async () => {
+  test("an interrupted switch says switching drafts was interrupted", async () => {
     const dir = await book();
     await crashedState(dir);
-    expect(await repairInterruptedSwitch(dir)).toContain("Switching revisions was interrupted");
+    expect(await repairInterruptedSwitch(dir)).toContain("Switching drafts was interrupted");
   });
 });
 
@@ -391,12 +389,12 @@ describe("status reads never repair a half-done switch", () => {
     expect(read(dir, "ch1.md")).toBe("one");
   });
 
-  test("the plain-words messages point at Book setup → Online → Drafts", async () => {
+  test("the plain-words messages point at Manage drafts", async () => {
     const dir = await book();
     await crashedState(dir);
     halfSwitched(dir);
     const state = await (await import("./source-provider.ts")).unfinishedSwitchState(dir);
-    expect(state?.message).toContain("Book setup → Online → Drafts");
+    expect(state?.message).toContain("Manage drafts");
     expect(state?.message).not.toContain("Revisions");
   });
 });

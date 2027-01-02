@@ -14,7 +14,6 @@
  */
 // Atomic writes for git metadata — see git-fs.ts. Drop-in for node:fs.
 import { gitFs as fs } from "./git-fs.ts";
-import { gitReadCache } from "./git-read-cache.ts";
 import path from "node:path";
 
 import git, { type ReadCommitResult } from "isomorphic-git";
@@ -28,6 +27,7 @@ import {
 } from "./project-source.ts";
 import { createFileLogger } from "./remote-auth/operation-log.ts";
 import { EXTENSIONS_DIR, LEGACY_PLUGINS_DIR, VENDORED_NPM_DIR } from "./plugin-vendor.ts";
+import { versionsApart } from "./three-way.ts";
 
 const noopLogger: { debug(): void; info(): void; warn(): void; error(): void } = {
   debug: () => {},
@@ -37,12 +37,8 @@ const noopLogger: { debug(): void; info(): void; warn(): void; error(): void } =
 };
 
 /**
- * isomorphic-git object cache. Reading any object from a packfile loads the
- * ENTIRE pack into it (multi-GB RSS on large repos), so it is never kept in
- * module state here: a write (snapshot, checkout, restore, sync) gets one for
- * that one operation, released with it, and the history reads share the
- * bounded per-repository cache from git-read-cache.ts. See the matching note
- * in remote-auth/sync-types.ts.
+ * isomorphic-git's cache, for ONE operation and released with it: it holds the
+ * index, which must not outlive a write. Objects are read one by one (git-fs.ts).
  */
 type GitCache = Record<string, unknown>;
 
@@ -196,7 +192,21 @@ function repoLockKey(projectDir: string): string {
  * the SAME queue as snapshot/restore — one per-repo lock.
  */
 export function withRepoLock<T>(projectDir: string, fn: () => Promise<T>): Promise<T> {
-  const key = repoLockKey(projectDir);
+  return inQueue(repoLockKey(projectDir), fn);
+}
+
+/**
+ * One conversation with a book's online copy at a time: sync, repair, start
+ * over, and renaming or deleting a draft online. Separate from the repo lock,
+ * so that a slow upload or download never holds up work on this computer (a
+ * new draft, a saved version); a sync takes the repo lock only for its steps
+ * on disk. Always take this one first, then the repo lock.
+ */
+export function withOnlineLock<T>(projectDir: string, fn: () => Promise<T>): Promise<T> {
+  return inQueue(`${repoLockKey(projectDir)}\0online`, fn);
+}
+
+function inQueue<T>(key: string, fn: () => Promise<T>): Promise<T> {
   const prev = repoQueues.get(key) ?? Promise.resolve();
   // Chain regardless of the previous op's outcome; a failure must not jam the queue.
   const run = prev.then(fn, fn);
@@ -296,8 +306,7 @@ export interface WorkdirChanges {
 /**
  * List workdir-vs-index differences with the library's `git.walk` over the
  * `WORKDIR` and `STAGE` walkers — deliberately NO `TREE` (HEAD) walker, so a
- * snapshot check never reads historical packfiles (multi-GB RSS on large
- * repos). Whole-tree (a project is its git repo). Honours `.gitignore` for
+ * snapshot check reads no history. Whole-tree (a project is its git repo). Honours `.gitignore` for
  * untracked paths (which also prunes `.git` itself — `isIgnored` always
  * ignores it), exactly like `statusMatrix` does.
  */
@@ -403,8 +412,7 @@ export async function listWorkdirChanges(
  * Apply a {@link WorkdirChanges} diff to the index (`git add -A` semantics).
  * Exported so callers that already computed a `WorkdirChanges` via
  * {@link listWorkdirChanges} (e.g. the detached-HEAD recovery handler) can
- * stage it without re-walking the tree or falling back to `git.statusMatrix`,
- * which loads whole packfiles into memory on large repos.
+ * stage it without re-walking the tree.
  */
 export async function stageChanges(
   dir: string,
@@ -566,14 +574,11 @@ class LocalFolderSourceProvider implements SourceProvider {
 }
 
 /**
- * A walk back through a repo's history in the order `git.log` lists it (the
- * newest commit time first), visiting each commit once (#472). `git.log` has
- * no visited set: after a merge it lists a commit again, with everything older,
- * and the repeats used up a page. Starting the next page's log at the last id
- * also dropped the side of a merge that id does not descend from. Shared with
- * the online-only versions (`commitsAhead`, #477), which walks two tips at once.
+ * A walk back through a repo's history, the newest commit time first, visiting
+ * each commit once (#472). `git.log` can't page it: started at the last id of a
+ * page, it drops the side of a merge that id does not descend from.
  */
-export interface HistoryWalk {
+interface HistoryWalk {
   /** Commits read but not listed yet, sorted so the newest is last. */
   tips: ReadCommitResult[];
   /** Every commit ever put in `tips`. */
@@ -594,7 +599,7 @@ export interface HistoryWalk {
 let lastHistoryWalk: { dir: string; head: string; last: string; walk: HistoryWalk } | null = null;
 
 /** A walk back from `heads` (the history of each of them, together). */
-export async function startHistoryWalk(
+async function startHistoryWalk(
   dir: string,
   cache: GitCache,
   heads: string[],
@@ -617,7 +622,7 @@ export async function startHistoryWalk(
  * `needed` is how many more commits the page needs, to bound a read-ahead
  * (none for 1: a caller that cannot tell how far it will go reads one by one).
  */
-export async function nextInHistory(
+async function nextInHistory(
   dir: string,
   walk: HistoryWalk,
   cache: GitCache,
@@ -640,7 +645,7 @@ export async function nextInHistory(
     walk.tips.push(walk.readAhead.get(oid) ?? (await git.readCommit({ fs, dir, cache, oid })));
     walk.readAhead.delete(oid);
   }
-  // The order git.log uses: a stable sort by commit time, newest taken first.
+  // Newest first: a stable sort by commit time, the newest taken next.
   walk.tips.sort((a, b) => a.commit.committer.timestamp - b.commit.committer.timestamp);
   return commit;
 }
@@ -707,7 +712,7 @@ class LocalGitSourceProvider implements SourceProvider {
     const dir = this.dir;
     const limit = Math.min(500, Math.max(1, options.limit ?? HISTORY_PAGE_LIMIT));
     const before = options.before;
-    const cache = await gitReadCache(dir);
+    const cache: GitCache = {};
     try {
       // Whole-repo history (a project is its git repo), walked from HEAD.
       const head = await git.resolveRef({ fs, dir, ref: "HEAD" });
@@ -753,24 +758,17 @@ class LocalGitSourceProvider implements SourceProvider {
   }
 
   restore(options: RestoreSnapshotOptions): Promise<void> {
-    return withRepoLock(this.dir, () => this.restoreUnlocked(options));
-  }
-
-  /** Lock-free restore impl — callers must already hold the repo lock. */
-  async restoreUnlocked(options: RestoreSnapshotOptions): Promise<void> {
-    // Restore the WHOLE working tree to the given commit, keeping HEAD on its
-    // branch (a non-destructive "restore files to this point" — does not
-    // rewrite history). `force` overwrites the working tree with the snapshot.
-    await git.checkout({
-      fs,
-      dir: this.dir,
-      cache: {}, // a write: its own cache, released with it (see git-read-cache.ts)
-      ref: options.id,
-      force: true,
-      noUpdateHead: true,
-    });
+    return withRepoLock(this.dir, () => restoreTreeUnlocked(this.dir, options.id));
   }
 }
+
+/**
+ * Put every file back to version `id`, or only `paths` (files, or folders ending in "/"), overwriting what is there:
+ * a file the version lacks goes, a script stays a script, a link a link. The open draft and its versions stay as
+ * they are. Some files at a time, so a book of pictures is never all in memory.
+ */
+export const restoreTreeUnlocked = (dir: string, id: string, paths: string[] = []): Promise<void> =>
+  git.checkout({ fs, dir, cache: {}, ref: id, force: true, noUpdateHead: true, nonBlocking: true, batchSize: 10, ...(paths.length && { filepaths: paths }) });
 
 /**
  * Lock-free snapshot of the full working tree (stage everything + commit).
@@ -989,7 +987,7 @@ interface SwitchJournal {
 const switchJournalPath = (dir: string): string => path.join(gitDirFor(dir), SWITCH_JOURNAL);
 const switchNoticePath = (dir: string): string => path.join(gitDirFor(dir), SWITCH_NOTICE);
 
-function writeAtomically(file: string, text: string, durable = false): void {
+export function writeAtomically(file: string, text: string, durable = false): void {
   const tmp = `${file}.${process.pid}.tmp`;
   const fd = fs.openSync(tmp, "w");
   try {
@@ -1020,7 +1018,9 @@ async function targetOnlyFiles(dir: string, from: string, to: string, cache: Git
       cache,
       trees: [git.TREE({ ref: from }), git.TREE({ ref: to })],
       map: async (filepath, [a, b]) => {
-        if (filepath === "." || a || !b) return;
+        if (filepath === ".") return;
+        if (!b) return null; // nothing to find inside
+        if (a) return (await a.oid()) === (await b.oid()) ? null : undefined;
         if ((await b.type()) === "blob") found.push(filepath);
       },
     })
@@ -1034,12 +1034,12 @@ const ancestorsOf = (file: string): string[] => {
   return out;
 };
 
-async function beginSwitchJournal(dir: string, journal: Pick<SwitchJournal, "kind" | "to" | "branch">): Promise<void> {
+export async function beginSwitchJournal(dir: string, journal: Pick<SwitchJournal, "kind" | "to" | "branch">, cache: GitCache = {}): Promise<void> {
   const from = await git.resolveRef({ fs, dir, ref: "HEAD" }).catch(() => undefined);
   if (!from) return; // no version to go back to
   const fromBranch = (await git.currentBranch({ fs, dir }).catch(() => undefined)) || undefined;
   const preexisting = new Set<string>();
-  for (const f of await targetOnlyFiles(dir, from, journal.to, {})) {
+  for (const f of await targetOnlyFiles(dir, from, journal.to, cache)) {
     for (const d of ancestorsOf(f)) if (fs.existsSync(path.join(dir, d))) preexisting.add(d);
   }
   const full: SwitchJournal = {
@@ -1052,7 +1052,7 @@ async function beginSwitchJournal(dir: string, journal: Pick<SwitchJournal, "kin
   writeAtomically(switchJournalPath(dir), JSON.stringify(full), true);
 }
 
-const endSwitchJournal = (dir: string): void => fs.rmSync(switchJournalPath(dir), { force: true });
+export const endSwitchJournal = (dir: string): void => fs.rmSync(switchJournalPath(dir), { force: true });
 
 /** Remove `file`'s parent folders while they are empty and were not there before the move. */
 function pruneNewEmptyDirs(dir: string, file: string, keep: Set<string>): void {
@@ -1152,7 +1152,7 @@ export async function repairInterruptedSwitchUnlocked(dir: string): Promise<stri
       fromBranch: (await git.currentBranch({ fs, dir }).catch(() => undefined)) || undefined,
     };
   }
-  const what = journal.kind === "restore" ? "Restoring a version" : "Switching revisions";
+  const what = journal.kind === "restore" ? "Restoring a version" : "Switching drafts";
   const open = await git.currentBranch({ fs, dir }).catch(() => undefined);
   let message: string;
   if (!unreadable && journal.kind === "switch" && journal.branch && open === journal.branch) {
@@ -1202,7 +1202,7 @@ export async function repairInterruptedSwitchUnlocked(dir: string): Promise<stri
     if (unreadable) message += " The record of the interrupted change could not be read, so any leftover files from it were kept.";
     if (kept) {
       message +=
-        " A copy of the files as they were before this repair was kept. Book setup → Online → Drafts lists it, " +
+        " A copy of the files as they were before this repair was kept. Manage drafts lists it, " +
         "where you can put back the files you changed or discard it.";
     }
     if (left.length) {
@@ -1271,8 +1271,8 @@ export async function unfinishedSwitchState(projectDir: string): Promise<Unfinis
       : undefined;
   return {
     message:
-      "This book is part-way through switching revisions, so its files may be a mix of two revisions and " +
-      "it can't be built or saved yet. In Gutterpress, Book setup → Online → Drafts says how to put it right.",
+      "This book is part-way through switching drafts, so its files may be a mix of two drafts and " +
+      "it can't be built or saved yet. In Gutterpress, Manage drafts says how to put it right.",
     ...(copy ? { copy } : {}),
   };
 }
@@ -1471,8 +1471,8 @@ async function repairCopyFor(projectDir: string, id: string) {
  * copy stays until it is discarded or pruned.
  */
 export async function restoreRepairCopy(
-  options: Omit<RestoreVersionOptions, "id"> & { id: string },
-): Promise<RestoreVersionResult & { files: number }> {
+  options: { projectDir: string; id: string; authorName?: string; authorEmail?: string },
+): Promise<{ restoredId: string; backupId?: string; files: number }> {
   const { projectDir, authorName, authorEmail } = options;
   const { source, dir, copy } = await repairCopyFor(projectDir, options.id);
   const provider = new LocalGitSourceProvider(source);
@@ -1480,7 +1480,7 @@ export async function restoreRepairCopy(
     await repairInterruptedSwitchUnlocked(dir).catch(() => undefined);
     if (fs.existsSync(switchJournalPath(dir))) {
       throw new Error(
-        "This book is still part-way through switching revisions. Put that right first (Book setup → Online → Drafts), then restore from the copy.",
+        "This book is still part-way through switching drafts. Put that right first (Manage drafts), then restore from the copy.",
       );
     }
     const files = await changedInCopy(dir, copy);
@@ -1523,31 +1523,7 @@ export async function discardRepairCopy(projectDir: string, id: string, options:
   });
 }
 
-// ── Safe restore (#13) ────────────────────────────────────────────────────────
-
-/** Inputs for {@link restoreVersionWithBackup}. */
-export interface RestoreVersionOptions {
-  projectDir: string;
-  /** Snapshot id (commit SHA) to restore the working tree to. */
-  id: string;
-  /** Identity recorded on the automatic pre-restore safety snapshot. */
-  authorName?: string;
-  authorEmail?: string;
-}
-
-/** Result of {@link restoreVersionWithBackup}. */
-export interface RestoreVersionResult {
-  /** The snapshot id the working tree was restored to. */
-  restoredId: string;
-  /**
-   * Id of the automatic safety snapshot taken of the pre-restore state, or
-   * `undefined` when the working tree was already clean (its state is already
-   * the latest snapshot, so no backup was needed).
-   */
-  backupId?: string;
-}
-
-/** Message recorded on the automatic pre-restore safety snapshot. */
+/** Message recorded on the version saved before files are put back (draft-changes.ts `restoreFiles`). */
 export const RESTORE_BACKUP_MESSAGE = "Automatic version before restoring";
 
 // ── Automatic snapshots (RC1-3) ───────────────────────────────────────────────
@@ -1563,65 +1539,10 @@ export const AUTO_SNAPSHOT_MESSAGE = "Automatic version";
 // lives in `host-policy.ts` — a cohesive, Git-free policy module the CLI and
 // desktop both consume. This file owns SourceProvider operations only.
 
-/**
- * Restore the working tree to a prior snapshot SAFELY (#13): if the current
- * state has unsaved-to-history changes, an automatic safety snapshot is
- * committed FIRST, so a restore can never lose work — the pre-restore state
- * stays reachable through the same View History UI. This is the operation the
- * desktop's "Restore Version" action calls; the raw `provider.restore()` is the
- * low-level primitive.
- *
- * Pure isomorphic-git via the provider layer (CLAUDE.md §7). Throws when the
- * folder has no version history.
- */
-export async function restoreVersionWithBackup(
-  options: RestoreVersionOptions,
-): Promise<RestoreVersionResult> {
-  const { projectDir, id, authorName, authorEmail } = options;
-  const source = await detectProjectSource(projectDir);
-  if (source.type !== "local-git-folder") throw new Error(NO_VERSION_HISTORY);
-  const provider = new LocalGitSourceProvider(source);
-  const repoDir = gitScopeFor(source);
-  // One lock span for the whole backup+restore sequence so nothing can slip
-  // in between the safety snapshot and the restore (uses the providers'
-  // *Unlocked internals — taking the per-method lock here would deadlock).
-  // Lock + pending-check key on the repo root (whole tree).
-  return withRepoLock(repoDir, async () => {
-    let backupId: string | undefined;
-    if (await hasPendingChanges(repoDir)) {
-      const backup = await provider.snapshotUnlocked({
-        projectDir,
-        message: RESTORE_BACKUP_MESSAGE,
-        authorName,
-        authorEmail,
-      });
-      backupId = backup.id;
-    }
-    try {
-      await beginSwitchJournal(repoDir, { kind: "restore", to: id });
-      await provider.restoreUnlocked({ projectDir, id });
-      endSwitchJournal(repoDir);
-    } catch (cause) {
-      await repairInterruptedSwitchUnlocked(repoDir).catch(() => undefined);
-      // The restore itself failed AFTER any safety snapshot was committed.
-      // Tell the author their work is safe — the backup is already in their
-      // version history — and keep the underlying failure on `cause`.
-      throw new Error(
-        backupId
-          ? "Going back to that version didn't finish, but your work is safe — it was " +
-            "saved as an automatic version and appears in your version history."
-          : "Going back to that version didn't finish. Your book files were not changed.",
-        { cause },
-      );
-    }
-    return { restoredId: id, backupId };
-  });
-}
-
 // ── Revisions (#273, #448) ───────────────────────────────────────────────────
 //
 // A book can hold several revisions of itself (git branches): separate lines of
-// work such as "Second edition". Book setup → Online lists them, says where
+// work such as "Second edition". The desktop's Drafts tab lists them, says where
 // each is kept, and starts, switches, renames and deletes them. A revision counts
 // whether or not it exists on this computer yet: one that so far lives only in
 // the online copy is switched to by creating the local branch from it, which is
@@ -1643,8 +1564,9 @@ export interface Revision {
   where: "online" | "this-computer" | "online-only";
   /** `where === "online"` and this computer has versions the online copy lacks (refs only, no network). */
   notBackedUp: boolean;
-  /** When its newest version was saved (ms; this computer's tip, else the online copy's), when it can be read. */
+  /** When its newest version was saved (ms; this computer's tip, else the online copy's) and by whom, when it can be read. */
   savedAt?: number;
+  savedBy?: string;
 }
 
 /** The book's revisions, sorted by name, and which one is open (`null` on a detached/unborn HEAD). */
@@ -1722,25 +1644,9 @@ export async function readRevisionRefs(dir: string): Promise<RevisionRefs> {
   };
 }
 
-/** Longest history walk a comparison between two tips makes before it gives up and answers "not provably". */
-const ANCESTRY_DEPTH = 1000;
-
-/**
- * True when every version of `tip` is also in `inTip` (it is `inTip`, or an
- * earlier version of it). Tips are compared first; the walk is bounded (see the
- * note in remote-auth/sync.ts on unbounded `isDescendent` walks), and a walk
- * that runs out or meets a missing object answers false.
- */
-export async function isContained(
-  dir: string,
-  tip: string,
-  inTip: string,
-  cache: GitCache,
-): Promise<boolean> {
-  if (tip === inTip) return true;
-  return git
-    .isDescendent({ fs, dir, cache, oid: inTip, ancestor: tip, depth: ANCESTRY_DEPTH })
-    .catch(() => false);
+/** True when every version of `tip` is also in `inTip`; false when that can't be read. */
+export async function isContained(dir: string, tip: string, inTip: string, cache: GitCache): Promise<boolean> {
+  return versionsApart(dir, cache, tip, inTip).then(({ ours }) => !ours.length, () => false);
 }
 
 /**
@@ -1756,7 +1662,7 @@ export async function listRevisions(dir: string): Promise<RevisionList | null> {
   if (source.type !== "local-git-folder") return null;
   const repoDir = gitScopeFor(source);
   const { current, local, online } = await readRevisionRefs(repoDir);
-  const cache = await gitReadCache(repoDir);
+  const cache: GitCache = {};
   const names = [...new Set([...local.keys(), ...online.keys()])].sort((a, b) => a.localeCompare(b));
   const revisions = await Promise.all(
     names.map(async (name): Promise<Revision> => {
@@ -1771,7 +1677,7 @@ export async function listRevisions(dir: string): Promise<RevisionList | null> {
         current: name === current,
         where: here && there ? "online" : here ? "this-computer" : "online-only",
         notBackedUp: Boolean(here && there && !(await isContained(repoDir, here, there, cache))),
-        ...(tip ? { savedAt: tip.commit.committer.timestamp * 1000 } : {}),
+        ...(tip ? { savedAt: tip.commit.committer.timestamp * 1000, savedBy: tip.commit.author.name } : {}),
       };
     }),
   );
@@ -1795,20 +1701,20 @@ const REVISION_NAME_MAX = 100;
  * `name` is already through {@link revisionNameFrom}.
  */
 export async function assertFreeRevisionName(repoDir: string, name: string): Promise<void> {
-  if (!name) throw new Error("Give the revision a name.");
+  if (!name) throw new Error("Give the draft a name.");
   if (name.length > REVISION_NAME_MAX || UNUSABLE_REVISION_NAME.test(name)) {
     throw new Error(
-      `"${name}" can't be a revision name. Use plain words, numbers and dashes, up to ${REVISION_NAME_MAX} characters.`,
+      `"${name}" can't be a draft's name. Use plain words, numbers and dashes, up to ${REVISION_NAME_MAX} characters.`,
     );
   }
   const { local, online } = await readRevisionRefs(repoDir);
   const taken = (names: Iterable<string>) => [...names].find((n) => n.toLowerCase() === name.toLowerCase());
   const here = taken(local.keys());
-  if (here) throw new Error(`There's already a revision called "${here}". Pick a different name.`);
+  if (here) throw new Error(`There's already a draft called "${here}". Pick a different name.`);
   const there = taken(online.keys());
   if (there) {
     throw new Error(
-      `"${there}" is already a revision in the online copy. Switch to it, or pick a different name.`,
+      `"${there}" is already a draft in the online copy. Open it, or pick a different name.`,
     );
   }
 }
@@ -1889,7 +1795,7 @@ async function resolveRevision(
     if (oid) return { oid, remote };
   }
   throw new Error(
-    `Couldn't find a revision named "${branch}" — it may have been renamed or deleted.`,
+    `Couldn't find a draft named "${branch}" — it may have been renamed or deleted.`,
   );
 }
 
@@ -1925,18 +1831,10 @@ async function diffCommitPaths(
     trees: [git.TREE({ ref: fromOid }), git.TREE({ ref: toOid })],
     map: async (filepath, [from, to]) => {
       if (filepath === ".") return;
-      const [fType, tType] = await Promise.all([
-        from ? from.type() : Promise.resolve(undefined),
-        to ? to.type() : Promise.resolve(undefined),
-      ]);
-      if (fType === "tree" || tType === "tree") return; // recurse
-      if (!fType && !tType) return;
-      if (!fType || !tType) {
-        changed.push(filepath); // added on one side, absent on the other
-        return;
-      }
-      const [fOid, tOid] = await Promise.all([from!.oid(), to!.oid()]);
-      if (fOid !== tOid) changed.push(filepath);
+      // The same file, or folders holding the same files.
+      if (from && to && (await from.oid()) === (await to.oid())) return null;
+      const types = await Promise.all([from?.type(), to?.type()]);
+      if (!types.includes("tree")) changed.push(filepath);
     },
   });
   return changed;
@@ -1973,6 +1871,12 @@ export async function switchBranch(
     const fromOid = await git
       .resolveRef({ fs, dir: repoDir, ref: "HEAD" })
       .catch(() => undefined);
+    // A draft that is only behind its online copy opens as it is online.
+    const { current, local, online } = await readRevisionRefs(repoDir);
+    const [here, there] = [local.get(branch), online.get(branch)];
+    if (here && there && here !== there && branch !== current && (await isContained(repoDir, here, there, cache))) {
+      await git.writeRef({ fs, dir: repoDir, ref: `refs/heads/${branch}`, value: there, force: true });
+    }
     // A revision that exists only on a remote resolves through its remote ref;
     // checkout then creates the local branch and sets it to track the remote
     // one, which is isomorphic-git's documented behaviour for a ref with no
@@ -1997,7 +1901,7 @@ export async function switchBranch(
         // rollback would overwrite the very file that changed.
         endSwitchJournal(repoDir);
         throw new Error(
-          "Couldn't switch revisions — some files changed on disk right as the switch " +
+          "Couldn't switch drafts — some files changed on disk right as the switch " +
             "started. Try again.",
           { cause: e },
         );

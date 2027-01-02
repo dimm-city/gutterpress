@@ -31,7 +31,7 @@ export const POST: RequestHandler = defineRoute<{ projectDir: string; branch: st
       getHostServices().vcs.resumeTimers?.(body.projectDir);
     }
     // The open revision changed, so whether versions wait to go online may have too.
-    getHostServices().vcs.refreshOnlineStatus?.(body.projectDir);
+    getHostServices().vcs.refreshOnlineStatus?.(body.projectDir, true);
     // Crash-recovery drafts are keyed by absolute file path, not by revision —
     // drop the ones for files the checkout just changed so a draft taken on
     // the revision just left behind can never be offered over the NEW revision's

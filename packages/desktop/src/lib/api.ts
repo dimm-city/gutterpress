@@ -63,13 +63,13 @@ export type {
   FileStat,
   SnapshotEntry,
   VersionEntry,
-  OnlineVersionEntry,
-  MainDraftAhead,
   ComparedFile,
   OnlineComparison,
-  VersionChanges,
+  DraftComparison,
+  CombineDraftResult,
+  RestoreSource,
+  FileToDecide,
   VersionFileChange,
-  CompareBase,
   Revision,
   RevisionList,
   RepairCopy,
@@ -98,11 +98,12 @@ import type {
   FileStat,
   SnapshotEntry,
   VersionEntry,
-  OnlineVersionEntry,
-  MainDraftAhead,
+  VersionFileChange,
   OnlineComparison,
-  VersionChanges,
-  CompareBase,
+  DraftComparison,
+  CombineDraftResult,
+  RestoreSource,
+  FileToDecide,
   RevisionList,
   RemoteConnection,
   RemoteRepository,
@@ -748,35 +749,47 @@ export const api = {
   vcs: {
     enableVersionHistory: (projectDir: string) =>
       post<ProjectClassification>('/api/vcs/enable-version-history', { projectDir }),
+    /** A page of the open draft's versions. */
     listSnapshotsPage: (projectDir: string, options?: { limit?: number; before?: string }) =>
       post<{ entries: VersionEntry[]; hasMore: boolean }>('/api/vcs/list-snapshots-page', { projectDir, ...options }),
-    /** Versions online that this computer has not got, each with the files it changed (#408, #484). */
-    onlineVersions: (projectDir: string, options?: { maxAgeMs?: number }) =>
-      post<{
-        entries: OnlineVersionEntry[];
-        /** On a draft other than the Main draft: what the online Main draft has that this draft has not (#524). */
-        mainDraft?: MainDraftAhead;
-        reason?: 'no-remote' | 'auth' | 'not-found' | 'offline';
-        checkedAt?: string | null;
-      }>('/api/vcs/online-versions', { projectDir, ...options }),
-    /** This computer beside the online copy, by file: what would be sent and what would come in. */
-    onlineCompare: (projectDir: string, options?: { maxAgeMs?: number }) =>
+    /** This computer beside the online copy, by file: what would be sent and what would come in.
+     *  `local`: as this computer last heard, without asking the online copy. */
+    onlineCompare: (projectDir: string, options?: { maxAgeMs?: number; local?: boolean }) =>
       post<OnlineComparison>('/api/vcs/online-compare', { projectDir, ...options }),
     /** One file's text online beside its text on this computer now. */
     onlineCompareFile: (projectDir: string, path: string) =>
       post<{ binary: true } | { binary: false; online: string; here: string }>('/api/vcs/online-compare-file', { projectDir, path }),
-    /** The files one version changed, each with a plain hint; `more` beyond the ones listed (#408). */
+    /** A draft (the open one by default) beside the Main draft, by file; null when there is nothing to compare. */
+    compareDraft: (projectDir: string, draft?: string) =>
+      post<DraftComparison | null>('/api/vcs/compare-draft', { projectDir, draft }),
+    /** For every draft but the Main draft, how many files it holds that the Main draft lacks; null for one that can't be compared. */
+    countNotInMain: (projectDir: string) =>
+      post<Record<string, number | null>>('/api/vcs/count-not-in-main', { projectDir }),
+    /** One file's text in the Main draft beside its text in the open draft now. */
+    compareDraftFile: (projectDir: string, path: string) =>
+      post<{ binary: true } | { binary: false; main: string; draft: string }>('/api/vcs/compare-draft-file', { projectDir, path }),
+    /** Bring what draft `from` has into the open draft: everything, or only `files`. */
+    combineDraft: (projectDir: string, from: string, files?: string[]) =>
+      post<CombineDraftResult>('/api/vcs/combine-draft', { projectDir, from, files }),
+    /** Put files, or the whole book (null), back to how they are in `from`; how they were is saved as a version first. */
+    restoreFiles: (projectDir: string, files: string[] | null, from: RestoreSource) =>
+      post<{ restored: true }>('/api/vcs/restore-files', { projectDir, files, from }),
+    /** Settle one passage with two takes, `at` its place in the file's list: `keep` replaces it in the file. */
+    decidePassage: (projectDir: string, passage: { path: string; at: number; yours: string; other: string; keep: string }) =>
+      post<{ decided: true }>('/api/vcs/decide-passage', { projectDir, ...passage }),
+    /** The book's files that hold passages changed in two places, with both takes. */
+    filesToDecide: (projectDir: string) =>
+      post<FileToDecide[]>('/api/vcs/files-to-decide', { projectDir }),
+    /** The files one version changed (#408). */
     versionChanges: (projectDir: string, id: string) =>
-      post<VersionChanges>('/api/vcs/version-changes', { projectDir, id }),
-    /** One text file's two texts: before and after the version (`previous`, the default), or the version beside the book now (`current`) (#408). */
-    compareFile: (projectDir: string, id: string, path: string, base: CompareBase = 'previous') =>
-      post<{ binary: true } | { binary: false; before: string; after: string }>('/api/vcs/compare-file', { projectDir, id, path, base }),
+      post<VersionFileChange[]>('/api/vcs/version-changes', { projectDir, id }),
+    /** One text file's two texts: in the version, and in the book now (#408). */
+    compareFile: (projectDir: string, id: string, path: string) =>
+      post<{ binary: true } | { binary: false; then: string; now: string }>('/api/vcs/compare-file', { projectDir, id, path }),
     /** Render a version read-only; the URL for its frame, or null when a later open or close replaced it first (#408). */
     openVersionPreview: (projectDir: string, id: string) =>
       post<{ url: string } | null>('/api/vcs/open-version-preview', { projectDir, id }),
     closeVersionPreview: () => post<{ closed: true }>('/api/vcs/close-version-preview', {}),
-    restoreSnapshot: (projectDir: string, id: string) =>
-      post<{ restoredId: string; backupId?: string }>('/api/vcs/restore-snapshot', { projectDir, id }),
     /** Files changed since the last version (saved, but not in a version yet);
      *  `files` (repo-relative) is null for a plain folder with no version history;
      *  `stale` = a crashed version attempt may have left staged work. */
@@ -887,19 +900,16 @@ export const api = {
     forgeTokenUrl: (host: string) =>
       post<string | null>('/api/remote/forge-token-url', { host }),
 
-    /** Sync / Back up now: get the latest from the online copy, then back up. */
-    syncChanges: (projectDir: string, message?: string) =>
+    /** Sync / Back up now: get the latest from the online copy, then back up; `upTo`: only that version and the ones before it. */
+    syncChanges: (projectDir: string, message?: string, upTo?: string) =>
       post<SyncOutcome>('/api/remote/sync', {
         projectDir,
         ...(message ? { message } : {}),
+        ...(upTo ? { upTo } : {}),
       }),
 
-    /**
-     * "Get latest": the same pass with `push: false`: fetch and merge the online changes; never sends.
-     * `bringInMainDraft`: also combine the online Main draft into the open draft ("Bring them in", #524).
-     */
-    getLatest: (projectDir: string, options?: { bringInMainDraft?: boolean }) =>
-      post<SyncOutcome>('/api/remote/sync', { projectDir, push: false, ...(options?.bringInMainDraft ? { bringInMainDraft: true } : {}) }),
+    /** Get: the same pass with `push: false`: fetch and merge the online changes; never sends. */
+    getLatest: (projectDir: string) => post<SyncOutcome>('/api/remote/sync', { projectDir, push: false }),
 
     /** Whether the book's branch has moved online (reads refs only; never throws). */
     checkUpdates: (projectDir: string) =>

@@ -32,6 +32,7 @@
     closeLabel = "Close this screen",
     closeTitle = "Close and return to your book (Esc)",
     class: className = "",
+    fill = false,
     actions,
     children,
   }: {
@@ -48,6 +49,8 @@
     closeLabel?: string;
     closeTitle?: string;
     class?: string;
+    /** The content is as tall as the window and scrolls inside itself (two lists side by side), instead of the view scrolling as a page. */
+    fill?: boolean;
     /** Extra header controls, rendered before the close button. */
     actions?: Snippet;
     children: Snippet;
@@ -73,6 +76,7 @@
 
 <section
   class="app-view {className}"
+  class:fill
   use:portal
   use:dialogBehavior={{
     onClose,
@@ -115,7 +119,6 @@
     justify-content: center;
     align-items: flex-start;
     outline: none;
-    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Arial, sans-serif;
     color: var(--app-text);
   }
   .view-col {
@@ -124,8 +127,9 @@
     display: flex;
     flex-direction: column;
     gap: 22px;
-    padding: clamp(28px, 10vh, 110px) 0 32px;
+    padding: 32px 0;
   }
+  .fill .view-col { height: 100%; box-sizing: border-box; }
   .view-head {
     display: flex;
     align-items: center;
@@ -138,7 +142,7 @@
     align-items: center;
     gap: 8px;
     font-size: 20px;
-    font-weight: 700;
+    font-weight: 600;
     color: var(--app-text);
     letter-spacing: -0.3px;
   }

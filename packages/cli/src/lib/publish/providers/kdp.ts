@@ -20,7 +20,7 @@ const info: PublishProviderInfo = {
   ...targetInfo("kdp"),
   kind: "guided",
   description:
-    "Prepare a KDP-ready package and open kdp.amazon.com (Amazon has no KDP API; automation violates its ToS).",
+    "Make the files Amazon asks for, then open kdp.amazon.com so you can upload them.",
   configFields: [],
   credential: { required: false, host: "kdp.amazon.com" },
 };
@@ -64,7 +64,7 @@ export const kdpProvider: PublishProvider = {
         "Fill in book details from LISTING.md (title, authors, description).",
         "Upload the interior PDF from the package folder as the manuscript.",
         "Upload a cover sized with KDP's Cover Calculator.",
-        "Use KDP's Print Predesktop to verify margins and bleed, then submit for review.",
+        "Use KDP's Print Previewer to verify margins and bleed, then submit for review.",
       ],
       detail:
         "Amazon offers no KDP API, so gutterpress prepared the package and the checklist for you.",

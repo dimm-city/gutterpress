@@ -15,7 +15,7 @@
  */
 
 import path from "node:path";
-import { AUTO_SYNC_OPEN_DELAY_MS, type SyncStatusPayload } from "../auto-sync/orchestrator";
+import type { SyncStatusPayload } from "../auto-sync/orchestrator";
 import { operationLogSlug } from "../recovery-paths";
 import { unsyncedStateFor } from "../auto-sync/unsynced-status";
 import { upsertRecentFolder } from "../recent-folders";
@@ -69,8 +69,6 @@ export interface PreviewOpenControllerDeps {
   emitSyncStatus: (payload: SyncStatusPayload) => void;
   /** Push "preview:restoreProgress" to the live main window (the download stage of an open). */
   emitRestoreProgress: (event: RestoreProgressEvent) => void;
-  /** The folder watcher's currently-tracked dir (electron/folder-watch/watcher.ts). */
-  getWatchedDir: () => string | null;
   /** AutoSyncOrchestrator.armInterval — starts the periodic safety-sync timer. */
   armSyncInterval: (dir: string) => Promise<void>;
   /** AutoSyncOrchestrator.scheduleInitialSync — arms the first sync after open. */
@@ -79,8 +77,6 @@ export interface PreviewOpenControllerDeps {
   mkdir: (dir: string, options: { recursive: boolean }) => Promise<unknown>;
   /** fs.promises.appendFile — create the operation-log file if absent. */
   appendFile: (filePath: string, data: string) => Promise<void>;
-  /** Node's global setTimeout (injected so tests can control the delayed re-emit). */
-  setTimeout: (cb: () => void, ms: number) => { unref?: () => void };
   /**
    * Close the read-only "Look at this version" preview (electron/version-preview.ts)
    * whenever the project preview stops or another book opens: it belongs to
@@ -359,16 +355,9 @@ export class PreviewOpenController {
         source: "local",
         logFile,
       };
-      // "sync:status" is a fire-and-forget event with no replay, so an emit that
-      // beats the renderer's pill subscription is lost. Emit now (fast-mounted
-      // renderers) AND re-emit after the same open delay the canSync path relies
-      // on, by which point the pill has subscribed. Guarded by the watched dir so
-      // a project switch before the delay cancels the stale re-emit.
+      // Said once: a window that wasn't listening yet asks for it (`sync:getStatus`),
+      // and repeating it later could undo a sign-in made since.
       this.deps.emitSyncStatus(localStatus);
-      const t = this.deps.setTimeout(() => {
-        if (this.deps.getWatchedDir() === openedDir) this.deps.emitSyncStatus(localStatus);
-      }, AUTO_SYNC_OPEN_DELAY_MS);
-      t.unref?.();
     } catch {
       // Non-fatal: the pill simply stays hidden if detection/diagnosis fails.
     }

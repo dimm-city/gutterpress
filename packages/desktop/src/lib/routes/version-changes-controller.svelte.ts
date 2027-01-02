@@ -1,7 +1,6 @@
 /**
- * VersionChangesController — what each version in Version history changed
- * (#484): the files every card lists, and the selected version's Changed
- * files.
+ * VersionChangesController — what each version in History changed
+ * (#484): the files every row names, and the selected version's files.
  *
  * A card's changes load when the card scrolls into view (`show`), never a
  * whole history page up front: listing versions stays as cheap as it was
@@ -16,25 +15,60 @@
  * Host-free (§8): the host is reached through the `fetchChanges` it is given
  * (`api.vcs.versionChanges`, one version per call).
  */
-import type { VersionChanges } from "../api";
+import type { VersionFileChange } from "../api";
 
 /** How many cards' changes load at once. */
 export const CARDS_AT_ONCE = 2;
 
 export class VersionChangesController {
   /** What each version changed, by id, once loaded. */
-  loaded = $state<Record<string, VersionChanges>>({});
+  loaded = $state<Record<string, VersionFileChange[]>>({});
+  /** Why a version's changes couldn't be listed, by id, until they are asked for again. */
+  failed = $state<Record<string, unknown>>({});
 
   #queue: string[] = [];
-  #running = new Map<string, Promise<VersionChanges>>();
+  #running = new Map<string, Promise<VersionFileChange[]>>();
   #cardsRunning = 0;
   /** Pages of versions being listed: no card starts loading meanwhile. */
   #listing = 0;
 
-  constructor(
-    private readonly fetchChanges: (id: string) => Promise<VersionChanges>,
-    private readonly atOnce = CARDS_AT_ONCE,
-  ) {}
+  constructor(private readonly fetchChanges: (id: string) => Promise<VersionFileChange[]>) {}
+
+  #observer: IntersectionObserver | null = null;
+  #rowIds = new WeakMap<Element, string[]>();
+
+  /** For a row of a list (`use:`): its versions' changes are asked for while the row is in the list's view. */
+  inView = (node: HTMLElement, ids: string[]) => {
+    this.#observer ??= new IntersectionObserver(
+      (seen) => {
+        for (const row of seen) {
+          for (const id of this.#rowIds.get(row.target) ?? []) {
+            if (row.isIntersecting) this.show(id);
+            else this.hide(id);
+          }
+        }
+      },
+      // A little ahead of the view, so a row scrolled to usually has its files already.
+      { root: node.closest("nav"), rootMargin: "120px 0px" },
+    );
+    const observer = this.#observer;
+    const watch = (versions: string[]) => {
+      this.#rowIds.set(node, versions);
+      // Watched afresh, the row is reported again: in view, its versions are asked for.
+      observer.unobserve(node);
+      observer.observe(node);
+    };
+    watch(ids);
+    return {
+      update: (next: string[]) => {
+        if (next.join() !== this.#rowIds.get(node)?.join()) watch(next);
+      },
+      destroy: () => {
+        observer.unobserve(node);
+        for (const id of this.#rowIds.get(node) ?? []) this.hide(id);
+      },
+    };
+  };
 
   /** A card came into view: list its changes when its turn comes. */
   show(id: string): void {
@@ -53,7 +87,7 @@ export class VersionChangesController {
    * The selected version's changes: what is loaded, the load already running,
    * or a load started now, ahead of every card waiting its turn.
    */
-  load(id: string): Promise<VersionChanges> {
+  load(id: string): Promise<VersionFileChange[]> {
     const done = this.loaded[id];
     if (done) return Promise.resolve(done);
     this.hide(id);
@@ -71,19 +105,26 @@ export class VersionChangesController {
     }
   }
 
-  #start(id: string): Promise<VersionChanges> {
+  #start(id: string): Promise<VersionFileChange[]> {
+    delete this.failed[id];
     const run = this.fetchChanges(id)
-      .then((changes) => (this.loaded[id] = changes))
+      .then(
+        (changes) => (this.loaded[id] = changes),
+        (e: unknown) => {
+          this.failed[id] = e;
+          throw e;
+        },
+      )
       .finally(() => this.#running.delete(id));
     this.#running.set(id, run);
     return run;
   }
 
   #next(): void {
-    while (this.#listing === 0 && this.#cardsRunning < this.atOnce && this.#queue.length > 0) {
+    while (this.#listing === 0 && this.#cardsRunning < CARDS_AT_ONCE && this.#queue.length > 0) {
       const id = this.#queue.shift()!;
       this.#cardsRunning++;
-      // A card whose changes could not be listed shows none; showing it again asks again.
+      // Why a card's changes couldn't be listed is kept in `failed`; showing it again asks again.
       this.#start(id)
         .catch(() => {})
         .finally(() => {

@@ -62,7 +62,7 @@ const info: PublishProviderInfo = {
   ...targetInfo("shopify"),
   kind: "api",
   description:
-    "Create or update a digital product on your Shopify store (file delivery is attached in the Shopify admin).",
+    "Create or update a digital product in your store. You attach the file in Shopify.",
   configFields: [
     { key: "shop", label: "Store domain", placeholder: "my-store.myshopify.com" },
     {

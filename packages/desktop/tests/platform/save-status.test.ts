@@ -125,23 +125,23 @@ describe("statusLine: where it stands with the online copy", () => {
     expect(key({ ...online, backingUp: true, sync: "synced", updatesAvailable: true, extra: { ahead: 2 } })).toBe("backing-up");
   });
 
-  test("ahead: a count when the host gave one; a click sends", () => {
+  test("ahead: a count when the host gave one", () => {
     const l = statusLine(input({ ...online, sync: "unsent", extra: { ahead: 3 } }));
-    expect(l).toMatchObject({ key: "ahead", text: "3 versions not online yet", icon: "cloud-upload", tone: "warn", primary: { id: "back-up", label: "Send now" } });
+    expect(l).toMatchObject({ key: "ahead", text: "3 versions not online yet", icon: "cloud-upload", tone: "warn" });
     expect(text({ ...online, sync: "synced", extra: { ahead: 1 } })).toBe("1 version not online yet");
     expect(text({ ...online, sync: "unsent" })).toBe("Not online yet");
   });
 
-  test("behind: from the check or the host; a click gets the changes", () => {
+  test("behind: from the check or the host", () => {
     for (const over of [{ updatesAvailable: true, sync: "synced" as const }, { sync: "synced" as const, extra: { behind: true } }]) {
       const l = statusLine(input({ ...online, ...over }));
-      expect(l).toMatchObject({ key: "behind", text: "New changes online", icon: "cloud-download", tone: "plain", primary: { id: "get-changes", label: "Get the changes" } });
+      expect(l).toMatchObject({ key: "behind", text: "New changes online", icon: "cloud-download", tone: "plain" });
     }
   });
 
-  test("behind and ahead is one Update", () => {
+  test("behind and ahead is one line", () => {
     const l = statusLine(input({ ...online, updatesAvailable: true, sync: "unsent", extra: { ahead: 2 } }));
-    expect(l).toMatchObject({ key: "behind-ahead", text: "Changes here and online", primary: { id: "update", label: "Get theirs, then send" } });
+    expect(l).toMatchObject({ key: "behind-ahead", text: "Changes here and online" });
   });
 
   test("offline", () => {
@@ -152,7 +152,13 @@ describe("statusLine: where it stands with the online copy", () => {
     });
   });
 
-  test("a missing or rejected sign-in asks for one, and the popover goes to it", () => {
+  test("what Changes lists carries its button there, not here", () => {
+    for (const over of [{ sync: "unsent" }, { updatesAvailable: true }, { updatesAvailable: true, sync: "unsent" }, { sync: "synced" }, { sync: "synced", decide: 2 }] as Over[]) {
+      expect(statusLine(input({ ...online, ...over })).primary).toBeUndefined();
+    }
+  });
+
+  test("a missing or rejected sign-in asks for one, and its button goes to it", () => {
     for (const sync of ["auth", "connect"] as const) {
       expect(statusLine(input({ ...online, sync }))).toMatchObject({
         key: "sign-in",
@@ -175,10 +181,9 @@ describe("statusLine: where it stands with the online copy", () => {
     expect(key({ ...online, sync: "error", message })).toBe("not-found");
   });
 
-  test("a paused backup shows the host's own explanation as the tooltip and in the popover", () => {
+  test("a paused backup shows the host's own explanation as the tooltip", () => {
     const l = statusLine(input({ ...online, sync: "error", message: "The online copy is full." }));
     expect(l).toMatchObject({ key: "paused", text: "Sending paused", title: "The online copy is full." });
-    expect(l.detail).toContain("The online copy is full.");
     expect(l.primary).toEqual({ id: "open-backup", label: "Open Online" }); // "full" is not cleared by waiting
   });
 
@@ -208,9 +213,9 @@ describe("statusLine: no online copy", () => {
 });
 
 describe("statusLine: two takes", () => {
-  test("outranks a quiet or noisy online copy, counts passages, and a click opens the list", () => {
+  test("outranks a quiet or noisy online copy, and counts passages", () => {
     const l = statusLine(input({ hasRemote: true, sync: "synced", decide: 2 }));
-    expect(l).toMatchObject({ key: "decide", text: "2 passages to decide", icon: "triangle-alert", tone: "warn", primary: { id: "open-problems", label: "Choose which to keep" } });
+    expect(l).toMatchObject({ key: "decide", text: "2 passages to decide", icon: "triangle-alert", tone: "warn" });
     expect(text({ hasRemote: true, sync: "offline", decide: 1 })).toBe("1 passage to decide");
     // Before the Problems list has loaded the host's count fills in; after, the list is the truth.
     expect(text({ sync: "synced", extra: { decide: 3 }, hasRemote: true })).toBe("3 passages to decide");
@@ -269,7 +274,7 @@ describe("statusLine: precedence", () => {
 });
 
 describe("statusLine: buttons, tooltips and tone shapes", () => {
-  test("a click never acts by itself: every state only describes itself and offers buttons", () => {
+  test("a click never acts by itself: every state only describes itself", () => {
     const base = { hasRemote: true } as const;
     const states = [
       statusLine(input({ ...base, sync: "synced", extra: { lastSyncAt: ago(MIN) } })),
@@ -285,12 +290,6 @@ describe("statusLine: buttons, tooltips and tone shapes", () => {
       expect(l, l.key).not.toHaveProperty("clickAction");
       expect(l.title, l.key).not.toMatch(/Click to (send|get|update|save)/);
     }
-    expect(statusLine(input({ ...base, sync: "unsent" })).primary?.id).toBe("back-up");
-  });
-
-  test("the Sent popover offers no Send now: everything is online, there is nothing to send", () => {
-    const l = statusLine(input({ hasRemote: true, sync: "synced" }));
-    expect(l.primary).toBeUndefined();
   });
 
   test("a pause that waiting won't fix sends the author to Online; a transient one offers Try again", () => {
@@ -298,12 +297,10 @@ describe("statusLine: buttons, tooltips and tone shapes", () => {
     expect(full.primary).toEqual({ id: "open-backup", label: "Open Online" });
     const net = statusLine(input({ hasRemote: true, sync: "error", message: "The connection timed out. Try again in a moment." }));
     expect(net.primary).toEqual({ id: "try-again", label: "Try again" });
-    expect(net.secondary).toEqual({ id: "open-backup", label: "Open Online" });
-    expect(net.detail).toBe("Sending stopped for now. Your work is safe on this computer.");
     expect(statusLine(input({ hasRemote: true, sync: "error" })).primary?.id).toBe("try-again");
   });
 
-  test("popover headlines are short and never repeat the bar's separators or 'see why'", () => {
+  test("headlines are short and never repeat the bar's separators or 'see why'", () => {
     const states: Over[] = [{}, { noHistory: true }, { hasRemote: true }, { hasRemote: true, sync: "synced" }, { hasRemote: true, sync: "offline" }, { hasRemote: true, sync: "error" }, { savePhase: "error" }, { hasRemote: true, updatesAvailable: true, sync: "unsent" }];
     for (const over of states) {
       const l = statusLine(input(over));
@@ -316,16 +313,10 @@ describe("statusLine: buttons, tooltips and tone shapes", () => {
     expect(statusLine(input({ hasRemote: true, sync: "synced", extra: { lastSyncAt: ago(0) } })).headline).toBe("Sent just now");
   });
 
-  test("the checking popover says what was last known", () => {
-    expect(statusLine(input({ hasRemote: true, sync: "idle", extra: { lastSyncAt: ago(3 * MIN) } })).detail).toContain("Last sent 3 minutes ago.");
-  });
-
-  test("can't find: the host's reason wins over its message; GitHub adds Sign in again", () => {
-    const l = statusLine(input({ hasRemote: true, sync: "error", extra: { reason: "not-found", host: "github" }, message: "something else" }));
-    expect(l).toMatchObject({ key: "not-found", primary: { id: "open-backup", label: "Check the online link" }, secondary: { id: "open-backup", label: "Sign in again" } });
-    expect(l.detail).toContain("may no longer have access");
-    const other = statusLine(input({ hasRemote: true, sync: "error", extra: { reason: "not-found" } }));
-    expect(other.secondary).toBeUndefined();
+  test("can't find: the host's reason wins over its message", () => {
+    const l = statusLine(input({ hasRemote: true, sync: "error", extra: { reason: "not-found" }, message: "something else" }));
+    expect(l).toMatchObject({ key: "not-found", primary: { id: "open-backup", label: "Check the online link" } });
+    expect(l.title).toContain("may no longer have access");
     // An error with a different reason, even with matching words, stays a pause.
     expect(key({ hasRemote: true, sync: "error", extra: { reason: "full" }, message: "Gutterpress can't find this online copy." })).toBe("paused");
   });
@@ -353,12 +344,6 @@ describe("statusLine: buttons, tooltips and tone shapes", () => {
       expect(l.title.length).toBeGreaterThan(20);
     }
   });
-
-  test("every state's popover has details to show", () => {
-    for (const l of [statusLine(input({ hasRemote: true })), statusLine(input({ hasRemote: true, sync: "synced" }))]) {
-      expect(l.detail.length).toBeGreaterThan(10);
-    }
-  });
 });
 
 describe("vocabulary", () => {
@@ -375,7 +360,7 @@ describe("vocabulary", () => {
       statusLine(input({ hasRemote: true, remoteNeeds: "own-tools" })),
     );
     for (const l of lines) {
-      for (const s of [l.text, l.title, l.detail, l.primary?.label ?? ""]) {
+      for (const s of [l.text, l.headline, l.title, l.detail ?? "", l.primary?.label ?? ""]) {
         expect(s.length).toBeGreaterThanOrEqual(0);
         expect(bannedTermsIn(s)).toEqual([]);
       }
@@ -411,13 +396,12 @@ describe("saveFailureReason", () => {
 });
 
 describe("an unfinished revision switch (#516)", () => {
-  test("says saving is paused, in amber, and opens Online", () => {
+  test("says saving is paused, in amber", () => {
     const l = statusLine(input({ switchPaused: true, hasRemote: true, sync: "synced" }));
     expect(l.key).toBe("switch-paused");
     expect(l.text).toBe("Saving is paused — see Drafts");
     expect(l.tone).toBe("warn");
-    expect(l.primary).toEqual({ id: "open-backup", label: "Open Drafts" });
-    expect(bannedTermsIn(l.text + l.title + l.detail)).toEqual([]);
+    expect(bannedTermsIn(l.text + l.title)).toEqual([]);
   });
 
   test("outranks the backup states and the other warnings, but not a failed save", () => {

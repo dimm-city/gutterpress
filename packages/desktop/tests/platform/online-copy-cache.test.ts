@@ -17,7 +17,6 @@ function fakes(opts: { d?: unknown; delay?: number } = {}) {
       } else calls.local++;
       return list(current);
     },
-    firstVersionsPage: async () => ({ entries: [], hasMore: false }),
   };
   return { reads, calls, setCurrent: (c: string) => (current = c) };
 }
@@ -123,17 +122,6 @@ describe("online-copy cache", () => {
     expect(s.checking).toBe(false);
   });
 
-  test("version history first page is read once for everything that asks, and taken once", async () => {
-    let n = 0;
-    const reads: OnlineCopyReads = { ...fakes().reads, firstVersionsPage: async () => (n++, { entries: [], hasMore: false }) };
-    const c = createOnlineCopyCache(reads);
-    const [a, b] = await Promise.all([c.versionsPage("/b"), c.versionsPage("/b")]);
-    expect(a).toBe(b);
-    expect(n).toBe(1);
-    expect(await c.takeVersionsPage("/b")).toEqual({ entries: [], hasMore: false });
-    expect(c.takeVersionsPage("/b")).toBeUndefined();
-  });
-
   test("only failures that are not offline count, and a good backup resets them", () => {
     const c = createOnlineCopyCache(fakes().reads);
     expect(c.noteBackupResult("/b", "offline")).toBe(0);
@@ -168,18 +156,6 @@ describe("online-copy cache: after an action", () => {
     c.invalidate("/b");
     await old;
     expect(c.peek("/b")).toBeUndefined();
-  });
-
-  test("a prefetched Version history page that has aged is read again", async () => {
-    let t = 1000, n = 0;
-    const reads: OnlineCopyReads = { ...fakes().reads, firstVersionsPage: async () => (n++, { entries: [], hasMore: false }) };
-    const c = createOnlineCopyCache(reads, () => t);
-    void c.versionsPage("/b");
-    t += 6000;
-    expect(c.takeVersionsPage("/b")).toBeUndefined();
-    void c.versionsPage("/b");
-    void c.versionsPage("/b");
-    expect(n).toBe(2);
   });
 
   test("the same failing status seen twice counts once; a new one counts again", () => {

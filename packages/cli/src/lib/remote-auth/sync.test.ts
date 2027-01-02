@@ -36,10 +36,12 @@ import {
   syncProject,
   SYNC_SNAPSHOT_MESSAGE,
 } from "./sync.ts";
-import { listRevisions, providerFor } from "../source-provider.ts";
+import { createRevision, listRevisions, providerFor, switchBranch } from "../source-provider.ts";
 import { detectProjectSource } from "../project-source.ts";
 import { mergeWithMarkers } from "./converge-merge.ts";
-import { listOnlineVersions } from "../version-changes.ts";
+import { gitFs } from "../git-fs.ts";
+import { combineDraft, restoreFiles } from "../draft-changes.ts";
+import { compareWithOnline } from "../version-changes.ts";
 import { MSG_HISTORY_UNREADABLE, MSG_NOT_FOUND, MSG_NOT_FOUND_GITHUB } from "./sync-messages.ts";
 import type { HostCredential } from "./token-store.ts";
 import {
@@ -194,6 +196,59 @@ describe("syncProject", () => {
     }
   });
 
+  test("send up to a chosen version: it and the ones before it go, the later ones stay on this computer", async () => {
+    const h = await setupClone();
+    try {
+      const provider = providerFor(await detectProjectSource(h.projectDir));
+      const save = async (text: string) => {
+        await writeFile(path.join(h.projectDir, "chapter-01.md"), text);
+        return (await provider.snapshot({ projectDir: h.projectDir, message: text.trim() })).id;
+      };
+      const first = await save("# One\n\nFirst.\n");
+      const second = await save("# One\n\nSecond.\n");
+      const third = await save("# One\n\nThird.\n");
+
+      const outcome = await syncProject({ projectDir: h.projectDir, upTo: second });
+      expect(outcome.status).toBe("synced");
+      expect(await serverHead(h.serverDir)).toBe(second);
+      expect(await serverFile(h.serverDir, "chapter-01.md")).toBe("# One\n\nSecond.\n");
+      // The draft itself has not moved, and one version is still to send.
+      expect(await git.resolveRef({ fs: gitFs, dir: h.projectDir, ref: "HEAD" })).toBe(third);
+      expect(first).not.toBe(second);
+      expect(await localBackupStatus(h.projectDir)).toMatchObject({ state: "unsent", ahead: 1 });
+
+      expect((await syncProject({ projectDir: h.projectDir })).status).toBe("synced");
+      expect(await serverHead(h.serverDir)).toBe(third);
+    } finally {
+      await h.cleanup();
+    }
+  });
+
+  test("send up to a chosen version while the online copy has new changes: they are got, and nothing is sent", async () => {
+    const h = await setupClone();
+    try {
+      const provider = providerFor(await detectProjectSource(h.projectDir));
+      await writeFile(path.join(h.projectDir, "chapter-01.md"), "# One\n\nFirst.\n");
+      const first = (await provider.snapshot({ projectDir: h.projectDir, message: "First" })).id;
+      await writeFile(path.join(h.projectDir, "chapter-01.md"), "# One\n\nSecond.\n");
+      await provider.snapshot({ projectDir: h.projectDir, message: "Second" });
+      const online = await serverCommit(h.serverDir, { "chapter-02.md": "# Two\n\nWritten online.\n" }, "online: add chapter two");
+
+      const outcome = await syncProject({ projectDir: h.projectDir, upTo: first });
+      expect(outcome).toMatchObject({ status: "up-to-date", pushDeferred: true, filesChanged: true });
+      expect(await serverHead(h.serverDir)).toBe(online);
+      expect(await readFile(path.join(h.projectDir, "chapter-02.md"), "utf8")).toBe("# Two\n\nWritten online.\n");
+      expect(await readFile(path.join(h.projectDir, "chapter-01.md"), "utf8")).toBe("# One\n\nSecond.\n");
+
+      // Sending after that sends everything, the online change included.
+      expect((await syncProject({ projectDir: h.projectDir })).status).toBe("synced");
+      expect(await serverFile(h.serverDir, "chapter-01.md")).toBe("# One\n\nSecond.\n");
+      expect(await serverFile(h.serverDir, "chapter-02.md")).toBe("# Two\n\nWritten online.\n");
+    } finally {
+      await h.cleanup();
+    }
+  });
+
   test("nothing to sync → friendly up-to-date message", async () => {
     const h = await setupClone();
     try {
@@ -298,6 +353,23 @@ describe("syncProject", () => {
       // Two small text files changed; the old picture must not go again.
       expect(pushed).toBeGreaterThan(0);
       expect(pushed).toBeLessThan(20_000);
+    } finally {
+      await h.cleanup();
+    }
+  });
+
+  test("both edited the same file, in different passages → one clean text, and nothing reported to decide", async () => {
+    const h = await setupClone();
+    try {
+      await serverCommit(h.serverDir, { "chapter-09.md": "One.\n\nTwo.\n\nThree.\n" }, "chapter nine");
+      await syncProject({ projectDir: h.projectDir });
+      await serverCommit(h.serverDir, { "chapter-09.md": "One, online.\n\nTwo.\n\nThree.\n" }, "online edit");
+      await writeFile(path.join(h.projectDir, "chapter-09.md"), "One.\n\nTwo.\n\nThree, here.\n");
+
+      const outcome = await syncProject({ projectDir: h.projectDir });
+      expect(outcome.status).toBe("synced");
+      expect(await readFile(path.join(h.projectDir, "chapter-09.md"), "utf8")).toBe("One, online.\n\nTwo.\n\nThree, here.\n");
+      expect(outcome).not.toHaveProperty("combinedFiles");
     } finally {
       await h.cleanup();
     }
@@ -608,6 +680,60 @@ describe("an edit that lands on disk mid-sync is never discarded", () => {
     }
   });
 
+  test("a new draft can be started while a send is still uploading (New draft used to wait for the upload)", async () => {
+    const h = await setupClone();
+    try {
+      await writeFile(path.join(h.projectDir, "chapter-01.md"), "# One\n\nLocal edit.\n");
+      let startedDuringUpload = false;
+      const httpClient = {
+        async request(config: Parameters<typeof httpNode.request>[0]) {
+          if (config.url.endsWith("/git-receive-pack")) {
+            // The upload goes on only once the draft exists: if New draft waited for it, this would never end.
+            await createRevision({ projectDir: h.projectDir, name: "second-edition" });
+            startedDuringUpload = true;
+          }
+          return httpNode.request(config);
+        },
+      } as typeof httpNode;
+      expect((await syncProject({ projectDir: h.projectDir, httpClient })).status).toBe("synced");
+      expect(startedDuringUpload).toBe(true);
+      expect(await git.currentBranch({ fs, dir: h.projectDir })).toBe("second-edition");
+      // What was being sent is what arrived.
+      expect(await serverFile(h.serverDir, "chapter-01.md")).toBe("# One\n\nLocal edit.\n");
+    } finally {
+      await h.cleanup();
+    }
+  });
+
+  test("another draft opened while the online copy is being read: the pass goes on with that one", async () => {
+    const h = await setupClone();
+    try {
+      await createRevision({ projectDir: h.projectDir, name: "second-edition" });
+      await writeFile(path.join(h.projectDir, "notes.md"), "Draft notes.\n");
+      await syncProject({ projectDir: h.projectDir });
+      await serverCommit(h.serverDir, { "chapter-02.md": "# Two\n" }, "Added chapter two");
+      let switched = false;
+      const httpClient = {
+        async request(config: Parameters<typeof httpNode.request>[0]) {
+          if (!switched && config.url.endsWith("/git-upload-pack")) {
+            switched = true;
+            await switchBranch({ projectDir: h.projectDir, branch: "main" });
+          }
+          return httpNode.request(config);
+        },
+      } as typeof httpNode;
+      const outcome = await syncProject({ projectDir: h.projectDir, httpClient });
+      expect(switched).toBe(true);
+      expect(outcome.status).toBe("up-to-date");
+      expect(await git.currentBranch({ fs, dir: h.projectDir })).toBe("main");
+      // The Main draft got its own news, and nothing of the other draft's.
+      expect(await readFile(path.join(h.projectDir, "chapter-02.md"), "utf8")).toBe("# Two\n");
+      expect(fs.existsSync(path.join(h.projectDir, "notes.md"))).toBe(false);
+    } finally {
+      await h.cleanup();
+    }
+  });
+
   test("late edit vs an overlapping online edit: BOTH versions land, in markers", async () => {
     const h = await setupClone();
     try {
@@ -669,7 +795,6 @@ describe("an edit that lands on disk mid-sync is never discarded", () => {
       expect(merged).toBeGreaterThan(0);
       const log = await readFile(logFile, "utf8");
       expect(log).toContain("code=CheckoutConflictError");
-      expect(log).toContain("step=rollback");
       expect(log).toContain("stage=checkout");
       expect(log).toContain("chapter-01.md");
 
@@ -678,7 +803,7 @@ describe("an edit that lands on disk mid-sync is never discarded", () => {
       expect(outcome.status).toBe("error");
       expect(outcome.message).toContain("Your work is saved on this computer");
 
-      // The branch was rolled back off the merge it could not check out, so
+      // The branch never moved on to the merge it could not check out, so
       // HEAD, the index and the working tree still agree — no half-applied
       // merge for the next sync to trip over.
       const tip = await git.resolveRef({ fs, dir: h.projectDir, ref: "main" });
@@ -692,6 +817,30 @@ describe("an edit that lands on disk mid-sync is never discarded", () => {
       const content = await readFile(file, "utf8");
       expect(content).toContain("The sentence the author typed while syncing.");
       expect(content).toContain("Online rewrite.");
+      expect(await isClean(h.projectDir)).toBe(true);
+    } finally {
+      await h.cleanup();
+    }
+  });
+
+  test("a get cut short while its files are written leaves the draft on the version it was on", async () => {
+    const h = await setupClone();
+    try {
+      await serverCommit(h.serverDir, { "chapter-01.md": "# One\n\nOnline rewrite.\n", "notes.md": "Online notes.\n" }, "online edits");
+      const before = await git.resolveRef({ fs, dir: h.projectDir, ref: "main" });
+      const real = gitFs.promises.writeFile as (...args: unknown[]) => Promise<void>;
+      const spy = spyOn(gitFs.promises, "writeFile").mockImplementation(((file: unknown, ...rest: unknown[]) =>
+        String(file).endsWith("notes.md") ? Promise.reject(Object.assign(new Error("EBUSY: resource busy or locked"), { code: "EBUSY" })) : real(file, ...rest)) as never);
+      const outcome = await syncProject({ projectDir: h.projectDir }).finally(() => spy.mockRestore());
+      expect(outcome.status).toBe("error");
+      // The draft has not moved. The file that was written is an unsaved change; the one that was not
+      // does not read as the online copy's work taken back here.
+      expect(await git.resolveRef({ fs, dir: h.projectDir, ref: "main" })).toBe(before);
+      expect(await readFile(path.join(h.projectDir, "chapter-01.md"), "utf8")).toBe("# One\n\nOnline rewrite.\n");
+
+      const retry = await syncProject({ projectDir: h.projectDir });
+      expect(retry.status).toBe("synced");
+      expect(await readFile(path.join(h.projectDir, "notes.md"), "utf8")).toBe("Online notes.\n");
       expect(await isClean(h.projectDir)).toBe(true);
     } finally {
       await h.cleanup();
@@ -2046,16 +2195,54 @@ describe("sync diagnostics", () => {
     } finally { await h.cleanup(); }
   });
 
+  test("a book restored to an earlier version is sent, and someone else's send doesn't undo it", async () => {
+    const h = await setupClone();
+    try {
+      const { projectDir } = h;
+      const then = await git.resolveRef({ fs, dir: projectDir, ref: "HEAD" });
+      const chapter = path.join(projectDir, "chapter-01.md");
+      const before = await readFile(chapter, "utf8");
+      await writeFile(chapter, "later");
+      expect((await syncProject({ projectDir })).status).toBe("synced");
+      await restoreFiles({ projectDir, files: null, from: { version: then } });
+      expect((await localBackupStatus(projectDir))!.state).toBe("unsent");
+      await serverCommit(h.serverDir, { "theirs.md": "hello" }, "theirs");
+      expect((await syncProject({ projectDir })).status).toBe("synced");
+      expect(await readFile(chapter, "utf8")).toBe(before);
+      expect(await readFile(path.join(projectDir, "theirs.md"), "utf8")).toBe("hello");
+      expect((await localBackupStatus(projectDir))!.state).toBe("synced");
+    } finally { await h.cleanup(); }
+  });
+
+  test("sending, and getting when nothing is new here, never merge: that reads the whole history", async () => {
+    const h = await setupClone();
+    const merge = spyOn(git, "merge");
+    try {
+      await writeFile(path.join(h.projectDir, "local.md"), "draft");
+      expect((await syncProject({ projectDir: h.projectDir })).status).toBe("synced");
+      await serverCommit(h.serverDir, { "chapter-01.md": "remote edit" }, "remote edit");
+      expect(await syncProject({ projectDir: h.projectDir })).toMatchObject({ status: "up-to-date", filesChanged: true });
+      expect(await readFile(path.join(h.projectDir, "chapter-01.md"), "utf8")).toBe("remote edit");
+      expect(merge).not.toHaveBeenCalled();
+      // Work on both sides is combined.
+      await serverCommit(h.serverDir, { "chapter-01.md": "remote edit two" }, "remote edit two");
+      await writeFile(path.join(h.projectDir, "local.md"), "draft two");
+      expect((await syncProject({ projectDir: h.projectDir })).status).toBe("synced");
+      expect(merge).toHaveBeenCalledTimes(1);
+    } finally { merge.mockRestore(); await h.cleanup(); }
+  });
+
   test("an unsupported related merge does not claim the remote is unrelated", async () => {
     const h = await setupClone();
     let mergeSpy: ReturnType<typeof spyOn> | undefined;
     try {
       await serverCommit(h.serverDir, { "chapter-01.md": "remote edit" }, "remote edit");
+      await writeFile(path.join(h.projectDir, "local.md"), "draft"); // work on both sides: a merge is needed
       mergeSpy = spyOn(git, "merge").mockRejectedValue(Object.assign(new Error("unsupported file type conflict"), { code: "MergeNotSupportedError" }));
       const result = await syncProject({ projectDir: h.projectDir });
       expect(result.status).toBe("error");
       expect(result.message).not.toContain("different");
-      expect(result.message).toContain("Backing up didn't finish");
+      expect(result.message).toContain("That didn't finish");
     } finally { mergeSpy?.mockRestore(); await h.cleanup(); }
   });
 
@@ -2136,20 +2323,32 @@ describe("one online check serves the revision list and the online versions", ()
     }
   });
 
-  test("listOnlineVersions after the revision list's check costs no second round trip", async () => {
+  test("comparing with the online copy after the revision list's check costs no second round trip", async () => {
     const h = await setupClone();
     try {
       const { counter, client } = counting();
       await refreshRemoteCopies({ projectDir: h.projectDir, httpClient: client, maxAgeMs: 60_000 });
       const afterRevisions = counter.requests;
-      const sha = await serverCommit(h.serverDir, { "chapter-09.md": "# Nine\n" }, "Added chapter nine");
+      await serverCommit(h.serverDir, { "chapter-09.md": "# Nine\n" }, "Added chapter nine");
       // Fresh: answers from the refs already fetched (which predate the new commit).
-      const cached = await listOnlineVersions({ projectDir: h.projectDir, httpClient: client, maxAgeMs: 60_000 });
+      const cached = await compareWithOnline({ projectDir: h.projectDir, httpClient: client, maxAgeMs: 60_000 });
       expect(counter.requests).toBe(afterRevisions);
-      expect(cached.entries).toEqual([]);
+      expect(cached.online).toEqual([]);
       // Forcing a real check sees it.
-      const real = await listOnlineVersions({ projectDir: h.projectDir, httpClient: client });
-      expect(real.entries.map((e) => e.id)).toEqual([sha]);
+      const real = await compareWithOnline({ projectDir: h.projectDir, httpClient: client });
+      expect(real.online.map((f) => f.path)).toEqual(["chapter-09.md"]);
+    } finally {
+      await h.cleanup();
+    }
+  });
+
+  test("a check that failed is not answered from the good one before it", async () => {
+    const h = await setupClone();
+    try {
+      await refreshRemoteCopies({ projectDir: h.projectDir, httpClient: httpNode });
+      const offline: typeof httpNode = { request: () => Promise.reject(new Error("getaddrinfo ENOTFOUND")) };
+      expect(await refreshRemoteCopies({ projectDir: h.projectDir, httpClient: offline })).toMatchObject({ refreshed: false, reason: "offline" });
+      expect(await refreshRemoteCopies({ projectDir: h.projectDir, httpClient: offline, maxAgeMs: 60_000 })).toMatchObject({ refreshed: false, reason: "offline" });
     } finally {
       await h.cleanup();
     }
@@ -2202,8 +2401,8 @@ describe("an online copy that can't be found is not a sign-in failure", () => {
         available: false,
         reason: "not-found",
       });
-      expect(await listOnlineVersions({ projectDir: h.projectDir })).toMatchObject({
-        entries: [],
+      expect(await compareWithOnline({ projectDir: h.projectDir })).toMatchObject({
+        online: [],
         reason: "not-found",
       });
     } finally {
@@ -2231,6 +2430,30 @@ describe("localBackupStatus", () => {
       await serverCommit(h.serverDir, { "online.md": "x\n" }, "online");
       await refreshRemoteCopies({ projectDir: h.projectDir });
       expect(await localBackupStatus(h.projectDir)).toEqual({ state: "unsent", ahead: 2, behind: true });
+    } finally {
+      await h.cleanup();
+    }
+  });
+
+  test("versions another draft already put online are not counted again", async () => {
+    const h = await setupClone();
+    const dir = h.projectDir;
+    const save = async (name: string) => {
+      await writeFile(path.join(dir, name), "x\n");
+      await git.add({ fs, dir, filepath: name });
+      return git.commit({ fs, dir, author: { name: "A", email: "a@example.com" }, message: name });
+    };
+    try {
+      // A draft is online where the Main draft was; the Main draft then gained two versions, online too.
+      await git.writeRef({ fs, dir, ref: "refs/remotes/origin/Ideas", value: await git.resolveRef({ fs, dir, ref: "HEAD" }) });
+      await save("main-1.md");
+      await git.writeRef({ fs, dir, ref: "refs/remotes/origin/main", value: await save("main-2.md"), force: true });
+      // The draft takes them, as Get does: its online copy lacks them, but nothing of them is left to put online.
+      await git.branch({ fs, dir, ref: "Ideas", checkout: true });
+      expect(await localBackupStatus(dir)).toEqual({ state: "unsent", ahead: 0, behind: false });
+      // A version of the draft's own is the one that counts.
+      await save("ideas.md");
+      expect(await localBackupStatus(dir)).toEqual({ state: "unsent", ahead: 1, behind: false });
     } finally {
       await h.cleanup();
     }
@@ -2368,11 +2591,11 @@ describe("localBackupStatus without the unversioned walk", () => {
 // ── The Main draft's work, on another draft (#524) ───────────────────────────
 //
 // The open draft keeps in step with its own online copy only. What a co-writer
-// saves on the Main draft reaches another draft only when the writer asks:
-// the online check says how much is waiting, and "Bring them in" combines it
-// with the same converge-merge as every sync.
+// saves on the Main draft reaches another draft only when the writer asks
+// (Get on the Changes tab: draft-changes.ts `combineDraft`). A pass only keeps
+// the count of files waiting there fresh.
 
-describe("bringing the Main draft's work into another draft (#524)", () => {
+describe("what the Main draft has for another draft (#524)", () => {
   const WRITER = { name: "Writer", email: "writer@example.com" };
   /** This computer moves to a new draft and saves `files` on it. */
   async function startDraft(h: Harness, name: string, files: Record<string, string>): Promise<void> {
@@ -2384,28 +2607,6 @@ describe("bringing the Main draft's work into another draft (#524)", () => {
     await git.commit({ fs, dir: h.projectDir, message: "Draft work", author: WRITER });
   }
 
-  test("on a draft, the online check says what the Main draft has that the draft has not", async () => {
-    const h = await setupClone();
-    try {
-      await startDraft(h, "second-edition", { "notes.md": "Draft notes.\n" });
-      expect((await listOnlineVersions({ projectDir: h.projectDir })).mainDraft).toBeUndefined();
-      await serverCommit(h.serverDir, { "chapter-02.md": "# Two\n" }, "Added chapter two");
-      await serverCommit(h.serverDir, { "chapter-03.md": "# Three\n" }, "Added chapter three");
-      const { mainDraft, entries } = await listOnlineVersions({ projectDir: h.projectDir });
-      expect(entries).toEqual([]); // the draft itself was never sent online
-      expect(mainDraft?.count).toBe(2);
-      expect(mainDraft?.authors).toEqual([SERVER_AUTHOR.name]);
-      expect(typeof mainDraft?.latestAt).toBe("number");
-      // On the Main draft that work is its own online copy's, listed as entries.
-      await git.checkout({ fs, dir: h.projectDir, ref: "main" });
-      const onMain = await listOnlineVersions({ projectDir: h.projectDir });
-      expect(onMain.mainDraft).toBeUndefined();
-      expect(onMain.entries).toHaveLength(2);
-    } finally {
-      await h.cleanup();
-    }
-  });
-
   test("a pass on a draft does not bring the Main draft's work in by itself", async () => {
     const h = await setupClone();
     try {
@@ -2413,48 +2614,6 @@ describe("bringing the Main draft's work into another draft (#524)", () => {
       await serverCommit(h.serverDir, { "chapter-02.md": "# Two\n" }, "Added chapter two");
       await syncProject({ projectDir: h.projectDir, push: false });
       expect(fs.existsSync(path.join(h.projectDir, "chapter-02.md"))).toBe(false);
-    } finally {
-      await h.cleanup();
-    }
-  });
-
-  test("Bring them in combines the Main draft's work into the draft and keeps the draft's own", async () => {
-    const h = await setupClone();
-    try {
-      await startDraft(h, "second-edition", { "notes.md": "Draft notes.\n" });
-      await serverCommit(h.serverDir, { "chapter-02.md": "# Two\n" }, "Added chapter two");
-      await writeFile(path.join(h.projectDir, "notes.md"), "Draft notes, not in a version yet.\n");
-
-      const outcome = await syncProject({ projectDir: h.projectDir, push: false, bringInMainDraft: true });
-
-      expect(outcome.status).toBe("up-to-date");
-      expect(outcome.filesChanged).toBe(true);
-      expect(await git.currentBranch({ fs, dir: h.projectDir })).toBe("second-edition");
-      expect(await readFile(path.join(h.projectDir, "chapter-02.md"), "utf8")).toBe("# Two\n");
-      expect(await readFile(path.join(h.projectDir, "notes.md"), "utf8")).toBe("Draft notes, not in a version yet.\n");
-      // Nothing is waiting from the Main draft any more, and nothing was sent.
-      expect((await listOnlineVersions({ projectDir: h.projectDir })).mainDraft).toBeUndefined();
-      const online = await git.listBranches({ fs, dir: h.serverDir });
-      expect(online).not.toContain("second-edition");
-    } finally {
-      await h.cleanup();
-    }
-  });
-
-  test("a passage changed on both drafts becomes two takes, as in any sync", async () => {
-    const h = await setupClone();
-    try {
-      await startDraft(h, "second-edition", { "chapter-01.md": "# One\n\nThe draft's take.\n" });
-      await serverCommit(h.serverDir, { "chapter-01.md": "# One\n\nThe Main draft's take.\n" }, "Reworded chapter one");
-
-      const outcome = await syncProject({ projectDir: h.projectDir, push: false, bringInMainDraft: true });
-
-      expect(outcome.status).toBe("up-to-date");
-      if (outcome.status !== "up-to-date") throw new Error("unreachable");
-      expect(outcome.combinedFiles).toEqual(["chapter-01.md"]);
-      const text = await readFile(path.join(h.projectDir, "chapter-01.md"), "utf8");
-      expect(text).toContain("The draft's take.");
-      expect(text).toContain("The Main draft's take.");
     } finally {
       await h.cleanup();
     }
@@ -2474,7 +2633,6 @@ describe("bringing the Main draft's work into another draft (#524)", () => {
       await mergeDraftIntoMainOnline(h, "second-edition");
       await syncProject({ projectDir: h.projectDir, push: false });
       expect((await localBackupStatus(h.projectDir))?.fromMain).toBeUndefined();
-      expect((await listOnlineVersions({ projectDir: h.projectDir })).mainDraft).toBeUndefined();
     } finally {
       await h.cleanup();
     }
@@ -2488,7 +2646,9 @@ describe("bringing the Main draft's work into another draft (#524)", () => {
       await serverCommit(h.serverDir, { "chapter-02.md": "# Two\n" }, "Added chapter two");
       await syncProject({ projectDir: h.projectDir, push: false });
       expect((await localBackupStatus(h.projectDir))?.fromMain).toBe(1);
-      expect((await listOnlineVersions({ projectDir: h.projectDir })).mainDraft?.count).toBe(1);
+      // Not for another book kept in the same place, which that work leaves alone.
+      await mkdir(path.join(h.projectDir, "other-book"), { recursive: true });
+      expect((await localBackupStatus(path.join(h.projectDir, "other-book")))?.fromMain).toBeUndefined();
     } finally {
       await h.cleanup();
     }
@@ -2511,6 +2671,22 @@ describe("bringing the Main draft's work into another draft (#524)", () => {
     }
   });
 
+  test("once its changes are in the draft, nothing is waiting, even when only some came and were written over since", async () => {
+    const h = await setupClone();
+    try {
+      await startDraft(h, "second-edition", { "notes.md": "Draft notes.\n" });
+      await serverCommit(h.serverDir, { "chapter-02.md": "# Two\n" }, "Added chapter two");
+      await syncProject({ projectDir: h.projectDir, push: false });
+      await combineDraft({ projectDir: h.projectDir, from: "main", files: ["chapter-02.md"] });
+      expect((await localBackupStatus(h.projectDir))?.fromMain).toBeUndefined();
+      await writeFile(path.join(h.projectDir, "chapter-02.md"), "# Two, the draft's\n");
+      await syncProject({ projectDir: h.projectDir });
+      expect((await localBackupStatus(h.projectDir))?.fromMain).toBeUndefined();
+    } finally {
+      await h.cleanup();
+    }
+  });
+
   test("the update check says when the Main draft has moved, even for a draft never sent online", async () => {
     const h = await setupClone();
     try {
@@ -2526,15 +2702,4 @@ describe("bringing the Main draft's work into another draft (#524)", () => {
     }
   });
 
-  test("on the Main draft, Bring them in is an ordinary pass", async () => {
-    const h = await setupClone();
-    try {
-      await serverCommit(h.serverDir, { "chapter-02.md": "# Two\n" }, "Added chapter two");
-      const outcome = await syncProject({ projectDir: h.projectDir, push: false, bringInMainDraft: true });
-      expect(outcome.status).toBe("up-to-date");
-      expect(await readFile(path.join(h.projectDir, "chapter-02.md"), "utf8")).toBe("# Two\n");
-    } finally {
-      await h.cleanup();
-    }
-  });
 });

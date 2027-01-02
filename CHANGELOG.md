@@ -5,6 +5,173 @@ This project follows [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.11.32] - 2026-12-29
+
+### Added
+
+- **The marker parser is an entry of its own, `gutterpress/markers`.** Another program can parse
+  `@marker` … `@end-marker` blocks with its own markdown-it and options (`html: false` included)
+  by importing the markdown-it plugin, `buildDeclaredMarkerRegistry` and `MARKER_CSS` from it,
+  without loading the renderer, MathJax or any Node built-in. Nothing in Gutterpress's own
+  output changes. (#576)
+
+- **Linux: AppImage managers can find Gutterpress updates.** The AppImage's desktop entry now
+  names the project page and the GitHub repository its releases are published in
+  (`X-AppImage-Homepage`, `X-AppImage-UpdateURL`), beside the version it already carried.
+  A manager such as AppManager reads them to show the page and to check for a new release.
+  The app's own update check is unchanged.
+
+### Changed
+
+- **Changes, History and Drafts are one screen.** Click the save status at the bottom left. It opens
+  like Book setup, over the whole window, and **×** or Esc closes it. It replaces the status panel,
+  the list on Online, Book setup's Drafts and the Version history screen, so there is one place for
+  each.
+  - **Changes** lists what is new online, with **Get**, and what isn't online yet, with **Send**.
+    Click a file to see what changed in it. A passage you both changed shows the two takes side by
+    side; keep yours, the online one or both right there. In another draft it also lists what is new
+    in the Main draft, with **Get**, and what your draft has that the Main draft doesn't. Versions
+    that are not online yet are listed, each with its files: **Send all** sends everything, and a
+    version's own **Send this and earlier** sends that version and the ones before it. A file is
+    listed with its folder.
+  - **History** compares a version with your book now, or shows it as pages (**Text | Pages**). **Restore this file** puts one file
+    back, and **Restore the whole book to this version…** everything. How your files were is kept as a
+    version first. The search box, its filters, and comparing a version with the one before it are gone.
+  - **Drafts** lists the Main draft, then the drafts with files it lacks, then the ones already in
+    it. Each row says when the draft was last saved, by whom, and where it is kept, and a draft being
+    opened says so. **Copy to the Main draft** brings a draft's files over: choose the files, and a passage changed in both becomes one to decide.
+  - **Get** is the one word for bringing changes in, and **Send** for putting yours online. They were
+    Get latest, Get changes, Bring them in, Send now and Get theirs, then send.
+  - Library (`gutterpress/api`): `compareWithMainDraft`, `countNotInMainDraft`, `combineDraft`,
+    `restoreFiles`, `decidePassage` and `filesToDecide` are new. `restoreFiles` with `files: null` restores the whole
+    book, in place of `restoreVersionWithBackup`. `listOnlineVersions` and `VERSION_CHANGES_SHOWN`,
+    which only the old screens used, are gone. `syncProject` takes `upTo`, to send up to one version,
+    and a draft in `listRevisions` carries `savedBy`.
+  - Known limit: in the preview, the two takes of a passage are labelled **Your take** and **Online
+    take** even when one came from a draft.
+
+- **The desktop app is quieter, and says each thing once.** Every screen was gone through for
+  text, boxes and emphasis nobody needs. Repeated headings, hints that said what the label
+  already says, coloured edges, gradients and capital-letter headings are gone. Each view has one
+  filled button, its next step. Lists (targets, extensions, stylesheets, chapters) are one box
+  with lines between the rows.
+
+- **Publish is one page.** The three steps are gone: tick the targets to send and click
+  **Publish**. A target that needs a key, a sign-in or a folder says so on its row, and its
+  settings open under it. After a run, each target's result is under its own row.
+
+- **Online answers one question: is my book safe online?** It says so in one sentence with one
+  button. The tools for a failing online copy are under **Fix a problem**.
+
+- **Diagnostics reads as a list.** The two print-shop tools say whether they are installed, with
+  **Install** beside the one that is missing. **Check now** is now **Check for updates**. The
+  built-in browser is no longer listed as a tool; its version is under **Built on**.
+
+### Fixed
+
+- **Changes, History and Drafts are quick in a book with many pictures.** In
+  0.11.32-beta.3, opening Changes read every picture in the book and showed nothing until it was
+  done, and opening a book compared every draft with the Main draft; saving, switching drafts and
+  sending waited for both. Changes now reads only the files you changed, also in a book that was just
+  downloaded or copied, makes nothing wait, and shows each list as soon as it is ready; one that
+  can't be read no longer hides the others. In a book with 1.6 GB of history it opens in under a
+  second the first time, which was 53. Drafts no longer compares the files of a draft that is
+  already wholly in the Main draft: with 21 drafts in that book the list shows in under a second,
+  which was three.
+- **Send, Get, opening another draft and restoring a book no longer go through its whole history.**
+  They now look back only to where two drafts, or your book and the online copy, parted. In the same
+  book, opening another draft took over 8 seconds and now takes about one; Send took over 5 and now
+  takes about one. Combining work from both sides still looks through the history once.
+- **A book restored to an earlier version stays restored.** The restored files didn't count as
+  changed, so **Save a version** said there was nothing to save, and the next Send or Get put the
+  newer files back without a word. They are now saved and sent like any other change.
+- **Looking at versions no longer loads the book's whole history into memory.** To show one version's
+  name or one old page, Gutterpress read everything the book had ever held, every picture of every
+  version included. It now reads only what it is looking for: for a book with 1.6 GB of history, the
+  list of versions took 3.4 GB of memory and now takes 0.3 GB.
+- **Restoring the whole book leaves the other books alone** when several are kept in one repository.
+  It used to put all of them back.
+- **Other faults of 0.11.32-beta.3's new screen.**
+  - **Restore the whole book to this version…**, which was missing, is back in History.
+  - History stays where you are when the book is saved or sent, instead of going back to
+    the newest version.
+  - **Get** settles a chapter the Main draft deleted and your draft changed: yours stays, and it is
+    no longer listed as new.
+  - **Get** and **Copy to the Main draft** work in a book set to keep Windows line endings
+    (`core.autocrlf`).
+  - Of two passages with the same two takes, the one you choose for is the one that is settled, and
+    takes keep their labels after you open another draft and come back.
+  - **Restore this file** says so when it will remove the file.
+  - **Restore the whole book** and **Get** need less memory for a book with many pictures, and a list of more
+    than 100 files starts with the first 100.
+- **Get, Copy to the Main draft and the two restores use the app's one way of combining and of
+  writing files.** The new screen had its own for each. Its copy wrote files without their kind, so a
+  script lost its executable mark and a link became a plain file, and it recorded files one at a time.
+  In a repository that holds several books, **Get** on a draft that was 3,181 files (921 MB) behind
+  took 56 seconds and now takes 12.
+  - **Get** and **Copy to the Main draft** are one version each, also with files left out. A passage
+    is one to decide only when both drafts changed it since they last had it the same, also for a
+    file that was copied before.
+  - When a file is in the way, the message names it.
+  - **Get**, **Copy to the Main draft** and getting from the online copy write the files first and move
+    the draft to the new version after. Cut short part-way (a crash, a file that can't be written), the
+    draft is still on the version it was on and what was written is an unsaved change; doing it again
+    finishes it. Before, the draft had already moved, so the files not yet written looked like changes
+    made here.
+  - A folder replaced by a file of the same name, or a file by a folder, now comes through **Get**,
+    **Copy to the Main draft** and a restore. The git library planned that change and never made
+    it; its newer release does (isomorphic-git 1.45).
+  - Library (`gutterpress/api`): `exportVersionTree` is replaced by `bookAtVersion`.
+- **A version's pages open at once** in a book that shares its repository with others. It used to write
+  out every file of every book first: 14 seconds a version, now under half a second. A stylesheet or
+  plugin the book uses from beside its own folder is shown as it is now, not as it was then.
+- **"N versions not online yet" counts what Send would send.** After **Get** on a draft it counted the
+  Main draft's versions, which are online already (263 of them in one book), and after opening another
+  draft it kept the count of the draft you left. History's **not online yet** follows the same rule.
+- **New draft no longer locks up while changes are being sent.** Sending or getting changes held
+  the book for the whole upload or download, so New draft, opening a draft and saving a version
+  waited for it. Now the book is held only while files on this computer change. What gets sent is
+  the exact version that was ready, even if you start a draft while it goes.
+- **A slow online copy no longer fails after five seconds.** The connection gave up whenever the
+  server was quiet for five seconds, as it is while it prepares a large download or checks an
+  upload.
+- **A quoted marker argument can't add an HTML attribute of its own.** `@callout "x title=a"` wrote
+  a separate `title` on the block, and any other attribute the same way. It is now kept as a class
+  name and reported, like other arguments a marker can't read.
+- **Buttons, tabs and fields use the app's font.** Many were drawn in Arial.
+- **The selected row in the table of contents can be read in the light theme.**
+- **Green text and icons can be read in the dark theme.**
+- **Choosing a tab no longer moves the others.** The selected one turned bold and pushed them along.
+- **Narrow windows.** The save status panel no longer runs off the screen, Book setup's tabs
+  fit without a scrollbar, the **Inline** and **Side by side** buttons are no longer cut off, and a message
+  in Problems keeps the full width.
+- **Shopify's store domain is asked for once.** Connecting an account from Publish asked again.
+- **The Focus message goes away when you leave Focus.**
+- **A version you haven't sent always says so.** After getting changes, a version of yours could be
+  marked as online when a newer one had come in from someone else.
+- **No false call to choose.** When you and someone else changed different parts of one file, it was
+  reported as holding two takes of a passage though nothing was left to decide.
+- **Signing in right after opening a book sticks.** The status could go back to "Sign in to send" a second
+  later and stay there, with Send greyed out.
+- **No false warning when deleting a draft.** Deleting a draft whose versions were all in another one
+  could say they would be lost for good, when both were saved in the same second or on a computer
+  whose clock was behind.
+- **A failed check of the online copy is no longer answered from an earlier good one.**
+
+### Security
+
+- The CLI's npm extension installer uses tar 8.2.4, which fixes a high-severity advisory and six
+  others. The desktop build tools move from tar 7, which has no fix for some of them, to the same
+  version, so 25 of the 27 exceptions in `security-audit.yml` are gone.
+- The CLI uses glob 15. Two older ones are left: `htmlhint` asks for glob 13, so installing
+  `gutterpress` from npm still brings it in (this repository's own installs use 15 there), and the
+  tools that package the desktop app use glob 7.
+- Other dependencies are on patched releases: vite 8.1.7 and 7.3.8 (critical, development server
+  only), ws 8.23.4 and js-yaml 4.3.3 (high), glob 15.0.21, minimatch 11.0.33, axios 1.22.0,
+  postcss-selector-parser 7.1.8 and semver 7.8.6, 6.3.2 and 5.7.3.
+  electron-updater and electron-builder still ask for semver 7.7, which has no patched release, so
+  they are given 7.8.
+
 ## [0.11.31] - 2026-12-15
 
 ### Added

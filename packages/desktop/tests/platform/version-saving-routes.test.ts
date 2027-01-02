@@ -13,7 +13,6 @@ import { makeHostServices } from "../support/host-services-fake";
 import { setLibForTests, type LibModule } from "../../src/routes/api/_lib/route";
 import { POST as saveSnapshot } from "../../src/routes/api/vcs/save-snapshot/+server";
 import { POST as enableVersionHistory } from "../../src/routes/api/vcs/enable-version-history/+server";
-import { POST as restoreSnapshot } from "../../src/routes/api/vcs/restore-snapshot/+server";
 import { POST as switchBranch } from "../../src/routes/api/vcs/switch-branch/+server";
 
 const DIR = "/abs/project";
@@ -107,18 +106,6 @@ describe("routes that save a version or open another revision", () => {
     fakeLib(versionLib(messages));
     await enableVersionHistory({ request: request({ projectDir: DIR }) } as never);
     expect(messages).toEqual(["First version"]);
-  });
-
-  test("going back to a version re-checks the status only when it saved a safety version first", async () => {
-    const checked: string[] = [];
-    openProject({ vcs: { refreshOnlineStatus: (dir: string) => checked.push(dir) } });
-    const id = "b".repeat(40);
-    fakeLib({ restoreVersionWithBackup: async () => ({ restoredId: id }) });
-    await restoreSnapshot({ request: request({ projectDir: DIR, id }) } as never);
-    expect(checked).toEqual([]);
-    fakeLib({ restoreVersionWithBackup: async () => ({ restoredId: id, backupId: "c".repeat(40) }) });
-    await restoreSnapshot({ request: request({ projectDir: DIR, id }) } as never);
-    expect(checked).toEqual([DIR]);
   });
 
   test("opening another revision re-checks the status, after the switch", async () => {

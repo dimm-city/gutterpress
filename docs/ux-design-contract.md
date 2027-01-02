@@ -63,21 +63,19 @@ section and the vocabulary review in #448 differ, this section wins.
 | **Saved** | "Saved" | Google Docs, Word AutoSave | file write |
 | **Version history** | a list of earlier versions of the book; go back to any one | Version history in Google Docs and Word | commits |
 | **Online copy** | the book kept online, up to date on its own; collaborators' changes arrive on their own | Dropbox, Google Drive | a remote (GitHub or a Git server) |
-| **Drafts** | separate lines of work in the same book ("Second edition", "Editor's pass") that you can start, switch, rename and delete; each says when it was last saved and whether it is also online | a second draft or edition of a book | branches |
+| **Drafts** | separate lines of work in the same book ("Second edition", "Editor's pass") that you can start, open, rename, copy to the Main draft and delete | a second draft or edition of a book | branches |
 
 | Use | Never | Notes |
 |---|---|---|
 | **Saved**, Saving…, Couldn't save | — | typing written to this computer |
-| **version**, **Save a version**, **Version history** | snapshot, commit, restore point, history (alone), previous versions | **Version history** is the one name: status link, view title, Book setup, Help. The Settings switch is **Keep version history**; turning it on for a plain folder is **Turn on version history**. |
-| **Restore this version** | revert, checkout | going back to a version |
+| **version**, **Save a version**, **History** | snapshot, commit, restore point, previous versions | **History** is the tab that lists them. **Version history** is the setting that keeps them: **Keep version history**, **Turn on version history**, "No version history". |
+| **Restore this file**, **Restore the whole book to this version…** | revert, checkout | going back to how a file, or the whole book, was in a version; a file also to how it is online or in the Main draft |
 | **online copy** | online backup (noun), remote, repository, online repository/address/location | the book kept online |
-| **Send** / **Sent** / **Sending…** / **Not online yet** | back up (verb), sync, push, upload | the online copy's one verb. "Sent" is shown only when a pass sent your work or there was nothing to send. |
-| **Send now** / **Sending…** | Back up now, Sync, push, upload | the Online tab's one primary button when something is waiting to go, with sending automatically on or off (#485): one pass that gets the latest changes from the online copy, then sends yours, at once. When the book is safe online there is nothing to send and no button; the **Send changes automatically** switch sits on the right of the card, under where the button goes. After a failure it reads **Try again**. In the status bar a click on the status opens its popover, whose button sends, gets or does both (0.11.31). |
-| **Get latest** / **Getting the latest…** | pull, fetch, Get them, Get changes (as a button) | brings in the online copy's changes and sends nothing; this computer's own versions wait for the next send. On the Online tab's status card it is a quiet button beside Send now when versions are waiting online, and the one button when only the online copy has news; in Version history it is the button on the versions not on this computer yet. The "New changes are online for this book." toast's action reads **Get changes**. |
-| **Bring them in** / **Bringing them in…** | merge, pull, main, branch | on a draft other than the Main draft, the Online tab's line "The Main draft has N changes this draft doesn't have yet." (with who made them and when) offers it: the Get latest pass that also combines the online Main draft into this draft, overlapping passages becoming two takes as in any sync. Nothing is combined unless the author asks, and nothing is sent; the next send sends it. The Main draft is looked at on the draft's own schedule (each automatic pass, or the update check when sending automatically is off), and new work there raises the toast "The Main draft has N changes this draft doesn't have yet." with **Bring them in**, once per discovery, as "New changes are online for this book." does on the Main draft. Shown only when the online check could read the Main draft (#524). |
-| **draft**, **New draft**, **Main draft**, **You are here** | branch, revision, copy (for a branch), version (for a branch) | "copy" means only the online copy. Code and the routes keep the word "revision", and so does the history message "Saved before switching revision" (a file format in existing books). |
-| **Automatic version**, **3 automatic versions** | Changes, Automatic save, autosave | a version Gutterpress saved on its own; the Online tab and Version history use the same name. File names are shown as written (`ch19.md`, `images/plate-1.png`). |
-| **take**: "Two takes of a passage were kept in chapter-02.md — yours and the online copy's" | two versions, your version, online version | one side of a passage changed in two places. Buttons stay "Keep yours / Keep online / Keep both". The on-disk markers `<<<<<<< your version` / `>>>>>>> online version` and `name.online.ext` stay (a file format in existing books). |
+| **Send** / **Sent** / **Sending…** / **Not online yet** | Send now, back up (verb), sync, push, upload | the online copy's one verb: one pass that gets what is online, then sends yours. "Sent" is shown only when a pass sent your work or there was nothing to send. |
+| **Get** / **Getting…** | Get latest, Bring them in, pull, fetch, merge | the one verb for bringing changes in, from the online copy or from the Main draft into another draft. It sends nothing; overlapping passages become two takes. The toasts "New changes are online for this book." and "The Main draft has N changes this draft doesn't have yet." (once per discovery, #524) offer it too. |
+| **draft**, **New draft**, **Open** (a draft), **Copy to the Main draft**, **Main draft**, **You are here** | switch, branch, revision, merge, copy (for a branch), version (for a branch) | "copy" as a noun means only the online copy. Code and the routes keep the word "revision", and so does the history message "Saved before switching revision" (a file format in existing books). |
+| **Automatic version**, **3 automatic versions** | Changes, Automatic save, autosave | a version Gutterpress saved on its own, as History names it. Files are named as written, without their folder (`ch19.md`); the folder is in the tooltip. |
+| **take**: "Two takes of a passage were kept in chapter-02.md — yours and the online copy's" | two versions, your version, online version | one side of a passage changed in two places. Over each: **Your take** and **Online take**, or whose draft it is (**Main draft’s take**). Buttons: "Keep yours / Keep online / Keep both", or **Keep Main draft’s**; when one side deleted the passage, "Keep your text / Delete it". The preview's labels read as the markers do, whichever draft a take came from. The on-disk markers `<<<<<<< your version` / `>>>>>>> online version` and `name.online.ext` stay (a file format in existing books). |
 | **sign-in**, **Sign in again** | connection, reconnect, token (except "access token" where a writer pastes one) | |
 | **safety folder** | full copy of the folder, backup (for it) | Start over's kept folder |
 | **Recover** (crash recovery) | Restore (now means a version) | |
@@ -99,9 +97,11 @@ history-start versions "First version":
 | an edit saved during a backup | "Saved the edit you made while backing up" |
 | before combining with the online copy | "Getting your changes ready to combine with the online copy's changes" |
 | combining with the online copy | "Combined your changes with the online copy's" |
+| Get on a draft (from the Main draft) | "Combined the Main draft's changes into this draft" |
+| Copy to the Main draft | "Copied a draft's changes into the Main draft" |
 | keeping both takes of a file that can't be combined | "Kept both takes of the files that can't be combined" |
 
-**Switching revisions is crash-safe.** "Saved before switching revision" holds
+**Switching drafts is crash-safe.** "Saved before switching revision" holds
 everything; only then does the switch write `.git/gutterpress-switch.json`
 (the version and revision it was on, the one it is moving to, when it began, the
 folders that already existed), and it removes the file last. If the app dies in
@@ -113,8 +113,8 @@ puts the book back to the saved version, and removes only files whose bytes
 equal the target's (or that were written since the move began) and folders the
 move made; anything else is left and listed. A journal that cannot be read
 rolls back to HEAD and deletes nothing. The author sees a warning toast when the
-book opens, and the same text in Book setup → Online (a banner above Drafts). The wording follows the
-journal's kind: "Switching revisions was interrupted" or "Restoring a version
+book opens, and the same text on the Drafts tab (a banner above the list). The wording follows the
+journal's kind: "Switching drafts was interrupted" or "Restoring a version
 was interrupted". The editor is not read-only while a switch runs; the side ref
 covers edits made then. Tests: `packages/cli/src/lib/switch-crash-recovery.test.ts`,
 `packages/desktop/tests/platform/app-classify-repair.test.ts`.
@@ -194,7 +194,7 @@ gutterpress/
 ├── Book setup                                 SHIPPED  (ProjectSettingsView, the toolbar's Setup
 │   │                                                    button, hidden for a Reader; title
 │   │                                                    "Book setup"; tabs Book / Look /
-│   │                                                    Extensions / Online copy, Advanced set apart
+│   │                                                    Extensions / Online, Advanced set apart
 │   │                                                    at the right; one Saving…/Saved in the
 │   │                                                    header; every tab saves as you go; #442)
 │   ├── Book (id `book`)                       SHIPPED  (DetailsSection: title, authors, page size,
@@ -224,37 +224,12 @@ gutterpress/
 │   │                                                    optional named export), folder, .zip/.css
 │   │                                                    and web-address adds)
 │   ├── Online (id `online-copy`)              SHIPPED  (ProjectConnectionsSection: one statement of
-│   │                                                    whether the work is safe: the counts
-│   │                                                    ("7 versions aren't online yet · 2 new
-│   │                                                    from Grace", "Everything is online") or
-│   │                                                    the situation, where the book is kept and
-│   │                                                    when it was checked, the Send changes
-│   │                                                    automatically switch and ONE primary
-│   │                                                    action (Send now or Try again, with a
-│   │                                                    quiet Get latest beside it, #485); GitHub
-│   │                                                    or the book's own server sign-in in
-│   │                                                    place; on a draft other than the Main
-│   │                                                    draft, a line saying what the online Main
-│   │                                                    draft has that this draft has not ("The
-│   │                                                    Main draft has 4 changes this draft
-│   │                                                    doesn't have yet.", by whom, when) with
-│   │                                                    Bring them in (#524); the files, by name:
-│   │                                                    "On this computer · will be sent" (versions
-│   │                                                    not sent and edits not in a version,
-│   │                                                    together) and "Online · will come in" (who,
-│   │                                                    when, a version's own note), each with what
-│   │                                                    changed; a file changed in both places is
-│   │                                                    flagged; below, the selected file, Online
-│   │                                                    now beside On this computer; hidden when
-│   │                                                    nothing waits (#408); then three cards:
-│   │                                                    Drafts (opens RevisionsList: switch, new,
-│   │                                                    rename, delete; opens by itself when a
-│   │                                                    switch didn't finish or a repair kept
-│   │                                                    saved copies, with its banner first),
-│   │                                                    Saved versions (last saved; opens Version
-│   │                                                    history) and "Something wrong with the
-│   │                                                    online copy?" (Check the connection, Sign
-│   │                                                    in again, Repair, Start over; #448)
+│   │                                                    whether the work is online with one button
+│   │                                                    (Open Changes, Sign in, Try again), or the
+│   │                                                    setup in place. Then where the online copy
+│   │                                                    is, Send changes automatically, and Fix a
+│   │                                                    problem (Check the connection, Sign in
+│   │                                                    again, Repair, Start over; #448))
 │   └── Advanced (id `advanced`)               SHIPPED  (the ONE advanced path: Open manifest.yaml,
 │                                                        the Stylesheets list (StylesSection: the
 │                                                        manifest's `styles:` in order, each with
@@ -264,9 +239,10 @@ gutterpress/
 ├── Project source / version history / GitHub  SHIPPED  (#12–#16, the Node-native git layer; AdvancedSetupDialog,
 │                                                        GitHubDialog (its "Using a different Git
 │                                                        host?" opens Accounts); the status bar's
-│                                                        one status control, Authors only; Version
-│                                                        history inside Book setup → Online copy;
-│                                                        #448)
+│                                                        one status control, Authors only; #448)
+├── Changes, History, Drafts                   SHIPPED  (ChangesScreen: one screen, three tabs, in
+│                                                        the view Book setup opens in (AppView);
+│                                                        Authors only; §3)
 ├── Media panel                                SHIPPED  (MediaPanel, #47)
 ├── Crash recovery                             SHIPPED  (RecoveryOverlay / CrashRecoveryDialog)
 ├── Settings                                   SHIPPED  (SettingsView: one page in its own sheet,
@@ -291,7 +267,7 @@ gutterpress/
 │                                                        and email (moved from Settings; same
 │                                                        keys, saved on change; with a Reset);
 │                                                        GitHub (Connect, or Test sign-in / Sign
-│                                                        in again… / Disconnect); Other Git servers (Add,
+│                                                        in again… / Disconnect); Other services (Add,
 │                                                        Edit, Remove — host, optional username,
 │                                                        token, checked with the server first; a
 │                                                        known server's address links to its own
@@ -302,7 +278,7 @@ gutterpress/
 │                                                        Edit, Remove). Edit replaces the stored
 │                                                        secret; it is never shown. Opened by the
 │                                                        start screen's Accounts button, Settings
-│                                                        and Book setup → Online copy, and by the
+│                                                        and Book setup → Online, and by the
 │                                                        missing name & email notice with the
 │                                                        cursor in Name, over whichever opened it)
 ├── Visual layout editor                       PROPOSED (#37 — milestone placeholder; sub-issues first)
@@ -318,10 +294,10 @@ concepts; do not merge them back. The Accounts page is the one place to manage e
 connection — connect, edit and disconnect GitHub, other Git servers, publishing keys and
 Google Drive — and the author's name and email. The task that needs a connection still
 offers it in place, saving to the same store: a book's GitHub or Git server in its Online
-copy tab, a publishing key in Publish. Where those forms match the Accounts ones they are one
+tab, a publishing key in Publish. Where those forms match the Accounts ones they are one
 component (GitHubConnect, GitServerForm). Sending that keeps failing is fixed in the
-book's Online copy tab; Troubleshooting holds Logs, Diagnostics and Report a problem only.
-Diagnostics puts the update check and the update channel menu on the Desktop version line
+book's Online tab; Troubleshooting holds Logs, Diagnostics and Report a problem only.
+Diagnostics puts the update check and the update channel menu on the Gutterpress version line
 (no separate Updates section). One name
 per surface: the toolbar button, the page title and the docs all say "Book
 setup"; the status-bar gear, the shortcut and the page all say "Settings".
@@ -533,7 +509,7 @@ Rules (shipped + refinements):
 Anti-patterns: toolbars that obscure content on scroll; unlabeled icon-only
 buttons.
 
-### 3. Saving, versions and revisions
+### 3. Saving, changes, versions and drafts
 
 - **Auto-save is SHIPPED and works as follows** (do not respecify): a FIXED
   debounced disk save 2s after the last edit (12s at most into unbroken typing) (`EditorBuffer`) and an
@@ -549,104 +525,114 @@ buttons.
   Cancel — the one modal in the saving flow, and only when auto-save is
   off. The status control itself stays subtle (no modal) — see
   Anti-Patterns.
-- **Quick Drafts picker, Authors only:** when version history is on, the status
-  bar shows the open draft's name beside the book switcher. It uses the same
-  names as Book setup → Online: **Main draft**, the author's own draft names,
-  and **You are here**. Clicking the name opens a searchable picker above the
-  bar; choose a draft or **New draft**, name it, then **Create draft**. The
-  existing editor save/leave gate runs before either action; cancelling or a
-  failed save stops it. Failures stay in the picker without claiming a switch.
-  Escape closes it and returns focus to the name; arrows and Tab reach its
-  choices. **Manage drafts…** opens the full Drafts card. Plain folders, URL
-  sources and Readers have no picker. No Git terms are introduced.
-- **One status control, Authors only** (#448, reshaped in 0.11.24): the status
-  bar shows one status message, such as "Saving…", "Sent 3 minutes ago"
-  or "New changes online". It does not repeat "Saved here" beside it. Local-save
-  context stays in the tooltip or popover. The time follows the clock, one tick
-  a minute, and is never announced. Unsaved work and failed saves take priority,
-  followed by version-history problems, passages to decide and online-copy news.
-  A shape carries the tone, not colour alone. A click always opens the small
-  popover, whatever the state, and never acts by itself: the popover's button is
-  what changes with the state (**Save now**, **Choose which to keep**, **Get the
-  changes**, **Send now**, **Get theirs, then send**, **Sign in**, **Open
-  Drafts**, …), so nothing happens that the author did not pick (0.11.31).
-  Tooltips explain the state. There is no second button for the same thing. At narrow widths the
-  message ellipsizes; the draft name and status remain reachable. The Online tab keeps
-  **Send now** and **Get latest**. A Reader sees no status or draft controls
-  and no online toasts; latest changes arrive automatically.
-- **Drafts are SHIPPED in Book setup → Online** (#448, which replaced
-  #273's switcher in Settings → Saving): the list names each draft, marks
-  the one the author is working on (**You are here**), and says when each was
-  last saved and, as an icon with text, where it is kept (Online; Not online
-  yet; Only on this computer; Online only, not on this computer yet). The open
-  draft comes first, then the rest by name; past five drafts a **Find a
-  draft** field filters them and the card shows five until **Show all**. A
-  switch that didn't finish, and the saved copies a repair kept, are a banner
-  at the top of the tab, not rows in the list. **New draft** sits above the list: it starts from what
-  is open now, switches to it, and goes online with the next send. Switch
-  (saves a version of in-progress edits first; an online-only revision is
-  made on this computer first), Rename… and Delete… (never the open one) act
-  at once, and say what they do before they do it: an online revision is
-  renamed or deleted in the online copy too, when the author asks; an
-  online-only revision can be deleted from the online copy (refused, changing
-  nothing, when it changed online since the list was checked); and a revision
-  holding versions found nowhere else asks a second time.
-- **Version history is SHIPPED as a screen of its own** (#448): the Online
-  tab's **Saved versions** card opens the screen over Book setup. (The tab
-  itself lists files, not versions: authors think in files. **Save a
-  version** is on the status bar.) × or Esc returns to Book
-  setup. It never takes over the editor pane.
-  It opens on a version — the one clicked, else the newest — with its first
-  changed text file already compared; there is no empty "choose a version"
-  pane.
-  **The list** (left) is grouped by day. Within a day, consecutive automatic
-  versions fold into an editing session ("Editing · 14 automatic versions", the
-  time span, and the files it touched, filled in as they load); a pause of an
-  hour starts a new session. Opening a session lists its versions one line
-  each ("ch19.md · 3 paragraphs  4:52 PM"). Versions the author saved stand
-  out with a star, their title, time and files. A row names an author only
-  when it is not the book's usual one, and marks a version that is only on
-  this computer with a labelled "not online yet". What each version changed
-  loads as its row scrolls into view, never a whole page up front, so the
-  list and **Show older versions** stay as quick as #461 made them; a row
-  keeps its files line while they load, so it never grows. First paint is
-  skeleton rows. A search box ("Find a version or a file") matches a
-  version's title or note and the files it changed (a version's files match
-  once they have loaded; a search asks for every listed version's), and
-  **All · Named · Not online yet (N)** narrow the list. ↑/↓ and Home/End move
-  the selection (a closed session opens on the version the move reaches),
-  ←/→ switch files; a key hint sits at the list's foot. With an online copy,
-  the versions in it that are not on this computer yet are one banner row
-  ("2 versions from Grace aren't on this computer yet · **Get them**"); Get
-  them runs the same get-latest pass as the Online tab. Opened, the banner
-  lists them; one can be selected to see its changed files, compared only
-  when this computer already has it, and never restored.
-  **The selected version** (right): its title, date and author, where it is
-  kept (Online / Only on this computer), and its changed files as chips
-  ("ch19.md 3 paragraphs", "plate-4.png replaced"); the chosen chip's
-  comparison opens in place, and selecting another version keeps that file
-  open when the version changed it too. **Changes | Pages**: Pages renders
-  the version read-only, only when asked for. **Restore the whole book to
-  this version…** is a secondary button; it asks once, in a box over the
-  page (the layout never moves), and saves the current work as a version
-  first. There is no restore of a single file: the only safe single-file
-  write path is the open editor's buffer, which this screen does not reach.
-  Errors show where the author acted: a failed comparison or list says so in
-  that place, with Try again. Below 1000 px the list is a drawer (**Versions**
-  in the header) and the comparison opens Inline.
-  A changed text file opens to **What this version changed** (the file before
-  the version beside the file in it — the comparison the chips' "3
-  paragraphs" counts; "Before" / "After · this version"), or, when asked,
-  **Compared with your book now** ("This version" / "Your book now"). It is
-  shown **Inline** (the default, remembered for the session) or **Side by
-  side**, in the editor's syntax colours with line numbers, the changed words
-  marked inside each changed line, and unchanged text collapsed to a few
-  lines around each change. It opens at the first change; "Change 2 of 5"
-  with previous/next (Alt+↑ / Alt+↓) steps through the rest. One toolbar
-  holds both choices and the count. A picture says it has no text to compare.
-  Author-facing vocabulary says "draft", never "branch" or "revision"; "copy" means only
-  the online copy. The editor/file tree/preview show the new draft the same
-  way they pick up any other external change.
+- **A full-window screen** (Book setup, Settings, Publish, Accounts, Changes) puts
+  the page behind it out of reach while it is open, and hands the keyboard back to
+  what opened it when it closes, unless it has already gone somewhere: another
+  screen that opened, or the editor a file was opened in.
+- **One status control, Authors only** (#448): the status bar shows one status
+  message, such as "Saving…", "Sent 3 minutes ago" or "New changes online".
+  Unsaved work and failed saves take priority, then version-history problems,
+  passages to decide and online-copy news. A shape carries the tone, not colour
+  alone; the time follows the clock and is never announced; at narrow widths the
+  message ellipsizes. A click never acts by itself: it opens **Changes** (or
+  **History** or **Drafts**, when the message is about those). The
+  three states about saving to this computer ("Saving…", "Unsaved changes",
+  "Couldn't save") open a small panel instead, with **Save now** or **Try
+  again**. There is no second control to get or send. A Reader sees no status or
+  draft controls and no online toasts; latest changes arrive automatically.
+- **Changes, History and Drafts are SHIPPED as one screen with three
+  tabs** (`ChangesScreen`). It opens and closes like Book setup: over the whole
+  window (`AppView`), its title and × where Book setup's are and the three tabs
+  under the title. × or Esc closes
+  it and returns focus to what opened it; the status opens it and never toggles
+  it. A list
+  carries the one button that acts on it, at most one button is blue, and that
+  order (Get, decide, Send) is the whole explanation: no help text. What has to
+  happen first ("You're offline", "Sign in to send", "No version history") is
+  one line with its button at the top. Below 1000 px the list is a drawer.
+  Opening Changes checks online, and takes away a toast about what it lists; the lists are the same whether sending is
+  automatic or not. Each list shows as soon as it is read, and the online check runs behind them: nothing waits for a
+  slow server, and a list that can't be read says so under the others. No list opens a picture or holds up saving. A
+  list of more than 100 files starts with the first 100 and **Show all N files**.
+- **Changes** compares the open draft with the online copy, and another draft
+  with the Main draft too. Groups, top to bottom, each left out when empty:
+  **N passages to decide**; **New changes online** (Get); **Not online yet**
+  (Send, off until the two above are empty, with the reason under its title); **New in
+  the Main draft** (Get); **Not in the Main draft**. Each file is a row, its name
+  first and its folder after it; a file changed on both sides carries a triangle.
+  Once a version is still to send, **Not online yet** lists the versions instead,
+  as many as the status counts: each row opens to its files, the newest to begin
+  with, and carries its own Send (**Send this and earlier**, on the oldest **Send
+  this version**), which stops at that version. The list's button is then **Send
+  all**. Changes in no version yet are its first row, "Changes since the last
+  version". A file under a version is compared as that version has it (**Online |
+  This version**); the newest one's, and a change in no version yet, as the file
+  is now (**Online | Yours**), and only that can be restored. A version's files
+  are read while its row is in view, as in History, and a row whose files can't
+  be read says so, with **Try again**; more than 100 versions to
+  send are listed as the newest 100 and "And the versions before these." Selecting a row compares its two texts. **Restore this
+  file** is on your own changes and puts the file back to how it is online, or
+  in the Main draft. A passage to decide shows its two takes in columns with
+  the Keep buttons, and **View in editor**; the editor shows the same panel over
+  the text. Nothing waiting reads "Everything is online" or, on another draft,
+  "Nothing to send or get".
+- **History** lists the open draft's versions, newest first, by day,
+  with **Save a version** at the top. Consecutive automatic versions fold into an
+  editing session (a pause of an hour starts a new one). What a version changed
+  loads as its row scrolls into view, and **Show older versions** pages (#461).
+  ↑/↓ and Home/End move the selection; ←/→ show the selected version's file
+  before or after the open one. A version saved with a note is titled by
+  it, any other by its files; the line under it says when, by whom, and "not online
+  yet" while no draft online has it, which is also what the status bar counts and what Send sends. Selecting one compares its first file with the book now and lists its
+  files when there are several; every row keeps the place of the arrow that says so. The restore icon on the version's row is **Restore
+  the whole book to this version…**, the one on a file's row restores that file, as
+  **Restore this file** does beside the comparison. Each asks once and saves the
+  current work as a version first; a file the version didn't have is removed, one it had is made again. The whole book is the open book's folder:
+  other books in the same repository stay as they are. **Text | Pages** switches between that comparison and the
+  version as pages, read-only, rendered only when asked, from the book's own folder: what a book uses from
+  beside its folder (a stylesheet several books share) is shown as it is now.
+- **Drafts** lists them in columns: the draft, when it was last saved and by
+  whom, and where it is kept ("This computer and online", "Only on this
+  computer", "Only online"; left out with no online copy). The Main draft comes
+  first, then **Not in the Main draft yet** (each with how many files), then
+  **Already in the Main draft**, five of them and **Show all N drafts**; each
+  group newest first. The list shows once every draft is counted, so no row
+  changes place after it is painted; drafts that can't be read say so, with
+  **Try again**. A draft being opened says "Opening…" in its
+  row. **New draft** is above the list. **Copy to the Main draft**
+  lists the files to copy (untick what to leave), opens the Main draft and
+  combines them into it. With files left out, a file only the draft changed comes as
+  the draft has it, in one version; one changed in both is combined passage by
+  passage. **Open** saves work in progress as a version first.
+  Rename and Delete act at once and say what they do first: an online draft is
+  renamed or deleted in the online copy too, when the author asks; Delete says
+  how many files are not in the Main draft; and a draft holding versions found
+  nowhere else asks a second time. **New draft** starts from what is open now and
+  opens it. A switch that didn't finish, and the saved copies a repair kept, are
+  a banner at the top, not rows in the list.
+- **The draft's name in the status bar, Authors only,** opens a small panel: the
+  open draft with its line and **Copy to the Main draft**, the other drafts to
+  open, **New draft** and **Manage drafts** (the Drafts tab). The save/leave gate
+  runs before any of them; a cancelled or failed save stops it. Plain folders,
+  URL sources and Readers have no such panel.
+- **Every restore and every combine saves a version before it writes**, and keeps the
+  open editor's text safe through the same leave gate as switching files. There is one
+  combine (`convergeMerge`) for the online copy and for drafts, and one way to put a
+  version's files on disk (the checkout), so a script stays a script and a link a link.
+  Between drafts it starts each file from the text both drafts last had the same, and
+  is one version. A combine writes the files first and moves the draft after, so one
+  cut short leaves the draft on the version it was on. It stops, with nothing changed
+  and the file named, when a file it would write has changed on disk or is in the way.
+- **The comparison** (`VersionCompareView`) is shown **Side by side** (the
+  default; a narrow window opens it **Inline**), remembered for the session, in the editor's syntax colours
+  with line numbers, the changed words marked, and unchanged text collapsed. It
+  opens at the first change; "Change 2 of 5" with previous/next (Alt+↑ / Alt+↓)
+  steps through the rest. A picture says it has no text to compare. Errors show
+  where the author acted, with Try again.
+- Author-facing vocabulary says "draft", never "branch" or "revision". The
+  editor, file tree and preview show an opened draft the same way they pick up
+  any other external change.
+
 ### 4. Onboarding — progressive disclosure
 
 **Status: PARTIAL** (#25 wizard + templates, #27 project finder,
@@ -657,7 +643,8 @@ buttons.
 - `WelcomeLanding`: three tabs — **Books** (continue card with live
   pre-render status + recents / favorites / discovered projects), **Help**
   and **Troubleshooting** — and **Accounts** and **Settings** buttons in the
-  header, each opening its own page. It always opens on **Books** — picking or
+  header, each opening its own page. "Welcome to Gutterpress" heads it only
+  while there is no book to go back to. It always opens on **Books** — picking or
   continuing a book is the screen's job. A missing name/email is raised by
   the workspace's standing identity banner, whose button opens Accounts with
   the cursor in Name. The **Create a new book** card is shown in both roles;
@@ -801,13 +788,15 @@ navigation UI and a Problems-panel entry with the page number.
 **Status: SHIPPED baseline (#35, closed 2026-07-06)** — normative provider
 detail lives in `docs/publishing.md`; the model is
 [ADR 0012](adr/0012-one-publishing-system.md). Shipped: toolbar **Publish**
-button → `PublishWizard` with three steps, **Targets** (the book's targets,
-each with the file it gets or a **File** menu; **Add a target**, **Remove from
-book**, a per-person untick to skip one this time, and **Check the files
-before sending (recommended)**), **Set up** (each sent target's settings and
-account) and **Publish** (the lib's one run, with a result per target); saved
-named credentials shared with the CLI, with an account picker; the **Accounts**
-page. The view names no target: every card, label, file and setting comes from
+button → `PublishWizard`, one page with no steps: a list of the book's targets,
+each with a tick (a per-person untick skips it this time), the file it gets or
+a **File** menu, what it still needs, and **Settings** (its settings, account
+and **Remove from book**, opened under its row); **Add a target** at the end of
+the list; **Check the files before sending**; then **Check only** and
+**Publish** (the lib's one run). A target's result shows under its own row, so
+a book that needs nothing filled in is one click from publishing. Saved named
+credentials are shared with the CLI, with an account picker; the **Accounts**
+page. The view names no target: every row, label, file and setting comes from
 the lib.
 
 **Shared vs private (binding):** the team decides where a book is published,
@@ -834,16 +823,16 @@ it; opening the wizard rewrites nothing. Detail and the full table:
 **The book's Drive folder and a person's own (binding, #452):** the Google
 Drive folder in the manifest is the team's, and is written only on the first
 pick ("Saved with the book, so everyone publishes here.") or on a deliberate
-change, which the step confirms first: "This changes the folder for everyone
+change, which the view confirms first: "This changes the folder for everyone
 who publishes this book." When the book's folder is not reachable with the
 account the book publishes with (`drive.file` answers 404 for a folder the
-connection never opened), the Drive step says so in plain words and the pick is
+connection never opened), the target's settings say so in plain words and the pick is
 saved in the person's private settings only, recorded with the book's folder it
 stands in for and the account; the manifest is not written and publishing never
 creates a folder in its place. That own folder lapses when the book's folder or
-the account changes (the book's folder is used if reachable, else the step asks
+the account changes (the book's folder is used if reachable, else the view asks
 again), and is never switched silently: once the book's folder is reachable the
-step shows "You publish to your own folder 'X' instead of the book's 'Y'" with
+settings show "You publish to your own folder 'X' instead of the book's 'Y'" with
 **Use the book's folder**. **Use a different folder just for me** makes a
 private choice while the book's folder is reachable. A folder named only by
 name is each person's own of that name. The CLI reads the same private
@@ -858,8 +847,9 @@ page's own `PublishKeyForm` (a key, or the Google sign-in) through the same
 A **Manage accounts** link opens the Accounts page over the wizard (removal
 lives there only, with its confirm), and the wizard reloads when it closes.
 A teammate whose account is not connected sees, for each destination the book
-uses, one step: connect (the form is right in the step) or pick one of their
-saved accounts (**Choose an account…**); they never re-enter the team's
+uses, **Needs a key** (or **Needs sign-in**, **Choose an account**) on its row;
+its settings have the form to connect, or the list to pick one of their saved
+accounts (**Choose an account…**); they never re-enter the team's
 settings.
 
 **Provider model (binding):** targets are **one registry in the lib**
@@ -879,10 +869,10 @@ The one-size "direct link to published work" success state is wrong for
 Guided providers (KDP review takes up to ~72h); the success state is
 **provider-aware** per the table.
 
-**Checks and the gate (ADR 0012, supersedes the #105 preflight step):**
+**Checks and the gate (ADR 0012, supersedes the #105 preflight):**
 checks are on by default and one switch turns them off. The run checks the
 book's source first; a problem to fix stops it before anything is made, listed
-under **Your book** with **Review all in Problems**. Each file is then checked
+at the top of the page with **Review in Problems**. Each file is then checked
 against the rules of each target it goes to. A target whose file breaks its
 rules is **Held back** alone (the others still go), with its problems and
 **Send anyway**; **Check only** runs everything but the send. Warnings and info
@@ -891,7 +881,7 @@ never hold a target back.
 - A finding with a place in the book gets **Go to**; one about the made file
   names no source file. **There is no auto-fix** — checks never change the
   book (decision on #105, 2026-07-14).
-- Progress is a line in the Publish step (`role="status"`), with **Stop**,
+- Progress is a line beside the buttons (`role="status"`), with **Stop**,
   fed by the push-stream seam (see Architectural constraints). A failure shows
   the lib's plain sentence, **Show details** with the original text, and
   **Try again**; the file made so far stays on disk.
@@ -1475,6 +1465,18 @@ they are validated by usability testing, not by a wall-clock CI gate.
 - Non-text sizes (icons, borders, focus rings) may remain px.
 - Line height ≥1.5 for body text.
 
+### Visual rules (SHIPPED)
+
+- One filled button per view: its next step. Every other button is an outline
+  or a link.
+- What is selected gets `--app-accent-subtle` behind it and `--app-link` text,
+  never a heavier weight, which would move its neighbours.
+- Weights are 400, 500 and 600. Headings are in sentence case.
+- No gradients and no coloured edge on a card or row. A badge is for something
+  that needs attention or is new.
+- A list is one bordered box with lines between its rows, not a card per row.
+- Say a thing once per page. A hint says what the label cannot.
+
 ---
 
 ## Design system recommendations
@@ -1646,7 +1648,7 @@ before implementation** (Primary Goals: unscoped mandated work is prohibited)
 
 ### Print / publish
 - ✅ Publish wizard + 5 providers + Connections (#35) · ✅ readiness check (#24) · ✅ page navigation (#20) · ✅ export progress a11y (#21)
-- ✅ Preflight panel (PublishWizard step; block-with-override; fixable none/navigate, no auto-fix) — **#105** (0.8.0-beta.1)
+- ✅ Preflight panel (now the publish run's checks, ADR 0012; block-with-override; fixable none/navigate, no auto-fix) — **#105** (0.8.0-beta.1)
 - ✅ Theme package format + ZIP/CSS import + hover sample preview + revert — **#106** (0.8.0-beta.1); revert retired when looks became ordinary `extensions:` entries (#265, §11)
 - 🆕 Publish progress drawer (push-stream seam) · ❌ publish history — evaluated, not planned
 - ❌ Page thumbnail navigator — evaluated, not planned (pager + TOC cover it)

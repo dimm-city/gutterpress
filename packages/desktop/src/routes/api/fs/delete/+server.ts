@@ -9,7 +9,7 @@ import type { RequestHandler } from './$types';
 // FileTree row action "Delete". The destructive path: the
 // CLIENT already requires an inline two-step confirm before calling this
 // (the armed-confirm pattern) — this route owns the SECOND safety net,
-// mirroring vcs/restore-snapshot's discipline ("the lib snapshots the
+// mirroring vcs/restore-files's discipline ("the lib snapshots the
 // current state before restoring, so the operation can never lose author
 // work"): when the project has version history, the working tree is
 // snapshotted FIRST, so the deleted content stays reachable through Version
@@ -55,7 +55,7 @@ export const POST: RequestHandler = defineRoute<{ path: string; projectDir: stri
       // "Nothing new to save" means the pre-delete state is ALREADY the most
       // recent snapshot — safe to proceed. Any other snapshot failure must
       // abort the delete rather than delete with no safety net (mirrors
-      // restoreVersionWithBackup: a failed backup blocks the destructive op).
+      // restoreFiles: a failed backup blocks the destructive op).
       if (!lib.isNoChangesError(e)) {
         throw new Error(
           `Couldn't save a version before deleting — nothing was deleted. (${

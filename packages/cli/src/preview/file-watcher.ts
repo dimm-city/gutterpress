@@ -88,7 +88,7 @@ async function renderPreviewBook(
 ): Promise<string> {
   // Every live render first downloads any pinned extension whose copy is
   // missing: the first render from any host, a rebuild after the manifest's
-  // pins change (an edit, Get latest, restoring a version) and a restart into
+  // pins change (an edit, Get, restoring a version) and a restart into
   // another book. No network when every copy is present. A failed download
   // warns and the render degrades, as the loader below does.
   await restoreForCommand(inputPath, { failFast: false });

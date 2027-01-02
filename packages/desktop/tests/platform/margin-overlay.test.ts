@@ -334,7 +334,7 @@ describe("wiring", () => {
     expect(preview).toContain('type="color"');
     expect(preview).toContain("value={overlayStyle.colors[layer.id]}");
     expect(preview).toContain("settings.set({ preview: { overlayColors: { ...overlayStyle.colors, [layer.id]: e.currentTarget.value } } })");
-    expect(preview).toContain("{layer.label} overlay colour");
+    expect(preview).toContain('<label for="settings-overlay-color-{layer.id}">{layer.label}</label>');
     // the one colour from before the layers is no longer a control
     expect(settingsView).not.toContain("marginOverlayColor");
   });

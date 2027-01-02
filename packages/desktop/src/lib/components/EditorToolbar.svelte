@@ -855,13 +855,13 @@
   /* .tb-btn's own (more specific) colours would beat the global
      .app-btn-primary recipe, so the pending state restates its tokens. */
   .save-btn.app-btn-primary {
-    background: linear-gradient(to bottom, var(--app-accent-hover), var(--app-accent));
+    background: var(--app-accent);
     color: var(--app-accent-text);
     border-color: var(--app-accent-border);
     font-weight: 600;
   }
   .save-btn.app-btn-primary:hover:not(:disabled) {
-    background: linear-gradient(to bottom, var(--app-accent-bright), var(--app-accent-hover));
+    background: var(--app-accent-hover);
     color: var(--app-accent-text);
   }
   .save-btn.app-btn-primary:disabled {
@@ -959,7 +959,7 @@
     padding: 4px;
   }
   .heading-popup .popup-item {
-    font-weight: 700;
+    font-weight: 600;
     padding: 4px 8px;
     min-width: 32px;
     text-align: center;
@@ -1145,11 +1145,9 @@
   }
 
   .image-label {
-    font-size: 11px;
+    font-size: 12px;
     font-weight: 600;
-    color: var(--app-text-muted);
-    text-transform: uppercase;
-    letter-spacing: 0.04em;
+    color: var(--app-text);
   }
 
   .image-pick-row {
@@ -1188,7 +1186,7 @@
 
   .image-path-hint {
     margin: 0;
-    font-size: 10px;
+    font-size: 11px;
     color: var(--app-text-muted);
     white-space: nowrap;
     overflow: hidden;
@@ -1197,7 +1195,7 @@
 
   .image-hint {
     margin: 0;
-    font-size: 10px;
+    font-size: 11px;
     color: var(--app-text-muted);
     line-height: 1.4;
   }

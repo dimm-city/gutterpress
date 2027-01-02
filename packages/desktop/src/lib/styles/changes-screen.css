@@ -1,0 +1,86 @@
+/**
+ * The look Changes, History and Drafts share (ChangesScreen imports it
+ * once). Every rule sits under `.changes-screen`, the screen's root class, and
+ * is `:global`, because the class names are used by the tabs it renders; see
+ * config-section-shared.css for why.
+ */
+
+/* ── Buttons ── */
+:global(.changes-screen .cs-btn) {
+  display: inline-flex; align-items: center; gap: 6px; height: 26px; padding: 0 11px; border-radius: 5px;
+  border: 1px solid var(--app-control-border); background: var(--app-control-bg); color: var(--app-control-text);
+  font: inherit; font-size: 12px; white-space: nowrap; cursor: pointer;
+}
+:global(.changes-screen .cs-btn:hover:not(:disabled)) { background: var(--app-control-hover-bg); }
+:global(.changes-screen .cs-btn.app-btn-primary) { background: var(--app-accent); border-color: var(--app-accent-border); color: var(--app-accent-text); }
+:global(.changes-screen .cs-btn.app-btn-primary:hover:not(:disabled)) { background: var(--app-accent-hover); }
+:global(.changes-screen .cs-btn:disabled) { opacity: 0.45; cursor: default; }
+:global(.changes-screen .cs-icon) {
+  display: grid; place-items: center; width: 28px; height: 28px; padding: 0; border: 0; border-radius: 5px;
+  background: none; color: var(--app-text-muted); cursor: pointer;
+}
+:global(.changes-screen .cs-icon:hover:not(:disabled)) { background: var(--app-surface-hover); color: var(--app-text); }
+:global(.changes-screen .cs-icon:disabled) { opacity: 0.35; cursor: default; }
+:global(.changes-screen button:focus-visible) { outline: 2px solid var(--app-focus-ring); outline-offset: 1px; }
+
+/* ── A switch between two views: Text | Pages, Inline | Side by side ── */
+:global(.changes-screen .seg) { display: flex; border: 1px solid var(--app-control-border); border-radius: 6px; overflow: hidden; }
+:global(.changes-screen .seg button) { height: 26px; padding: 0 12px; border: 0; background: transparent; color: var(--app-text-muted); font: inherit; font-size: 12px; cursor: pointer; }
+:global(.changes-screen .seg button:hover) { color: var(--app-text); }
+:global(.changes-screen .seg button:focus-visible) { outline-offset: -2px; }
+:global(.changes-screen .seg button[aria-pressed="true"]) { background: var(--app-control-active-bg); color: var(--app-text); }
+
+/* ── The one line at the top when something has to happen first ── */
+:global(.changes-screen .cs-first) {
+  display: flex; align-items: center; gap: 8px; margin: 0 0 16px; padding: 0 6px 14px;
+  border-bottom: 1px solid var(--app-border); font-size: 13px; font-weight: 600; color: var(--app-text);
+}
+:global(.changes-screen .cs-first svg) { flex: none; color: var(--app-warning-text); }
+:global(.changes-screen .cs-first .cs-btn) { margin-left: auto; }
+
+/* ── A list of files ── */
+:global(.changes-screen .cs-files) { list-style: none; margin: 0 0 20px; padding: 0; }
+:global(.changes-screen .cs-row) {
+  display: grid; grid-template-columns: 18px minmax(0, 1fr) auto; gap: 2px 8px; align-items: center; width: 100%; padding: 7px 6px;
+  border: 0; border-radius: 5px; background: none; font: inherit; color: var(--app-text-secondary); text-align: left; cursor: pointer;
+}
+:global(.changes-screen .cs-row:hover) { background: var(--app-surface-hover); }
+:global(.changes-screen .cs-row[aria-current="true"]) { background: var(--app-accent-subtle); color: var(--app-text); }
+:global(.changes-screen .cs-name) {
+  font: 12.5px var(--app-font-mono); color: var(--app-text); overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+/* The folder a file is in: after its name in a list, before it over the file. */
+:global(.changes-screen .cs-file) { display: flex; align-items: baseline; gap: 8px; min-width: 0; }
+:global(.changes-screen .cs-folder) { min-width: 0; font-size: 12px; font-weight: 400; color: var(--app-text-muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+:global(.changes-screen .cs-file .cs-name) { flex: none; max-width: 100%; }
+:global(.changes-screen .cs-filehead .cs-folder:not(:empty)::after) { content: "/"; }
+:global(.changes-screen .cs-meta) { display: inline-flex; align-items: center; gap: 4px; font-size: 11.5px; color: var(--app-text-muted); }
+:global(.changes-screen .cs-clash) { display: inline-flex; color: var(--app-warning-text); }
+
+/* ── Notes ── */
+:global(.changes-screen .cs-note) { margin: 0 0 20px; padding: 0 6px; font-size: 12px; color: var(--app-text-muted); }
+:global(.changes-screen .cs-note.ok) { display: flex; align-items: center; gap: 6px; color: var(--app-text-secondary); }
+:global(.changes-screen .cs-note.ok svg) { color: var(--app-success-text); }
+:global(.changes-screen .cs-note.error) { color: var(--app-error-text); }
+/* In the file's place, on the right. */
+:global(.changes-screen .cs-note.pad) { margin: 0; padding: 14px 16px; }
+
+/* ── A version's row, and what is listed under it (Changes: not online yet; History) ── */
+:global(.changes-screen .cs-version) {
+  display: grid; grid-template-columns: 14px minmax(0, 1fr); gap: 6px; width: 100%; padding: 8px 6px; border: 0; border-radius: 5px; background: none;
+  font: inherit; font-size: 14px; color: var(--app-text); text-align: left; overflow-wrap: anywhere; cursor: pointer;
+}
+/* Every row keeps the arrow's place, so the titles line up whether or not a row opens. */
+:global(.changes-screen .cs-mark) { display: inline-flex; margin-top: 3px; }
+:global(.changes-screen .cs-version svg) { color: var(--app-text-muted); }
+:global(.changes-screen .cs-version small) { display: block; margin-top: 2px; font-size: 12px; color: var(--app-text-muted); font-variant-numeric: tabular-nums; }
+:global(.changes-screen .cs-under) { margin: 2px 0 10px 16px; padding-left: 8px; border-left: 1px solid var(--app-border); }
+:global(.changes-screen .cs-under .cs-files), :global(.changes-screen .cs-under .cs-note) { margin-bottom: 0; }
+:global(.changes-screen .cs-under > .cs-btn) { margin: 6px 0 0 6px; }
+
+/* ── The file on the right ── */
+:global(.changes-screen .cs-filehead) { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 28px; padding: 12px 16px 0; }
+:global(.changes-screen .cs-filehead h2) {
+  min-width: 0; margin: 0; font: 600 13px var(--app-font-mono); color: var(--app-text); overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+:global(.changes-screen .cs-filehead > div) { display: flex; flex: none; gap: 8px; }

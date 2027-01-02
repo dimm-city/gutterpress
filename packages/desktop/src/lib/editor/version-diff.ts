@@ -1,5 +1,5 @@
 /**
- * version-diff.ts — the Version history file compare, on @codemirror/merge.
+ * version-diff.ts — one file's two texts compared, on @codemirror/merge.
  *
  * Two read-only layouts of the same two texts: Inline (one editor showing
  * the newer text, the removed lines above each change) and Side by side
@@ -10,11 +10,12 @@
  * added and removed text are the app's `--app-diff-*` tokens.
  *
  * {@link mountVersionDiff} returns how many changes there are and a way to
- * scroll to one, for the view's "Change 2 of 5".
+ * go to one, for the view's "Change 2 of 5": it is scrolled to and carries a
+ * bar down its left edge.
  */
 import { getChunks, MergeView, unifiedMergeView, type Chunk } from "@codemirror/merge";
-import { EditorState, type Extension } from "@codemirror/state";
-import { EditorView, lineNumbers } from "@codemirror/view";
+import { EditorState, StateEffect, StateField, type Extension } from "@codemirror/state";
+import { Decoration, EditorView, lineNumbers, type DecorationSet } from "@codemirror/view";
 import { languageForPath } from "./css-editor.ts";
 import { languageExtension, syntaxColours } from "./syntax.ts";
 
@@ -23,7 +24,7 @@ export type DiffMode = "inline" | "split";
 export interface VersionDiff {
   /** How many changed passages there are. */
   count: number;
-  /** Scroll change `index` (0-based) to the top, with a line of context above it. */
+  /** Mark change `index` (0-based) as the current one and scroll to it, a line of context above. */
   goTo(index: number): void;
   destroy(): void;
 }
@@ -57,10 +58,40 @@ const diffTheme = EditorView.theme({
     background: "var(--app-surface-sunken)",
     fontSize: "12px",
   },
+  ".cm-line.cm-currentChange": { boxShadow: "inset 3px 0 0 var(--app-accent-bright)" },
+});
+
+/** The lines of the current change. */
+const setCurrent = StateEffect.define<DecorationSet>();
+const currentChange = StateField.define<DecorationSet>({
+  create: () => Decoration.none,
+  update: (lines, tr) => tr.effects.reduce((set, e) => (e.is(setCurrent) ? e.value : set), lines),
+  provide: (field) => EditorView.decorations.from(field),
+});
+const currentLine = Decoration.line({ class: "cm-currentChange" });
+
+function markCurrent(view: EditorView, from: number, to: number): void {
+  const { doc } = view.state;
+  const lines = [];
+  for (let pos = from; pos < to && pos <= doc.length; ) {
+    const line = doc.lineAt(pos);
+    lines.push(currentLine.range(line.from));
+    pos = line.to + 1;
+  }
+  view.dispatch({ effects: setCurrent.of(Decoration.set(lines)) });
+}
+
+/** Scroll only the diff's own box: by default CodeMirror also scrolls the page the diff sits in. */
+const scrollWithin = EditorView.scrollHandler.of((view, range, { yMargin }) => {
+  const scroller = view.dom.closest(".cm-mergeView") ?? view.scrollDOM;
+  const lineTop = view.documentTop + view.lineBlockAt(range.head).top;
+  scroller.scrollTop += lineTop - scroller.getBoundingClientRect().top - yMargin;
+  return true;
 });
 
 function baseExtensions(path: string): Extension {
   return [
+    scrollWithin,
     lineNumbers(),
     EditorView.lineWrapping,
     EditorState.readOnly.of(true),
@@ -68,6 +99,7 @@ function baseExtensions(path: string): Extension {
     languageExtension(languageForPath(path)),
     syntaxColours,
     diffTheme,
+    currentChange,
   ];
 }
 
@@ -87,6 +119,8 @@ export function mountVersionDiff(
   const collapseUnchanged = { margin: CONTEXT_LINES, minSize: 4 };
   let chunks: readonly Chunk[];
   let scrollView: EditorView;
+  /** Side by side, the editor with the older text. */
+  let beforeView: EditorView | null = null;
   let destroy: () => void;
   if (options.mode === "inline") {
     const view = new EditorView({
@@ -110,13 +144,17 @@ export function mountVersionDiff(
     chunks = merge.chunks;
     // The two editors scroll together in the merge view's own scroller.
     scrollView = merge.b;
+    beforeView = merge.a;
     destroy = () => merge.destroy();
   }
   return {
     count: chunks.length,
     goTo(index) {
       const chunk = chunks[index];
-      if (chunk) scrollAbove(scrollView, chunk.fromB);
+      if (!chunk) return;
+      if (beforeView) markCurrent(beforeView, chunk.fromA, chunk.toA);
+      markCurrent(scrollView, chunk.fromB, beforeView && chunk.toA > chunk.fromA ? chunk.fromB : chunk.toB);
+      scrollAbove(scrollView, chunk.fromB);
     },
     destroy,
   };

@@ -248,7 +248,7 @@
   .cr-head h2 {
     margin: 0;
     font-size: 16px;
-    font-weight: 700;
+    font-weight: 600;
   }
   .cr-lede {
     margin: 0 0 16px;
@@ -394,11 +394,9 @@
     overflow: hidden;
   }
   .cr-pane-label {
-    font-size: 10px;
+    font-size: 12px;
     font-weight: 600;
     color: var(--app-text-muted);
-    text-transform: uppercase;
-    letter-spacing: 0.04em;
     padding: 4px 8px;
     background: var(--app-surface-sunken);
     border-bottom: 1px solid var(--app-border);

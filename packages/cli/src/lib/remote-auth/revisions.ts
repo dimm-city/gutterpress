@@ -23,6 +23,7 @@ import {
   NO_VERSION_HISTORY,
   readRevisionRefs,
   revisionNameFrom,
+  withOnlineLock,
   withRepoLock,
   type RevisionRefs,
 } from "../source-provider.ts";
@@ -38,6 +39,7 @@ import {
   serverTip,
   setupErrorMessage,
 } from "./transport.ts";
+import { versionsApart } from "../three-way.ts";
 
 /** How the online copy is reached: the same options `refreshRemoteCopies` takes. */
 interface OnlineOptions {
@@ -83,7 +85,7 @@ function onlineFailure(e: unknown, unchanged: string): Error {
       return new Error(MSG_INSECURE_TRANSPORT, { cause: e });
     default:
       return new Error(
-        `The online copy didn't allow that, so ${unchanged}. Some online copies don't allow changing their main revision.`,
+        `The online copy didn't allow that, so ${unchanged}. Some online copies don't allow changing the Main draft.`,
         { cause: e },
       );
   }
@@ -95,8 +97,8 @@ function localTip(refs: RevisionRefs, name: string): string {
   if (tip) return tip;
   throw new Error(
     refs.online.has(name)
-      ? `"${name}" is only in the online copy so far. Switch to it first.`
-      : `Couldn't find a revision named "${name}" — it may have been renamed or deleted.`,
+      ? `"${name}" is only in the online copy so far. Open it first.`
+      : `Couldn't find a draft named "${name}" — it may have been renamed or deleted.`,
   );
 }
 
@@ -181,7 +183,7 @@ export async function renameRevision(
   const dir = gitScopeFor(source);
   const { from } = options;
   const to = revisionNameFrom(options.to);
-  return withRepoLock(dir, async () => {
+  return withOnlineLock(dir, () => withRepoLock(dir, async () => {
     const refs = await readRevisionRefs(dir);
     const onlineOnly = !refs.local.has(from) && refs.online.has(from);
     const tip = onlineOnly ? refs.online.get(from)! : localTip(refs, from);
@@ -193,12 +195,12 @@ export async function renameRevision(
     // Getting the latest brings in the open revision only.
     const catchUp = onlineOnly
       ? `They arrived after the list was last checked, so ${unchanged}. Try again.`
-      : `${refs.current === from ? "Get" : `Switch to "${from}" and get`} the latest first, then try again.`;
+      : `${refs.current === from ? "Get" : `Open "${from}" and get`} the latest first, then try again.`;
     const online = refs.online.has(from)
       ? await reachOnline(dir, from, tip, catchUp, options, unchanged)
       : null;
     if (onlineOnly && !online) {
-      throw new Error(`Couldn't find a revision named "${from}" in the online copy — it may have been renamed or deleted.`);
+      throw new Error(`Couldn't find a draft named "${from}" in the online copy — it may have been renamed or deleted.`);
     }
     if (online) {
       const here = onlineOnly ? `refs/remotes/${online.transport.remote}/${from}` : `refs/heads/${from}`;
@@ -227,54 +229,7 @@ export async function renameRevision(
     }
     if (!onlineOnly) await git.renameBranch({ fs, dir, ref: to, oldref: from });
     return { current, name: to };
-  });
-}
-
-/**
- * How many versions of `tip` are in none of `others`, like
- * `git rev-list tip --not others`: commits are taken newest first, a version
- * reached from any of `others` is shared (and so is everything before it), and
- * the walk stops once only shared history is left or after `limit` commits —
- * a long unshared history is reported as at least that many.
- */
-async function countVersionsOnlyIn(
-  dir: string,
-  tip: string,
-  others: string[],
-  limit = 5000,
-): Promise<number> {
-  const cache: GitCache = {};
-  type Reached = { time: number; parents: string[]; shared: boolean };
-  const waiting = new Map<string, Reached>();
-  const visited = new Set<string>();
-  // An unreadable version (a shallow edge, a missing object) simply ends its line of history.
-  const reach = async (oid: string, shared: boolean) => {
-    const known = waiting.get(oid);
-    if (known) {
-      known.shared ||= shared;
-      return;
-    }
-    if (visited.has(oid)) return;
-    const read = await git.readCommit({ fs, dir, cache, oid }).catch(() => undefined);
-    if (read) {
-      waiting.set(oid, { time: read.commit.committer.timestamp, parents: read.commit.parent, shared });
-    }
-  };
-  // An unreadable tip is a damaged book, not "nothing to lose".
-  await git.readCommit({ fs, dir, cache, oid: tip });
-  await reach(tip, false);
-  for (const oid of others) await reach(oid, true);
-  let onlyHere = 0;
-  for (let walked = 0; walked < limit; walked++) {
-    const entries = [...waiting];
-    if (entries.every(([, v]) => v.shared)) break;
-    const [oid, version] = entries.reduce((a, b) => (b[1].time > a[1].time ? b : a));
-    waiting.delete(oid);
-    visited.add(oid);
-    if (!version.shared) onlyHere++;
-    for (const parent of version.parents) await reach(parent, version.shared);
-  }
-  return onlyHere;
+  }));
 }
 
 /**
@@ -298,11 +253,11 @@ export async function deleteRevision(
   if (source.type !== "local-git-folder") throw new Error(NO_VERSION_HISTORY);
   const dir = gitScopeFor(source);
   const { name } = options;
-  return withRepoLock(dir, async () => {
+  return withOnlineLock(dir, () => withRepoLock(dir, async () => {
     const refs = await readRevisionRefs(dir);
     if (name === refs.current) {
       throw new Error(
-        `You're working on "${name}" right now. Switch to another revision first, then delete it.`,
+        `You're working on "${name}" right now. Open another draft first, then delete it.`,
       );
     }
     const onlineOnly = !refs.local.has(name) && refs.online.has(name);
@@ -311,7 +266,7 @@ export async function deleteRevision(
     const unchanged = `"${name}" wasn't deleted`;
     const catchUp = onlineOnly
       ? `They arrived after the list was last checked, so ${unchanged}. Try again.`
-      : `Switch to "${name}" and get the latest first, then try again.`;
+      : `Open "${name}" and get the latest first, then try again.`;
     const online = everywhere ? await reachOnline(dir, name, tip, catchUp, options, unchanged) : null;
 
     if (!options.discard) {
@@ -319,7 +274,7 @@ export async function deleteRevision(
         ...[...refs.local].filter(([n]) => n !== name),
         ...[...refs.online].filter(([n]) => !(everywhere && n === name)),
       ].map(([, otherTip]) => otherTip);
-      const versionsOnlyHere = await countVersionsOnlyIn(dir, tip, others);
+      const versionsOnlyHere = (await versionsApart(dir, {}, tip, others)).ours.length;
       if (versionsOnlyHere > 0) return { deleted: false, versionsOnlyHere };
     }
 
@@ -333,5 +288,5 @@ export async function deleteRevision(
     }
     if (!onlineOnly) await git.deleteBranch({ fs, dir, ref: name });
     return { deleted: true };
-  });
+  }));
 }

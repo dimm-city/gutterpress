@@ -45,7 +45,7 @@ describe("About tab folded into Troubleshooting → Diagnostics", () => {
     expect(read("src/routes/+page.svelte")).not.toContain('"about"');
   });
 
-  test("Diagnostics puts the update check and channel on the Desktop version line", () => {
+  test("Diagnostics puts the update check and channel on the Gutterpress version line", () => {
     const view = read("src/lib/components/TroubleshootingView.svelte");
     const line = view.slice(view.indexOf('class="desktop-line"'));
     const desktopLine = line.slice(0, line.indexOf("</div>"));

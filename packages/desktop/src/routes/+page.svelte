@@ -22,7 +22,8 @@
   import type { MarkdownFileLaunchEvent } from "#lib/platform/contract.ts";
   import type { ProblemEntry } from "#lib/platform/dtos.ts";
   import { buildProblems, checkProblems, mergeProblems, problemCounts } from "#lib/problems.ts";
-  import { NOTHING_NEW_NOTICE, saveFailureReason } from "#lib/save-status.ts";
+  import { NOTHING_NEW_NOTICE, saveFailureReason, statusLine, type StatusActionId } from "#lib/save-status.ts";
+  import { MAIN, takeWords, type ScreenTab } from "#lib/routes/changes-screen.ts";
   import StatusBar from "#lib/components/StatusBar.svelte";
   import ProblemsPanel from "#lib/components/ProblemsPanel.svelte";
   import ActivityIndicator from "#lib/components/ActivityIndicator.svelte";
@@ -36,7 +37,9 @@
   import Icon from "#lib/components/Icon.svelte";
   import AppToolbar from "#lib/components/AppToolbar.svelte";
   import FocusBar from "#lib/components/FocusBar.svelte";
-  import VersionHistoryView from "#lib/components/VersionHistoryView.svelte";
+  import ChangesScreen from "#lib/components/ChangesScreen.svelte";
+  import ConfirmDialog from "#lib/components/ConfirmDialog.svelte";
+  import DraftDialogs, { type DraftActions } from "#lib/components/DraftDialogs.svelte";
   import ProjectSettingsView from "#lib/components/ProjectSettingsView.svelte";
   import SettingsView from "#lib/components/SettingsView.svelte";
   import AccountsView from "#lib/components/AccountsView.svelte";
@@ -46,6 +49,7 @@
   import { PreviewClient, type OutlineEntry, type PreviewEvent, type PreviewTarget } from "#lib/preview-client.ts";
   import { activeOutlineIndexForLine } from "#lib/routes/outline.ts";
   import * as onlineCopyCache from "#lib/routes/online-copy-cache.ts";
+  import * as onlineView from "#lib/routes/online-view-cache.ts";
   import { PageNavController } from "#lib/routes/page-nav-controller.svelte.ts";
   import { ZoomViewController } from "#lib/routes/zoom-view-controller.svelte.ts";
   import { PreviewEventController } from "#lib/routes/preview-event-controller.ts";
@@ -72,7 +76,7 @@
   import { buildCanvasBackgroundStyles } from "#lib/iframe-styles.ts";
   import { getPlatform } from "#lib/platform/index.ts";
   import type { ReadLayout, WorkspaceMode } from "#lib/platform/index.ts";
-  import { api, type ClassCatalogEntry, type LocationVariant, type MarkerComponent } from "#lib/api.ts";
+  import { api, type ClassCatalogEntry, type FileToDecide, type LocationVariant, type MarkerComponent } from "#lib/api.ts";
   import { buildSourceList } from "#lib/components/config/source-files.ts";
   import { isEditableTarget } from "#lib/a11y.ts";
   import { invalidateDiscoveredProjects } from "#lib/projects-discover-cache.ts";
@@ -219,7 +223,6 @@
     cancelPublish: () => getPlatform().cancelPublish(),
     onProgress: (cb) => getPlatform().onPublishProgress(cb),
     openExternal: (url) => api.shell.openExternal(url),
-    onSaved: () => toast?.success?.("Publish settings saved."),
     // The run's findings that need a built file (the build's diagnostics and
     // each target's PDF checks) join the Problems list, held apart from the
     // source lint like an export's (see `buildProblems`). Its source findings
@@ -350,11 +353,26 @@
 
   // Toast controller (populated by Toast.svelte via bind:api)
   let toast = $state<ToastController | null>(null);
-  // Ref to the mounted Book setup so a backup completion can ask its Online
-  // copy tab to reload the Version history list. Undefined while Book setup is closed.
-  let settingsViewRef = $state<{ refreshHistory: () => void } | undefined>(undefined);
-  /** The Version history screen, over Book setup: open on this version (the newest when null). */
-  let versionsFor = $state<{ id: string | null } | null>(null);
+  /** The mounted Book setup; undefined while it is closed. */
+  let settingsViewRef = $state<{ close: () => Promise<boolean> } | undefined>(undefined);
+
+  // ── Changes, History, Drafts ─────────────────────────────────────
+  /** The tab the screen shows, or null while it is closed. */
+  let screenTab = $state<ScreenTab | null>(null);
+  let screenRef = $state<{ refresh: (filesChanged: boolean) => void } | undefined>(undefined);
+  /** What can be done to a draft, from the status bar's panel and the Drafts tab alike. */
+  let draftDialogs = $state<DraftActions | null>(null);
+  async function openScreen(tab: ScreenTab): Promise<void> {
+    if (settingsViewRef && !(await settingsViewRef.close())) return;
+    setFocus(false);
+    // What is typed is part of what it shows.
+    await flushIfAutosaving();
+    if (lifecycle.currentDir) screenTab = tab;
+  }
+  /** Its own Close, View in editor, and the book closing or another opening. */
+  function closeScreen(): void {
+    screenTab = null;
+  }
   /**
    * Settings: its own sheet (AppView), the same over a book and over the start
    * screen; closing it returns the author exactly where they were.
@@ -428,20 +446,30 @@
       (!settings.current.gitIdentity.authorName.trim() ||
         !settings.current.gitIdentity.authorEmail.trim()),
   );
-  /** After a successful version restore, or a revision switch, new revision or rename in Book setup →
-   * Online copy (#273 — passed as `onProjectFilesChanged` to ProjectSettingsView):
-   * reconcile the open editor buffer against disk — same reconciliation the
-   * folder watcher runs for any external change (see
-   * `startFolderWatch`/`onSyncFilesChanged`) — and re-check for print
-   * problems, since either operation can rewrite many files at once. */
-  function onSnapshotRestored(): void {
-    void buffer?.reconcileExternalChange();
-    refreshProblems();
+  /**
+   * Files were put back or a passage was decided on the Changes screen: bring
+   * the open editor buffer in step with the disk (the same as for any change
+   * from outside) and look for print problems again.
+   */
+  function onFilesRewritten(): void {
+    syncController.noteFilesWritten();
+    onSyncFilesChanged();
   }
 
+  /** Write what is typed (false stops the change), and count the reloads while files are rewritten as the app's own. */
+  async function beforeFilesRewritten(): Promise<boolean> {
+    if (!(await leaveEditorBuffer())) return false;
+    syncController.noteFilesWritten();
+    return true;
+  }
+
+  /** The open draft, or what it holds, changed (DraftDialogs). */
   function onDraftChanged(dir: string): void {
     if (lifecycle.currentDir !== dir) return;
-    onSnapshotRestored();
+    // What was last compared was the book as it was before.
+    onlineView.clear(dir);
+    onFilesRewritten();
+    screenRef?.refresh(true);
     void projectSession.classify(dir);
     void syncController.refreshSyncDiag(dir);
   }
@@ -481,13 +509,17 @@
   // forceSyncing runes (sync always converges — 2026-08-14). Host coupling
   // injected so the routing is
   // unit-testable and PWA-clean (§8). onSyncCompleted / onSyncFilesChanged
-  // stay component methods (they touch toast + settingsViewRef.refreshHistory
-  // + buffer).
+  // stay component methods (they touch toast + the Changes screen + buffer).
   const syncController = new SyncController({
-    syncChanges: (dir) => api.remote.syncChanges(dir),
-    getLatest: (dir, options) => api.remote.getLatest(dir, options),
+    syncChanges: (dir, upTo) => api.remote.syncChanges(dir, undefined, upTo),
+    getLatest: (dir) => api.remote.getLatest(dir),
+    getFromMain: (dir) => api.vcs.combineDraft(dir, MAIN),
     checkUpdates: (dir) => api.remote.checkUpdates(dir),
-    mainDraftAhead: (dir) => api.vcs.onlineVersions(dir).then((r) => r.mainDraft?.count ?? 0),
+    // The online check first: it brings the Main draft's newest versions here.
+    mainDraftAhead: async (dir) => {
+      await api.vcs.listRevisions(dir, { refresh: true });
+      return (await api.vcs.compareDraft(dir))?.newInMain.length ?? 0;
+    },
     repair: (dir) => api.remote.repairOnlineBackup(dir),
     diagnose: (dir) => api.remote.diagnoseProjectRemote(dir),
     currentDir: () => lifecycle.currentDir,
@@ -498,11 +530,8 @@
     autoBackup: () => settings.current.versionHistory.autoSync,
     getStatus: (dir) => api.sync.getStatus(dir),
     isReader: () => settings.current.workspace.role === "reader",
-    // The combined-files toast's Review button: the Problems list names every
-    // passage with two takes, and each entry opens its file under the
-    // two-takes panel (combined paths come back repo-relative, so the
-    // list is the one place that already knows where each file is).
-    onReviewCombined: () => openProblemsList(),
+    onReviewCombined: () => void openScreen("changes"),
+    changesOpen: () => screenTab === "changes",
   });
 
   // Why the book's automatic versions keep failing: only news while they are on.
@@ -595,7 +624,10 @@
       problemsLoading = false;
       problemsError = null;
     },
-    onProjectSwitch: () => setFocus(false),
+    onProjectSwitch: () => {
+      setFocus(false);
+      closeScreen();
+    },
     resetExtras: () => {
       stopFolderWatch();
       pageNav.totalPages = 0;
@@ -608,7 +640,7 @@
       // mode is untouched (a reset is not a choice; forcing Read here once
       // saved it for good).
       focus = false;
-      versionsFor = null;
+      closeScreen();
       resetEditorBuffer();
       crashRecovery.reset();
       pendingRecoveryScanDir = null;
@@ -944,6 +976,49 @@
     refreshProblems();
   }
 
+  // What the status bar says and the Changes screen acts on: one line for both.
+  // The clock behind "3 minutes ago" ticks once a minute.
+  let now = $state(Date.now());
+  onMount(() => {
+    const timer = setInterval(() => (now = Date.now()), 60_000);
+    return () => clearInterval(timer);
+  });
+  // Cmd on a Mac, Ctrl elsewhere: the key the "Unsaved changes" line names.
+  const saveKey = typeof navigator !== "undefined" && /mac/i.test(navigator.platform ?? "") ? "Cmd+S" : "Ctrl+S";
+  const status = $derived.by(() =>
+    statusLine({
+      savePhase: editorSavePhase === "error" && !shownSaveError ? "clean" : editorSavePhase,
+      saveError: shownSaveError,
+      autoSave: settings.current.versionHistory.autoSave,
+      forceSaving,
+      versionsProblem,
+      switchPaused: projectSession.switchUnfinished,
+      backup: syncController.backup,
+      hasRemote: projectSession.projectHasRemote,
+      classified: projectSession.projectCapabilities !== null,
+      noHistory: projectSession.projectCapabilities?.canEnableVersionHistory === true,
+      remoteNeeds,
+      checked: syncController.checkedDir === lifecycle.currentDir && lifecycle.currentDir !== null,
+      decide: decideCount,
+      problemsLoaded,
+      saveKey,
+      updatesAvailable: syncController.updatesAvailable,
+      backingUp: syncController.forceSyncing,
+      gettingLatest: syncController.gettingLatest,
+      now,
+    }),
+  );
+  const syncBusy = $derived(syncController.forceSyncing || syncController.gettingLatest || syncController.backup?.state === "syncing");
+
+  /** The one button a status has, wherever it is shown. */
+  function onStatusAction(id: StatusActionId): void {
+    if (id === "save") void handleForceSave();
+    else if (id === "try-again") void syncController.handleForceSync();
+    else if (id === "open-backup") openOnlineCopy();
+    else if (id === "turn-on-history") void turnOnVersionHistory();
+    else void saveVersion();
+  }
+
   // Backing up completed. Online changes may land on disk even when the final outcome
   // is "up-to-date" (the pass got the latest first, then there was nothing to send), so the
   // file-change signal is separate from the user-facing merge/backup copy.
@@ -962,10 +1037,7 @@
         "sync-outcome",
       );
     }
-    // Backing up may add new versions to the book's version history (both
-    // sending and getting latest) — refresh the Version history list so new
-    // entries appear if it's open in Book setup.
-    settingsViewRef?.refreshHistory();
+    screenRef?.refresh(filesChanged);
     // If remote changes landed on disk, re-lint immediately (the preview
     // file-watcher re-renders and fires refreshProblems via renderingComplete,
     // but a manual refresh here catches edge cases where no re-render fires).
@@ -997,10 +1069,9 @@
       // Scope to the currently open project.
       if (status.projectDir !== lifecycle.currentDir) return;
       syncController.applyStatus(status);
-      if (shouldReconcileAfterSync(status)) {
-        syncController.noteFilesWritten();
-        onSyncFilesChanged();
-      }
+      const filesChanged = shouldReconcileAfterSync(status);
+      if (filesChanged) onFilesRewritten();
+      if (status.state !== "syncing") screenRef?.refresh(filesChanged);
       if (readerMode) return;
       if (status.state === "syncing") identityNoticeArmed = true;
       syncController.applyConvergeReport(status.combinedFiles, status.keptBothFiles, true);
@@ -1095,15 +1166,11 @@
     projectSettingsOpen = true;
   }
 
-  // Book setup opens on Book; the status control sends writers to its Online
-  // copy tab, the one place for saving versions, revisions and backing up.
+  // Book setup opens on Book; what the online copy needs first opens its Online tab.
   let projectSettingsTab = $state<"book" | "extensions" | "online-copy">("book");
-  /** Online opens with its Drafts list open (Manage drafts… in the status bar's picker). */
-  let projectSettingsDrafts = $state(false);
-  function openOnlineCopy(focus?: "drafts"): void {
+  function openOnlineCopy(): void {
     openProjectConfig();
     projectSettingsTab = "online-copy";
-    projectSettingsDrafts = focus === "drafts";
   }
   // A failed extension download's toast sends writers to Extensions, where the
   // row's Install button retries it.
@@ -1114,13 +1181,17 @@
 
   function closeProjectSettings(): void {
     projectSettingsOpen = false;
+    // Opened from the screen underneath, to sign in or put the book online: what it lists may differ now.
+    screenRef?.refresh(false);
   }
 
   /**
    * Open one of the book's files (absolute path) in the shared editor and
-   * reveal it: Book setup's Advanced (Open manifest.yaml, a stylesheet's Open).
+   * reveal it: Book setup's Advanced (Open manifest.yaml, a stylesheet's Open)
+   * and View in editor on Changes.
    */
   async function openFileInEditor(absPath: string): Promise<void> {
+    closeScreen();
     if (!(await selectEditorFile(absPath))) return;
     if (mode === "viewer") setMode("editor");
     // Narrow single-pane layout keys editor visibility off paneMode, not
@@ -1307,6 +1378,14 @@
   // found in the same text: a CRLF file read as written put every offset a
   // line break short and a choice ate the line after the passage.
   let twoVersionsBlocks = $derived(findTwoVersions(editorContent.replace(/\r\n?/g, "\n")));
+  /** The files with two takes and, for those not from the online copy, whose they are; read with the Problems. */
+  let filesToDecide = $state.raw<FileToDecide[]>([]);
+  const takesFrom = $derived.by(() => {
+    const open = editorFilePath?.replace(/\\/g, "/");
+    return filesToDecide.find((f) => bookFilePath(f.path).replace(/\\/g, "/") === open)?.from;
+  });
+  /** A file as the version routes name it (relative to the repo, which may hold several books), as an absolute path. */
+  const bookFilePath = (path: string): string => joinPath(projectSession.repoRoot ?? lifecycle.currentDir ?? "", path);
 
   function applyTwoVersionsEdits(edits: RangeEdit[]): void {
     const path = editorFilePath;
@@ -1360,8 +1439,10 @@
   let keptToast: number | null = null;
   function keepVersion(block: TwoVersionsBlock, choice: TwoVersionsChoice): void {
     applyTwoVersionsEdits([resolveTwoVersions(block, choice)]);
-    const kept =
-      choice === "yours" ? "Kept yours" : choice === "online" ? "Kept the online one" : "Kept both";
+    const words = takeWords({ yours: block.yours, other: block.online }, takesFrom);
+    const kept = (choice === "yours" ? words.keepYours : choice === "online" ? words.keepOther : "Keep both")
+      .replace(/^Keep/, "Kept")
+      .replace("Delete it", "Deleted");
     // Undo reverses the LAST choice, so only the last choice's message
     // offers it: a stack of two, each saying Undo, would undo the wrong one.
     if (keptToast !== null) toast?.dismiss(keptToast);
@@ -1855,8 +1936,8 @@
     problemsOpen = !problemsOpen;
     if (problemsOpen) void tick().then(() => problemsPanelRef?.focusList());
   }
-  /** Open the Problems list from outside the toolbar (a toast's Review
-   *  button). The list lives in the editor pane, so show that first — the
+  /** Open the Problems list from outside the toolbar (Publish's findings).
+   *  The list lives in the editor pane, so show that first — the
    *  same pane handling `openProblem` does. */
   function openProblemsList(): void {
     if (isNarrow) {
@@ -1875,8 +1956,8 @@
   let problems = $state<ProblemEntry[]>([]);
   /** The first lint of this book has come back, so its count of two takes is the truth. */
   let problemsLoaded = $state(false);
-  /** Passages with two takes waiting for a decision (the status bar's "to decide"). */
-  const decideCount = $derived(problems.filter((p) => p.source === "source.sync.merge-markers").length);
+  /** Passages with two takes waiting for a decision (the status bar's "to decide"); a picture kept as a pair is only a warning. */
+  const decideCount = $derived(problems.filter((p) => p.source === "source.sync.merge-markers" && p.severity === "error").length);
   /** Findings from the last export (see the `buildPdf` wrapper above). */
   let buildProblemEntries = $state<ProblemEntry[]>([]);
   let problemsLoading = $state(false);
@@ -1956,6 +2037,7 @@
           problems = entries;
           problemsLoaded = true;
           problemsError = null;
+          if (decideCount) void api.vcs.filesToDecide(dir).then((list) => { if (lifecycle.currentDir === dir) filesToDecide = list; }, () => {});
         }
       })
       .catch(() => {
@@ -2180,6 +2262,8 @@
   let textPrompt = $state<{
     title: string;
     label: string;
+    body?: string;
+    placeholder?: string;
     initialValue: string;
     options?: readonly { value: string; label: string }[];
     confirmLabel?: string;
@@ -2189,6 +2273,8 @@
   async function promptText(opts: {
     title: string;
     label: string;
+    body?: string;
+    placeholder?: string;
     initialValue: string;
     options?: readonly { value: string; label: string }[];
     confirmLabel?: string;
@@ -2202,6 +2288,20 @@
     const pending = textPrompt;
     textPrompt = null;
     pending?.resolve(value);
+  }
+
+  let confirmPrompt = $state<{ title: string; body: string; confirmLabel: string; resolve: (yes: boolean) => void } | null>(null);
+
+  async function confirmInDialog(ask: { title: string; body: string; confirmLabel: string }): Promise<boolean> {
+    return new Promise((resolve) => {
+      confirmPrompt = { ...ask, resolve };
+    });
+  }
+
+  function finishConfirm(yes: boolean): void {
+    const pending = confirmPrompt;
+    confirmPrompt = null;
+    pending?.resolve(yes);
   }
 
   let imagePropertiesPrompt = $state<{
@@ -2433,10 +2533,10 @@
         toggleSettings();
         return;
       }
-      // The start screen and Settings own the rest of the keyboard while they
-      // are up (their own Esc handling); workspace shortcuts must not act on
-      // the inert UI behind them.
-      if (landingVisible || settingsOpen || accountsOpen) return;
+      // The start screen, Settings, Accounts and Changes own the rest of the
+      // keyboard while they are up (their own Esc handling); workspace
+      // shortcuts must not act on the inert UI behind them.
+      if (landingVisible || settingsOpen || accountsOpen || screenTab) return;
       // Esc leaves Focus, but ONLY when nothing else wants the key: an open
       // dialog/menu/popover, the find bar, or a handler that already consumed
       // it (editor, context menu) keeps Esc. An Esc pressed inside the preview
@@ -2491,8 +2591,8 @@
       // Only active when a preview URL is loaded.
       if (!lifecycle.previewUrl) return;
       if (e.defaultPrevented) return;
-      // Never page/zoom the preview from behind the start screen, Settings or Accounts.
-      if (landingVisible || settingsOpen || accountsOpen) return;
+      // Never page/zoom the preview from behind the start screen, Settings, Accounts or Changes.
+      if (landingVisible || settingsOpen || accountsOpen || screenTab) return;
       // Don't intercept when focus is in a form control or the CodeMirror
       // editor (#38) — preview-nav keys (arrows, Home/End, +/-/=, f) must
       // never hijack editing. Shared guard: #lib/a11y isEditableTarget.
@@ -2828,8 +2928,9 @@
     if (on) void loadFocusFiles();
     if (on && !focusHintShown) {
       focusHintShown = true;
-      toast?.info?.("Focus: press Esc to exit", 6000);
+      toast?.show?.("Focus: press Esc to exit", "info", 6000, undefined, "focus");
     }
+    if (!on) toast?.dismissKey?.("focus");
     if (!on && returnFocus) {
       void tick().then(() => document.getElementById("focus-toggle-btn")?.focus());
     }
@@ -2984,46 +3085,48 @@
     }
   }
 
-  /**
-   * Save a version now (the status bar). Resolves
-   * "unchanged" when there was nothing new to save: a calm result, not a failure.
-   */
-  async function saveVersion(): Promise<"saved" | "unchanged"> {
+  /** Save a version now, after asking for a name. False when none was saved: cancelled, nothing new, or it failed (and said so). */
+  async function saveVersion(): Promise<boolean> {
     const dir = lifecycle.currentDir;
-    if (!dir) return "unchanged";
+    if (!dir) return false;
+    const nothingNew = () => {
+      toast?.show(NOTHING_NEW_NOTICE, "info", undefined, undefined, "version-saved");
+      return false;
+    };
     // What is typed but not yet on disk belongs in this version: write it first, then ask what changed.
     await buffer?.flush().catch(() => {});
     // Nothing new since the last version: say so without asking for a name first.
     try {
       const pending = await api.vcs.unversionedChanges(dir);
-      if (pending.files?.length === 0 && !pending.stale) return "unchanged";
+      if (pending.files?.length === 0 && !pending.stale) return nothingNew();
     } catch {
       // Can't tell: let the save itself say so.
     }
     // A milestone ("Sent to printer") is worth a name; blank keeps the plain note.
     const name = await promptText({
       title: "Save a version",
-      label: "Name this version (optional), for example: Sent to printer",
+      body: "A point you can come back to.",
+      label: "Name this version (optional)",
+      placeholder: "Name (optional)",
       initialValue: "",
       confirmLabel: "Save version",
     });
-    // Cancelled: nothing saved, nothing said. Callers treat a throw as "the page already spoke".
-    if (name === null) throw new Error("cancelled");
+    if (name === null) return false;
     try {
       await api.vcs.saveSnapshot(dir, name.trim() || undefined);
       identityNoticeArmed = true;
-      toast?.show("Saved a version.", "success", undefined, undefined, "version-saved");
-      return "saved";
+      toast?.show("Version saved", "success", undefined, undefined, "version-saved");
+      return true;
     } catch (e) {
       const msg = e instanceof Error ? e.message : String(e);
       // Local copy of the lib's isNoChangesError (the SPA can't import it).
-      if (/nothing new to save/i.test(msg)) return "unchanged";
+      if (/nothing new to save/i.test(msg)) return nothingNew();
       toast?.error(friendlyHostError(unwrapRouteError(msg)));
-      throw e;
+      return false;
     }
   }
 
-  /** The status bar's "No version history": turn it on for this plain folder. */
+  /** "No version history": turn it on for this plain folder. */
   async function turnOnVersionHistory(): Promise<void> {
     const dir = lifecycle.currentDir;
     if (!dir) return;
@@ -3031,6 +3134,7 @@
       await api.vcs.enableVersionHistory(dir);
       await projectSession.classify(dir);
       void syncController.refreshSyncDiag(dir);
+      screenRef?.refresh(true);
       toast?.success("Version history is on. The first version is saved.");
     } catch {
       toast?.error("Couldn't turn on version history. Your book is unchanged. Try again, and check the app log if it keeps happening.");
@@ -3078,10 +3182,10 @@
   <title>{`${lifecycle.docTitle ? `${lifecycle.docTitle} — ` : ""}Gutterpress${appVersion ? ` v${appVersion}` : ""}`}</title>
 </svelte:head>
 
-<!-- inert while the start screen or Book setup is up: the workspace keeps
+<!-- inert while the start screen, Book setup or Changes is up: the workspace keeps
       rendering (a stylesheet written from Book setup re-renders the preview
       live) but never accepts interaction underneath the layer. -->
-<div class="app-root" inert={landingVisible || settingsOpen || accountsOpen || projectSettingsOpen || publishOpen} use:activity.track={activityStages}>
+<div class="app-root" inert={landingVisible || settingsOpen || accountsOpen || projectSettingsOpen || publishOpen || screenTab !== null} use:activity.track={activityStages}>
 {#if (updateController.readyVersion || updateController.availableVersion) && !updateController.bannerDismissed}
   <div class="update-banner" role="status" aria-live="polite">
     {#if updateController.readyVersion}
@@ -3280,6 +3384,7 @@
             {#key editorFilePath}
             <TwoVersionsPanel
               blocks={twoVersionsBlocks}
+              from={takesFrom}
               isCss={openFileIsCss}
               onChoose={keepVersion}
               onReveal={(line) => {
@@ -3432,7 +3537,6 @@
         {:else if previewErrorDisplay}
           <div class="preview-error-view" role="alert">
             <div class="preview-error-card">
-              <p class="preview-error-eyebrow">Preview needs attention</p>
               <h2>{previewErrorDisplay.title}</h2>
               <p>{previewErrorDisplay.message}</p>
               <div class="preview-error-actions">
@@ -3480,43 +3584,17 @@
   <StatusBar
     projectDir={lifecycle.currentDir}
     sourceMode={lifecycle.sourceMode}
-    hasRemote={projectSession.projectHasRemote}
-    classified={projectSession.projectCapabilities !== null}
-    noHistory={projectSession.projectCapabilities?.canEnableVersionHistory === true}
-    remoteNeeds={remoteNeeds}
-    checked={syncController.checkedDir === lifecycle.currentDir && lifecycle.currentDir !== null}
-    decide={decideCount}
-    savePhase={editorSavePhase === "error" && !shownSaveError ? "clean" : editorSavePhase}
-    saveError={shownSaveError}
-    problemsLoaded={problemsLoaded}
-    autoSave={settings.current.versionHistory.autoSave}
-    {forceSaving}
-    forceSyncing={syncController.forceSyncing}
+    line={status}
+    busy={syncBusy || forceSaving || projectSession.switchUnfinished}
     {readerMode}
     canSwitchDrafts={projectSession.projectCapabilities?.canSnapshot === true}
-    onBeforeDraftChange={() => leaveEditorBuffer()}
-    {onDraftChanged}
+    drafts={draftDialogs}
+    onManageDrafts={() => void openScreen("drafts")}
     books={projectSession.books}
     activeBookDir={projectSession.activeBookDir}
-    backup={syncController.backup}
-    {versionsProblem}
-    switchPaused={projectSession.switchUnfinished}
     onSwitchBook={(path) => void switchBook(path)}
-    onForceSync={() => syncController.handleForceSync()}
-    onGetLatest={() => syncController.handleGetLatest()}
-    gettingLatest={syncController.gettingLatest}
-    updatesAvailable={syncController.updatesAvailable}
-    onSave={() => handleForceSave()}
-    onOpenBackup={openOnlineCopy}
-    onOpenProblems={openProblemsList}
-    onTurnOnHistory={turnOnVersionHistory}
-    onSaveVersion={() =>
-      saveVersion()
-        .then((result) => {
-          // Nothing else says it.
-          if (result === "unchanged") toast?.show(NOTHING_NEW_NOTICE, "info", undefined, undefined, "version-saved");
-        })
-        .catch(() => {})}
+    onStatus={(tab) => void openScreen(tab)}
+    {onStatusAction}
     onOpenSettings={() => openSettings()}
     onOpenHelp={openHelp}
     onOpenAccounts={() => (accountsOpen = true)}
@@ -3564,6 +3642,28 @@
   onOpenSettings={() => openSettings()}
   onOpenAccounts={() => (accountsOpen = true)}
 />
+{#if screenTab && lifecycle.currentDir}
+  <ChangesScreen
+    bind:this={screenRef}
+    bind:tab={screenTab}
+    projectDir={lifecycle.currentDir}
+    line={status}
+    busy={syncBusy}
+    drafts={draftDialogs!}
+    {toast}
+    confirm={confirmInDialog}
+    beforeChange={beforeFilesRewritten}
+    onClose={closeScreen}
+    onAction={onStatusAction}
+    onChecked={(c) => lifecycle.currentDir && syncController.noteChanges(lifecycle.currentDir, { available: c.online.length > 0, unsent: c.here === null || c.here.length > 0, reason: c.reason })}
+    onGet={() => syncController.handleGetLatest()}
+    onSend={(upTo) => syncController.handleForceSync(upTo)}
+    onGetFromMain={() => syncController.handleGetFromMain()}
+    onSaveVersion={saveVersion}
+    onFilesChanged={onFilesRewritten}
+    onOpenFile={(path) => void openFileInEditor(bookFilePath(path))}
+  />
+{/if}
 {#if projectSettingsOpen}
   <!-- Book setup (manifest), in the shared AppView layer. Mounted fresh per
        open; a project switch closes it (lifecycle resetExtras), so no stale
@@ -3575,37 +3675,32 @@
     projectDir={lifecycle.currentDir}
     repoRoot={projectSession.repoRoot}
     initialTab={projectSettingsTab}
-    showDrafts={projectSettingsDrafts}
     {toast}
     triggerEl={projectSettingsBtnEl}
     onClose={closeProjectSettings}
     onOpenFile={(path) => { closeProjectSettings(); openFileInEditor(path); }}
-    onVersionHistoryEnabled={(dir) => void projectSession.classify(dir)}
+    onTurnOnHistory={turnOnVersionHistory}
     onBackupSetUp={(dir) => { void projectSession.classify(dir); void syncController.refreshSyncDiag(dir); }}
-    onProjectFilesChanged={onSnapshotRestored}
     backup={syncController.backup}
     {versionsProblem}
-    onBackUpNow={() => syncController.handleForceSync()}
-    onGetLatest={() => syncController.handleGetLatest()}
-    onBringInMainDraft={() => syncController.handleGetLatest(true)}
-    onRepair={() => syncController.handleRepair()}
-    onBrowseVersions={(id) => (versionsFor = { id: id ?? null })}
-    onCloseBook={() => lifecycle.stopPreview()}
     decide={decideCount}
-    onReviewDecisions={() => { closeProjectSettings(); openProblemsList(); }}
+    logFilePath={syncController.logFile}
+    onTryAgain={() => syncController.handleForceSync()}
+    onRepair={() => syncController.handleRepair()}
+    onCloseBook={() => lifecycle.stopPreview()}
+    onOpenChanges={() => void openScreen("changes")}
+    onOpenDrafts={() => void openScreen("drafts")}
     onOpenAccounts={() => (accountsOpen = true)}
   />
 {/if}
-{#if versionsFor && lifecycle.currentDir}
-  <!-- Version history opens over Book setup; closing it returns there. -->
-  <VersionHistoryView
+{#if lifecycle.currentDir}
+  <DraftDialogs
+    bind:this={draftDialogs}
     projectDir={lifecycle.currentDir}
-    hasRemote={projectSession.projectHasRemote}
-    logFilePath={syncController.logFile}
-    initialId={versionsFor.id}
-    onClose={() => (versionsFor = null)}
-    onRestored={() => { onSnapshotRestored(); settingsViewRef?.refreshHistory(); }}
-    onGetLatest={() => syncController.handleGetLatest()}
+    {toast}
+    beforeChange={beforeFilesRewritten}
+    onChanged={onDraftChanged}
+    onCopied={() => void openScreen("changes")}
   />
 {/if}
 {#if settingsOpen}
@@ -3682,11 +3777,17 @@
   <TextPromptDialog
     title={textPrompt.title}
     label={textPrompt.label}
+    body={textPrompt.body}
+    placeholder={textPrompt.placeholder}
     initialValue={textPrompt.initialValue}
     options={textPrompt.options}
     confirmLabel={textPrompt.confirmLabel}
     onDone={finishTextPrompt}
   />
+{/if}
+
+{#if confirmPrompt}
+  <ConfirmDialog title={confirmPrompt.title} body={confirmPrompt.body} confirmLabel={confirmPrompt.confirmLabel} onDone={finishConfirm} />
 {/if}
 
 {#if imagePropertiesPrompt}
@@ -3769,8 +3870,8 @@
      setting): display:none drops it from layout and the tab order, and
      main-content takes the full width whether the panel was open or closed.
      Leaving Focus just removes the class. */
-  .left-panel-region.in-focus > :global(.left-panel),
-  .left-panel-region.in-focus > :global(.panel-scrim) {
+  .left-panel-region.in-focus :global(.left-panel),
+  .left-panel-region.in-focus :global(.panel-scrim) {
     display: none;
   }
   .left-panel-region.in-focus .main-content {
@@ -3872,35 +3973,25 @@
     display: grid;
     place-items: center;
     padding: clamp(20px, 5vw, 64px);
-    background:
-      radial-gradient(circle at 50% 20%, color-mix(in srgb, var(--app-error-strong) 10%, transparent), transparent 45%),
-      var(--app-bg);
+    background: var(--app-bg);
   }
   .preview-error-card {
     width: min(680px, 100%);
     padding: clamp(22px, 4vw, 38px);
-    border: 1px solid color-mix(in srgb, var(--app-error-strong) 45%, var(--app-border));
-    border-radius: 12px;
+    border: 1px solid var(--app-error-border);
+    border-radius: 8px;
     background: var(--app-surface-raised);
-    box-shadow: 0 18px 50px var(--app-shadow-md);
   }
   .preview-error-card h2 {
-    margin: 4px 0 10px;
+    margin: 0 0 10px;
     color: var(--app-text);
-    font-size: clamp(20px, 3vw, 28px);
+    font-size: 20px;
+    font-weight: 600;
   }
-  .preview-error-card > p:not(.preview-error-eyebrow) {
+  .preview-error-card > p {
     margin: 0;
     color: var(--app-text-muted);
     line-height: 1.55;
-  }
-  .preview-error-eyebrow {
-    margin: 0;
-    color: var(--app-error-text);
-    font-size: 11px;
-    font-weight: 700;
-    letter-spacing: 0.1em;
-    text-transform: uppercase;
   }
   .preview-error-actions {
     display: flex;
@@ -3973,7 +4064,7 @@
     background: var(--app-control-hover-bg);
     border-color: var(--app-control-hover-border);
   }
-  /* The primary-button color recipe (gradient/hover/border-color/font-weight)
+  /* The primary-button color recipe (fill/hover/border-color/font-weight)
      lives in theme.css's `.app-btn-primary` (the ONE primary variant); every
      `class="primary"` button in this file's template also carries
      `app-btn-primary`, which supplies the color. `.primary` itself is kept as

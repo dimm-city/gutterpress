@@ -94,12 +94,11 @@ describe("status bar structure", () => {
   test("a reader gets no status control, and there is no second button to get or send", () => {
     expect(markup).toContain("{#if showStatus}");
     expect(src).toContain("showStatus = $derived(!!projectDir && sourceMode === \"folder\" && !readerMode)");
-    // The old Get latest, Sync and Update buttons are gone: the status itself gets and sends.
+    // Getting and sending are on the Changes screen, which the status opens.
     expect(markup).not.toContain("get-latest");
     expect(markup).not.toContain('"Sync"');
     expect(markup).not.toContain("labelled");
-    // Back up now lives in the status popover and Book setup, not as a second button in the bar.
-    expect(markup).not.toContain("Back up now");
+    expect(markup).not.toMatch(/Back up now|>Send<|>Get</);
   });
 
   test("a divider leads each group after Books, rendered only with its group", () => {
@@ -113,7 +112,11 @@ describe("status bar structure", () => {
   test("aria-live carries only the time-free line, so the minute tick is silent", () => {
     expect(markup).toContain('aria-live="polite" aria-atomic="true">{line.announce}</span>');
     expect(markup.match(/aria-live/g)).toHaveLength(1);
-    expect(src).toContain("setInterval(() => (now = Date.now()), 60_000)");
+  });
+
+  test("the status says it opens a panel only while it does", () => {
+    expect(markup).toContain('aria-haspopup={hasPopover ? "dialog" : undefined}');
+    expect(markup).toContain("aria-expanded={hasPopover ? popoverOpen : undefined}");
   });
 
   test("the popover is the BookSwitcher pattern: opens upward, closes on Escape or an outside click", () => {

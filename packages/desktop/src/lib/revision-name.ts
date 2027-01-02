@@ -9,17 +9,6 @@ export function revisionNameFrom(input: string): string {
 }
 
 /**
- * The revisions the list shows: those with `find` in their name (ignoring
- * case), the open one first and the rest as given (the lib lists them by name).
- */
-export function revisionsShown<T extends { name: string; current: boolean }>(revisions: T[], find: string): T[] {
-  const needle = find.trim().toLowerCase();
-  return revisions
-    .filter((r) => r.name.toLowerCase().includes(needle) || draftName(r.name).toLowerCase().includes(needle))
-    .sort((a, b) => Number(b.current) - Number(a.current));
-}
-
-/**
  * A draft's name as people read it: the stored name is made usable as a git
  * name (spaces become hyphens), so it is shown with spaces again, and the
  * book's first draft ("main", the default every new book starts with) is the
@@ -29,6 +18,9 @@ export function draftName(name: string): string {
   if (name === "main") return "Main draft";
   return name.replace(/-+/g, " ").trim() || name;
 }
+
+/** The name one draft is shown by, among the book's drafts (`names`); one not among them, by its own name. */
+export const draftLabel = (names: string[], name: string): string => draftLabels(names).get(name) ?? draftName(name);
 
 /**
  * The name each draft is shown by. Two stored names can read the same

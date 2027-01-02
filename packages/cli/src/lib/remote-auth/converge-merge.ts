@@ -60,13 +60,15 @@ import diff3Merge from "diff3";
 // The keep-both sibling contract lives in the zero-import leaf so the
 // markdown resolver and the merge-marker check can share it without
 // pulling isomorphic-git in.
-import { onlineSiblingPath } from "./sync-messages.ts";
+import { siblingPath } from "./sync-messages.ts";
 // The marker labels live in their own zero-import leaf for the same reason:
 // the merge-marker check and the markdown rule that renders a combined
 // passage read them back, and all three must agree byte for byte.
-import { ONLINE_VERSION_LABEL, YOUR_VERSION_LABEL } from "../two-versions-markers.ts";
+import { ONLINE_VERSION_LABEL, TWO_VERSIONS_OPEN, YOUR_VERSION_LABEL } from "../two-versions-markers.ts";
+import { versionsApart } from "../three-way.ts";
 
 import {
+  DEFAULT_BRANCH,
   hasPendingChanges,
   snapshotWorkingTreeUnlocked,
 } from "../source-provider.ts";
@@ -126,6 +128,10 @@ export const CONVERGE_RESTORE_MESSAGE =
 /** The merge commit message. */
 export const CONVERGE_MERGE_MESSAGE =
   "Combined your changes with the online copy's";
+/** The same, when the other side is the Main draft (Get on a draft). */
+export const COMBINE_MAIN_MESSAGE = "Combined the Main draft's changes into this draft";
+/** The same, when the other side is a draft (Copy to the Main draft). */
+export const COPY_DRAFT_MESSAGE = "Copied a draft's changes into the Main draft";
 
 /**
  * Extensions the NUL-byte sniff below cannot catch but that conflict markers
@@ -183,6 +189,11 @@ export function mergeWithMarkers(
   return merged;
 }
 
+/** True when a combine left the file a passage to decide that it did not have before. */
+export function leavesTwoTakes(before: string, merged: string): boolean {
+  return merged.split(TWO_VERSIONS_OPEN).length > before.split(TWO_VERSIONS_OPEN).length;
+}
+
 /** Conflict lists name blobs that must exist. Preserve read errors instead of
  * silently skipping a file and reporting another conflict on the next attempt. */
 async function readBlob(dir: string, cache: GitCache, oid: string, filepath: string) {
@@ -212,8 +223,7 @@ async function bothAddedPaths(
   theirTip: string,
   allowUnrelated: boolean,
 ): Promise<string[] | null> {
-  const bases = await git.findMergeBase({ fs, dir, cache, oids: [ourTip, theirTip] });
-  const base = bases[0] as string | undefined;
+  const base = (await versionsApart(dir, cache, ourTip, theirTip)).shared;
   if (!base && !allowUnrelated) return null;
   const out: string[] = [];
   await git.walk({
@@ -257,13 +267,19 @@ export async function convergeMerge(params: {
   cache: GitCache;
   branch: string;
   theirs: string;
+  /**
+   * The draft whose work `theirs` is, when it is not the online copy's. A file kept as a pair
+   * and the version's message both say whose the other side was, so they need its name.
+   */
+  from?: string;
   author: { name: string; email: string };
   authorName?: string;
   authorEmail?: string;
   onStep?: (stage: string, data?: LogData) => void;
   logger?: OperationLogger;
 }): Promise<ConvergeResult> {
-  const { dir, cache, branch, theirs, author } = params;
+  const { dir, cache, branch, theirs, author, from } = params;
+  const combinedMessage = !from ? CONVERGE_MERGE_MESSAGE : from === DEFAULT_BRANCH ? COMBINE_MAIN_MESSAGE : COPY_DRAFT_MESSAGE;
   const step = params.onStep ?? (() => {});
   const logger = params.logger ?? resolveLogger(undefined, "sync");
 
@@ -284,20 +300,23 @@ export async function convergeMerge(params: {
   const combined = new Set<string>();
   const keptBothFiles: KeptBothFile[] = [];
 
-  // The branch tip each merge attempt started from — the point the rollback
-  // below returns to when the working tree moves under us mid-merge.
-  let tipBeforeMerge = ourTip;
-  const attempt = async () => {
-    tipBeforeMerge = await git.resolveRef({ fs, dir, ref: branch });
-    step("merge", { local: tipBeforeMerge, fetched: theirs });
-    return git.merge({
+  /** The version the branch is to move to. Nothing moves here: the files are written first, below. */
+  const attempt = async (): Promise<string> => {
+    const tip = await git.resolveRef({ fs, dir, ref: branch });
+    step("merge", { local: tip, fetched: theirs });
+    // Only work on both sides needs a merge, which reads the whole history.
+    const apart = await versionsApart(dir, cache, tip, theirs);
+    if (!apart.theirs.length) return tip;
+    if (!apart.ours.length) return theirs;
+    const merged = await git.merge({
       fs,
       dir,
       cache,
       ours: branch,
       theirs,
       author,
-      message: CONVERGE_MERGE_MESSAGE,
+      message: combinedMessage,
+      noUpdateBranch: true,
       // Always false: syncProject merges two views of ONE history.
       allowUnrelatedHistories: false,
       // `path` is only the file's BASENAME (isomorphic-git never passes the
@@ -317,13 +336,12 @@ export async function convergeMerge(params: {
           // settles it byte-exactly. The returned text is never committed.
           return { cleanMerge: false, mergedText: ours };
         }
-        combined.add(filepath);
-        return {
-          cleanMerge: true,
-          mergedText: mergeWithMarkers(base, ours, theirsContent),
-        };
+        const mergedText = mergeWithMarkers(base, ours, theirsContent);
+        if (leavesTwoTakes(ours, mergedText)) combined.add(filepath);
+        return { cleanMerge: true, mergedText };
       },
     });
+    return merged.oid!;
   };
 
   /**
@@ -351,7 +369,7 @@ export async function convergeMerge(params: {
       // bytes through the string driver.
       step("write-conflict-file", { filepath: p });
       await writeTreeFile(dir, p, theirBlob.blob);
-      const onlinePath = onlineSiblingPath(p);
+      const onlinePath = siblingPath(p, from?.replaceAll("/", "-") ?? "online");
       postRestore.push({ path: p, bytes: ourBlob.blob });
       postRestore.push({ path: onlinePath, bytes: theirBlob.blob });
       keptBothFiles.push({ path: p, onlinePath });
@@ -378,8 +396,9 @@ export async function convergeMerge(params: {
     if (await hasPendingChanges(dir)) await snapshot(CONVERGE_PREPARE_MESSAGE);
   };
 
+  let version: string;
   try {
-    await attempt();
+    version = await attempt();
   } catch (e) {
     if (isMergeConflictError(e)) {
       logger.info("merge", "resolving conflicts", errorLogData(e));
@@ -391,7 +410,7 @@ export async function convergeMerge(params: {
         deleteByUs: e.data.deleteByUs ?? [],
         deleteByTheirs: e.data.deleteByTheirs ?? [],
       });
-      await attempt();
+      version = await attempt();
     } else if ((e as { code?: string })?.code === "MergeNotSupportedError") {
       // Added on both sides with different content — no merge base for the
       // driver to work from. Keep BOTH: ours stays at the path, theirs lands
@@ -412,13 +431,15 @@ export async function convergeMerge(params: {
       }
       if (added.length === 0) throw e; // unsupported merge, not unrelated histories
       await equalize({ binary: added, deleteByUs: [], deleteByTheirs: [] });
-      await attempt();
+      version = await attempt();
     } else {
       throw e;
     }
   }
 
-  // merge() moves the ref only — sync the working tree to the result.
+  // The files first, the branch after. Cut short part-way (a file that can't be written, a crash), the branch
+  // is still on its own version and what was written is an unsaved change. Moved first, every file not yet
+  // written would read as the other side's work taken back here, and the next save would record that.
   //
   // NOT `force: true`. A forced checkout rewrites every tracked file from the
   // merge result, including one an editor wrote to disk after we committed the
@@ -429,34 +450,12 @@ export async function convergeMerge(params: {
   // Plain checkout instead: it leaves alone any file the merge did not change
   // (so a late edit simply survives, and the next snapshot commits it) and
   // REFUSES — before writing anything — on a file the merge changed that also
-  // moved on disk. That refusal is handled below; it is never a silent
-  // overwrite.
+  // moved on disk. The caller reports a plain "try again"; the next sync
+  // snapshots that edit first and converges it properly.
   step("checkout");
-  try {
-    await git.checkout({ fs, dir, cache, ref: branch, force: false });
-  } catch (e) {
-    if (!isCheckoutConflict(e)) throw e;
-    // Something wrote to a merge-affected file in the few milliseconds between
-    // the merge and this checkout. Put the branch back where the merge started
-    // (the merge commit becomes unreferenced) so HEAD, the index and the
-    // working tree stay consistent and the late edit stays on disk,
-    // uncommitted. The caller reports a plain "try again"; the next sync
-    // snapshots that edit first and converges it properly. Never force here —
-    // "try again in two minutes" is always better than a lost paragraph.
-    // `writeRef` does NOT expand a short name (it would create `.git/main`),
-    // so expand it the way `git.merge` did when it moved the ref.
-    logger.warn("checkout", "checkout refused; restoring branch", errorLogData(e));
-    step("rollback", { local: tipBeforeMerge });
-    await git.writeRef({
-      fs,
-      dir,
-      ref: await git.expandRef({ fs, dir, ref: branch }),
-      value: tipBeforeMerge,
-      force: true,
-    });
-    step("checkout");
-    throw e;
-  }
+  await git.checkout({ fs, dir, cache, ref: version, force: false, noUpdateHead: true });
+  // `writeRef` does NOT expand a short name (it would create `.git/main`).
+  await git.writeRef({ fs, dir, ref: await git.expandRef({ fs, dir, ref: branch }), value: version, force: true });
 
   // Write the surviving content for the equalized-the-other-way files (our
   // binaries plus their `.online` siblings, edits that beat a deletion) as a
@@ -467,7 +466,7 @@ export async function convergeMerge(params: {
       await writeTreeFile(dir, r.path, r.bytes);
     }
     step("snapshot-restored");
-    if (await hasPendingChanges(dir)) await snapshot(CONVERGE_RESTORE_MESSAGE);
+    if (await hasPendingChanges(dir)) await snapshot(from ? combinedMessage : CONVERGE_RESTORE_MESSAGE);
   }
 
   step("merged-ref");

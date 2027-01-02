@@ -170,6 +170,14 @@ describe("POST /api/vcs/list-revisions", () => {
     expect(await res.json()).toEqual({ ...revisions, checkedAt: null, checkedOnline: false, reason: "offline" });
   });
 
+  test("listing compares no draft: it runs whenever a book opens", async () => {
+    openProject();
+    const compared: unknown[] = [];
+    fakeLib({ listRevisions: async () => revisions, compareWithMainDraft: async (...args: unknown[]) => (compared.push(args), null) });
+    await listRevisions({ request: request({ projectDir: DIR }) } as never);
+    expect(compared).toEqual([]);
+  });
+
   test("passes null straight through (a plain folder has no revisions)", async () => {
     openProject();
     fakeLib({ refreshRemoteCopies: async () => ({ refreshed: false }), listRevisions: async () => null });
@@ -229,14 +237,14 @@ describe("POST /api/vcs/create-revision", () => {
     });
     fakeLib({
       createRevision: async () => {
-        throw new Error(`There's already a revision called "Second-edition". Pick a different name.`);
+        throw new Error(`There's already a draft called "Second-edition". Pick a different name.`);
       },
     });
     const { status, message } = await caught(
       createRevision({ request: request({ projectDir: DIR, name: "Second edition" }) } as never),
     );
     expect(status).toBe(422);
-    expect(message).toBe(`There's already a revision called "Second-edition". Pick a different name.`);
+    expect(message).toBe(`There's already a draft called "Second-edition". Pick a different name.`);
     expect(order).toEqual(["pause", "resume"]);
   });
 
@@ -351,14 +359,14 @@ describe("POST /api/vcs/delete-revision", () => {
     openProject();
     fakeLib({
       deleteRevision: async () => {
-        throw new Error(`You're working on "main" right now. Switch to another revision first, then delete it.`);
+        throw new Error(`You're working on "main" right now. Open another draft first, then delete it.`);
       },
     });
     const { status, message } = await caught(
       deleteRevision({ request: request({ projectDir: DIR, name: "main" }) } as never),
     );
     expect(status).toBe(422);
-    expect(message).toMatch(/switch to another revision first/i);
+    expect(message).toMatch(/open another draft first/i);
   });
 });
 

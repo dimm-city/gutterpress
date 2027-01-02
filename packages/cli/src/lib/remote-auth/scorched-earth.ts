@@ -18,7 +18,7 @@ import git from "isomorphic-git";
 import { cp, mkdir, readdir, rm } from "node:fs/promises";
 import path from "node:path";
 
-import { withRepoLock } from "../source-provider.ts";
+import { withOnlineLock, withRepoLock } from "../source-provider.ts";
 import { cloneRepository } from "./clone.ts";
 import { errorLogData, resolveLogger } from "./operation-log.ts";
 import type { SyncProjectOptions } from "./sync-types.ts";
@@ -56,8 +56,12 @@ async function copyFilesBack(from: string, to: string): Promise<void> {
 }
 
 export async function scorchedEarth(options: ScorchedEarthOptions): Promise<ScorchedEarthResult> {
-  const logger = resolveLogger(options.logFile, "scorched-earth");
   const dir = await repoDirFor(options.projectDir);
+  return withOnlineLock(dir, () => startOver(options, dir));
+}
+
+async function startOver(options: ScorchedEarthOptions, dir: string): Promise<ScorchedEarthResult> {
+  const logger = resolveLogger(options.logFile, "scorched-earth");
   const backupDir = options.backupDir;
   try {
     // Steps 1–2 under the repo lock. cloneRepository takes the same

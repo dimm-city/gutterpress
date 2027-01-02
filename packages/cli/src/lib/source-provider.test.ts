@@ -9,7 +9,6 @@ import git from "isomorphic-git";
 import { detectProjectSource } from "./project-source";
 import {
   providerFor,
-  restoreVersionWithBackup,
   gitDirFor,
   listWorkdirChanges,
   RESTORE_BACKUP_MESSAGE,
@@ -125,67 +124,6 @@ test("restore returns the working tree to the chosen snapshot", async () => {
   }
 });
 
-test("restoreVersionWithBackup snapshots dirty state before restoring", async () => {
-  const dir = await tempDir();
-  try {
-    const provider = await initProject(dir);
-    const first = (await provider.listHistory(dir))[0]!;
-
-    // Unsaved-to-history edit, then restore to the first snapshot.
-    await writeFile(path.join(dir, "chapter-01.md"), "# Unsaved work\n");
-    const result = await restoreVersionWithBackup({
-      projectDir: dir,
-      id: first.id,
-    });
-    expect(result.restoredId).toBe(first.id);
-    expect(result.backupId).toMatch(/^[0-9a-f]{40}$/);
-
-    // The working tree is back at the first snapshot…
-    const content = await readFile(path.join(dir, "chapter-01.md"), "utf8");
-    expect(content).toContain("First draft.");
-
-    // …and the pre-restore state stays reachable via the backup entry.
-    const history = await provider.listHistory(dir);
-    expect(history[0]!.id).toBe(result.backupId!);
-    expect(history[0]!.message).toBe(RESTORE_BACKUP_MESSAGE);
-    await provider.restore({ projectDir: dir, id: result.backupId! });
-    const recovered = await readFile(path.join(dir, "chapter-01.md"), "utf8");
-    expect(recovered).toContain("Unsaved work");
-  } finally {
-    await rm(dir, { recursive: true, force: true });
-  }
-});
-
-test("restoreVersionWithBackup skips the backup when the tree is clean", async () => {
-  const dir = await tempDir();
-  try {
-    const provider = await initProject(dir);
-    await writeFile(path.join(dir, "chapter-01.md"), "# Rewritten\n");
-    await provider.snapshot({ projectDir: dir, message: "Rewrite" });
-    const history = await provider.listHistory(dir);
-    const first = history[1]!;
-
-    const result = await restoreVersionWithBackup({ projectDir: dir, id: first.id });
-    expect(result.backupId).toBeUndefined();
-    expect((await provider.listHistory(dir)).length).toBe(2);
-    const content = await readFile(path.join(dir, "chapter-01.md"), "utf8");
-    expect(content).toContain("First draft.");
-  } finally {
-    await rm(dir, { recursive: true, force: true });
-  }
-});
-
-test("restoreVersionWithBackup rejects on a plain folder", async () => {
-  const dir = await tempDir();
-  try {
-    await expect(
-      restoreVersionWithBackup({ projectDir: dir, id: "deadbeef" }),
-    ).rejects.toThrow(/isn't keeping version history yet/i);
-  } finally {
-    await rm(dir, { recursive: true, force: true });
-  }
-});
-
 test("deleting a file (fs only) is a pending change and is recorded by snapshot", async () => {
   const dir = await tempDir();
   try {
@@ -206,37 +144,6 @@ test("deleting a file (fs only) is a pending change and is recorded by snapshot"
     // …and restoring the post-delete snapshot removes it again.
     await provider.restore({ projectDir: dir, id: snap.id });
     await expect(stat(path.join(dir, "notes.md"))).rejects.toThrow();
-  } finally {
-    await rm(dir, { recursive: true, force: true });
-  }
-});
-
-test("restore failure after a safety version reports it in the error", async () => {
-  const dir = await tempDir();
-  try {
-    const provider = await initProject(dir);
-    // Dirty the tree so the safety snapshot is forced, then restore to an
-    // id that does not exist — the restore step itself must fail.
-    await writeFile(path.join(dir, "chapter-01.md"), "# Unsaved work\n");
-    const bogusId = "0".repeat(40);
-    let caught: unknown;
-    try {
-      await restoreVersionWithBackup({ projectDir: dir, id: bogusId });
-    } catch (e) {
-      caught = e;
-    }
-    expect(caught).toBeInstanceOf(Error);
-    const err = caught as Error;
-    // Author-facing: the work was auto-saved and lives in version history.
-    expect(err.message).toMatch(/your work is safe/i);
-    expect(err.message).toMatch(/saved as an automatic version/i);
-    expect(err.message).toMatch(/version history/i);
-    expect(err.message).not.toMatch(/snapshot|restore/i);
-    expect(err.cause).toBeDefined();
-
-    // The backup commit really exists and contains the unsaved work.
-    const history = await provider.listHistory(dir);
-    expect(history[0]!.message).toBe(RESTORE_BACKUP_MESSAGE);
   } finally {
     await rm(dir, { recursive: true, force: true });
   }
@@ -330,29 +237,6 @@ test("resolveGitAuthor falls back per field: option → repo config → gutterpr
       name: "Repo Name",
       email: "ada@example.com",
     });
-  } finally {
-    await rm(dir, { recursive: true, force: true });
-  }
-});
-
-test("restoreVersionWithBackup records the supplied identity on the safety snapshot", async () => {
-  const dir = await tempDir();
-  try {
-    const provider = await initProject(dir);
-    const first = (await provider.listHistory(dir))[0]!;
-    await writeFile(path.join(dir, "chapter-01.md"), "# Unsaved work\n");
-    const result = await restoreVersionWithBackup({
-      projectDir: dir,
-      id: first.id,
-      authorName: "Ada Lovelace",
-      authorEmail: "ada@example.com",
-    });
-    const backup = (await git.log({ fs, dir, depth: 50 })).find(
-      (c) => c.oid === result.backupId,
-    );
-    expect(backup!.commit.message.trim()).toBe(RESTORE_BACKUP_MESSAGE);
-    expect(backup!.commit.author.name).toBe("Ada Lovelace");
-    expect(backup!.commit.author.email).toBe("ada@example.com");
   } finally {
     await rm(dir, { recursive: true, force: true });
   }
@@ -544,37 +428,6 @@ test("subfolder listHistory shows the WHOLE repo history", async () => {
     const whole = ["B change", "A change", "Initial snapshot"];
     expect((await bookA.listHistory(dirA)).map((e) => e.message)).toEqual(whole);
     expect((await bookB.listHistory(dirB)).map((e) => e.message)).toEqual(whole);
-  } finally {
-    await rm(dir, { recursive: true, force: true });
-  }
-});
-
-test("subfolder restore restores the WHOLE repo; safe-restore backs up unsaved work", async () => {
-  const dir = await tempDir();
-  try {
-    const { bookA, dirA, dirB } = await initTwoBookRepo(dir);
-    const initial = (await bookA.listHistory(dirA))[0]!;
-    await writeFile(path.join(dirA, "chapter-01.md"), "# A1\n\nRewritten A.\n");
-    await writeFile(path.join(dirB, "chapter-01.md"), "# B1\n\nRewritten B.\n");
-    await bookA.snapshot({ projectDir: dirA, message: "Rewrite both" });
-
-    // Unsaved edits across the repo before restoring to the initial commit.
-    await writeFile(path.join(dirA, "chapter-01.md"), "# A1\n\nUnsaved A.\n");
-    await writeFile(path.join(dirB, "chapter-01.md"), "# B1\n\nUnsaved B.\n");
-    const result = await restoreVersionWithBackup({ projectDir: dirA, id: initial.id });
-    expect(result.backupId).toMatch(/^[0-9a-f]{40}$/);
-
-    // Whole tree restored to the initial commit — BOTH books reverted.
-    expect(await readFile(path.join(dirA, "chapter-01.md"), "utf8")).toContain("First draft A.");
-    expect(await readFile(path.join(dirB, "chapter-01.md"), "utf8")).toContain("First draft B.");
-
-    // Nothing is lost: the unsaved edits to BOTH books are in the backup commit.
-    const git = (await import("isomorphic-git")).default;
-    const fsMod = await import("node:fs");
-    const ua = await git.readBlob({ fs: fsMod, dir, oid: result.backupId!, filepath: "book-a/chapter-01.md" });
-    const ub = await git.readBlob({ fs: fsMod, dir, oid: result.backupId!, filepath: "book-b/chapter-01.md" });
-    expect(Buffer.from(ua.blob).toString()).toContain("Unsaved A.");
-    expect(Buffer.from(ub.blob).toString()).toContain("Unsaved B.");
   } finally {
     await rm(dir, { recursive: true, force: true });
   }
@@ -772,11 +625,20 @@ test("listHistoryPage pages through a history with merges: every version once, n
   try {
     const ids = await writeMergedHistory(dir, 286);
     const provider = providerFor(await detectProjectSource(dir));
-    // The order Version history shows: isomorphic-git's log, newest first,
-    // without the repeats it makes after merges.
-    const logged = (await git.log({ fs, dir })).map((c) => c.oid);
-    expect(logged.length).toBeGreaterThan(ids.length); // the log repeats versions
-    const order = [...new Set(logged)];
+    // The order Version history shows: back from the newest version, always the
+    // one with the newest commit time next (a stable sort), each version once.
+    const versions = new Map(await Promise.all(ids.map(async (oid) => [oid, (await git.readCommit({ fs, dir, oid })).commit] as const)));
+    const order: string[] = [];
+    const queue = [ids.at(-1)!];
+    const queued = new Set(queue);
+    for (let next = queue.pop(); next !== undefined; next = queue.pop()) {
+      order.push(next);
+      for (const p of versions.get(next)!.parent.filter((p) => !queued.has(p))) {
+        queued.add(p);
+        queue.push(p);
+      }
+      queue.sort((a, b) => versions.get(a)!.committer.timestamp - versions.get(b)!.committer.timestamp);
+    }
     expect(order.length).toBe(ids.length);
     expect(new Set(order)).toEqual(new Set(ids));
 
@@ -1272,7 +1134,7 @@ test("switchBranch gives a friendly error for a revision that no longer exists a
     await initProject(dir);
     expect(
       switchBranch({ projectDir: dir, branch: "never-existed" }),
-    ).rejects.toThrow(/Couldn't find a revision named "never-existed"/);
+    ).rejects.toThrow(/Couldn't find a draft named "never-existed"/);
   } finally {
     await rm(dir, { recursive: true, force: true });
   }
@@ -1346,7 +1208,7 @@ test("switchBranch surfaces a checkout conflict as a friendly error and never fo
 
     await expect(
       switchBranch({ projectDir: dir, branch: "second-revision" }),
-    ).rejects.toThrow(/couldn't switch revisions/i);
+    ).rejects.toThrow(/couldn't switch drafts/i);
 
     // Never forced: the untracked file on disk, and the current branch, are untouched.
     expect(await readFile(path.join(dir, "ignored.md"), "utf-8")).toBe("LOCAL ONLY\n");
@@ -1416,8 +1278,8 @@ test("listRevisions: with no online copy every revision is only on this computer
     expect(await listRevisions(dir)).toEqual({
       current: "main",
       revisions: [
-        { name: "main", current: true, where: "this-computer", notBackedUp: false, savedAt: expect.any(Number) },
-        { name: "Second-edition", current: false, where: "this-computer", notBackedUp: false, savedAt: expect.any(Number) },
+        { name: "main", current: true, where: "this-computer", notBackedUp: false, savedAt: expect.any(Number), savedBy: expect.any(String) },
+        { name: "Second-edition", current: false, where: "this-computer", notBackedUp: false, savedAt: expect.any(Number), savedBy: expect.any(String) },
       ],
       repairCopies: [],
     });
@@ -1449,10 +1311,10 @@ test("listRevisions reports where each revision is kept and what is not backed u
     const list = await listRevisions(dir);
     expect(list!.current).toBe("main");
     expect(list!.revisions).toEqual([
-      { name: "behind", current: false, where: "online", notBackedUp: false, savedAt: expect.any(Number) },
-      { name: "main", current: true, where: "online", notBackedUp: true, savedAt: expect.any(Number) },
-      { name: "mine", current: false, where: "this-computer", notBackedUp: false, savedAt: expect.any(Number) },
-      { name: "theirs", current: false, where: "online-only", notBackedUp: false, savedAt: expect.any(Number) },
+      { name: "behind", current: false, where: "online", notBackedUp: false, savedAt: expect.any(Number), savedBy: expect.any(String) },
+      { name: "main", current: true, where: "online", notBackedUp: true, savedAt: expect.any(Number), savedBy: expect.any(String) },
+      { name: "mine", current: false, where: "this-computer", notBackedUp: false, savedAt: expect.any(Number), savedBy: expect.any(String) },
+      { name: "theirs", current: false, where: "online-only", notBackedUp: false, savedAt: expect.any(Number), savedBy: expect.any(String) },
     ]);
   } finally {
     await rm(dir, { recursive: true, force: true });
@@ -1522,17 +1384,17 @@ test("createRevision refuses empty, unusable and taken names in plain words, cha
     const refused = async (name: string) =>
       createRevision({ projectDir: dir, name }).then(() => "created", (e: Error) => e.message);
 
-    expect(await refused("   ")).toMatch(/give the revision a name/i);
+    expect(await refused("   ")).toMatch(/give the draft a name/i);
     for (const bad of ["a..b", "bad:name", "-lead", ".dot", "trail.", "x.lock", "has/slash", "a~b", "a^b", "q?", "s*r", "w[x", "b\\s", "a@{b", "@"]) {
-      expect(await refused(bad)).toMatch(/can't be a revision name/i);
+      expect(await refused(bad)).toMatch(/can't be a draft's name/i);
     }
-    expect(await refused("x".repeat(101))).toMatch(/can't be a revision name/i);
+    expect(await refused("x".repeat(101))).toMatch(/can't be a draft's name/i);
     // Taken on this computer — also when only the letters' case differs.
-    expect(await refused("Second edition")).toMatch(/already a revision called "Second-edition"/i);
-    expect(await refused("second-EDITION")).toMatch(/already a revision called "Second-edition"/i);
-    expect(await refused("main")).toMatch(/already a revision called "main"/i);
+    expect(await refused("Second edition")).toMatch(/already a draft called "Second-edition"/i);
+    expect(await refused("second-EDITION")).toMatch(/already a draft called "Second-edition"/i);
+    expect(await refused("main")).toMatch(/already a draft called "main"/i);
     // Taken in the online copy.
-    expect(await refused("elsewhere")).toMatch(/already a revision in the online copy/i);
+    expect(await refused("elsewhere")).toMatch(/already a draft in the online copy/i);
 
     // Nothing happened: still on main, and the refused names did not even save a version.
     expect(await git.currentBranch({ fs, dir, fullname: false })).toBe("main");

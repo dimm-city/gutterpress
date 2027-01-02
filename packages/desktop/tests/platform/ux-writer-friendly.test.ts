@@ -30,6 +30,8 @@ describe("Version history timeline — machine history entries read as writer co
     "Getting your changes ready to combine with the online copy's changes",
     "Combined your changes with the online copy's",
     "Kept both takes of the files that can't be combined",
+    "Combined the Main draft's changes into this draft",
+    "Copied a draft's changes into the Main draft",
     "Created project",
     "Set up as a gutterpress book",
     // Superseded spellings:

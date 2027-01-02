@@ -1,11 +1,11 @@
 /**
- * VersionChangesController (#484): every Version history card lists its
- * version's changed files again, loaded as the card scrolls into view — a few
+ * VersionChangesController (#484): every earlier version's row names its
+ * version's changed files, loaded as the card scrolls into view — a few
  * at a time, never a whole page up front (#461) — and the selected version
  * goes ahead of every card, so selecting stays instant.
  */
 import { describe, expect, test } from "bun:test";
-import type { VersionChanges } from "../../src/lib/api";
+import type { VersionFileChange } from "../../src/lib/api";
 import { CARDS_AT_ONCE, VersionChangesController } from "../../src/lib/routes/version-changes-controller.svelte";
 
 // Bun imports the rune-bearing .svelte.ts module without Svelte's compiler in
@@ -15,17 +15,14 @@ import { CARDS_AT_ONCE, VersionChangesController } from "../../src/lib/routes/ve
 /** Let settled loads hand the next card its turn. */
 const settle = () => new Promise((r) => setTimeout(r, 0));
 
-const changesFor = (id: string): VersionChanges => ({
-  files: [{ path: `${id}.md`, kind: "changed", hint: "1 paragraph changed", text: true }],
-  more: 0,
-});
+const changesFor = (id: string): VersionFileChange[] => [{ path: `${id}.md`, kind: "changed" }];
 
 /** A host whose answers wait until the test gives them. */
 function makeHost() {
   const asked: string[] = [];
-  const pending = new Map<string, { resolve: (c: VersionChanges) => void; reject: (e: Error) => void }>();
+  const pending = new Map<string, { resolve: (c: VersionFileChange[]) => void; reject: (e: Error) => void }>();
   const fetchChanges = (id: string) =>
-    new Promise<VersionChanges>((resolve, reject) => {
+    new Promise<VersionFileChange[]>((resolve, reject) => {
       asked.push(id);
       pending.set(id, { resolve, reject });
     });
@@ -163,5 +160,70 @@ describe("VersionChangesController", () => {
     await host.fail("a");
     expect(await selected).toBe("Couldn't read that version");
     expect(ctrl.loaded.a).toBeUndefined();
+  });
+});
+
+describe("a version whose changes couldn't be listed", () => {
+  test("is said (`failed`) until it is asked for again", async () => {
+    const host = makeHost();
+    const ctrl = new VersionChangesController(host.fetchChanges);
+    ctrl.show("a");
+    await host.fail("a");
+    expect((ctrl.failed.a as Error).message).toBe("Couldn't read that version");
+    const again = ctrl.load("a");
+    expect("a" in ctrl.failed).toBe(false);
+    await host.answer("a");
+    expect(await again).toEqual(changesFor("a"));
+  });
+});
+
+describe("a row of a list (`inView`)", () => {
+  /** The browser's observer: it reports a row it watches when the test says so. */
+  class Observer {
+    static made: Observer;
+    watched = new Set<unknown>();
+    constructor(readonly report: (seen: { target: unknown; isIntersecting: boolean }[]) => void) {
+      Observer.made = this;
+    }
+    observe(node: unknown) { this.watched.add(node); }
+    unobserve(node: unknown) { this.watched.delete(node); }
+    says(node: unknown, isIntersecting: boolean) {
+      if (this.watched.has(node)) this.report([{ target: node, isIntersecting }]);
+    }
+  }
+  (globalThis as unknown as { IntersectionObserver: unknown }).IntersectionObserver = Observer;
+  const row = () => ({ closest: () => null }) as unknown as HTMLElement;
+
+  test("its versions' changes are asked for while it is in view, and dropped when it leaves before its turn", async () => {
+    const host = makeHost();
+    const ctrl = new VersionChangesController(host.fetchChanges);
+    const [first, second, third] = [row(), row(), row()];
+    for (const [node, id] of [[first, "a"], [second, "b"], [third, "c"]] as const) ctrl.inView(node, [id]);
+    for (const node of [first, second, third]) Observer.made.says(node, true);
+    expect(host.asked).toEqual(["a", "b"]);
+    Observer.made.says(third, false);
+    await host.answer("a");
+    expect(host.asked).toEqual(["a", "b"]);
+  });
+  test("a row given other versions asks for those", () => {
+    const host = makeHost();
+    const ctrl = new VersionChangesController(host.fetchChanges);
+    const session = row();
+    const action = ctrl.inView(session, ["a"]);
+    Observer.made.says(session, true);
+    action.update(["b", "a"]);
+    Observer.made.says(session, true); // watched afresh, the browser reports the row again
+    expect(host.asked).toEqual(["a", "b"]);
+  });
+  test("a row that goes away is no longer watched, and its turn is given up", async () => {
+    const host = makeHost();
+    const ctrl = new VersionChangesController(host.fetchChanges);
+    const rows = [row(), row(), row()];
+    const actions = rows.map((node, i) => ctrl.inView(node, [`v${i}`]));
+    for (const node of rows) Observer.made.says(node, true);
+    actions[2]!.destroy();
+    expect(Observer.made.watched.has(rows[2])).toBe(false);
+    await host.answer("v0");
+    expect(host.asked).toEqual(["v0", "v1"]);
   });
 });

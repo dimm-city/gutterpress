@@ -97,8 +97,8 @@ describe("#507 builds refuse while a switch is unresolved", () => {
     await makeCopy(dir, "20261107000000002", 0);
     fs.writeFileSync(journal(dir), "{}");
     const app = (await unfinishedSwitchMessage(dir))!;
-    expect(app).toContain("part-way through switching revisions");
-    expect(app).toContain("Book setup");
+    expect(app).toContain("part-way through switching drafts");
+    expect(app).toContain("Manage drafts");
     expect(app).not.toContain("refs/");
     expect((await unfinishedSwitchState(dir))!.copy).toBeUndefined(); // an unreadable journal names no copy
     const from = await git.resolveRef({ fs, dir, ref: "HEAD" });
@@ -124,14 +124,14 @@ describe("#507 builds refuse while a switch is unresolved", () => {
     await commitAll(dir, "chapter");
     const bad = "0".repeat(40);
     fs.writeFileSync(journal(dir), JSON.stringify({ kind: "switch", from: bad, to: bad, fromBranch: "main" }));
-    await expect(runBuild({ inputDir: dir, format: "html", rawArgs: {} } as never)).rejects.toThrow(/part-way through switching revisions/);
+    await expect(runBuild({ inputDir: dir, format: "html", rawArgs: {} } as never)).rejects.toThrow(/part-way through switching drafts/);
     expect(fs.existsSync(journal(dir))).toBe(true);
     // The desktop export refuses too when its repair cannot finish.
     await expect(runBuild({ inputDir: dir, format: "html", rawArgs: {}, engineBrowser: (async () => ({})) as never } as never)).rejects.toThrow(/part-way/);
     // An unreadable record on a clean tree is rolled back to HEAD by the repair, then the build runs.
     // An unreadable record on a clean tree: a plain command-line run never repairs, it refuses naming the copy hint...
     fs.writeFileSync(journal(dir), "{");
-    await expect(runBuild({ inputDir: dir, format: "html", rawArgs: {} } as never)).rejects.toThrow(/part-way through switching revisions/);
+    await expect(runBuild({ inputDir: dir, format: "html", rawArgs: {} } as never)).rejects.toThrow(/part-way through switching drafts/);
     expect(fs.existsSync(journal(dir))).toBe(true);
     // ...while the desktop export (it injects its own browser) repairs first, in its own process, then builds.
     const out = fs.mkdtempSync(path.join(process.env.HOME ?? "/tmp", "rc-out-"));
@@ -239,7 +239,7 @@ describe("#508 repair copy lifecycle", () => {
     // A journal that cannot be settled blocks the restore.
     const bad = "0".repeat(40);
     fs.writeFileSync(journal(dir), JSON.stringify({ kind: "switch", from: bad, to: bad }));
-    await expect(restoreRepairCopy({ projectDir: dir, id })).rejects.toThrow(/part-way through switching revisions/);
+    await expect(restoreRepairCopy({ projectDir: dir, id })).rejects.toThrow(/part-way through switching drafts/);
     expect(JSON.parse(fs.readFileSync(journal(dir), "utf8")).from).toBe(bad);
   });
 

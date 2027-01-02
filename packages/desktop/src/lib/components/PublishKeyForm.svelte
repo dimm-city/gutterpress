@@ -1,8 +1,8 @@
 <script lang="ts">
   /**
    * PublishKeyForm — adds or replaces one publishing account, the same way
-   * wherever it is shown (the Accounts page, and the Publish wizard's setup
-   * step for a destination): a key pasted for itch.io, Azure Static Web Apps
+   * wherever it is shown (the Accounts page, and a target's
+   * settings in the Publish view): a key pasted for itch.io, Azure Static Web Apps
    * or Shopify, checked with the provider before it is saved
    * (api.publish.connect with no project), or Google Drive's browser sign-in
    * (connectGoogleStart/Wait/Cancel). It saves the account and says which one
@@ -20,7 +20,7 @@
    *
    * PWA-clean (§8): api.* routes and getPlatform() only.
    */
-  import { onMount, tick, untrack } from "svelte";
+  import { onMount, tick } from "svelte";
   import { api } from "#lib/api.ts";
   import { friendlyHostError, unwrapRouteError } from "#lib/errors.ts";
   import { getPlatform } from "#lib/platform/index.ts";
@@ -32,7 +32,7 @@
     account = "",
     askAccount = false,
     saved = [],
-    checkValue: knownValue = "",
+    checkValue: bookValue,
     hint,
     submitLabel = "Add",
     takeFocus = false,
@@ -46,7 +46,7 @@
     askAccount?: boolean;
     /** The accounts already saved, so a name that would replace one says so. */
     saved?: Array<{ provider: { id: string }; account: string; label: string }>;
-    /** The `checkField` setting, when the caller already knows it (the book's own). */
+    /** The `checkField` setting, when the caller asks for it itself (Publish, in the target's settings). */
     checkValue?: string;
     /** What to tell the author before the fields; the provider's own hint when left out. */
     hint?: string;
@@ -59,7 +59,8 @@
   } = $props();
 
   let typedAccount = $state("");
-  let checkValue = $state(untrack(() => knownValue));
+  let typedCheckValue = $state("");
+  const checkValue = $derived(bookValue ?? typedCheckValue);
   let token = $state("");
   let busy = $state(false);
   let error = $state<string | null>(null);
@@ -141,12 +142,14 @@
 
 <form class="key-form" onsubmit={(e) => { e.preventDefault(); void (oauth ? signIn() : submit()); }}>
   {#if hint ?? provider.hint}<p class="hint">{hint ?? provider.hint}</p>{/if}
-  {#if checkField}
+  {#if checkField && bookValue === undefined}
     <label class="field">
       <span class="lbl">{checkField.label}</span>
-      <input bind:this={checkEl} bind:value={checkValue} placeholder={checkField.placeholder ?? ""} autocomplete="off" spellcheck="false" />
+      <input bind:this={checkEl} bind:value={typedCheckValue} placeholder={checkField.placeholder ?? ""} autocomplete="off" spellcheck="false" />
     </label>
     <p class="hint">Used to check the key, not saved. Each book keeps its own in its Publish settings.</p>
+  {:else if checkField && !checkValue.trim()}
+    <p class="hint">Fill in {checkField.label} above first.</p>
   {/if}
   {#if !oauth}
     <label class="field">

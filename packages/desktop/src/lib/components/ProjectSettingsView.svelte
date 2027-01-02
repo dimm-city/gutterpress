@@ -24,10 +24,9 @@
    *   3. Extensions — the manifest's ordered extension list and the one Add
    *                 area: built-in extras, npm, folders and web addresses
    *                 (`ExtensionsSection`).
-   *   4. Online (id `online-copy`, once "Online copy") — saved versions, Version history
-   *                 (opens inside the tab), drafts and this book's online
-   *                 copy (`ProjectConnectionsSection`, self-loading — no
-   *                 controller).
+   *   4. Online   — (id `online-copy`) whether the book is safe online, where
+   *                 the online copy is, and repairing it
+   *                 (`ProjectConnectionsSection`, self-loading).
    *   5. Advanced — the one place for developer controls: the manifest file,
    *                 the stylesheet list (`StylesSection`), and every design
    *                 setting (`DesignSection`).
@@ -71,24 +70,21 @@
     projectDir,
     repoRoot = null,
     initialTab = "book",
-    showDrafts = false,
     toast = null,
     onOpenFile,
     onClose,
     backup = null,
     versionsProblem = null,
-    onVersionHistoryEnabled,
+    onTurnOnHistory,
     onBackupSetUp,
-    onProjectFilesChanged,
-    onBackUpNow,
-    onGetLatest,
-    onBringInMainDraft,
+    logFilePath = null,
+    onTryAgain,
     onRepair,
-    onBrowseVersions,
+    onOpenChanges,
+    onOpenDrafts,
     onCloseBook,
     onOpenAccounts,
     decide = 0,
-    onReviewDecisions,
     triggerEl,
   }: {
     projectDir: string | null;
@@ -96,8 +92,6 @@
     repoRoot?: string | null;
     /** Tab to open on. Read once at mount (the view is keyed per open). */
     initialTab?: "book" | "extensions" | "online-copy";
-    /** Online opens with its Drafts list open. */
-    showDrafts?: boolean;
     toast?: ToastController | null;
     /** Open one of the book's files (absolute path) in the editor; the parent
      *  closes this view first. Advanced › Open manifest.yaml, and a stylesheet's Open. */
@@ -108,30 +102,25 @@
     backup?: LastBackup | null;
     /** Automatic versions keep failing, and why. */
     versionsProblem?: { message: string | null } | null;
-    /** The Online tab just turned on version history: re-read the project's classification. */
-    onVersionHistoryEnabled?: (projectDir: string) => void;
+    /** Online: turn on version history (the page's own; its toast says how it went). */
+    onTurnOnHistory?: () => Promise<void>;
     /** The Online tab just set up or signed in to the online copy: re-read the project's state. */
     onBackupSetUp?: (projectDir: string) => void;
-    /** The Online tab just switched to, made or renamed a revision: the book's files changed on disk. */
-    onProjectFilesChanged?: () => void;
-    /** The Online tab's Send now / Sync now / Try again: the page's full pass. */
-    onBackUpNow?: () => Promise<void>;
-    /** The Online tab's Get latest: the page's get-latest pass, which sends nothing. */
-    onGetLatest?: () => Promise<void>;
-    /** The Online tab's Bring them in: the page's get-latest pass, which also combines the Main draft (#524). */
-    onBringInMainDraft?: () => Promise<void>;
+    /** The newest operation log, for Online › Technical details. */
+    logFilePath?: string | null;
+    /** Online › Try again: the page's full pass. */
+    onTryAgain?: () => Promise<void>;
     /** The Online tab's Repair the online copy: the page's repair. */
     onRepair?: () => Promise<string | null | void>;
-    /** Online › History: the parent opens the Version history screen over this one. */
-    onBrowseVersions?: (id?: string) => void;
+    /** Online's ways to the screen over the workspace; the parent closes this view first. */
+    onOpenChanges?: () => void;
+    onOpenDrafts?: () => void;
     /** Close the book: the Online copy tab's Start over from the online copy ends with it. */
     onCloseBook?: () => Promise<boolean>;
     /** Open the Accounts page, over this one. */
     onOpenAccounts?: () => void;
     /** Passages with two takes waiting for a decision (the status bar's count). */
     decide?: number;
-    /** Online › Choose…: close Book setup and open the Problems list on them. */
-    onReviewDecisions?: () => void;
     /** The control that opened the view, for focus restore on close. */
     triggerEl?: HTMLElement | null;
   } = $props();
@@ -282,8 +271,11 @@
     return bookSaved && designSaved;
   }
 
-  async function close() {
-    if (await flushAll()) onClose?.();
+  /** False when something couldn't be written and the view stays open. */
+  export async function close(): Promise<boolean> {
+    if (!(await flushAll())) return false;
+    onClose?.();
+    return true;
   }
 
   /** Advanced › Open manifest.yaml, and a stylesheet's Open. */
@@ -291,18 +283,12 @@
     if (await flushAll()) onOpenFile?.(path);
   }
 
-  let onlineCopy = $state<{ refreshHistory: () => void }>();
-  /** A backup finished: reload the Version history list, if it is showing. */
-  export function refreshHistory() {
-    onlineCopy?.refreshHistory();
-  }
-
   // "Save as template…" (Book tab) — mounted fresh per open so its form
   // resets; the opening button is remembered for focus restore.
   let templateDialogTrigger = $state<HTMLButtonElement | null>(null);
 </script>
 
-<AppView title="Book setup" icon="wrench" measure={activeTab === "online-copy" ? 1120 : 860} onClose={close} {triggerEl}>
+<AppView title="Book setup" icon="wrench" measure={860} onClose={() => void close()} {triggerEl}>
   {#snippet actions()}
     <!-- Always in the DOM with its text swapped: a live region announces a
          change to its content, not its own arrival (WCAG 2.2 SC 4.1.3). -->
@@ -337,17 +323,15 @@
       {/if}
 
       {#if activeTab === "online-copy"}
-        <!-- This book's versions, revisions and online copy: signing in to its GitHub account or server happens here, in place; Version history replaces the tab's content. -->
-        <ProjectConnectionsSection bind:this={onlineCopy} {projectDir} {showDrafts} {backup} {versionsProblem} {onVersionHistoryEnabled} {onBackupSetUp} {onProjectFilesChanged} {onBackUpNow} {onGetLatest} {onBringInMainDraft} {onRepair} {onBrowseVersions} {onCloseBook} {onOpenAccounts} {decide} {onReviewDecisions} {toast} />
+        <!-- Signing in to the book's GitHub account or server happens here, in place. -->
+        <ProjectConnectionsSection {projectDir} {backup} {versionsProblem} {logFilePath} {onTurnOnHistory} {onBackupSetUp} {onTryAgain} {onRepair} {onOpenChanges} {onOpenDrafts} {onCloseBook} {onOpenAccounts} {decide} {toast} />
       {/if}
 
       {#if activeTab === "advanced"}
         <section class="block">
-          <h3>Advanced</h3>
-          <p class="hint">For your stylesheets, every design setting, and the manifest behind your book. Most books never need this tab.</p>
           <div class="row">
             <button class="ghost small" onclick={() => projectDir && openFile(joinPath(projectDir, "manifest.yaml"))}>Open manifest.yaml</button>
-            <span class="hint">Opens the file in the editor.</span>
+            <span class="hint">The file behind these tabs. Most books never need anything on Advanced.</span>
           </div>
         </section>
         <StylesSection controller={styles} onOpen={openFile} />
@@ -377,7 +361,7 @@
   }
   /* Advanced stands apart at the right; it stays last in the arrow-key order. */
   .book-tabs :global([role="tab"]:last-child) { margin-left: auto; }
-  .save-status { font-size: 12.5px; color: var(--app-text-muted); }
+  .save-status { font-size: 13px; color: var(--app-text-muted); }
   .save-status.saved { color: var(--app-success-text); }
 
   .empty, .loading { margin: 0; font-size: 13px; color: var(--app-text-muted); }

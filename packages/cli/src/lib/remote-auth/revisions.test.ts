@@ -118,15 +118,33 @@ describe("listRevisions with an online copy", () => {
       expect(await listRevisions(h.projectDir)).toEqual({
         current: "Second-edition",
         revisions: [
-          { name: "Made-elsewhere", current: false, where: "online-only", notBackedUp: false, savedAt: expect.any(Number) },
-          { name: "main", current: false, where: "online", notBackedUp: false, savedAt: expect.any(Number) },
-          { name: "Only-here", current: false, where: "this-computer", notBackedUp: false, savedAt: expect.any(Number) },
-          { name: "Second-edition", current: true, where: "online", notBackedUp: true, savedAt: expect.any(Number) },
+          { name: "Made-elsewhere", current: false, where: "online-only", notBackedUp: false, savedAt: expect.any(Number), savedBy: expect.any(String) },
+          { name: "main", current: false, where: "online", notBackedUp: false, savedAt: expect.any(Number), savedBy: expect.any(String) },
+          { name: "Only-here", current: false, where: "this-computer", notBackedUp: false, savedAt: expect.any(Number), savedBy: expect.any(String) },
+          { name: "Second-edition", current: true, where: "online", notBackedUp: true, savedAt: expect.any(Number), savedBy: expect.any(String) },
         ],
         repairCopies: [],
       });
     } finally {
       await h.cleanup().catch(() => {});
+    }
+  });
+
+  test("a revision whose newest version is damaged hides no other, and keeps none from being deleted", async () => {
+    const h = await setupClone();
+    try {
+      await backedUpRevision(h, "Damaged");
+      await switchBranch({ projectDir: h.projectDir, branch: "Damaged" });
+      await saveVersion(h, "chapter-03.md", "Lost");
+      const lost = await git.resolveRef({ fs, dir: h.projectDir, ref: "HEAD" });
+      await switchBranch({ projectDir: h.projectDir, branch: "main" });
+      await createRevision({ projectDir: h.projectDir, name: "Spare" });
+      await switchBranch({ projectDir: h.projectDir, branch: "main" });
+      fs.rmSync(path.join(h.projectDir, ".git/objects", lost.slice(0, 2), lost.slice(2)));
+      expect((await listRevisions(h.projectDir))!.revisions.map((r) => [r.name, r.notBackedUp])).toEqual([["Damaged", true], ["main", false], ["Spare", false]]);
+      expect(await deleteRevision({ projectDir: h.projectDir, name: "Spare" })).toEqual({ deleted: true });
+    } finally {
+      await h.cleanup();
     }
   });
 });
@@ -220,7 +238,7 @@ describe("renameRevision", () => {
 
       await expect(
         renameRevision({ projectDir: h.projectDir, from: "Second-edition", to: "Third" }),
-      ).rejects.toThrow(/doesn't have yet\. Switch to "Second-edition" and get the latest first/i);
+      ).rejects.toThrow(/doesn't have yet\. Open "Second-edition" and get the latest first/i);
 
       expect(await serverBranches(h)).toEqual(["Second-edition", "main"]);
       expect(await localBranches(h)).toEqual(["Second-edition", "main"]);
@@ -326,7 +344,7 @@ describe("deleteRevision", () => {
     const h = await setupClone();
     try {
       await expect(deleteRevision({ projectDir: h.projectDir, name: "main", everywhere: true })).rejects.toThrow(
-        /working on "main" right now.*switch to another revision/i,
+        /working on "main" right now.*open another draft/i,
       );
       expect(await localBranches(h)).toEqual(["main"]);
     } finally {
@@ -387,7 +405,7 @@ describe("deleteRevision", () => {
 
       await expect(
         deleteRevision({ projectDir: h.projectDir, name: "Second-edition", everywhere: true }),
-      ).rejects.toThrow(/doesn't have yet\. Switch to "Second-edition" and get the latest first/i);
+      ).rejects.toThrow(/doesn't have yet\. Open "Second-edition" and get the latest first/i);
       expect(await serverBranches(h)).toEqual(["Second-edition", "main"]);
       expect(await localBranches(h)).toEqual(["Second-edition", "main"]);
     } finally {
@@ -441,6 +459,32 @@ describe("deleteRevision", () => {
       // main takes the experiment's tip (a fast-forward, as if merged).
       const tip = await git.resolveRef({ fs, dir: h.projectDir, ref: "Experiment" });
       await git.writeRef({ fs, dir: h.projectDir, ref: "refs/heads/main", value: tip, force: true });
+      await switchBranch({ projectDir: h.projectDir, branch: "main" });
+
+      expect(await deleteRevision({ projectDir: h.projectDir, name: "Experiment" })).toEqual({ deleted: true });
+    } finally {
+      await h.cleanup();
+    }
+  });
+
+  test.each([
+    ["in the same second", 0],
+    ["by a computer whose clock is a minute behind", -60],
+  ])("a revision another one took in %s deletes without the second ask", async (_when, late) => {
+    const h = await setupClone();
+    try {
+      await createRevision({ projectDir: h.projectDir, name: "Experiment" });
+      await saveVersion(h, "chapter-03.md", "First experiment");
+      await saveVersion(h, "chapter-04.md", "Second experiment");
+      const at = (ref: string) => git.resolveRef({ fs, dir: h.projectDir, ref });
+      const tip = await at("Experiment");
+      const { commit } = await git.readCommit({ fs, dir: h.projectDir, oid: tip });
+      // main takes it in: a version built on both.
+      const who = { name: "Grace", email: "grace@example.com", timestamp: commit.committer.timestamp + late, timezoneOffset: 0 };
+      await git.commit({
+        fs, dir: h.projectDir, ref: "refs/heads/main", tree: commit.tree, parent: [await at("main"), tip],
+        author: who, committer: who, message: "Took the experiment in",
+      });
       await switchBranch({ projectDir: h.projectDir, branch: "main" });
 
       expect(await deleteRevision({ projectDir: h.projectDir, name: "Experiment" })).toEqual({ deleted: true });
@@ -648,7 +692,7 @@ describe("deleteRevision", () => {
     const h = await setupClone();
     try {
       await expect(deleteRevision({ projectDir: h.projectDir, name: "Nope" })).rejects.toThrow(
-        /couldn't find a revision named "Nope"/i,
+        /couldn't find a draft named "Nope"/i,
       );
     } finally {
       await h.cleanup();
@@ -697,10 +741,10 @@ describe("renameRevision names", () => {
 
       const refused = (to: string) =>
         renameRevision({ projectDir: h.projectDir, from: "Two", to }).then(() => "renamed", (e: Error) => e.message);
-      expect(await refused("one")).toMatch(/already a revision called "One"/i);
-      expect(await refused("online one")).toMatch(/already a revision in the online copy/i);
-      expect(await refused("bad:name")).toMatch(/can't be a revision name/i);
-      expect(await refused("  ")).toMatch(/give the revision a name/i);
+      expect(await refused("one")).toMatch(/already a draft called "One"/i);
+      expect(await refused("online one")).toMatch(/already a draft in the online copy/i);
+      expect(await refused("bad:name")).toMatch(/can't be a draft's name/i);
+      expect(await refused("  ")).toMatch(/give the draft a name/i);
       expect(await localBranches(h)).toEqual(["One", "Two", "main"]);
     } finally {
       await h.cleanup();
