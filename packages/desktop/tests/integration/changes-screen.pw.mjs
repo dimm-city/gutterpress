@@ -342,12 +342,13 @@ const scenes = {
     const ui = await launch("unsent", { autoSave: false });
     const { screen, status } = ui;
     check(await ui.signIn(book.url), "signed in to the online copy");
-    await ui.open(book.dir);
+    // Saved before the app opens the book: a `git commit` from outside, landing while the app reads the book, is not what this scene is about.
     book.write("02-beta.md", book.read("02-beta.md").replace("Beta opening paragraph.", "First take."));
     git(book.dir, "Ada", "commit", "-q", "-am", "First take");
     book.write("02-beta.md", book.read("02-beta.md").replace("First take.", "Second take."));
     book.write("01-alpha.md", `${book.read("01-alpha.md")}\nAlpha too.\n`);
     git(book.dir, "Ada", "commit", "-q", "-am", "Second take");
+    await ui.open(book.dir);
     await ui.changes();
     const compared = async () => (await screen.locator(".cm-content").allInnerTexts()).join("\n");
     const current = () => screen.locator('.cs-row[aria-current="true"]');
