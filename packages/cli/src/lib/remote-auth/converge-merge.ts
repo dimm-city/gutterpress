@@ -139,7 +139,7 @@ export const COPY_DRAFT_MESSAGE = "Copied a draft's changes into the Main draft"
  * lines make the XML unparseable. Every raster format carries NULs in its
  * header and is caught by the sniff, so this list stays at the one exception.
  */
-export const MARKER_UNSAFE_EXT = /\.svg$/i;
+const MARKER_UNSAFE_EXT = /\.svg$/i;
 
 /** Marker labels — author language, never git jargon (two-versions-markers.ts). */
 const OUR_LABEL = YOUR_VERSION_LABEL;

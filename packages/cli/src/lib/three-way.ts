@@ -134,8 +134,8 @@ async function workOutDifferences(dir: string, cache: Record<string, unknown>, o
   return { ...apart, files: files.sort((x, y) => x.path.localeCompare(y.path)) };
 }
 
-/** Looks files up in version folders: the id of the file at `filepath` under the folder `tree`, or null. Each folder is read once. */
-export function fileIds(dir: string, cache: Record<string, unknown>) {
+/** Looks folders, and the files in them, up in versions. Each folder is read once. */
+function fileIds(dir: string, cache: Record<string, unknown>) {
   const folders = new Map<string, Promise<Map<string, { oid: string; type: string }>>>();
   const entriesOf = (oid: string) => {
     let entries = folders.get(oid);
@@ -159,15 +159,7 @@ export function fileIds(dir: string, cache: Record<string, unknown>) {
     const entry = folder ? (await entriesOf(folder)).get(name) : undefined;
     return entry?.type === "blob" ? entry.oid : null;
   };
-  return {
-    folderAt,
-    fileIn,
-    at: async (tree: string, filepath: string): Promise<string | null> => {
-      const names = filepath.split("/");
-      const name = names.pop()!;
-      return fileIn(await folderAt(tree, names), name);
-    },
-  };
+  return { folderAt, fileIn };
 }
 
 /** Move each file's `base` on to the newest state both histories have held since they parted. */
