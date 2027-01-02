@@ -601,6 +601,33 @@ describe("combineDraft", () => {
     expect(await clean(dir)).toBe(true);
   });
 
+  test("files that start from different versions, cut short between them: what came is one plain version, and a second Copy finishes it", async () => {
+    const X = "Alpha\n\nBravo\n\nCharlie\n\nDelta\n\nEcho\n";
+    const dir = await book({ "w.md": X, "z.md": X });
+    await start(dir, "Ideas");
+    await save(dir, { "w.md": X.replace("Alpha", "Alpha, in the draft"), "z.md": X.replace("Alpha", "Alpha ONE") }, "Draft 1");
+    await open(dir, "main");
+    // w.md starts from the last version both have; z.md, copied on its own afterwards, from the version it was copied into.
+    await save(dir, { "w.md": X.replace("Echo", "Echo, in Main") }, "Main's own");
+    await combineDraft({ projectDir: dir, from: "Ideas", files: ["z.md"] });
+    await save(dir, { "z.md": X.replace("Alpha", "Alpha ONE").replace("Echo", "Echo, in Main") }, "Main goes on");
+    await open(dir, "Ideas");
+    await save(dir, { "z.md": X.replace("Alpha", "Alpha TWO") }, "Draft 2");
+    await open(dir, "main");
+    const was = await git.resolveRef({ fs, dir, ref: "HEAD" });
+    const real = gitFs.promises.writeFile as (...args: unknown[]) => Promise<void>;
+    const spy = spyOn(gitFs.promises, "writeFile").mockImplementation(((file: unknown, ...rest: unknown[]) =>
+      String(file).endsWith("z.md") ? Promise.reject(Object.assign(new Error("EBUSY: resource busy or locked"), { code: "EBUSY" })) : real(file, ...rest)) as never);
+    await expect(combineDraft({ projectDir: dir, from: "Ideas" }).finally(() => spy.mockRestore())).rejects.toThrow();
+    // w.md came, as one version on the one before. No version made on the way is in the draft.
+    expect(await text(dir, "w.md")).toBe(X.replace("Alpha", "Alpha, in the draft").replace("Echo", "Echo, in Main"));
+    expect((await git.readCommit({ fs, dir, oid: await git.resolveRef({ fs, dir, ref: "HEAD" }) })).commit.parent).toEqual([was]);
+
+    expect((await combineDraft({ projectDir: dir, from: "Ideas" })).combinedFiles).toEqual([]);
+    expect(await text(dir, "z.md")).toBe(X.replace("Alpha", "Alpha TWO").replace("Echo", "Echo, in Main"));
+    expect(await clean(dir)).toBe(true);
+  });
+
   test("a file the computer can't write leaves every file as it was", async () => {
     const dir = await both();
     const before = await git.resolveRef({ fs, dir, ref: "HEAD" });

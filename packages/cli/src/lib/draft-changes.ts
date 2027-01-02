@@ -177,20 +177,22 @@ export async function combineDraft(options: CombineDraftOptions): Promise<Combin
       // Nothing of this draft's own and nothing left out: the other draft's version is simply its next.
       const next = whole && !differences.ours.length;
       // Otherwise each file is combined from the version of this draft's where both drafts last had it the same
-      // (three-way.ts): this one, where only the other draft has changed it since. Those come first, with nothing to combine.
-      const starts = Map.groupBy(wanted, (f) => (f.ours === f.base ? head : (f.since ?? differences.shared!)));
+      // (three-way.ts). A file only the other draft has changed since simply comes, and those come first.
+      const starts = [...Map.groupBy(wanted, (f) => (f.ours === f.base ? head : (f.since ?? differences.shared!)))];
+      starts.sort(([a], [b]) => Number(b === head) - Number(a === head));
       const gained = new Set<string>();
       try {
-        for (const [start, some] of [...starts].sort(([a], [b]) => Number(b === head) - Number(a === head))) {
+        for (const [pass, [start, some]] of starts.entries()) {
           // The other draft's files, on the version they are combined from. It is in no draft afterwards.
           const put = async () => (await treeWith(dir, cache, await treeOf(start), await treeOf(tip), some.map((f) => [f.path, f.theirs]))) ?? (await git.writeTree({ fs, dir, tree: [] }));
           const theirs = next ? tip : await git.commit({ fs, dir, cache, author, message, parent: [start], noUpdateBranch: true, tree: await put() });
           const result = await convergeMerge({ dir, cache, branch: open, theirs, from, author, authorName, authorEmail });
           keptBothFiles.push(...result.keptBothFiles);
           for (const name of result.combinedFiles) gained.add(name);
+          // One version, whatever it took: on the one this draft was on and, once nothing is left out, on the other draft's as well.
+          const parent = whole && pass === starts.length - 1 ? [head, tip] : [head];
+          if (!next) await git.commit({ fs, dir, cache, author, message, parent, tree: await treeOf(await newest()) });
         }
-        // One version: on the one this draft was on and, with nothing left out, on the other draft's as well.
-        if (!next) await git.commit({ fs, dir, cache, author, message, parent: whole ? [head, tip] : [head], tree: await treeOf(await newest()) });
       } catch (cause) {
         // Refused before a file was written: one it would write has changed here, or is in the way.
         const inTheWay = (await newest()) === head && isCheckoutConflict(cause) && (cause as { data?: { filepaths?: string[] } }).data?.filepaths?.[0];
