@@ -13,6 +13,7 @@ import {
   fileNames,
   pickFile,
   rowTitle,
+  nearDay,
 } from "../../src/lib/routes/version-timeline";
 import type { SnapshotEntry, VersionFileChange } from "../../src/lib/api";
 
@@ -237,13 +238,13 @@ describe("pickFile — the file a version opens to", () => {
   const files = [change("images/plate.png"), change("ch05.md"), change("ch19.md")];
 
   test("the file the author had open, when this version changed it too", () => {
-    expect(pickFile(files, "ch19.md")).toBe("ch19.md");
+    expect(pickFile(files, "ch19.md")?.path).toBe("ch19.md");
   });
 
   test("else its first chapter or style sheet, else its first file, else nothing", () => {
-    expect(pickFile(files, "ch01.md")).toBe("ch05.md");
-    expect(pickFile(files, null)).toBe("ch05.md");
-    expect(pickFile([change("a.png")], null)).toBe("a.png");
+    expect(pickFile(files, "ch01.md")?.path).toBe("ch05.md");
+    expect(pickFile(files, null)?.path).toBe("ch05.md");
+    expect(pickFile([change("a.png")], null)?.path).toBe("a.png");
     expect(pickFile([], "ch05.md")).toBeNull();
   });
 });
@@ -281,5 +282,16 @@ describe("groupVersionsByDay — chronological day buckets", () => {
 
   test("empty input yields no day buckets", () => {
     expect(groupVersionsByDay([], now)).toEqual([]);
+  });
+});
+
+describe("nearDay", () => {
+  const at = (day: number, hour: number) => new Date(2026, 11, day, hour).getTime();
+  test("Today and Yesterday go by the calendar day, not by how many hours ago", () => {
+    const now = at(20, 1);
+    expect(nearDay(at(20, 0), now)).toBe("Today");
+    expect(nearDay(at(19, 23), now)).toBe("Yesterday");
+    expect(nearDay(at(19, 0), now)).toBe("Yesterday");
+    expect(nearDay(at(18, 23), now)).toBeNull();
   });
 });

@@ -1,5 +1,6 @@
 import { test, expect } from "bun:test";
 import {
+  errorText,
   friendlyFolderError,
   friendlyHostError,
   friendlyPreviewError,
@@ -10,6 +11,12 @@ import { relativeTime } from "../../src/lib/format";
 // (`Error invoking remote method '<ns:op>': ...`), used by LeftPanel and the
 // ConflictChoicesDialog so a host error surfaces the underlying message, not the
 // IPC plumbing. Pure string op — no node imports (§8).
+test("errorText: what a failed call says, out of the route's envelope and the host's plumbing", () => {
+  expect(errorText(new Error('{"message":"That version is no longer in this book"}'))).toBe("That version is no longer in this book");
+  expect(errorText(new Error('{"message":"Error invoking remote method \'vcs:restore\': Error: boom"}'))).toBe("boom");
+  expect(errorText("not an Error")).toBe("not an Error");
+});
+
 test("friendlyHostError strips the IPC remote-method prefix", () => {
   expect(
     friendlyHostError("Error invoking remote method 'app:openFolder': boom"),

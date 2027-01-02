@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * Changes, Earlier versions and Drafts, end to end in the BUILT app, with a
+ * Changes, History and Drafts, end to end in the BUILT app, with a
  * real online copy: a git server on this computer that asks for a sign-in, and
  * a collaborator (Grace) who sends to it from a copy of her own. Nothing in the
  * page is stubbed; what is checked is the screen, the book's files, and what
@@ -9,7 +9,9 @@
  * Scenes, each in an app of its own (run one with its name, or all of them):
  *   online  Get; Send; a passage changed in both places, decided on the screen
  *           and in the editor.
- *   versions  Restore this file over unsaved typing; Earlier versions: save,
+ *   unsent  two versions not online yet that change the same file: each
+ *           file row shows its own version's text, and one is sent alone.
+ *   versions  Restore this file over unsaved typing; History: save,
  *           restore one file, as pages, restore the whole book;
  *           a list of over a hundred.
  *   drafts  a draft's changes beside the Main draft; Get from the Main draft;
@@ -165,6 +167,11 @@ async function launch(name, { role = "author", autoSend = false, autoSave = true
     /** Open a book from the Books list. */
     async open(dir) {
       ui.dir = dir;
+      // The screen covers the status bar, where the Books button is.
+      if (await screen.count()) {
+        await page.keyboard.press("Escape");
+        await screen.waitFor({ state: "detached" });
+      }
       const input = page.locator(".projects-body .location-input");
       await page.waitForSelector(".landing, .toc-item, .file-item");
       if (!(await input.isVisible())) await page.locator('button[aria-label="Books — open the start screen"]').click();
@@ -173,7 +180,7 @@ async function launch(name, { role = "author", autoSend = false, autoSave = true
       await page.waitForFunction((d) => document.querySelector(".toc-item, .file-item") && !document.querySelector(".landing"), dir, { timeout: 120_000 });
     },
     async closeBookSetup() {
-      await page.getByRole("button", { name: "Close this screen" }).click();
+      await page.getByRole("dialog", { name: "Book setup" }).getByRole("button", { name: "Close this screen" }).click();
       await page.locator("#project-settings-panel").waitFor({ state: "detached" });
     },
     signIn: (url) => page.evaluate((body) => fetch("/api/remote/connect-generic-host", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) }).then((r) => r.ok), { ...SIGN_IN, host: url, repoUrl: url }),
@@ -184,10 +191,10 @@ async function launch(name, { role = "author", autoSend = false, autoSave = true
       const firstLine = readFileSync(join(ui.dir, file), "utf8").split("\n")[0];
       await until(`the editor has ${file}`, async () => (await ui.editorText()).startsWith(firstLine));
     },
-    editorText: () => page.evaluate(() => [...document.querySelectorAll(".workspace-under .cm-content .cm-line")].map((l) => l.textContent).join("\n")),
+    editorText: () => page.evaluate(() => [...document.querySelectorAll("#left-panel-region .cm-content .cm-line")].map((l) => l.textContent).join("\n")),
     /** Replace `from` with `to` in the open file by typing over it. */
     async retype(from, to) {
-      await page.locator(".workspace-under .cm-line", { hasText: from }).first().click({ clickCount: 3 });
+      await page.locator("#left-panel-region .cm-line", { hasText: from }).first().click({ clickCount: 3 });
       await page.keyboard.type(to);
     },
     tab: (label) => screen.getByRole("tab", { name: label, exact: true }),
@@ -210,6 +217,8 @@ async function launch(name, { role = "author", autoSend = false, autoSave = true
       await screen.waitFor();
     },
     button: (label) => screen.getByRole("button", { name: label, exact: true }),
+    /** The button of "Not online yet": Send, or Send all once there is more than one thing to send. */
+    send: () => ui.group("Not online yet").getByRole("button"),
     toast: (text) => page.locator(".toast", { hasText: text }),
     async confirm(label) {
       await page.locator(".dlg-shell").getByRole("button", { name: label, exact: true }).click();
@@ -246,9 +255,9 @@ const scenes = {
     await ui.nothingWaiting();
     check(book.read("02-beta.md").includes("harbour at dawn"), "the file on disk has Grace's text");
     await ui.shot("everything-online");
-    await status.click();
-    await screen.waitFor({ state: "detached" });
-    check(true, "a second click on the status closes the screen");
+    check(await page.evaluate(() => document.elementFromPoint(40, window.innerHeight - 8)?.closest(".changes-screen") !== null), "the screen covers the status bar: nothing toggles it");
+    await ui.button("Close this screen").click();
+    await until("Close closes the screen", async () => (await screen.count()) === 0);
     await until("the open editor shows it", async () => (await ui.editorText()).includes("harbour at dawn"));
 
     // 2. A change here, sent.
@@ -256,9 +265,9 @@ const scenes = {
     await until("it is saved", async () => book.read("02-beta.md").includes("told again by Ada"));
     await ui.changes();
     await until("Changes lists it", async () => (await ui.files("Not online yet")) === "02-beta.md");
-    check(await ui.filled(ui.button("Send")), "Send is the filled button");
+    check(await ui.filled(ui.send()), "Send is the filled button");
     await ui.shot("not-online-yet");
-    await ui.button("Send").click();
+    await ui.send().click();
     await ui.nothingWaiting();
     await until("the status says Sent just now", async () => (await status.innerText()).trim() === "Sent just now");
     check(book.online("02-beta.md").includes("told again by Ada"), "the online copy has it");
@@ -274,8 +283,8 @@ const scenes = {
     await ui.changes();
     await until("both lists name the three files", async () => (await ui.files("New changes online")).split(",").length === 3 && (await ui.files("Not online yet")).split(",").length === 3);
     check((await screen.getByRole("img", { name: "Changed in both places" }).count()) === 6, "each marked as changed in both places");
-    check(await ui.button("Send").isDisabled(), "Send waits");
-    check((await ui.button("Send").getAttribute("title")) === "Get the new changes first", "and says what for");
+    check(await ui.send().isDisabled(), "Send waits");
+    check((await ui.group("Not online yet").innerText()).includes("Get the new changes first"), "and says what for, under its title");
     await ui.shot("both-places");
     await ui.button("Get").click();
     await until("three passages to decide come first", async () => (await ui.groups())[0] === "3 passages to decide");
@@ -289,8 +298,8 @@ const scenes = {
       await until(`${file}: ${answer} settles it`, async () => !book.read(file).includes("<<<<<<<"));
       await until("and its row goes", async () => !(await ui.list(/to decide$/).count()) || !(await ui.list(/to decide$/).innerText()).includes(file));
     }
-    await until("then Send is the filled button", async () => (await ui.button("Send").count()) === 1 && (await ui.filled(ui.button("Send"))) && (await ui.button("Send").isEnabled()));
-    await ui.button("Send").click();
+    await until("then Send is the filled button", async () => (await ui.send().count()) === 1 && (await ui.filled(ui.send())) && (await ui.send().isEnabled()));
+    await ui.send().click();
     await ui.nothingWaiting();
     const sent = both.map(([file]) => book.online(file));
     check(sent[0].includes("Ada closes") && !sent[0].includes("Grace closes"), "online: Keep yours kept Ada's");
@@ -309,13 +318,15 @@ const scenes = {
     const card = page.locator(".tv-panel");
     await card.waitFor();
     check((await card.locator(".label").allInnerTexts()).join() === "Your take,Online take", "View in editor opens the file, with its two takes");
+    await sleep(600); // past the closing screen's fade
+    check(await page.evaluate(() => !!document.activeElement?.closest(".cm-editor")), "and the keyboard is in the editor, not handed back to the status bar");
     await ui.shot("view-in-editor");
     await card.getByRole("button", { name: "Keep yours" }).click();
     await card.waitFor({ state: "detached" });
     await until("it is saved", async () => !book.read("01-alpha.md").includes("<<<<<<<"));
     await ui.changes();
     await until("nothing is left to decide, and it can be sent", async () => (await ui.groups()).join() === "Not online yet Send");
-    await ui.button("Send").click();
+    await ui.send().click();
     await ui.nothingWaiting();
     check(book.online("01-alpha.md").includes("Ada has the last word."), "online: Ada's");
 
@@ -323,6 +334,53 @@ const scenes = {
     await page.keyboard.press("Escape");
     await screen.waitFor({ state: "detached" });
     check(await status.evaluate((b) => b === document.activeElement), "Escape closes the screen, focus back on the status");
+  },
+
+  async unsent() {
+    // Two versions not online yet that change the same file.
+    const book = await sharedBook("unsent");
+    const ui = await launch("unsent", { autoSave: false });
+    const { screen, status } = ui;
+    check(await ui.signIn(book.url), "signed in to the online copy");
+    // Saved before the app opens the book: a `git commit` from outside, landing while the app reads the book, is not what this scene is about.
+    book.write("02-beta.md", book.read("02-beta.md").replace("Beta opening paragraph.", "First take."));
+    git(book.dir, "Ada", "commit", "-q", "-am", "First take");
+    book.write("02-beta.md", book.read("02-beta.md").replace("First take.", "Second take."));
+    book.write("01-alpha.md", `${book.read("01-alpha.md")}\nAlpha too.\n`);
+    git(book.dir, "Ada", "commit", "-q", "-am", "Second take");
+    await ui.open(book.dir);
+    await ui.changes();
+    const compared = async () => (await screen.locator(".cm-content").allInnerTexts()).join("\n");
+    const current = () => screen.locator('.cs-row[aria-current="true"]');
+
+    await until("both are listed, as many as the status counts, and the list's button sends all", async () => (await ui.groups()).join() === "Not online yet 2 versions Send all");
+    await until("the status counts the same two", async () => (await status.innerText()).trim() === "2 versions not online yet");
+    const newest = ui.list("Files of Second take");
+    await until("the newest is open to its files", async () => (await newest.locator(".cs-name").allInnerTexts()).join() === "01-alpha.md,02-beta.md");
+    check((await screen.getByRole("button", { name: "Second take", exact: false }).first().getAttribute("aria-expanded")) === "true", "and says it is open");
+    check((await screen.getByRole("button", { name: "Send this version" }).count()) === 1 && (await screen.getByRole("button", { name: "Send this and earlier" }).count()) === 0, "only the older one has its own Send: the newest one's is the list's");
+
+    // The same file under each version is its own row, with that version's text.
+    await newest.locator(".cs-row", { hasText: "02-beta.md" }).click();
+    await until("under the newest version: the file as it is now", async () => (await compared()).includes("Second take."));
+    check((await ui.button("Restore this file").count()) === 1, "which can be put back to how it is online");
+    await screen.getByRole("button", { name: /^First take/ }).click();
+    const older = ui.list("Files of First take");
+    await older.locator(".cs-row", { hasText: "02-beta.md" }).click();
+    await until("under the older version: the file as that version has it", async () => (await compared()).includes("First take.") && !(await compared()).includes("Second take."));
+    check((await screen.innerText()).includes("This version"), "and the text is named This version");
+    check((await current().count()) === 1, "one row is the current one, not both rows of the file");
+    check((await ui.button("Restore this file").count()) === 0, "a file as an older version has it is not what Restore would put back");
+    await ui.shot("unsent-versions");
+
+    // Its own Send stops there.
+    await screen.getByRole("button", { name: "Send this version" }).click();
+    await until("the older version is online", async () => book.online("02-beta.md").includes("First take."));
+    await until("and is off the list, which is back to one version and a plain Send", async () => (await ui.groups()).join() === "Not online yet 1 version Send");
+    check(!book.online("02-beta.md").includes("Second take.") && !book.online("01-alpha.md").includes("Alpha too."), "the later version is not online");
+    await ui.send().click();
+    await ui.nothingWaiting();
+    check(book.online("02-beta.md").includes("Second take.") && book.online("01-alpha.md").includes("Alpha too."), "Send sends the rest");
   },
 
   async versions() {
@@ -350,37 +408,43 @@ const scenes = {
     await until("Changes lists the file", async () => (await ui.files("Not online yet")) === "02-beta.md");
     await ui.button("Restore this file").click();
     await ui.shot("restore-ask");
-    check((await page.locator(".dlg-shell").innerText()).includes("How it is now is kept in Earlier versions."), "it says what happens to the file as it is");
+    check((await page.locator(".dlg-shell").innerText()).includes("How it is now is kept in History."), "it says what happens to the file as it is");
     await ui.confirm("Restore");
     await ui.toast("02-beta.md restored").waitFor();
     check((await ui.app.evaluate(() => globalThis.asked)).join() === "Save your changes to 02-beta.md?", "the typing is asked about first");
-    await until("no file is listed any more; the version just saved is still to send", async () => (await ui.groups()).join() === "Not online yet Send" && (await screen.locator(".cs-row").count()) === 0);
+    await until("the version just saved is still to send, and the file put back is a change since it", async () => (await ui.groups()).join() === "Not online yet 1 version Send all" && /Changes since the last version\s+1 file\s+02-beta\.md[\s\S]*Send this version/.test(await ui.list("Not online yet").innerText()));
     check(book.read("02-beta.md") === book.online("02-beta.md"), "the file is as it is online");
     check(git(book.dir, "Ada", "show", "HEAD:02-beta.md").includes("Typed and never saved."), "what was typed is in a version");
     await page.keyboard.press("Escape");
     await screen.waitFor({ state: "detached" });
     await until("the editor shows the restored text", async () => (await ui.editorText()).includes("Beta opening paragraph.") && !(await ui.editorText()).includes("never saved"));
 
-    // 6. Earlier versions.
+    // 6. History.
     for (const [file, was, now] of [["01-alpha.md", "Alpha opening paragraph", "Alpha before the rewrite"], ["03-gamma.md", "Gamma opening paragraph", "Gamma before the rewrite"]]) book.write(file, book.read(file).replace(was, now));
     await ui.changes();
-    await ui.tab("Earlier versions").click();
+    await ui.tab("History").click();
     await ui.button("Save a version").click();
     await page.locator(".dlg-shell input").fill("Before the rewrite");
     await ui.shot("save-a-version");
     await ui.confirm("Save version");
     await ui.toast("Version saved").waitFor();
-    const row = (title) => screen.locator("button.version", { hasText: title });
-    await until("the new version is at the top, and open", async () => (await screen.locator("button.version").first().innerText()).includes("Before the rewrite") && (await row("Before the rewrite").getAttribute("aria-current")) === "true");
+    const row = (title) => screen.locator("button.cs-version", { hasText: title });
+    await until("the new version is at the top, and open", async () => (await screen.locator("button.cs-version").first().innerText()).includes("Before the rewrite") && (await row("Before the rewrite").getAttribute("aria-current")) === "true");
     await until("with the three files it changed", async () => (await ui.files("Files in this version")) === "01-alpha.md,02-beta.md,03-gamma.md");
     await until("nothing to restore: the book is the same", () => ui.button("Restore this file").isDisabled());
+    const shown = async () => (await screen.locator(".cs-filehead h2").innerText()).trim();
+    const opened = await shown();
+    await page.keyboard.press("ArrowRight");
+    await until("→ shows the version's next file", async () => (await shown()) !== opened);
+    await page.keyboard.press("ArrowLeft");
+    await until("and ← the one before", async () => (await shown()) === opened);
     for (const [file, was] of [["01-alpha.md", "Alpha before the rewrite"], ["03-gamma.md", "Gamma before the rewrite"]]) book.write(file, book.read(file).replace(was, "Rewritten"));
     await ui.changes();
-    await ui.tab("Earlier versions").click();
+    await ui.tab("History").click();
     await row("Before the rewrite").click();
     await until("the version beside the book now", async () => (await screen.locator(".file").innerText()).includes("Your book now"));
     await until("Restore this file is offered", () => ui.button("Restore this file").isEnabled());
-    await ui.shot("earlier-versions");
+    await ui.shot("history");
     await ui.button("Restore this file").click();
     await ui.confirm("Restore");
     await until("the one file is back, the other is not", async () => book.read("01-alpha.md").includes("Alpha before the rewrite") && book.read("03-gamma.md").includes("Rewritten"));
@@ -389,14 +453,15 @@ const scenes = {
     await ui.button("Restore 03-gamma.md").click(); // from the list, while another file is the one shown
     await ui.confirm("Restore");
     await until("and it is back too", async () => book.read("03-gamma.md").includes("Gamma before the rewrite"));
-    await ui.button("View as pages").click();
+    check((await ui.button("Text").getAttribute("aria-pressed")) === "true", "Text is the view that is on");
+    await ui.button("Pages").click();
     await screen.locator(".pages iframe").waitFor({ timeout: 40_000 });
-    check((await ui.button("View as pages").getAttribute("aria-pressed")) === "true", "the version as pages");
+    check((await ui.button("Pages").getAttribute("aria-pressed")) === "true" && (await ui.button("Text").getAttribute("aria-pressed")) === "false", "the version as pages, and the switch says so");
     await sleep(2500);
     await ui.shot("as-pages");
     await row("First version").click();
-    await until("another version is shown as pages too", async () => (await ui.button("View as pages").getAttribute("aria-pressed")) === "true" && (await screen.locator(".pages iframe").count()) === 1);
-    await ui.button("View as pages").click();
+    await until("another version is shown as pages too", async () => (await ui.button("Pages").getAttribute("aria-pressed")) === "true" && (await screen.locator(".pages iframe").count()) === 1);
+    await ui.button("Text").click();
     await until("and compared again when that is turned off", async () => (await screen.locator(".file").innerText()).includes("This version"));
 
     // The whole book: back to the first version, then forward again to how it was before that.
@@ -414,15 +479,15 @@ const scenes = {
     check(git(book.dir, "Ada", "diff", "--name-only").includes("01-alpha.md"), "what came back is unsaved work, for the next version to hold");
     check((await row("First version").getAttribute("aria-current")) === "true", "the version is still the one shown");
     const before = git(book.dir, "Ada", "rev-parse", "HEAD");
-    await screen.locator("button.version").first().click(); // the automatic versions, folded
-    await screen.locator(".session button.version").first().click();
+    await screen.locator("button.cs-version").first().click(); // the automatic versions, folded
+    await screen.locator(".session button.cs-version").first().click();
     await ui.button("Restore the whole book to this version…").click();
     await ui.confirm("Restore");
     await until("how the book was is back", async () => existsSync(join(book.dir, "99-added-later.md")) && book.read("03-gamma.md").includes("Gamma before the rewrite"));
     await ui.button("Save a version").click();
     await page.locator(".dlg-shell input").fill("As it was");
     await ui.confirm("Save version");
-    await until("and a version holds it, whole", async () => (await screen.locator("button.version").first().innerText()).includes("As it was") && unlike(before) === "");
+    await until("and a version holds it, whole", async () => (await screen.locator("button.cs-version").first().innerText()).includes("As it was") && unlike(before) === "");
 
     // A long history: what is open stays where it is while the list is read again.
     await page.keyboard.press("Escape");
@@ -432,7 +497,7 @@ const scenes = {
     git(book.dir, "Ada", "update-ref", "HEAD", tip);
     book.write("03-gamma.md", book.read("03-gamma.md").replace("Gamma before the rewrite", "Changed since the read-through"));
     await ui.changes();
-    await ui.tab("Earlier versions").click();
+    await ui.tab("History").click();
     await row("Read-through 130.").waitFor();
     check((await row("Before the rewrite").count()) === 0, "a long list starts with its newest versions");
     await ui.button("Show older versions").click();
@@ -441,7 +506,7 @@ const scenes = {
     await until("the file can be restored", () => ui.button("Restore this file").isEnabled());
     await ui.button("Restore this file").click();
     await ui.confirm("Restore");
-    await until("the newest version is the one kept before the restore", async () => !(await screen.locator("button.version").first().innerText()).includes("Read-through"));
+    await until("the newest version is the one kept before the restore", async () => !(await screen.locator("button.cs-version").first().innerText()).includes("Read-through"));
     check((await row("Before the rewrite").getAttribute("aria-current")) === "true", "the older versions are still listed, and the one open still is");
   },
 
@@ -477,11 +542,12 @@ const scenes = {
     check(book.read("01-alpha.md") === raw(book.dir, "Ada", "show", "main:01-alpha.md"), "the file is as it is in the Main draft");
 
     // 8. The Main draft moves on; the draft gets it.
+    await page.keyboard.press("Escape");
+    await screen.waitFor({ state: "detached" });
     await draft.click();
     await ui.shot("panel-draft");
     await panel.getByRole("button", { name: "Open Main draft" }).click();
     await onDraft("Main draft");
-    await until("opening a draft closes the screen", async () => (await screen.count()) === 0);
     check(book.read("02-beta.md").includes("Beta opening paragraph."), "the Main draft's own files are on disk");
     book.write("02-beta.md", book.read("02-beta.md").replace("Beta opening paragraph.", "The Main draft's beta."));
     book.write("03-gamma.md", book.read("03-gamma.md").replace("More gamma body text.", "The Main draft's gamma."));
@@ -504,8 +570,10 @@ const scenes = {
     book.write("01-alpha.md", book.read("01-alpha.md").replace("Alpha opening paragraph", "Second edition alpha"));
     await ui.changes();
     await ui.tab("Drafts").click();
-    await until("the draft's row says how much it has", async () => (await screen.innerText()).includes("2 files not in the Main draft"));
-    check((await screen.getByRole("list", { name: "Drafts" }).locator("b").allInnerTexts()).join() === "Main draft,Second edition", "the Main draft comes first");
+    const notInMain = screen.getByRole("list", { name: "Not in the Main draft yet" });
+    await until("the draft's row says how much it has", async () => /Second edition[\s\S]*2 files/.test(await notInMain.innerText().catch(() => "")));
+    check((await screen.locator(".drafts li.row").first().innerText()).startsWith("Main draft"), "the Main draft comes first");
+    check((await screen.locator('.drafts li.row[aria-current="true"]').innerText()).includes("You are here"), "the open draft's row says so");
     check(await screen.getByRole("button", { name: "Delete Second edition" }).isDisabled(), "the open draft can't be deleted");
     await ui.shot("drafts");
     await screen.getByRole("button", { name: "Copy Second edition to the Main draft" }).click();
@@ -517,11 +585,11 @@ const scenes = {
     await until("it lands on the Main draft's Changes", async () => (await ui.tab("Changes").getAttribute("aria-selected")) === "true" && (await ui.files("Not online yet")).includes("02-beta.md"));
     check(book.read("02-beta.md").includes("Second edition beta.") && !book.read("01-alpha.md").includes("Second edition"), "only the picked file came over");
     await ui.shot("copied");
-    await ui.button("Send").click();
+    await ui.send().click();
     await ui.nothingWaiting();
     check(book.online("02-beta.md").includes("Second edition beta."), "and it goes online from there");
     await ui.tab("Drafts").click();
-    await until("the draft's row has one file left", async () => (await screen.innerText()).includes("1 file not in the Main draft"));
+    await until("the draft's row has one file left", async () => /Second edition[\s\S]*1 file\b/.test(await notInMain.innerText().catch(() => "")));
 
     // 10. Copy over a passage the Main draft changed since.
     book.write("01-alpha.md", book.read("01-alpha.md").replace("Alpha opening paragraph", "The Main draft's alpha"));
@@ -539,7 +607,7 @@ const scenes = {
     await page.locator(".dlg-shell input").fill("Pocket edition");
     await ui.shot("rename");
     await ui.confirm("Rename");
-    await until("the draft has its new name", async () => (await screen.getByRole("list", { name: "Drafts" }).innerText()).includes("Pocket edition"));
+    await until("the draft has its new name", async () => (await screen.locator(".drafts .box").innerText()).includes("Pocket edition"));
     await ui.button("New draft").click();
     await page.locator(".dlg-shell input").fill("Pocket edition");
     await page.locator(".dlg-shell").getByRole("button", { name: "Create draft" }).click();
@@ -573,11 +641,11 @@ const scenes = {
     cpSync(BOOK, plain, { recursive: true });
     await ui.open(plain);
     await status.click();
-    check((await ui.tab("Earlier versions").getAttribute("aria-selected")) === "true", "No version history opens Earlier versions");
-    for (const tab of ["Earlier versions", "Changes", "Drafts"]) {
+    check((await ui.tab("History").getAttribute("aria-selected")) === "true", "No version history opens History");
+    for (const tab of ["History", "Changes", "Drafts"]) {
       await ui.tab(tab).click();
       await blocked("No version history", "No version history", "Turn on version history");
-      check((await screen.locator("button.version, .cs-row, .drafts li").count()) === 0, `${tab} has nothing else`);
+      check((await screen.locator("button.cs-version, .cs-row, .drafts li").count()) === 0, `${tab} has nothing else`);
     }
     await ui.button("Turn on version history").click();
 
@@ -594,7 +662,6 @@ const scenes = {
     // An online copy that needs a sign-in.
     const book = await sharedBook("states");
     await ui.open(book.dir);
-    check((await screen.count()) === 0, "opening another book closes the screen");
     await status.click();
     await blocked("Sign in to send", "Sign in to send", "Sign in");
     await ui.button("Sign in").click();
@@ -612,7 +679,7 @@ const scenes = {
     await ui.changes();
     await blocked("Offline — will send when you're back", "You're offline", "Try again");
     await until("what is waiting is still listed", async () => (await ui.files("Not online yet")) === "02-beta.md");
-    check(await ui.button("Send").isDisabled(), "but can't be sent");
+    check(await ui.send().isDisabled(), "but can't be sent");
     await book.server.open(port);
     await ui.button("Try again").click();
     await until("Try again sends it once there is a connection", async () => book.online("02-beta.md").includes("Written offline."));
@@ -621,9 +688,9 @@ const scenes = {
     // The online copy takes nothing, then is not there at all.
     book.write("02-beta.md", book.read("02-beta.md").replace("Written offline.", "Written on a bad day."));
     await ui.changes();
-    await until("it can be sent", () => ui.button("Send").isEnabled());
+    await until("it can be sent", () => ui.send().isEnabled());
     book.server.refusing = true;
-    await ui.button("Send").click();
+    await ui.send().click();
     await blocked("Sending paused", "Sending paused", "Try again");
     book.server.refusing = false;
     book.server.missing = true;
@@ -676,7 +743,7 @@ const scenes = {
     check(await list.isVisible(), "the list is open to begin with");
     await ui.shot("drawer");
     await page.keyboard.press("ArrowRight");
-    check((await ui.tab("Earlier versions").getAttribute("aria-selected")) === "true", "arrow keys move between the tabs");
+    check((await ui.tab("History").getAttribute("aria-selected")) === "true", "arrow keys move between the tabs");
     await page.keyboard.press("ArrowLeft");
     await until("and back", async () => (await ui.files("Not online yet")).includes("02-beta.md"));
     for (let i = 0; i < 12 && !(await focused())?.startsWith("02-beta.md"); i++) await page.keyboard.press("Tab");

@@ -114,6 +114,15 @@ test("synced -> onSyncCompleted with merged/filesChanged flags", async () => {
   expect(h.ctrl.forceSyncing).toBe(false);
 });
 
+test("sent up to one version -> the later ones are still to send, and the status says so", async () => {
+  const h = make();
+  h.sync.next = { status: "synced", message: "" };
+  await h.ctrl.handleForceSync("a".repeat(40));
+  expect(h.ctrl.lastManual!.state).toBe("unsent");
+  await h.ctrl.handleForceSync();
+  expect(h.ctrl.lastManual!.state).toBe("synced");
+});
+
 test("synced with a converge report -> one toast per kind of kept-both file", async () => {
   const h = make();
   h.sync.next = {

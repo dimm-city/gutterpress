@@ -1,5 +1,5 @@
 /**
- * The Changes, Earlier versions and Drafts screen, as pure rules: which tab the
+ * The Changes, History and Drafts screen, as pure rules: which tab the
  * status opens, what each group holds and which one button is blue, whose the
  * two takes are, and what a draft's line says.
  */
@@ -7,15 +7,19 @@ import { describe, expect, test } from "bun:test";
 import {
   changeGroups,
   copiedText,
-  draftLine,
+  draftGroups,
+  draftKept,
   draftsInOrder,
+  lastSaved,
+  sendUpTo,
+  unsentRows,
   firstLine,
   restoreAsk,
   tabForStatus,
   takeWords,
   type ChangesInput,
 } from "../../src/lib/routes/changes-screen";
-import type { ComparedFile, FileToDecide, Revision } from "../../src/lib/api";
+import type { ComparedFile, FileToDecide, Revision, VersionEntry } from "../../src/lib/api";
 import { statusLine, type StatusKey, type StatusLineInput } from "../../src/lib/save-status";
 
 const NOW = Date.parse("2026-11-07T12:00:00Z");
@@ -62,7 +66,7 @@ describe("the one line at the top when something has to happen first", () => {
     expect(firstLine("versions", offline)).toBeNull();
     expect(firstLine("drafts", offline)).toBeNull();
   });
-  test("no version history shows on all three; failing versions on Earlier versions", () => {
+  test("no version history shows on all three; failing versions on History", () => {
     const off = status({ hasRemote: false, noHistory: true });
     for (const tab of ["changes", "versions", "drafts"] as const) expect(firstLine(tab, off)).toMatchObject({ headline: "No version history", primary: { label: "Turn on version history" } });
     const failing = status({ versionsProblem: { message: null } });
@@ -155,22 +159,92 @@ describe("whose the two takes are", () => {
   });
 });
 
+describe("a version not online yet", () => {
+  test("its Send says how far it goes", () => {
+    expect(sendUpTo(2)).toEqual({ label: "Send this and earlier", tip: "Sends this version and the 2 versions before it. Later versions are not sent now." });
+    expect(sendUpTo(1).tip).toBe("Sends this version and the 1 version before it. Later versions are not sent now.");
+    expect(sendUpTo(0)).toEqual({ label: "Send this version", tip: "Sends this version only. Later versions are not sent now." });
+    // More older ones than are listed: not counted.
+    expect(sendUpTo(null)).toEqual({ label: "Send this and earlier", tip: "Sends this version and the ones before it. Later versions are not sent now." });
+  });
+
+  const version = (id: string): VersionEntry => ({ id, message: "Automatic version", timestamp: NOW - 3_600_000, author: "Ada", backedUp: false });
+  /** The group's rows for files that differ from the online copy now. */
+  const sendRows = (...paths: string[]) =>
+    groups({ online: { here: paths.map((p) => file(p)), online: [] }, status: "ahead" }).find((g) => g.key === "send")!.rows;
+  const list = (more: Partial<Parameters<typeof unsentRows>[0]> = {}) =>
+    unsentRows({ rows: sendRows("a.md", "b.md"), versions: [version("new"), version("old")], more: false, loose: [], changed: {}, now: NOW, ...more });
+
+  test("the versions, newest first; every one but the newest has its own Send", () => {
+    expect(list().map((u) => [u.id, u.send?.label])).toEqual([["new", undefined], ["old", "Send this version"]]);
+    expect(list({ versions: [version("c"), version("b"), version("a")] }).map((u) => u.send?.tip)).toEqual([
+      undefined,
+      "Sends this version and the 1 version before it. Later versions are not sent now.",
+      "Sends this version only. Later versions are not sent now.",
+    ]);
+  });
+  test("older ones than are listed: a Send doesn't count them", () => {
+    expect(list({ more: true })[1]!.send?.tip).toBe("Sends this version and the ones before it. Later versions are not sent now.");
+  });
+  test("a version's files are listed once they are read, and counted under its name", () => {
+    expect(list()[0]).toMatchObject({ title: "Automatic version", files: undefined });
+    const read = list({ changed: { new: [file("a.md"), file("b.md")] } })[0]!;
+    expect(read.title).toBe("a.md, b.md");
+    expect(read.under.endsWith("Ada · 2 files")).toBe(true);
+    expect(read.files!.map((r) => r.path)).toEqual(["a.md", "b.md"]);
+  });
+  test("the newest version's file is the file as it is now, and can be restored; an older one's is compared as that version has it", () => {
+    const [newest, older] = list({ changed: { new: [file("a.md")], old: [file("a.md")] } });
+    expect(newest!.files![0]).toMatchObject({ id: "send:a.md", labels: ["Online", "Yours"], restore: { from: { online: true } } });
+    expect(newest!.files![0]!.version).toBeUndefined();
+    expect(older!.files![0]).toMatchObject({ id: "send:old:a.md", labels: ["Online", "This version"], version: "old" });
+    expect(older!.files![0]!.restore).toBeUndefined();
+  });
+  test("changes in no version yet come first; then the newest version has its own Send, and a file changed since is compared as the version has it", () => {
+    const rows = list({ loose: ["a.md"], changed: { new: [file("a.md"), file("b.md")] } });
+    expect(rows.map((u) => [u.id, u.title, u.send?.label])).toEqual([
+      ["loose", "Changes since the last version", undefined],
+      ["new", "a.md, b.md", "Send this and earlier"],
+      ["old", "Automatic version", "Send this version"],
+    ]);
+    expect(rows[0]).toMatchObject({ under: "1 file", files: [{ id: "send:a.md", labels: ["Online", "Yours"] }] });
+    expect(rows[1]!.files!.map((r) => [r.id, r.version])).toEqual([["send:new:a.md", "new"], ["send:b.md", undefined]]);
+  });
+  test("a file a version changed that is as it is online again still has a row", () => {
+    expect(list({ rows: [], changed: { new: [file("gone-back.md")] } })[0]!.files![0]).toMatchObject({ id: "send:gone-back.md", path: "gone-back.md", labels: ["Online", "Yours"] });
+  });
+});
+
 describe("drafts", () => {
   const draft = (name: string, more: Partial<Revision> = {}): Revision => ({ name, current: false, where: "online", notBackedUp: false, ...more });
-  test("the line under a draft's name", () => {
-    expect(draftLine(draft("main"), true)).toBe("The book everyone shares");
-    expect(draftLine(draft("Ideas"), true)).toBe(""); // not counted yet
-    expect(draftLine(draft("Ideas"), true, 2)).toBe("2 files not in the Main draft");
-    expect(draftLine(draft("Ideas"), true, 1)).toBe("1 file not in the Main draft");
-    expect(draftLine(draft("Ideas"), true, 0)).toBe("Same as the Main draft");
+  test("the Main draft, then the drafts with files it lacks, then the ones with none; each newest first", () => {
+    const list = [draft("Old", { savedAt: 1 }), draft("Ideas", { savedAt: 3, current: true }), draft("main", { savedAt: 9 }), draft("Done", { savedAt: 5 }), draft("Zine", { savedAt: 7 })];
+    const groups = draftGroups(list, { Old: 2, Ideas: 0, Done: 0, Zine: 1 });
+    expect(groups.main?.name).toBe("main");
+    expect(groups.notInMain.map((r) => r.name)).toEqual(["Zine", "Old"]);
+    expect(groups.inMain.map((r) => r.name)).toEqual(["Done", "Ideas"]);
   });
-  test("where it is kept is said only when it could be lost or missed", () => {
-    expect(draftLine(draft("Ideas", { where: "this-computer" }), true, 2)).toBe("2 files not in the Main draft · Only on this computer");
-    expect(draftLine(draft("Ideas", { where: "online-only" }), true, 0)).toBe("Same as the Main draft · Online only, not on this computer yet");
-    expect(draftLine(draft("Ideas", { where: "this-computer" }), false, 2)).toBe("2 files not in the Main draft");
-    expect(draftLine(draft("master"), true)).toBe("");
+  test("a draft that couldn't be compared is listed with the ones that have files, never as already in", () => {
+    expect(draftGroups([draft("main"), draft("Odd")], { Odd: null })).toMatchObject({ notInMain: [{ name: "Odd" }], inMain: [] });
   });
-  test("the Main draft first, the others as they are listed", () => {
+  test("a draft not counted yet is left out, so it is never listed in one place and then moved", () => {
+    expect(draftGroups([draft("main"), draft("Counted"), draft("New")], { Counted: 0 })).toMatchObject({ main: { name: "main" }, notInMain: [], inMain: [{ name: "Counted" }] });
+  });
+  test("when a draft was last saved, and by whom", () => {
+    const now = new Date(2026, 11, 20, 15, 0).getTime();
+    const at = (y: number, m: number, d: number, h = 9) => new Date(y, m, d, h).getTime();
+    expect(lastSaved(draft("a", { savedAt: at(2026, 11, 20), savedBy: "Ada" }), now)).toBe("Today · Ada");
+    expect(lastSaved(draft("a", { savedAt: at(2026, 11, 19, 23), savedBy: "Ada" }), now)).toBe("Yesterday · Ada");
+    expect(lastSaved(draft("a", { savedAt: at(2026, 11, 12) }), now)).toBe(new Date(2026, 11, 12).toLocaleDateString(undefined, { month: "short", day: "numeric" }));
+    expect(lastSaved(draft("a", { savedAt: at(2025, 11, 12), savedBy: "Hern" }), now)).toBe(`${new Date(2025, 11, 12).toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric" })} · Hern`);
+    expect(lastSaved(draft("a"), now)).toBe("");
+  });
+  test("where a draft is kept", () => {
+    expect(draftKept(draft("a"))).toBe("This computer and online");
+    expect(draftKept(draft("a", { where: "this-computer" }))).toBe("Only on this computer");
+    expect(draftKept(draft("a", { where: "online-only" }))).toBe("Only online");
+  });
+  test("the status bar's menu: the Main draft first, the others as they are listed", () => {
     expect(draftsInOrder([draft("Ideas", { current: true }), draft("main"), draft("Zine")]).map((r) => r.name)).toEqual(["main", "Ideas", "Zine"]);
   });
   test("what a copy says", () => {
@@ -182,14 +256,14 @@ describe("drafts", () => {
 test("what a restore asks first", () => {
   expect(restoreAsk("ch/01-arrival.md", "how it is online")).toEqual({
     title: "Restore 01-arrival.md?",
-    body: "It goes back to how it is online. How it is now is kept in Earlier versions.",
+    body: "It goes back to how it is online. How it is now is kept in History.",
     done: "01-arrival.md restored",
   });
   expect(restoreAsk(null, "this version")).toEqual({
     title: "Restore the whole book to this version?",
-    body: "Every file goes back to how it was then, and files added since are removed. How they are now is kept in Earlier versions.",
+    body: "Every file goes back to how it was then, and files added since are removed. How they are now is kept in History.",
     done: "Whole book restored",
   });
   // A file that isn't there goes from here too, and that is said before it does.
-  expect(restoreAsk("new.md", "how it is online", true).body).toBe("It goes back to how it is online, which removes it. How it is now is kept in Earlier versions.");
+  expect(restoreAsk("new.md", "how it is online", true).body).toBe("It goes back to how it is online, which removes it. How it is now is kept in History.");
 });

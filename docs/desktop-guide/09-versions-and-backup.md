@@ -12,8 +12,8 @@ The status bar shows one message about your book, such as **Saving…**, **Unsav
 problems take priority. A check, cloud or warning icon carries the same meaning without colour.
 Hover for an explanation.
 
-Click it to open **Changes**, one of three tabs on one screen: **Changes**, **Earlier versions** and
-**Drafts**. The status bar stays in use, and **×** or Esc closes the screen. While your work isn't
+Click it to open **Changes**, one of three tabs on one screen: **Changes**, **History** and
+**Drafts**. The screen covers the window, as Book setup does, and **×** or Esc closes it. While your work isn't
 saved to this computer yet, a click opens a small panel with **Save now** or **Try again** instead.
 
 ## Changes
@@ -24,14 +24,18 @@ it:
 - **New changes online**: what someone else, or another computer, changed, with the name and when.
   **Get** brings all of it in. Nothing of yours is sent.
 - **Not online yet**: what you changed. **Send** puts it online. It waits until you have brought in
-  the new changes and settled any passage to decide.
+  the new changes and settled any passage to decide. Once you have versions that are not online, they
+  are listed here, newest first: click one to see its files, each as that version has it. **Send all**
+  sends everything. A
+  version's own **Send this and earlier** sends that version and the ones before it, and leaves the
+  later ones for another time.
 - **Passages to decide**: you both changed the same passage. See
   [When your changes and the online copy overlap](#when-your-changes-and-the-online-copy-overlap).
 
-When nothing is waiting it says **Everything is online**. If something has to happen first, such as
+When nothing is waiting it says **Everything is online**, or on another draft **Nothing to send or get**. If something has to happen first, such as
 signing in, one line at the top says so, with its button.
 
-Click a file to see what changed in it: the words that changed are marked, **Inline** or **Side by
+A file is listed by its name, with its folder after it. Click a file to see what changed in it: the words that changed are marked, **Inline** or **Side by
 side**, and the arrows step from one change to the next. A triangle beside a file means it changed in
 both places; **Get** combines the two.
 
@@ -40,17 +44,18 @@ as a version first.
 
 ![Changes: the files that are not online yet, and what changed in the selected one](images/changes.jpg)
 
-## Earlier versions
+## History
 
-**Earlier versions** lists the versions of the draft you have open, newest first, by day. Gutterpress
+**History** lists the versions of the draft you have open, newest first, by day. Gutterpress
 saves versions on its own while you work; **Save a version** at the top saves one now. A version is
 named by its note, or by the files it changed. Runs of automatic versions fold into one line you can
 open. With an online copy, a version that isn't in it says **not online yet**.
 
-Click a version to see its first file beside your book now. When it changed several files they are
-listed under it; click one to see it.
+Click a version to see its first file beside your book now. When it changed several files, an arrow
+marks its row and they are listed under it; click one to see it.
 
-- **View as pages** shows the book as it was then, page by page. Nothing on disk changes. If the book
+- **Text | Pages**, over the file: **Pages** shows the book as it was then, page by page, and
+  **Text** goes back to the comparison. Nothing on disk changes. If the book
   uses a stylesheet or plugin kept beside its folder, shared with other books, the pages use it as it
   is now.
 - **Restore this file** puts the one file back to how it was in that version. The restore icon beside
@@ -62,7 +67,7 @@ Each of these asks first, and keeps how your files are now as a version, so you 
 
 To see another draft's versions, open that draft first.
 
-![Earlier versions: the versions on the left, and the selected one's file beside the book now on the right](images/earlier-versions.jpg)
+![History: the versions on the left, and the selected one's file beside the book now on the right](images/history.jpg)
 
 ## Drafts
 
@@ -72,14 +77,15 @@ book with version history has a **Main draft**.
 The status bar shows the draft you have open. Click its name to open another draft, start a **New
 draft**, or choose **Manage drafts** for the **Drafts** tab. A Reader or a plain folder has no drafts.
 
-The tab lists the Main draft first, then the rest by name. **You are here** marks the open one. Under
-each name is how much it has that the Main draft doesn't, such as **2 files not in the Main draft**,
-and where it is kept when that is **Only on this computer** or **Online only, not on this computer
-yet**.
+The tab lists the Main draft first, then the drafts **Not in the Main draft yet**, each with how many
+files it has that the Main draft doesn't, then the ones **Already in the Main draft**. **You are
+here** marks the open one. Each row says when the draft was last saved and by whom, and where it is
+kept: **This computer and online**, **Only on this computer** or **Only online**.
 
-- **New draft** asks for a name, starts the draft from your book as it is now, and opens it. It goes
+- **New draft**, above the list, asks for a name, starts the draft from your book as it is now, and opens it. It goes
   online the next time your book is sent.
-- **Open** opens another draft: the editor, the file list and the preview show it. Work not in a
+- **Open** opens another draft: its row says **Opening…** until the editor, the file list and the
+  preview show it. Work not in a
   version yet is saved as one first. With automatic saving off, Save / Don't Save / Cancel works the
   same way as leaving a file.
 - **Copy to the Main draft** lists the files the draft has that the Main draft doesn't. Untick any you

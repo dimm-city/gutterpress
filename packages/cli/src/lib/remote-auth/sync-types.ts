@@ -91,6 +91,12 @@ export interface SyncProjectOptions {
    * and enables the push only every ~15 minutes and on app exit.
    */
   push?: boolean;
+  /**
+   * Send only this version of the open draft and the ones before it; the later ones stay on
+   * this computer. Nothing is sent when the online copy turned out to have new changes: they
+   * are got, as in a pass with `push: false`.
+   */
+  upTo?: string;
   /** Injectable git HTTP transport for tests. */
   httpClient?: typeof httpNode;
   /**

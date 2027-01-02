@@ -470,7 +470,7 @@ export async function syncProject(
           // report rides along because a pull-only merge CAN combine files, and
           // `pushDeferred` says versions are waiting (the merge made the local
           // tip contain the online one, so reaching here means it has more).
-          if (!push) {
+          if (!push || (options.upTo && pulled)) {
             logger.info("sync", `pull-only pass complete — push deferred`, { pulled });
             return {
               status: "up-to-date",
@@ -489,7 +489,7 @@ export async function syncProject(
           // name: the author may save or switch drafts while it is on its way.
           step("push", { branch, local: tip, fetched: remoteTip ?? "none" });
           try {
-            const sent = await pushRef({ dir, http, transport, cache, ref: tip, remoteRef: `refs/heads/${branch}` });
+            const sent = await pushRef({ dir, http, transport, cache, ref: options.upTo ?? tip, remoteRef: `refs/heads/${branch}` });
             logger.info("push", "sent", { ...sent });
           } catch (e) {
             // Someone pushed between our fetch and our push. Re-run the pass:

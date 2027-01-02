@@ -762,6 +762,9 @@ export const api = {
     /** A draft (the open one by default) beside the Main draft, by file; null when there is nothing to compare. */
     compareDraft: (projectDir: string, draft?: string) =>
       post<DraftComparison | null>('/api/vcs/compare-draft', { projectDir, draft }),
+    /** For every draft but the Main draft, how many files it holds that the Main draft lacks; null for one that can't be compared. */
+    countNotInMain: (projectDir: string) =>
+      post<Record<string, number | null>>('/api/vcs/count-not-in-main', { projectDir }),
     /** One file's text in the Main draft beside its text in the open draft now. */
     compareDraftFile: (projectDir: string, path: string) =>
       post<{ binary: true } | { binary: false; main: string; draft: string }>('/api/vcs/compare-draft-file', { projectDir, path }),
@@ -897,11 +900,12 @@ export const api = {
     forgeTokenUrl: (host: string) =>
       post<string | null>('/api/remote/forge-token-url', { host }),
 
-    /** Sync / Back up now: get the latest from the online copy, then back up. */
-    syncChanges: (projectDir: string, message?: string) =>
+    /** Sync / Back up now: get the latest from the online copy, then back up; `upTo`: only that version and the ones before it. */
+    syncChanges: (projectDir: string, message?: string, upTo?: string) =>
       post<SyncOutcome>('/api/remote/sync', {
         projectDir,
         ...(message ? { message } : {}),
+        ...(upTo ? { upTo } : {}),
       }),
 
     /** Get: the same pass with `push: false`: fetch and merge the online changes; never sends. */

@@ -3,8 +3,8 @@
 
   /** What the drafts panel in the status bar and the Drafts tab ask for. */
   export interface DraftActions {
-    /** Open a draft, by its stored name. */
-    open: (name: string) => void;
+    /** Open a draft, by its stored name; settles when it is open, or couldn't be (which is said). */
+    open: (name: string) => Promise<void>;
     create: () => void;
     rename: (draft: Revision) => void;
     remove: (draft: Revision) => void;
@@ -29,22 +29,20 @@
    */
   import { api } from "#lib/api.ts";
   import { dialogBehavior } from "#lib/dialog.ts";
-  import { friendlyHostError, unwrapRouteError } from "#lib/errors.ts";
-  import { draftLabels, draftName, revisionNameFrom } from "#lib/revision-name.ts";
+  import { errorText } from "#lib/errors.ts";
+  import { draftLabel, draftName, revisionNameFrom } from "#lib/revision-name.ts";
   import { copiedText, count, MAIN } from "#lib/routes/changes-screen.ts";
   import * as onlineCopy from "#lib/routes/online-copy-cache.ts";
   import { keptBothMessage } from "#lib/routes/sync-controller.svelte.ts";
-  import { fileName } from "#lib/routes/version-timeline.ts";
+  import { fileName, whenShort } from "#lib/routes/version-timeline.ts";
 
-  let { projectDir, toast, beforeChange, onChanged, onOpened, onCopied }: {
+  let { projectDir, toast, beforeChange, onChanged, onCopied }: {
     projectDir: string;
     toast: { success: (message: string) => void; error: (message: string) => void; info: (message: string) => void } | null;
     /** Write what is typed; false stops the action. */
     beforeChange: () => Promise<boolean>;
     /** The open draft, or its files, changed. */
     onChanged: (dir: string) => void;
-    /** Another draft was opened or made. */
-    onOpened: () => void;
     /** Files were copied into the Main draft, which is open now. */
     onCopied: () => void;
   } = $props();
@@ -52,7 +50,7 @@
   type Pending =
     | { kind: "new" }
     | { kind: "rename"; draft: Revision }
-    | { kind: "delete"; draft: Revision; notInMain: number | undefined; everywhere: boolean; lost: number | null }
+    | { kind: "delete"; draft: Revision; notInMain: number | undefined; everywhere: boolean; lost: number | null; hasOnlineCopy: boolean }
     | { kind: "copy"; name: string; files: string[] }
     | { kind: "keep-files" }
     | { kind: "restore-copy"; copy: RepairCopy }
@@ -66,11 +64,7 @@
 
   /** The name as it will be kept. */
   const kept = $derived(revisionNameFrom(typed));
-  const hasOnlineCopy = $derived(pending ? !!onlineCopy.peek(projectDir)?.diag?.remoteUrl : false);
-  const label = (name: string): string =>
-    draftLabels((onlineCopy.peek(projectDir)?.revisions?.revisions ?? []).map((r) => r.name)).get(name) ?? draftName(name);
-
-  const say = (e: unknown): string => friendlyHostError(unwrapRouteError(e instanceof Error ? e.message : String(e)));
+  const label = (name: string): string => draftLabel((onlineCopy.peek(projectDir)?.revisions?.revisions ?? []).map((r) => r.name), name);
 
   /** Run one action (resolving `false` keeps its dialog open). A failure shows in the dialog, or as a toast without one. */
   async function run(action: (dir: string) => Promise<unknown>, done?: () => void): Promise<void> {
@@ -87,8 +81,8 @@
       await onlineCopy.refresh(dir, { network: false });
       done?.();
     } catch (e) {
-      if (pending) error = say(e);
-      else toast?.error(say(e));
+      if (pending) error = errorText(e);
+      else toast?.error(errorText(e));
     } finally {
       working = false;
     }
@@ -105,14 +99,16 @@
     if (!working) pending = null;
   }
 
-  export const open: DraftActions["open"] = (name) =>
-    void run(async (dir) => (await beforeChange()) && api.vcs.switchBranch(dir, name), onOpened);
+  export const open: DraftActions["open"] = (name) => run(async (dir) => (await beforeChange()) && api.vcs.switchBranch(dir, name));
   export const create: DraftActions["create"] = () => ask({ kind: "new" });
   export const rename: DraftActions["rename"] = (draft) => ask({ kind: "rename", draft }, draftName(draft.name));
   export const remove: DraftActions["remove"] = async (draft) => {
     // What would be lost is said before it is asked; a draft that can't be compared asks without it.
     const beside = await api.vcs.compareDraft(projectDir, draft.name).catch(() => null);
-    ask({ kind: "delete", draft, notInMain: beside?.notInMain.length, everywhere: draft.where === "online-only", lost: null });
+    ask({
+      kind: "delete", draft, notInMain: beside?.notInMain.length, everywhere: draft.where === "online-only", lost: null,
+      hasOnlineCopy: !!onlineCopy.peek(projectDir)?.diag?.remoteUrl,
+    });
   };
   export const keepFiles: DraftActions["keepFiles"] = () => ask({ kind: "keep-files" });
   export const restoreCopy: DraftActions["restoreCopy"] = (copy) => ask({ kind: "restore-copy", copy });
@@ -124,12 +120,12 @@
       const beside = await api.vcs.compareDraft(projectDir, name);
       ask({ kind: "copy", name, files: (beside?.notInMain ?? []).map((f) => f.path) });
     } catch (e) {
-      toast?.error(say(e));
+      toast?.error(errorText(e));
     }
   };
 
   function createDraft(): void {
-    void run(async (dir) => (await beforeChange()) && api.vcs.createRevision(dir, typed), onOpened);
+    void run(async (dir) => (await beforeChange()) && api.vcs.createRevision(dir, typed));
   }
 
   function copy(p: Extract<Pending, { kind: "copy" }>): void {
@@ -143,7 +139,7 @@
           if (r.keptBothFiles.length) toast?.info(keptBothMessage(r.keptBothFiles, label(p.name)));
         } catch (e) {
           // The Main draft is open by now: say that the copy is what failed.
-          toast?.error(`Nothing was copied. The Main draft is open and unchanged. ${say(e)}`);
+          toast?.error(`Nothing was copied. The Main draft is open and unchanged. ${errorText(e)}`);
         }
       },
       onCopied,
@@ -177,8 +173,15 @@
     else if (p.kind === "discard-copy") void run((dir) => api.vcs.discardRepairCopy(dir, p.copy.id, !p.copy.saved));
   }
 
-  const copyWhen = (c: RepairCopy): string => new Date(c.savedAt).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" });
+  /** A saved copy, by when it was taken: as the Drafts tab lists it. */
+  const copyWhen = (c: RepairCopy): string => whenShort(c.savedAt, Date.now());
 </script>
+
+<!-- The name of a draft being made or renamed, and how it will be kept when that differs. -->
+{#snippet nameField(name: string, placeholder?: string)}
+  <input type="text" aria-label={name} bind:value={typed} {placeholder} spellcheck="false" autocomplete="off" disabled={working} />
+  {#if kept && draftName(kept) !== typed.trim()}<p class="quiet">It is stored as "{kept}".</p>{/if}
+{/snippet}
 
 {#snippet foot(confirm: string, doing: string, ready = true, danger = false, no = "Cancel")}
   {#if error}<p class="problem" role="alert">{error}</p>{/if}
@@ -200,15 +203,13 @@
       <header class="dlg-header"><h2 id="draft-dialog-title">New draft</h2></header>
       <div class="body">
         <p>A copy of the book to try changes in. The Main draft stays as it is until you copy them over.</p>
-        <input type="text" aria-label="Name" bind:value={typed} placeholder="Second edition" spellcheck="false" autocomplete="off" disabled={working} />
-        {#if kept && draftName(kept) !== typed.trim()}<p class="quiet">It is stored as "{kept}".</p>{/if}
+        {@render nameField("Name", "Second edition")}
       </div>
       {@render foot("Create draft", "Creating…", !!kept)}
     {:else if p.kind === "rename"}
       <header class="dlg-header"><h2 id="draft-dialog-title">Rename draft</h2></header>
       <div class="body">
-        <input type="text" aria-label="New name" bind:value={typed} spellcheck="false" autocomplete="off" disabled={working} />
-        {#if kept && draftName(kept) !== typed.trim()}<p class="quiet">It is stored as "{kept}".</p>{/if}
+        {@render nameField("New name")}
         {#if p.draft.where === "online"}
           <p class="quiet">This also renames it in the online copy. Anyone else working on "{label(p.draft.name)}" keeps the old name until they open the new one.</p>
         {:else if p.draft.where === "online-only"}
@@ -269,7 +270,7 @@
             <p>It is on this computer and in the online copy. Delete it from this computer only, or from the online copy too?</p>
           {:else if p.draft.where === "online-only"}
             <p>It is deleted from the online copy. It isn't on this computer.</p>
-          {:else if hasOnlineCopy}
+          {:else if p.hasOnlineCopy}
             <p>It is deleted from this computer. It isn't in the online copy.</p>
           {/if}
         {/if}

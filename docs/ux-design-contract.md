@@ -68,13 +68,13 @@ section and the vocabulary review in #448 differ, this section wins.
 | Use | Never | Notes |
 |---|---|---|
 | **Saved**, Saving…, Couldn't save | — | typing written to this computer |
-| **version**, **Save a version**, **Earlier versions** | snapshot, commit, restore point, history (alone), previous versions | **Earlier versions** is the tab that lists them. **Version history** is the setting that keeps them: **Keep version history**, **Turn on version history**, "No version history". |
+| **version**, **Save a version**, **History** | snapshot, commit, restore point, previous versions | **History** is the tab that lists them. **Version history** is the setting that keeps them: **Keep version history**, **Turn on version history**, "No version history". |
 | **Restore this file**, **Restore the whole book to this version…** | revert, checkout | going back to how a file, or the whole book, was in a version; a file also to how it is online or in the Main draft |
 | **online copy** | online backup (noun), remote, repository, online repository/address/location | the book kept online |
 | **Send** / **Sent** / **Sending…** / **Not online yet** | Send now, back up (verb), sync, push, upload | the online copy's one verb: one pass that gets what is online, then sends yours. "Sent" is shown only when a pass sent your work or there was nothing to send. |
 | **Get** / **Getting…** | Get latest, Bring them in, pull, fetch, merge | the one verb for bringing changes in, from the online copy or from the Main draft into another draft. It sends nothing; overlapping passages become two takes. The toasts "New changes are online for this book." and "The Main draft has N changes this draft doesn't have yet." (once per discovery, #524) offer it too. |
 | **draft**, **New draft**, **Open** (a draft), **Copy to the Main draft**, **Main draft**, **You are here** | switch, branch, revision, merge, copy (for a branch), version (for a branch) | "copy" as a noun means only the online copy. Code and the routes keep the word "revision", and so does the history message "Saved before switching revision" (a file format in existing books). |
-| **Automatic version**, **3 automatic versions** | Changes, Automatic save, autosave | a version Gutterpress saved on its own, as Earlier versions names it. Files are named as written, without their folder (`ch19.md`); the folder is in the tooltip. |
+| **Automatic version**, **3 automatic versions** | Changes, Automatic save, autosave | a version Gutterpress saved on its own, as History names it. Files are named as written, without their folder (`ch19.md`); the folder is in the tooltip. |
 | **take**: "Two takes of a passage were kept in chapter-02.md — yours and the online copy's" | two versions, your version, online version | one side of a passage changed in two places. Over each: **Your take** and **Online take**, or whose draft it is (**Main draft’s take**). Buttons: "Keep yours / Keep online / Keep both", or **Keep Main draft’s**; when one side deleted the passage, "Keep your text / Delete it". The preview's labels read as the markers do, whichever draft a take came from. The on-disk markers `<<<<<<< your version` / `>>>>>>> online version` and `name.online.ext` stay (a file format in existing books). |
 | **sign-in**, **Sign in again** | connection, reconnect, token (except "access token" where a writer pastes one) | |
 | **safety folder** | full copy of the folder, backup (for it) | Start over's kept folder |
@@ -240,8 +240,8 @@ gutterpress/
 │                                                        GitHubDialog (its "Using a different Git
 │                                                        host?" opens Accounts); the status bar's
 │                                                        one status control, Authors only; #448)
-├── Changes, Earlier versions, Drafts          SHIPPED  (ChangesScreen: one screen, three tabs, over
-│                                                        the workspace, the status bar still in use;
+├── Changes, History, Drafts                   SHIPPED  (ChangesScreen: one screen, three tabs, in
+│                                                        the view Book setup opens in (AppView);
 │                                                        Authors only; §3)
 ├── Media panel                                SHIPPED  (MediaPanel, #47)
 ├── Crash recovery                             SHIPPED  (RecoveryOverlay / CrashRecoveryDialog)
@@ -525,20 +525,27 @@ buttons.
   Cancel — the one modal in the saving flow, and only when auto-save is
   off. The status control itself stays subtle (no modal) — see
   Anti-Patterns.
+- **A full-window screen** (Book setup, Settings, Publish, Accounts, Changes) puts
+  the page behind it out of reach while it is open, and hands the keyboard back to
+  what opened it when it closes, unless it has already gone somewhere: another
+  screen that opened, or the editor a file was opened in.
 - **One status control, Authors only** (#448): the status bar shows one status
   message, such as "Saving…", "Sent 3 minutes ago" or "New changes online".
   Unsaved work and failed saves take priority, then version-history problems,
   passages to decide and online-copy news. A shape carries the tone, not colour
   alone; the time follows the clock and is never announced; at narrow widths the
   message ellipsizes. A click never acts by itself: it opens **Changes** (or
-  **Earlier versions** or **Drafts**, when the message is about those). The
+  **History** or **Drafts**, when the message is about those). The
   three states about saving to this computer ("Saving…", "Unsaved changes",
   "Couldn't save") open a small panel instead, with **Save now** or **Try
   again**. There is no second control to get or send. A Reader sees no status or
   draft controls and no online toasts; latest changes arrive automatically.
-- **Changes, Earlier versions and Drafts are SHIPPED as one screen with three
-  tabs** (`ChangesScreen`). It covers the workspace below the toolbar; the status
-  bar stays. × or Esc closes it and returns focus to what opened it. A list
+- **Changes, History and Drafts are SHIPPED as one screen with three
+  tabs** (`ChangesScreen`). It opens and closes like Book setup: over the whole
+  window (`AppView`), its title and × where Book setup's are and the three tabs
+  under the title. × or Esc closes
+  it and returns focus to what opened it; the status opens it and never toggles
+  it. A list
   carries the one button that acts on it, at most one button is blue, and that
   order (Get, decide, Send) is the whole explanation: no help text. What has to
   happen first ("You're offline", "Sign in to send", "No version history") is
@@ -550,31 +557,49 @@ buttons.
 - **Changes** compares the open draft with the online copy, and another draft
   with the Main draft too. Groups, top to bottom, each left out when empty:
   **N passages to decide**; **New changes online** (Get); **Not online yet**
-  (Send, off until the two above are empty); **New in the Main draft** (Get);
-  **Not in the Main draft**. Each file is a row; a file changed on both sides
-  carries a triangle. Selecting a row compares its two texts. **Restore this
+  (Send, off until the two above are empty, with the reason under its title); **New in
+  the Main draft** (Get); **Not in the Main draft**. Each file is a row, its name
+  first and its folder after it; a file changed on both sides carries a triangle.
+  Once a version is still to send, **Not online yet** lists the versions instead,
+  as many as the status counts: each row opens to its files, the newest to begin
+  with, and carries its own Send (**Send this and earlier**, on the oldest **Send
+  this version**), which stops at that version. The list's button is then **Send
+  all**. Changes in no version yet are its first row, "Changes since the last
+  version". A file under a version is compared as that version has it (**Online |
+  This version**); the newest one's, and a change in no version yet, as the file
+  is now (**Online | Yours**), and only that can be restored. A version's files
+  are read while its row is in view, as in History, and a row whose files can't
+  be read says so, with **Try again**; more than 100 versions to
+  send are listed as the newest 100 and "And the versions before these." Selecting a row compares its two texts. **Restore this
   file** is on your own changes and puts the file back to how it is online, or
   in the Main draft. A passage to decide shows its two takes in columns with
   the Keep buttons, and **View in editor**; the editor shows the same panel over
-  the text. Nothing waiting reads "Everything is online" or "Same as the Main
-  draft".
-- **Earlier versions** lists the open draft's versions, newest first, by day,
+  the text. Nothing waiting reads "Everything is online" or, on another draft,
+  "Nothing to send or get".
+- **History** lists the open draft's versions, newest first, by day,
   with **Save a version** at the top. Consecutive automatic versions fold into an
   editing session (a pause of an hour starts a new one). What a version changed
   loads as its row scrolls into view, and **Show older versions** pages (#461).
-  ↑/↓ and Home/End move the selection. A version saved with a note is titled by
+  ↑/↓ and Home/End move the selection; ←/→ show the selected version's file
+  before or after the open one. A version saved with a note is titled by
   it, any other by its files; the line under it says when, by whom, and "not online
   yet" while no draft online has it, which is also what the status bar counts and what Send sends. Selecting one compares its first file with the book now and lists its
-  files when there are several. The restore icon on the version's row is **Restore
+  files when there are several; every row keeps the place of the arrow that says so. The restore icon on the version's row is **Restore
   the whole book to this version…**, the one on a file's row restores that file, as
   **Restore this file** does beside the comparison. Each asks once and saves the
   current work as a version first; a file the version didn't have is removed, one it had is made again. The whole book is the open book's folder:
-  other books in the same repository stay as they are. **View as pages** renders the
-  version read-only, only when asked, from the book's own folder: what a book uses from
+  other books in the same repository stay as they are. **Text | Pages** switches between that comparison and the
+  version as pages, read-only, rendered only when asked, from the book's own folder: what a book uses from
   beside its folder (a stylesheet several books share) is shown as it is now.
-- **Drafts** lists them, the Main draft first, each with what it has that the
-  Main draft lacks and, only when it matters, where it is kept ("Only on this
-  computer", "Online only, not on this computer yet"). **Copy to the Main draft**
+- **Drafts** lists them in columns: the draft, when it was last saved and by
+  whom, and where it is kept ("This computer and online", "Only on this
+  computer", "Only online"; left out with no online copy). The Main draft comes
+  first, then **Not in the Main draft yet** (each with how many files), then
+  **Already in the Main draft**, five of them and **Show all N drafts**; each
+  group newest first. The list shows once every draft is counted, so no row
+  changes place after it is painted; drafts that can't be read say so, with
+  **Try again**. A draft being opened says "Opening…" in its
+  row. **New draft** is above the list. **Copy to the Main draft**
   lists the files to copy (untick what to leave), opens the Main draft and
   combines them into it. With files left out, a file only the draft changed comes as
   the draft has it, in one version; one changed in both is combined passage by

@@ -11,7 +11,7 @@
   import type { DraftActions } from "#lib/components/DraftDialogs.svelte";
   import * as onlineCopy from "#lib/routes/online-copy-cache.ts";
   import { draftLabels, draftName } from "#lib/revision-name.ts";
-  import { draftLine, draftsInOrder, MAIN } from "#lib/routes/changes-screen.ts";
+  import { count, draftsInOrder, MAIN } from "#lib/routes/changes-screen.ts";
 
   let { projectDir, disabled = false, drafts, onManage }: {
     projectDir: string;
@@ -108,7 +108,7 @@
       {#if current && current.name !== MAIN && notInMain !== undefined}
         <div class="mine">
           <b>{currentLabel}</b>
-          <small>{draftLine(current, false, notInMain)}</small>
+          <small>{notInMain ? `${count(notInMain, "file")} not in the Main draft` : "Already in the Main draft"}</small>
           <button type="button" class="wide app-btn-primary" disabled={waiting || !notInMain} onclick={() => act(() => drafts!.copyToMain(current.name))}>Copy to the Main draft</button>
         </div>
       {/if}

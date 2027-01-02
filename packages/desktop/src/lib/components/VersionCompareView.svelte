@@ -19,7 +19,7 @@
    */
   import { onMount } from "svelte";
   import Icon from "#lib/components/Icon.svelte";
-  import { friendlyHostError, unwrapRouteError } from "#lib/errors.ts";
+  import { errorText } from "#lib/errors.ts";
   import { mountVersionDiff } from "#lib/editor/version-diff.ts";
 
   let { path, labels, load, same = $bindable(false) }: {
@@ -47,12 +47,13 @@
       texts = await load();
       same = !texts.binary && texts.before === texts.after;
     } catch (e) {
-      failed = friendlyHostError(unwrapRouteError(e instanceof Error ? e.message : String(e)));
+      failed = errorText(e);
     }
   }
   onMount(() => {
-    same = false;
     void read();
+    // Not shown any more, it says nothing about the file.
+    return () => (same = false);
   });
 
   function setMode(next: DiffMode): void {
@@ -128,11 +129,6 @@
 <style>
   .compare-view { flex: 1; min-height: 0; display: flex; flex-direction: column; color: var(--app-text-secondary); }
   .bar { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; padding: 10px 16px; }
-  .seg { display: flex; border: 1px solid var(--app-control-border); border-radius: 6px; overflow: hidden; }
-  .seg button { height: 26px; padding: 0 12px; border: 0; background: transparent; color: var(--app-text-muted); font: inherit; font-size: 12px; cursor: pointer; }
-  .seg button:hover { color: var(--app-text); }
-  .seg button:focus-visible { outline-offset: -2px; }
-  .seg button[aria-pressed="true"] { background: var(--app-control-active-bg); color: var(--app-text); }
   .nav { display: flex; align-items: center; gap: 4px; margin-left: auto; font-size: 12px; color: var(--app-text-muted); font-variant-numeric: tabular-nums; }
   .labels { display: flex; gap: 18px; padding: 0 16px 8px; font-size: 11.5px; color: var(--app-text-muted); }
   /* Over each editor of the side-by-side layout. */

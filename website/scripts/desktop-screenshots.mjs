@@ -58,7 +58,7 @@ const snippets = {
 };
 for (const [name, body] of Object.entries(snippets)) writeFileSync(join(book, "snippets", name), body);
 
-// A few versions and a second draft, so Earlier versions and Drafts have something
+// A few versions and a second draft, so History and Drafts have something
 // to show. The fixture is test data, so plain git is fine here.
 const gitAs = (name, cwd, ...args) => {
   const email = `${name.split(" ")[0].toLowerCase()}@example.com`;
@@ -259,11 +259,11 @@ await wait(800);
 await screen("drafts", async () => {
   await click(".draft-toggle");
   await click("button:text-is('Manage drafts')");
-}, { crop: [0, 0, 1140, 400], width: 960 });
-await screen("earlier-versions", async () => {
-  await click(".changes-screen [role=tab]:has-text('Earlier versions')");
-  await click(".changes-screen .version:has-text('Edit Publishing')");
-  await click(".changes-screen .files .cs-row:has-text('08-publishing.md')");
+}, { crop: [0, 0, W, 400], width: 1200 });
+await screen("history", async () => {
+  await click(".changes-screen [role=tab]:has-text('History')");
+  await click(".changes-screen .cs-version:has-text('Edit Publishing')");
+  await click(".changes-screen .cs-under .cs-row:has-text('08-publishing.md')");
   await wait(1000); // the comparison
 }, { width: 1200 });
 await press("Escape");

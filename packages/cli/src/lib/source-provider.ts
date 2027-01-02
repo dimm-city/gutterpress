@@ -1564,8 +1564,9 @@ export interface Revision {
   where: "online" | "this-computer" | "online-only";
   /** `where === "online"` and this computer has versions the online copy lacks (refs only, no network). */
   notBackedUp: boolean;
-  /** When its newest version was saved (ms; this computer's tip, else the online copy's), when it can be read. */
+  /** When its newest version was saved (ms; this computer's tip, else the online copy's) and by whom, when it can be read. */
   savedAt?: number;
+  savedBy?: string;
 }
 
 /** The book's revisions, sorted by name, and which one is open (`null` on a detached/unborn HEAD). */
@@ -1676,7 +1677,7 @@ export async function listRevisions(dir: string): Promise<RevisionList | null> {
         current: name === current,
         where: here && there ? "online" : here ? "this-computer" : "online-only",
         notBackedUp: Boolean(here && there && !(await isContained(repoDir, here, there, cache))),
-        ...(tip ? { savedAt: tip.commit.committer.timestamp * 1000 } : {}),
+        ...(tip ? { savedAt: tip.commit.committer.timestamp * 1000, savedBy: tip.commit.author.name } : {}),
       };
     }),
   );

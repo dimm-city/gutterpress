@@ -19,6 +19,9 @@ export function draftName(name: string): string {
   return name.replace(/-+/g, " ").trim() || name;
 }
 
+/** The name one draft is shown by, among the book's drafts (`names`); one not among them, by its own name. */
+export const draftLabel = (names: string[], name: string): string => draftLabels(names).get(name) ?? draftName(name);
+
 /**
  * The name each draft is shown by. Two stored names can read the same
  * ("Second-edition" and "Second edition"); those get their stored name added

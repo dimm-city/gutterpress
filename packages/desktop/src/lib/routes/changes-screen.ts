@@ -1,19 +1,19 @@
 /**
- * The rules of the Changes, Earlier versions and Drafts screen (ChangesScreen):
+ * The rules of the Changes, History and Drafts screen (ChangesScreen):
  * which tab a click on the status opens, what has to happen first, what each
  * group on Changes holds and which of its buttons is the blue one, whose the
- * two takes of a passage are, and what a draft's line says.
+ * two takes of a passage are, and how the drafts are listed.
  *
  * A list carries the one button that acts on it, and at most one button is blue
  * at a time: Get, then decide, then Send. That order is the whole explanation.
  *
  * Pure: no reads, no clock (callers pass `now`). Words: docs/ux-design-contract.md.
  */
-import type { ComparedFile, DraftComparison, FileToDecide, OnlineComparison, RestoreSource, Revision } from "#lib/api.ts";
+import type { ComparedFile, DraftComparison, FileToDecide, OnlineComparison, RestoreSource, Revision, VersionEntry, VersionFileChange } from "#lib/api.ts";
 import { agoShort } from "#lib/format.ts";
 import { draftName } from "#lib/revision-name.ts";
 import type { StatusKey, StatusLine } from "#lib/save-status.ts";
-import { fileName } from "./version-timeline.ts";
+import { fileName, nearDay, rowTitle, whenShort } from "./version-timeline.ts";
 
 /** The stored name of the draft every book starts with. */
 export const MAIN = "main";
@@ -68,6 +68,8 @@ export interface ChangeRow {
   hereFirst: boolean;
   /** Restore this file: where it goes back to, and how the question says it. */
   restore?: { from: RestoreSource; to: string };
+  /** The version whose text is compared, in place of the file as it is now: a file of a version not online yet. */
+  version?: string;
   /** The file's passages with two takes, in the group to decide. */
   decide?: FileToDecide;
 }
@@ -97,14 +99,17 @@ export interface ChangesInput {
   now: number;
 }
 
+/** One file's row in a list (`list`: a group's key, or what else makes its id unique). */
+const row = (
+  list: string, f: Pick<ComparedFile, "path" | "kind">, clash: boolean,
+  more: Pick<ChangeRow, "labels" | "beside" | "hereFirst" | "restore" | "version"> & { meta?: string },
+): ChangeRow => ({ id: `${list}:${f.path}`, path: f.path, kind: f.kind, clash, meta: "", ...more });
+
 /** The groups on Changes, top to bottom; one with nothing in it is left out. */
 export function changeGroups(i: ChangesInput): ChangeGroup[] {
   const groups: ChangeGroup[] = [];
   const has = (files: ComparedFile[] | null | undefined, path: string) => !!files?.some((f) => f.path === path);
   const deciding = new Set(i.decide.map((f) => f.path));
-  const row = (key: ChangeGroup["key"], f: ComparedFile, clash: boolean, more: Pick<ChangeRow, "labels" | "beside" | "hereFirst" | "restore"> & { meta?: string }): ChangeRow => ({
-    id: `${key}:${f.path}`, path: f.path, kind: f.kind, clash, meta: "", ...more,
-  });
 
   if (i.decide.length) {
     groups.push({
@@ -195,6 +200,66 @@ export function changeGroups(i: ChangesInput): ChangeGroup[] {
   return groups;
 }
 
+/** The Send on the row of one version not online yet; `earlier`: how many older ones go with it, null when more than are listed. */
+export function sendUpTo(earlier: number | null): { label: string; tip: string } {
+  return earlier === 0
+    ? { label: "Send this version", tip: "Sends this version only. Later versions are not sent now." }
+    : { label: "Send this and earlier", tip: `Sends this version and the ${earlier === null ? "ones" : count(earlier, "version")} before it. Later versions are not sent now.` };
+}
+
+/** One row of Not online yet that opens to its files: a version, or the changes in no version yet. */
+export interface UnsentRow {
+  /** The version's id; "loose" for the changes in no version yet. */
+  id: string;
+  title: string;
+  under: string;
+  /** Once read. */
+  files?: ChangeRow[];
+  /** Its own Send; none on the row the list's Send stops at. */
+  send: ReturnType<typeof sendUpTo> | null;
+}
+
+export interface UnsentInput {
+  /** The Not online yet group's rows: each file as it is now, beside the online one. */
+  rows: ChangeRow[];
+  /** The versions not online yet, newest first. */
+  versions: VersionEntry[];
+  /** Older ones are not online either, and are not listed. */
+  more: boolean;
+  /** Files changed since the last version. */
+  loose: string[];
+  /** What each version changed, by id, once read. */
+  changed: Record<string, VersionFileChange[] | undefined>;
+  now: number;
+}
+
+/** What Not online yet lists once a version is to send: the changes in no version yet, then the versions, newest first. */
+export function unsentRows(i: UnsentInput): UnsentRow[] {
+  const now = new Map(i.rows.map((r) => [r.path, r]));
+  // The file as it is now beside the online one; made here for a file that is as it is online again.
+  const fileNow = (path: string): ChangeRow =>
+    now.get(path) ?? row("send", { path, kind: "changed" }, false, { labels: ["Online", "Yours"], beside: "online", hereFirst: false });
+  const versions = i.versions.map((v, at): UnsentRow => {
+    const changed = i.changed[v.id];
+    return {
+      id: v.id,
+      title: rowTitle(v.message, changed),
+      under: [whenShort(v.timestamp, i.now), v.author, changed && count(changed.length, "file")].filter(Boolean).join(" · "),
+      files: changed?.map(({ path }): ChangeRow => {
+        const r = fileNow(path);
+        // The newest version's file, unchanged since, is the file as it is now. Any other is compared as its version has it.
+        if (at === 0 && !i.loose.includes(path)) return r;
+        return row(`send:${v.id}`, r, r.clash, { labels: ["Online", "This version"], beside: "online", hereFirst: false, version: v.id });
+      }),
+      // The newest one's Send would be the list's own, unless newer changes are in no version yet.
+      send: at > 0 || i.loose.length ? sendUpTo(i.more ? null : i.versions.length - 1 - at) : null,
+    };
+  });
+  return i.loose.length
+    ? [{ id: "loose", title: "Changes since the last version", under: count(i.loose.length, "file"), files: i.loose.map(fileNow), send: null }, ...versions]
+    : versions;
+}
+
 // ── A passage changed in two places ──────────────────────────────────────────
 
 export interface TakeWords {
@@ -230,22 +295,39 @@ export function takeWords(passage: { yours: string; other: string }, from?: File
 
 // ── Drafts ───────────────────────────────────────────────────────────────────
 
-/**
- * The line under a draft's name: what it has that the Main draft lacks (`notInMain`, in
- * files; absent until it is counted, and for a draft that can't be compared), and where it
- * is kept when that matters.
- */
-export function draftLine(r: Revision, hasOnlineCopy: boolean, notInMain?: number): string {
-  const where = !hasOnlineCopy || r.where === "online" ? "" : r.where === "online-only" ? "Online only, not on this computer yet" : "Only on this computer";
-  const what =
-    r.name === MAIN ? "The book everyone shares"
-    : notInMain === undefined ? ""
-    : notInMain ? `${count(notInMain, "file")} not in the Main draft`
-    : "Same as the Main draft";
-  return [what, where].filter(Boolean).join(" · ");
+export interface DraftGroups {
+  main?: Revision;
+  /** With files the Main draft lacks, and any that couldn't be compared with it. */
+  notInMain: Revision[];
+  /** With none. */
+  inMain: Revision[];
 }
 
-/** The Main draft first, the others as they are listed (by name). */
+/**
+ * The Drafts list: the Main draft, then the others by `files` (how many files each has that the Main
+ * draft lacks; null when it couldn't be compared), each group newest first. A draft not counted yet
+ * is left out, so it is never listed in one place and then moved.
+ */
+export function draftGroups(drafts: Revision[], files: Record<string, number | null>): DraftGroups {
+  const others = drafts.filter((r) => r.name !== MAIN && r.name in files).sort((a, b) => (b.savedAt ?? 0) - (a.savedAt ?? 0));
+  return { main: drafts.find((r) => r.name === MAIN), notInMain: others.filter((r) => files[r.name] !== 0), inMain: others.filter((r) => files[r.name] === 0) };
+}
+
+/** When a draft was last saved and by whom: "Today · Ada", "Dec 12 · Hern"; with the year when it isn't this one. */
+export function lastSaved(r: Revision, now: number): string {
+  if (r.savedAt === undefined) return "";
+  const then = new Date(r.savedAt);
+  const day =
+    nearDay(r.savedAt, now) ??
+    then.toLocaleDateString(undefined, { month: "short", day: "numeric", ...(then.getFullYear() !== new Date(now).getFullYear() && { year: "numeric" }) });
+  return [day, r.savedBy].filter(Boolean).join(" · ");
+}
+
+/** Where a draft is kept. */
+export const draftKept = (r: Revision): string =>
+  r.where === "online" ? "This computer and online" : r.where === "online-only" ? "Only online" : "Only on this computer";
+
+/** The Main draft first, the others as they are listed (by name): the status bar's menu. */
 export const draftsInOrder = (drafts: Revision[]): Revision[] => [...drafts.filter((r) => r.name === MAIN), ...drafts.filter((r) => r.name !== MAIN)];
 
 export const copiedText = (files: number, from: string): string => `${count(files, "file")} copied from ${from} to the Main draft`;
@@ -260,13 +342,13 @@ export function restoreAsk(file: string | null, to: string, gone = false): { tit
   if (file === null) {
     return {
       title: `Restore the whole book to ${to}?`,
-      body: "Every file goes back to how it was then, and files added since are removed. How they are now is kept in Earlier versions.",
+      body: "Every file goes back to how it was then, and files added since are removed. How they are now is kept in History.",
       done: "Whole book restored",
     };
   }
   return {
     title: `Restore ${fileName(file)}?`,
-    body: `It goes back to ${to}${gone ? ", which removes it" : ""}. How it is now is kept in Earlier versions.`,
+    body: `It goes back to ${to}${gone ? ", which removes it" : ""}. How it is now is kept in History.`,
     done: `${fileName(file)} restored`,
   };
 }

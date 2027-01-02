@@ -56,7 +56,7 @@ export const UPDATE_CHECK_INTERVAL_MS = 5 * 60_000;
 
 export interface SyncControllerDeps {
   /** Host round-trip: a full pass (get the latest, then back up) for the given project dir. */
-  syncChanges: (dir: string) => Promise<SyncOutcome>;
+  syncChanges: (dir: string, upTo?: string) => Promise<SyncOutcome>;
   /** Host round-trip: the same pass with `push: false`: fetch and merge, never send. */
   getLatest: (dir: string) => Promise<SyncOutcome>;
   /** Host round-trip: combine the Main draft, as this computer has it, into the open draft (#524). */
@@ -502,8 +502,9 @@ export class SyncController {
    * Send: get the latest changes from the online copy, then send this
    * computer's. One full pass, the same syncChanges() path the
    * auto-orchestrator uses, whatever "Send changes automatically" says.
+   * `upTo`: only that version and the ones before it.
    */
-  async handleForceSync(): Promise<void> {
+  async handleForceSync(upTo?: string): Promise<void> {
     const dir = this.deps.currentDir();
     if (!dir || this.forceSyncing || this.gettingLatest) return;
     this.forceSyncing = true;
@@ -512,9 +513,10 @@ export class SyncController {
       : "try again when you're ready.";
     const failed = `Couldn't finish sending. Your work is saved on this computer — ${retry}`;
     try {
-      const outcome = await this.deps.syncChanges(dir);
+      const outcome = await this.deps.syncChanges(dir, upTo);
       if (this.deps.currentDir() !== dir) return; // Project switched mid-sync.
-      this.recordManual(dir, outcomeState(outcome));
+      // Sent up to one version: the later ones are still to send.
+      this.recordManual(dir, upTo && outcome.status === "synced" ? "unsent" : outcomeState(outcome));
       if (outcome.status === "synced" || outcome.status === "up-to-date") {
         this.updatesAvailable = false;
         this.clearNewOnline();

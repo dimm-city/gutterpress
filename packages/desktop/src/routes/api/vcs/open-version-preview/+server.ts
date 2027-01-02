@@ -4,7 +4,7 @@ import { defineRoute, getHostServices, requireProjectDir } from '../../_lib/rout
 import type { RequestHandler } from './$types';
 
 /**
- * View pages on Earlier versions (#408, #448): the host writes the version's files to a
+ * Pages on History (#408, #448): the host writes the version's files to a
  * scratch copy and renders it read-only through a second preview server;
  * the tab shows the returned URL as the selected version's pages.
  * `null` when a later open or close replaced this one before it started.

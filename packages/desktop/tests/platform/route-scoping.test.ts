@@ -49,6 +49,7 @@ import { POST as vcsCombineDraft } from "../../src/routes/api/vcs/combine-draft/
 import { POST as vcsDecidePassage } from "../../src/routes/api/vcs/decide-passage/+server";
 import { POST as vcsCompareDraft } from "../../src/routes/api/vcs/compare-draft/+server";
 import { POST as vcsCompareDraftFile } from "../../src/routes/api/vcs/compare-draft-file/+server";
+import { POST as vcsCountNotInMain } from "../../src/routes/api/vcs/count-not-in-main/+server";
 import { POST as vcsFilesToDecide } from "../../src/routes/api/vcs/files-to-decide/+server";
 import { POST as vcsListSnapshotsPage } from "../../src/routes/api/vcs/list-snapshots-page/+server";
 import { POST as vcsUnversionedChanges } from "../../src/routes/api/vcs/unversioned-changes/+server";
@@ -107,6 +108,7 @@ const ROUTES: Array<{ name: string; handler: RouteHandler; body: (dir: string) =
   { name: "vcs/decide-passage", handler: vcsDecidePassage as RouteHandler, body: (d) => ({ projectDir: d, path: "a.md", at: 0, yours: "", other: "", keep: "" }) },
   { name: "vcs/compare-draft", handler: vcsCompareDraft as RouteHandler, body: (d) => ({ projectDir: d }) },
   { name: "vcs/compare-draft-file", handler: vcsCompareDraftFile as RouteHandler, body: (d) => ({ projectDir: d, path: "a.md" }) },
+  { name: "vcs/count-not-in-main", handler: vcsCountNotInMain as RouteHandler, body: (d) => ({ projectDir: d }) },
   { name: "vcs/files-to-decide", handler: vcsFilesToDecide as RouteHandler, body: (d) => ({ projectDir: d }) },
   { name: "vcs/restore-repair-copy", handler: vcsRestoreRepairCopy as RouteHandler, body: (d) => ({ projectDir: d, id: "20261107010203004" }) },
   { name: "vcs/discard-repair-copy", handler: vcsDiscardRepairCopy as RouteHandler, body: (d) => ({ projectDir: d, id: "20261107010203004", confirm: true }) },

@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { draftLabels, draftName } from "../../src/lib/revision-name";
+import { draftLabel, draftLabels, draftName } from "../../src/lib/revision-name";
 
 describe("draft names", () => {
   test("only main is the Main draft; others read as typed, master included", () => {
@@ -12,5 +12,9 @@ describe("draft names", () => {
     expect(l.get("Second-edition")).toBe("Second edition (Second-edition)");
     expect(l.get("Second edition")).toBe("Second edition (Second edition)");
     expect(l.get("main")).toBe("Main draft");
+  });
+  test("one draft's shown name: as among the book's drafts, or its own when it isn't one of them", () => {
+    expect(draftLabel(["Second-edition", "Second edition"], "Second-edition")).toBe("Second edition (Second-edition)");
+    expect(draftLabel(["main"], "Second-edition")).toBe("Second edition");
   });
 });

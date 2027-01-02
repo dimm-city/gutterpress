@@ -72,6 +72,18 @@ describe("POST /api/remote/sync", () => {
     const { status } = await caught(remoteSyncRoute({ request: request({}) } as never));
     expect(status).toBe(400);
   });
+
+  test("400 when the version to send up to is not a version id: never a wider send than was asked for", async () => {
+    let sent = false;
+    setLibForTests({ syncProject: async () => ((sent = true), { status: "synced" }) } as unknown as LibModule);
+    registerHostServices(makeHostServices({ fsGuard: { projectRoots: () => ["/abs/project"], readOnlyRoots: () => [] as string[] } } as never));
+    const { status, message } = await caught(
+      remoteSyncRoute({ request: request({ projectDir: "/abs/project", upTo: "the newest" }) } as never),
+    );
+    expect(status).toBe(400);
+    expect(message).toBe("remote:sync requires a valid version id for upTo");
+    expect(sent).toBe(false);
+  });
 });
 
 describe("POST /api/remote/sync: the sync log", () => {

@@ -196,6 +196,59 @@ describe("syncProject", () => {
     }
   });
 
+  test("send up to a chosen version: it and the ones before it go, the later ones stay on this computer", async () => {
+    const h = await setupClone();
+    try {
+      const provider = providerFor(await detectProjectSource(h.projectDir));
+      const save = async (text: string) => {
+        await writeFile(path.join(h.projectDir, "chapter-01.md"), text);
+        return (await provider.snapshot({ projectDir: h.projectDir, message: text.trim() })).id;
+      };
+      const first = await save("# One\n\nFirst.\n");
+      const second = await save("# One\n\nSecond.\n");
+      const third = await save("# One\n\nThird.\n");
+
+      const outcome = await syncProject({ projectDir: h.projectDir, upTo: second });
+      expect(outcome.status).toBe("synced");
+      expect(await serverHead(h.serverDir)).toBe(second);
+      expect(await serverFile(h.serverDir, "chapter-01.md")).toBe("# One\n\nSecond.\n");
+      // The draft itself has not moved, and one version is still to send.
+      expect(await git.resolveRef({ fs: gitFs, dir: h.projectDir, ref: "HEAD" })).toBe(third);
+      expect(first).not.toBe(second);
+      expect(await localBackupStatus(h.projectDir)).toMatchObject({ state: "unsent", ahead: 1 });
+
+      expect((await syncProject({ projectDir: h.projectDir })).status).toBe("synced");
+      expect(await serverHead(h.serverDir)).toBe(third);
+    } finally {
+      await h.cleanup();
+    }
+  });
+
+  test("send up to a chosen version while the online copy has new changes: they are got, and nothing is sent", async () => {
+    const h = await setupClone();
+    try {
+      const provider = providerFor(await detectProjectSource(h.projectDir));
+      await writeFile(path.join(h.projectDir, "chapter-01.md"), "# One\n\nFirst.\n");
+      const first = (await provider.snapshot({ projectDir: h.projectDir, message: "First" })).id;
+      await writeFile(path.join(h.projectDir, "chapter-01.md"), "# One\n\nSecond.\n");
+      await provider.snapshot({ projectDir: h.projectDir, message: "Second" });
+      const online = await serverCommit(h.serverDir, { "chapter-02.md": "# Two\n\nWritten online.\n" }, "online: add chapter two");
+
+      const outcome = await syncProject({ projectDir: h.projectDir, upTo: first });
+      expect(outcome).toMatchObject({ status: "up-to-date", pushDeferred: true, filesChanged: true });
+      expect(await serverHead(h.serverDir)).toBe(online);
+      expect(await readFile(path.join(h.projectDir, "chapter-02.md"), "utf8")).toBe("# Two\n\nWritten online.\n");
+      expect(await readFile(path.join(h.projectDir, "chapter-01.md"), "utf8")).toBe("# One\n\nSecond.\n");
+
+      // Sending after that sends everything, the online change included.
+      expect((await syncProject({ projectDir: h.projectDir })).status).toBe("synced");
+      expect(await serverFile(h.serverDir, "chapter-01.md")).toBe("# One\n\nSecond.\n");
+      expect(await serverFile(h.serverDir, "chapter-02.md")).toBe("# Two\n\nWritten online.\n");
+    } finally {
+      await h.cleanup();
+    }
+  });
+
   test("nothing to sync → friendly up-to-date message", async () => {
     const h = await setupClone();
     try {
