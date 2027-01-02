@@ -27,14 +27,14 @@
 
 <style>
   .panes { position: relative; flex: 1; display: flex; min-height: 0; }
-  .list { width: 364px; flex: none; box-sizing: border-box; overflow: auto; padding: 14px 10px; border-right: 1px solid var(--app-border); background: var(--app-bg); }
+  .list { width: 400px; flex: none; box-sizing: border-box; overflow: auto; padding: 14px 10px; border-right: 1px solid var(--app-border); background: var(--app-bg); }
   .file { flex: 1; display: flex; flex-direction: column; min-width: 0; min-height: 0; }
   .drawer, .scrim { display: none; }
 
   @media (max-width: 999px) {
     .drawer { display: block; padding: 10px 16px 0; }
     .list {
-      position: absolute; inset: 0 auto 0 0; z-index: 2; width: min(364px, 88vw);
+      position: absolute; inset: 0 auto 0 0; z-index: 2; width: min(400px, 88vw);
       box-shadow: 4px 0 20px var(--app-shadow-md); visibility: hidden; transform: translateX(-100%);
     }
     .open .list { visibility: visible; transform: none; }

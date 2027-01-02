@@ -16,13 +16,14 @@
   import Icon from "#lib/components/Icon.svelte";
   import ListAndFile from "#lib/components/ListAndFile.svelte";
   import PreviewFrame from "#lib/components/PreviewFrame.svelte";
+  import Spinner from "#lib/components/Spinner.svelte";
   import VersionCompareView, { type ComparedTexts } from "#lib/components/VersionCompareView.svelte";
   import { api, type RestoreSource, type VersionEntry, type VersionFileChange } from "#lib/api.ts";
   import { friendlyHostError } from "#lib/errors.ts";
   import type { PreviewClient } from "#lib/preview-client.ts";
   import { FEW, firstLine } from "#lib/routes/changes-screen.ts";
   import { VersionChangesController } from "#lib/routes/version-changes-controller.svelte.ts";
-  import { editingSessions, fileName, fileNames, groupVersionsByDay, pickFile, rowTitle, sessionTitle, timeSpan, type TimelineRow } from "#lib/routes/version-timeline.ts";
+  import { editingSessions, fileName, fileNames, folderOf, groupVersionsByDay, pickFile, rowTitle, sessionTitle, timeSpan, type TimelineRow } from "#lib/routes/version-timeline.ts";
   import type { StatusActionId, StatusLine } from "#lib/save-status.ts";
 
   let { projectDir, line, busy, onAction, onSaveVersion, onRestore }: {
@@ -159,8 +160,9 @@
     pagesUrl = null;
     void api.vcs.closeVersionPreview().catch(() => {});
   }
-  function togglePages(): void {
-    pages = !pages;
+  function showPages(on: boolean): void {
+    if (on === pages) return;
+    pages = on;
     if (pages) void openPages(selected!);
     else closePages();
   }
@@ -251,7 +253,8 @@
   <li use:inView={[entry.id]}>
     <div class="row">
       <button class="version" aria-current={open ? "true" : undefined} tabindex={open ? 0 : -1} data-stop={entry.id} onclick={() => choose(entry)}>
-        {rowTitle(entry.message, changed)}<small>{@render under([entry])}</small>
+        <span class="mark">{#if changed && changed.length > 1}<Icon name={open ? "chevron-down" : "chevron-right"} size={14} />{/if}</span>
+        <span>{rowTitle(entry.message, changed)}<small>{@render under([entry])}</small></span>
       </button>
       {#if open}{@render restoreIcon("Restore the whole book to this version…", busy, null)}{/if}
     </div>
@@ -261,7 +264,7 @@
           {#each listed(changed, entry.id) as f (f.path)}
             <li class="row">
               <button class="cs-row" aria-current={f.path === openPath ? "true" : undefined} title={f.path} onclick={() => { wanted = f.path; listOpen = false; }}>
-                <Icon name="file-text" size={14} /><span class="cs-name">{fileName(f.path)}</span>
+                <Icon name="file-text" size={14} /><span class="cs-file"><span class="cs-name">{fileName(f.path)}</span><span class="cs-folder">{folderOf(f.path)}</span></span>
               </button>
               {@render restoreIcon(`Restore ${fileName(f.path)}`, busy || (same && f.path === openPath), f)}
             </li>
@@ -285,7 +288,8 @@
       use:inView={row.entries.map((e) => e.id)}
       onclick={() => (expanded[row.key] = !open)}
     >
-      <Icon name={open ? "chevron-down" : "chevron-right"} size={13} /> {sessionTitle(row.entries.length)}<small>{names}</small><small>{@render under(row.entries)}</small>
+      <span class="mark"><Icon name={open ? "chevron-down" : "chevron-right"} size={14} /></span>
+      <span>{sessionTitle(row.entries.length)}<small>{names}</small><small>{@render under(row.entries)}</small></span>
     </button>
     {#if open}<ul class="session">{#each row.entries as entry (entry.id)}{@render versionRow(entry)}{/each}</ul>{/if}
   </li>
@@ -325,9 +329,12 @@
   {#if selected && !off}
     {#if openPath}
       <div class="cs-filehead">
-        <h2 title={openPath}>{fileName(openPath)}</h2>
+        <h2 title={openPath}><span class="cs-folder">{folderOf(openPath)}</span>{fileName(openPath)}</h2>
         <div>
-          <button class="cs-btn" aria-pressed={pages} onclick={togglePages}><Icon name="eye" size={14} /> View as pages</button>
+          <div class="seg" role="group" aria-label="View as">
+            <button aria-pressed={!pages} onclick={() => showPages(false)}>Text</button>
+            <button aria-pressed={pages} onclick={() => showPages(true)}>Pages</button>
+          </div>
           <button class="cs-btn" disabled={same || busy} onclick={() => void restore(files!.find((f) => f.path === openPath)!)}><Icon name="rotate-ccw" size={14} /> Restore this file</button>
         </div>
       </div>
@@ -345,7 +352,7 @@
         {:else if pagesError}
           <p class="cs-note error pad" role="alert">Couldn't show this version's pages. {pagesError} <button class="cs-btn" onclick={() => void openPages(selected!)}>Try again</button></p>
         {:else}
-          <p class="cs-note pad" role="status">Getting this version's pages ready…</p>
+          <p class="waiting" role="status"><Spinner size={16} /> Getting this version's pages ready…</p>
         {/if}
       </div>
     {:else if openPath}
@@ -360,19 +367,22 @@
 <style>
   ul { list-style: none; margin: 0; padding: 0; }
   .save { margin: 0 0 6px 6px; }
-  .day { margin: 0; padding: 10px 6px 4px; font-size: 11px; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; color: var(--app-text-muted); }
+  .day { margin: 0; padding: 10px 6px 4px; font-size: 12px; font-weight: 600; color: var(--app-text-muted); }
+  /* Every row keeps the arrow's place, so the titles line up whether or not a row opens. */
   .version {
-    display: block; width: 100%; padding: 8px 6px; border: 0; border-radius: 5px; background: none;
-    font: inherit; font-size: 13px; color: var(--app-text); text-align: left; overflow-wrap: anywhere; cursor: pointer;
+    display: grid; grid-template-columns: 14px minmax(0, 1fr); gap: 6px; width: 100%; padding: 8px 6px; border: 0; border-radius: 5px; background: none;
+    font: inherit; font-size: 14px; color: var(--app-text); text-align: left; overflow-wrap: anywhere; cursor: pointer;
   }
+  .mark { display: inline-flex; margin-top: 3px; }
   /* A version's row and a file's: one button, with its restore icon on it at the end. */
   .row { display: grid; grid-template-columns: minmax(0, 1fr) 32px; align-items: center; }
   .row > :first-child { grid-area: 1 / 1 / 2 / -1; padding-right: 36px; }
   .row > .cs-icon { grid-area: 1 / 2; }
   .version:hover { background: var(--app-surface-hover); }
   .version[aria-current="true"] { background: var(--app-accent-subtle); }
-  .version :global(svg) { vertical-align: -2px; color: var(--app-text-muted); }
-  small { display: block; margin-top: 2px; font-size: 11.5px; color: var(--app-text-muted); font-variant-numeric: tabular-nums; }
+  .version :global(svg) { color: var(--app-text-muted); }
+  small { display: block; margin-top: 2px; font-size: 12px; color: var(--app-text-muted); font-variant-numeric: tabular-nums; }
+  small :global(svg) { vertical-align: -2px; }
   .local { white-space: nowrap; }
   .session { margin-left: 12px; }
   .files { margin: 2px 0 10px 16px; padding-left: 8px; border-left: 1px solid var(--app-border); }
@@ -380,4 +390,6 @@
   .pages { flex: 1; min-height: 0; display: flex; margin-top: 12px; border-top: 1px solid var(--app-border); background: var(--app-surface-sunken); }
   .pages :global(iframe) { flex: 1; width: 100%; height: 100%; border: 0; }
   .pad { padding: 14px 16px; margin: 0; }
+  .waiting { flex: 1; display: flex; align-items: center; justify-content: center; gap: 8px; margin: 0; font-size: 14px; color: var(--app-text-secondary); }
+
 </style>

@@ -35,7 +35,8 @@
     onAction: (id: StatusActionId) => void;
     onChecked: (compared: OnlineComparison) => void;
     onGet: () => Promise<void>;
-    onSend: () => Promise<void>;
+    /** Send; `upTo`: only that version and the ones before it. */
+    onSend: (upTo?: string) => Promise<void>;
     onGetFromMain: () => Promise<void>;
     onSaveVersion: () => Promise<boolean>;
     /** This screen changed files of the book on disk. */

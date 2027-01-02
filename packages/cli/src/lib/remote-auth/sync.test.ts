@@ -196,6 +196,34 @@ describe("syncProject", () => {
     }
   });
 
+  test("send up to a chosen version: it and the ones before it go, the later ones stay on this computer", async () => {
+    const h = await setupClone();
+    try {
+      const provider = providerFor(await detectProjectSource(h.projectDir));
+      const save = async (text: string) => {
+        await writeFile(path.join(h.projectDir, "chapter-01.md"), text);
+        return (await provider.snapshot({ projectDir: h.projectDir, message: text.trim() })).id;
+      };
+      const first = await save("# One\n\nFirst.\n");
+      const second = await save("# One\n\nSecond.\n");
+      const third = await save("# One\n\nThird.\n");
+
+      const outcome = await syncProject({ projectDir: h.projectDir, upTo: second });
+      expect(outcome.status).toBe("synced");
+      expect(await serverHead(h.serverDir)).toBe(second);
+      expect(await serverFile(h.serverDir, "chapter-01.md")).toBe("# One\n\nSecond.\n");
+      // The draft itself has not moved, and one version is still to send.
+      expect(await git.resolveRef({ fs: gitFs, dir: h.projectDir, ref: "HEAD" })).toBe(third);
+      expect(first).not.toBe(second);
+      expect(await localBackupStatus(h.projectDir)).toMatchObject({ state: "unsent", ahead: 1 });
+
+      expect((await syncProject({ projectDir: h.projectDir })).status).toBe("synced");
+      expect(await serverHead(h.serverDir)).toBe(third);
+    } finally {
+      await h.cleanup();
+    }
+  });
+
   test("nothing to sync → friendly up-to-date message", async () => {
     const h = await setupClone();
     try {

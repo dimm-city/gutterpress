@@ -11,6 +11,7 @@ import {
   draftKept,
   draftsInOrder,
   lastSaved,
+  sendUpTo,
   firstLine,
   restoreAsk,
   tabForStatus,
@@ -154,6 +155,14 @@ describe("whose the two takes are", () => {
     expect(takeWords({ yours: "\n", other: "b\n" })).toMatchObject({ keepYours: "Delete it", keepOther: "Keep the online text", both: false });
     expect(takeWords({ yours: "a\n", other: "" })).toMatchObject({ keepYours: "Keep your text", keepOther: "Delete it", both: false });
     expect(takeWords({ yours: "", other: "b\n" }, { yours: "main", other: "Ideas" })).toMatchObject({ keepYours: "Delete it", keepOther: "Keep Ideas’s text" });
+  });
+});
+
+describe("a version not online yet", () => {
+  test("its Send says how far it goes", () => {
+    expect(sendUpTo(2)).toEqual({ label: "Send this and earlier", tip: "Sends this version and the 2 versions before it. Later versions stay on this computer." });
+    expect(sendUpTo(1).tip).toBe("Sends this version and the 1 version before it. Later versions stay on this computer.");
+    expect(sendUpTo(0)).toEqual({ label: "Send this version", tip: "Sends this version only. Later versions stay on this computer." });
   });
 });
 

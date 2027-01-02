@@ -195,6 +195,13 @@ export function changeGroups(i: ChangesInput): ChangeGroup[] {
   return groups;
 }
 
+/** The Send on the row of one version not online yet; `earlier`: how many older ones go with it. */
+export function sendUpTo(earlier: number): { label: string; tip: string } {
+  return earlier
+    ? { label: "Send this and earlier", tip: `Sends this version and the ${count(earlier, "version")} before it. Later versions stay on this computer.` }
+    : { label: "Send this version", tip: "Sends this version only. Later versions stay on this computer." };
+}
+
 // ── A passage changed in two places ──────────────────────────────────────────
 
 export interface TakeWords {

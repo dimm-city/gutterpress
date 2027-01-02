@@ -511,7 +511,7 @@
   // unit-testable and PWA-clean (§8). onSyncCompleted / onSyncFilesChanged
   // stay component methods (they touch toast + the Changes screen + buffer).
   const syncController = new SyncController({
-    syncChanges: (dir) => api.remote.syncChanges(dir),
+    syncChanges: (dir, upTo) => api.remote.syncChanges(dir, undefined, upTo),
     getLatest: (dir) => api.remote.getLatest(dir),
     getFromMain: (dir) => api.vcs.combineDraft(dir, MAIN),
     checkUpdates: (dir) => api.remote.checkUpdates(dir),
@@ -3599,7 +3599,7 @@
         onAction={onStatusAction}
         onChecked={(c) => lifecycle.currentDir && syncController.noteChanges(lifecycle.currentDir, { available: c.online.length > 0, unsent: c.here === null || c.here.length > 0, reason: c.reason })}
         onGet={() => syncController.handleGetLatest()}
-        onSend={() => syncController.handleForceSync()}
+        onSend={(upTo) => syncController.handleForceSync(upTo)}
         onGetFromMain={() => syncController.handleGetFromMain()}
         onSaveVersion={saveVersion}
         onFilesChanged={onFilesRewritten}

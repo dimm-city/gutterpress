@@ -216,6 +216,11 @@ export function fileName(path: string): string {
   return path.slice(path.lastIndexOf("/") + 1);
 }
 
+/** The folder a file is in; "" at the top. */
+export function folderOf(path: string): string {
+  return path.slice(0, Math.max(0, path.lastIndexOf("/")));
+}
+
 /**
  * The file a version opens to: the one the author had open, when this
  * version changed it too; else its first chapter or style sheet; else its first file.

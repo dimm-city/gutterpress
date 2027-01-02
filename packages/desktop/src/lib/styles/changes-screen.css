@@ -28,6 +28,13 @@
 :global(.changes-screen .cs-icon:disabled) { opacity: 0.35; cursor: default; }
 :global(.changes-screen button:focus-visible) { outline: 2px solid var(--app-focus-ring); outline-offset: 1px; }
 
+/* ── A switch between two views: Text | Pages, Inline | Side by side ── */
+:global(.changes-screen .seg) { display: flex; border: 1px solid var(--app-control-border); border-radius: 6px; overflow: hidden; }
+:global(.changes-screen .seg button) { height: 26px; padding: 0 12px; border: 0; background: transparent; color: var(--app-text-muted); font: inherit; font-size: 12px; cursor: pointer; }
+:global(.changes-screen .seg button:hover) { color: var(--app-text); }
+:global(.changes-screen .seg button:focus-visible) { outline-offset: -2px; }
+:global(.changes-screen .seg button[aria-pressed="true"]) { background: var(--app-control-active-bg); color: var(--app-text); }
+
 /* ── The one line at the top when something has to happen first ── */
 :global(.changes-screen .cs-first) {
   display: flex; align-items: center; gap: 8px; margin: 0 0 16px; padding: 0 6px 14px;
@@ -47,6 +54,11 @@
 :global(.changes-screen .cs-name) {
   font: 12.5px var(--app-font-mono); color: var(--app-text); overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
 }
+/* The folder a file is in: after its name in a list, before it over the file. */
+:global(.changes-screen .cs-file) { display: flex; align-items: baseline; gap: 8px; min-width: 0; }
+:global(.changes-screen .cs-folder) { min-width: 0; font-size: 12px; font-weight: 400; color: var(--app-text-muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+:global(.changes-screen .cs-file .cs-name) { flex: none; max-width: 100%; }
+:global(.changes-screen .cs-filehead .cs-folder:not(:empty)::after) { content: "/"; }
 :global(.changes-screen .cs-meta) { display: inline-flex; align-items: center; gap: 4px; font-size: 11.5px; color: var(--app-text-muted); }
 :global(.changes-screen .cs-clash) { display: inline-flex; color: var(--app-warning-text); }
 

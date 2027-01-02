@@ -3,7 +3,9 @@
    * ChangesTab — what is new, what is not sent or copied yet, and what has to
    * be decided, by file. Each list carries the one button that acts on it; the
    * file picked in a list is compared on the right, or, when it holds passages
-   * changed in two places, decided there. The rules are changes-screen.ts's.
+   * changed in two places, decided there. What is not online yet is listed by
+   * version, each with its files and its own Send. The rules are
+   * changes-screen.ts's.
    *
    * It paints the last comparison with the online copy at once, then what this
    * computer knows, each list as soon as it is read, and asks the online copy
@@ -14,14 +16,16 @@
   import FirstLine from "#lib/components/FirstLine.svelte";
   import Icon from "#lib/components/Icon.svelte";
   import ListAndFile from "#lib/components/ListAndFile.svelte";
+  import Spinner from "#lib/components/Spinner.svelte";
   import TakeColumns from "#lib/components/TakeColumns.svelte";
   import VersionCompareView, { type ComparedTexts } from "#lib/components/VersionCompareView.svelte";
-  import { api, type DraftComparison, type FileToDecide, type OnlineComparison, type RestoreSource } from "#lib/api.ts";
+  import { api, type DraftComparison, type FileToDecide, type OnlineComparison, type RestoreSource, type VersionEntry } from "#lib/api.ts";
   import { keptText, type TwoVersionsChoice } from "#lib/editor/two-versions.ts";
   import { friendlyHostError, unwrapRouteError } from "#lib/errors.ts";
-  import { changeGroups, FEW, firstLine, takeWords, type ChangeGroup, type ChangeRow } from "#lib/routes/changes-screen.ts";
+  import { changeGroups, count, FEW, firstLine, sendUpTo, takeWords, type ChangeGroup, type ChangeRow } from "#lib/routes/changes-screen.ts";
+  import { VersionChangesController } from "#lib/routes/version-changes-controller.svelte.ts";
   import * as onlineView from "#lib/routes/online-view-cache.ts";
-  import { fileName } from "#lib/routes/version-timeline.ts";
+  import { fileName, folderOf, rowTitle, whenShort } from "#lib/routes/version-timeline.ts";
   import type { StatusActionId, StatusLine } from "#lib/save-status.ts";
 
   let { projectDir, draft, line, busy, attempt, onAction, onChecked, onGet, onSend, onGetFromMain, onRestore, onFilesChanged, onOpenFile }: {
@@ -37,7 +41,8 @@
     /** The online copy answered a check. */
     onChecked: (compared: OnlineComparison) => void;
     onGet: () => Promise<void>;
-    onSend: () => Promise<void>;
+    /** Send; `upTo`: only that version and the ones before it. */
+    onSend: (upTo?: string) => Promise<void>;
     onGetFromMain: () => Promise<void>;
     onRestore: (file: string, from: RestoreSource, to: string, gone: boolean) => Promise<boolean>;
     /** A passage was decided: the file changed on disk. */
@@ -50,6 +55,15 @@
   let main = $state.raw<DraftComparison | null>(null);
   // svelte-ignore state_referenced_locally
   let online = $state.raw<OnlineComparison | null>(onlineView.peek(projectDir) ?? null);
+  /** The open draft's versions that are not online yet, newest first; null until read, and when they can't be. */
+  let unsent = $state.raw<VersionEntry[] | null>(null);
+  /** Files changed since the last version. */
+  let loose = $state.raw<string[]>([]);
+  const changesOf = new VersionChangesController((id) => api.vcs.versionChanges(projectDir, id));
+  /** The unsent versions whose files are listed, by id; "loose": the changes in no version yet. */
+  let listed = $state<Record<string, boolean>>({});
+  /** The version a Send stops at, while it runs. */
+  let sendingUpTo = $state<string | null>(null);
   /** This computer's own lists have been read. */
   let loaded = $state(false);
   /** The online copy has answered since this opened. */
@@ -74,26 +88,22 @@
   const rows = $derived(groups.flatMap((g) => g.rows));
   /** The first row, until the author picks another. */
   const selected = $derived(rows.find((r) => r.id === wanted) ?? rows[0] ?? null);
-  /** How many listed files have each name. */
-  const named = $derived(Map.groupBy(new Set(rows.map((r) => r.path)), fileName));
-  /** A file's name; where it is too, when another listed file has the same one. */
-  const shownName = (path: string): string => (named.get(fileName(path))!.length > 1 ? path : fileName(path));
   /** The lists shown in full: a long one starts with its first rows. */
   let all = $state<Partial<Record<ChangeGroup["key"], true>>>({});
   const nothing = $derived(
     first?.key === "no-history" ? null
     : !loaded ? "Looking for changes…"
-    : main ? "Same as the Main draft"
     : !checked ? "Checking online…"
+    : main ? "Nothing to send or get"
     : !online ? null
     : (online.reason && online.reason !== "offline") || first?.key === "sign-in" || first?.key === "not-found" || first?.key === "no-online" ? null
     : "Everything is online",
   );
 
-  type Read = "decide" | "main" | "online" | "check";
+  type Read = "decide" | "main" | "online" | "check" | "unsent" | "loose";
   let reads = 0;
   /** The read each list shows. An answer older than it is dropped; one still awaited never holds up what is here. */
-  const shown: Record<Read, number> = { decide: 0, main: 0, online: 0, check: 0 };
+  const shown: Record<Read, number> = { decide: 0, main: 0, online: 0, check: 0, unsent: 0, loose: 0 };
 
   /** Read every list on this computer, and with `look` ask the online copy too, without waiting for it. */
   async function load(look = false): Promise<void> {
@@ -126,6 +136,12 @@
       // Nothing, on the Main draft itself.
       show("main", api.vcs.compareDraft(projectDir), (beside) => (main = beside)),
       show("online", api.vcs.onlineCompare(projectDir, { local: true }), putOnline),
+      show("unsent", api.vcs.listSnapshotsPage(projectDir, { limit: 100 }), (page) => {
+        unsent = page.entries.filter((v) => v.backedUp === false);
+        // Their rows are named by the files they changed.
+        for (const v of unsent) changesOf.show(v.id);
+      }),
+      show("loose", api.vcs.unversionedChanges(projectDir), (found) => (loose = found.files ?? [])),
     ]);
     loaded = true;
   }
@@ -156,7 +172,17 @@
     await keepFocus();
   }
 
-  const press = (g: ChangeGroup) => run(g.key, g.key === "send" ? onSend : g.key === "get" ? onGet : onGetFromMain);
+  /** A group's button; `upTo`: the Send on one version's row. */
+  async function press(g: ChangeGroup, upTo?: string): Promise<void> {
+    sendingUpTo = upTo ?? null;
+    await run(g.key, g.key === "send" ? () => onSend(upTo) : g.key === "get" ? onGet : onGetFromMain);
+    sendingUpTo = null;
+  }
+
+  function list(id: string): void {
+    listed[id] = !listed[id];
+    if (listed[id] && id !== "loose") void changesOf.load(id).catch(() => {});
+  }
 
   const keep = (file: FileToDecide, at: number, choice: TwoVersionsChoice) =>
     run("decide", async () => {
@@ -189,38 +215,89 @@
   }
 </script>
 
+{#snippet fileRow(r: ChangeRow)}
+  <li>
+    <button class="cs-row" aria-current={r === selected ? "true" : undefined} title={r.path} onclick={() => pick(r)}>
+      <Icon name="file-text" size={14} />
+      <span class="cs-file"><span class="cs-name">{fileName(r.path)}</span><span class="cs-folder">{folderOf(r.path)}</span></span>
+      <span class="cs-meta">
+        {#if r.clash}<span class="cs-clash" role="img" aria-label="Changed in both places" title="Changed in both places"><Icon name="triangle-alert" size={13} /></span>{/if}
+        {[r.kind === "added" ? "New" : r.kind === "removed" ? "Deleted" : "", r.meta].filter(Boolean).join(" · ")}
+      </span>
+    </button>
+  </li>
+{/snippet}
+
+<!-- One row that opens to its files: a version not online yet, or the changes in no version yet. -->
+{#snippet versionRow(g: ChangeGroup, id: string, title: string, under: string, paths: string[] | undefined, earlier: number | null)}
+  {@const open = !!listed[id]}
+  <li>
+    <div class="vrow">
+      <button class="version" aria-expanded={open} onclick={() => list(id)}>
+        <Icon name={open ? "chevron-down" : "chevron-right"} size={14} />
+        <span>{title}<small>{under}</small></span>
+      </button>
+      {#if earlier !== null}
+        {@const send = sendUpTo(earlier)}
+        <button class="cs-btn" title={send.tip} disabled={!g.button?.enabled || busy || running !== null} onclick={() => void press(g, id)}>
+          {#if sendingUpTo === id}<Spinner size={12} /> Sending…{:else}{send.label}{/if}
+        </button>
+      {/if}
+    </div>
+    {#if open}
+      {#if paths}
+        <ul class="cs-files inner" aria-label="Files of {title}">
+          {#each paths as path (path)}
+            {@const r = g.rows.find((row) => row.path === path)}
+            {#if r}{@render fileRow(r)}{/if}
+          {/each}
+        </ul>
+      {:else}
+        <p class="cs-note inner" role="status">Listing its files…</p>
+      {/if}
+    {/if}
+  </li>
+{/snippet}
+
 <div class="tab" bind:this={root}>
   <ListAndFile label="Changes" bind:open={listOpen}>
     {#snippet list()}
       {#if first}<FirstLine line={first} {busy} {onAction} />{/if}
       {#each groups as g (g.key)}
+        {@const versions = g.key === "send" && unsent && unsent.length + loose.length > 0 ? unsent : null}
         <h2 class="group" class:warn={g.warn}>
           <Icon name={g.icon} size={15} /> {g.title}
+          {#if versions?.length}<span class="n">{count(versions.length, "version")}</span>{/if}
           {#if g.button}
+            {#if g.button.why}<span class="why">{g.button.why}</span>{/if}
             <button
               class="cs-btn"
               class:app-btn-primary={g.button.primary}
               disabled={!g.button.enabled || busy || running !== null}
-              title={g.button.why}
               onclick={() => void press(g)}
-            >{running === g.key ? g.button.running : g.button.label}</button>
+            >
+              {#if running === g.key && !sendingUpTo}<Spinner size={12} /> {g.button.running}
+              {:else}{versions && versions.length + (loose.length ? 1 : 0) > 1 ? "Send all" : g.button.label}{/if}
+            </button>
           {/if}
         </h2>
         {#if g.note}<p class="cs-note">{g.note}</p>{/if}
-        {#if g.rows.length}
-          <ul class="cs-files" aria-label={g.title}>
-            {#each all[g.key] ? g.rows : g.rows.slice(0, FEW) as r (r.id)}
-              <li>
-                <button class="cs-row" aria-current={r === selected ? "true" : undefined} title={r.path} onclick={() => pick(r)}>
-                  <Icon name="file-text" size={14} />
-                  <span class="cs-name">{shownName(r.path)}</span>
-                  <span class="cs-meta">
-                    {#if r.clash}<span class="cs-clash" role="img" aria-label="Changed in both places" title="Changed in both places"><Icon name="triangle-alert" size={13} /></span>{/if}
-                    {[r.kind === "added" ? "New" : r.kind === "removed" ? "Deleted" : "", r.meta].filter(Boolean).join(" · ")}
-                  </span>
-                </button>
-              </li>
+        {#if versions}
+          <ul class="unsent" aria-label="Versions not online yet">
+            {#if loose.length}{@render versionRow(g, "loose", "Changes since the last version", count(loose.length, "file"), loose, null)}{/if}
+            {#each versions as v, i (v.id)}
+              {@const files = changesOf.loaded[v.id]}
+              {@render versionRow(
+                g, v.id, rowTitle(v.message, files),
+                [whenShort(v.timestamp, Date.now()), v.author, files && count(files.length, "file")].filter(Boolean).join(" · "),
+                // The newest one's Send would be the list's own, unless newer changes are in no version yet.
+                files?.map((f) => f.path), i > 0 || loose.length ? versions.length - 1 - i : null,
+              )}
             {/each}
+          </ul>
+        {:else if g.rows.length}
+          <ul class="cs-files" aria-label={g.title}>
+            {#each all[g.key] ? g.rows : g.rows.slice(0, FEW) as r (r.id)}{@render fileRow(r)}{/each}
           </ul>
           {#if g.rows.length > FEW && !all[g.key]}<button class="cs-btn again" onclick={() => (all[g.key] = true)}>Show all {g.rows.length} files</button>{/if}
         {/if}
@@ -242,7 +319,7 @@
     {#if selected?.decide}
       {@const file = selected.decide}
       <div class="cs-filehead">
-        <h2 title={file.path}>{fileName(file.path)}</h2>
+        <h2 title={file.path}><span class="cs-folder">{folderOf(file.path)}</span>{fileName(file.path)}</h2>
         <button class="cs-btn" onclick={() => onOpenFile(file.path)}>View in editor</button>
       </div>
       <div class="takes">
@@ -261,7 +338,7 @@
     {:else if selected}
       {@const row = selected}
       <div class="cs-filehead">
-        <h2 title={row.path}>{fileName(row.path)}</h2>
+        <h2 title={row.path}><span class="cs-folder">{folderOf(row.path)}</span>{fileName(row.path)}</h2>
         {#if row.restore}
           <button class="cs-btn" disabled={running !== null || busy} onclick={() => void restore(row)}><Icon name="rotate-ccw" size={14} /> Restore this file</button>
         {/if}
@@ -279,6 +356,20 @@
   .group :global(svg) { flex: none; color: var(--app-text-muted); }
   .warn, .warn :global(svg) { color: var(--app-warning-text); }
   .group .cs-btn { margin-left: auto; padding: 0 14px; }
+  .n, .why { font-size: 12px; font-weight: 400; color: var(--app-text-muted); }
+  .why { margin-left: auto; }
+  .why + .cs-btn { margin-left: 0; }
+  .unsent { list-style: none; margin: 0 0 20px; padding: 0; }
+  /* A version's row, as on History: the button that opens it, and its Send at the end. */
+  .vrow { display: flex; align-items: center; gap: 8px; padding-right: 6px; border-radius: 5px; }
+  .vrow:hover { background: var(--app-surface-hover); }
+  .version {
+    flex: 1; min-width: 0; display: grid; grid-template-columns: 14px minmax(0, 1fr); gap: 8px; align-items: start; padding: 8px 6px;
+    border: 0; background: none; font: inherit; font-size: 14px; color: var(--app-text); text-align: left; overflow-wrap: anywhere; cursor: pointer;
+  }
+  .version :global(svg) { margin-top: 3px; color: var(--app-text-muted); }
+  .version small { display: block; margin-top: 2px; font-size: 12px; color: var(--app-text-muted); font-variant-numeric: tabular-nums; }
+  .inner { margin: 0 0 6px 20px; padding-left: 8px; border-left: 1px solid var(--app-border); }
   .again { margin-left: 6px; }
   .takes { overflow: auto; padding: 14px 16px; }
   .take + .take { margin-top: 18px; padding-top: 18px; border-top: 1px solid var(--app-border-subtle); }

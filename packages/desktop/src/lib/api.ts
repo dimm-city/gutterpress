@@ -897,11 +897,12 @@ export const api = {
     forgeTokenUrl: (host: string) =>
       post<string | null>('/api/remote/forge-token-url', { host }),
 
-    /** Sync / Back up now: get the latest from the online copy, then back up. */
-    syncChanges: (projectDir: string, message?: string) =>
+    /** Sync / Back up now: get the latest from the online copy, then back up; `upTo`: only that version and the ones before it. */
+    syncChanges: (projectDir: string, message?: string, upTo?: string) =>
       post<SyncOutcome>('/api/remote/sync', {
         projectDir,
         ...(message ? { message } : {}),
+        ...(upTo ? { upTo } : {}),
       }),
 
     /** Get: the same pass with `push: false`: fetch and merge the online changes; never sends. */

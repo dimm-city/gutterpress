@@ -6,16 +6,18 @@ import type { RequestHandler } from './$types';
 
 /**
  * Manual sync of the open book with its online copy. `push: false` is "Get":
- * fetch and merge the online changes, never send anything back. Neither
- * depends on automatic online backup.
+ * fetch and merge the online changes, never send anything back. `upTo` sends
+ * only that version and the ones before it. Neither depends on automatic
+ * online backup.
  */
-export const POST: RequestHandler = defineRoute<{ projectDir: string; message?: string; push: boolean }>({
+export const POST: RequestHandler = defineRoute<{ projectDir: string; message?: string; push: boolean; upTo?: string }>({
   validate: async (raw) => {
-    const body = raw as { projectDir?: string; message?: string; push?: unknown };
+    const body = raw as { projectDir?: string; message?: string; push?: unknown; upTo?: unknown };
     return {
       projectDir: await requireProjectDir(body?.projectDir, 'remote:sync'),
       message: body?.message,
       push: body?.push !== false,
+      ...(typeof body?.upTo === 'string' && /^[0-9a-f]{40}$/.test(body.upTo) ? { upTo: body.upTo } : {}),
     };
   },
   call: async ({ body }) =>
@@ -31,6 +33,7 @@ export const POST: RequestHandler = defineRoute<{ projectDir: string; message?: 
         authorName: identity.authorName,
         authorEmail: identity.authorEmail,
         push: body.push,
+        ...(body.upTo ? { upTo: body.upTo } : {}),
         ...(typeof body.message === 'string' && body.message.trim()
           ? { message: body.message.trim() }
           : {}),
