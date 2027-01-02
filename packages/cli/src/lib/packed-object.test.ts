@@ -5,7 +5,7 @@
 import { afterAll, beforeAll, expect, spyOn, test } from "bun:test";
 import { execFileSync } from "node:child_process";
 import * as nodeFs from "node:fs";
-import { mkdtemp, readdir, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readdir, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import git from "isomorphic-git";
@@ -76,4 +76,21 @@ test("a pack that arrives later is found; an object that is nowhere is still not
   const oid = await git.resolveRef({ fs: gitFs, dir, ref: "HEAD" });
   expect(Buffer.from((await git.readBlob({ fs: gitFs, dir, oid, filepath: "later.md" })).blob).toString()).toBe("Later\n");
   await expect(git.readObject({ fs: gitFs, dir, oid: "1".repeat(40) })).rejects.toThrow("Could not find");
+});
+
+test("a folder linked to these objects reads the same packs, listed once and not again for each folder", async () => {
+  const other = await mkdtemp(path.join(tmpdir(), "gutterpress-pack-linked-"));
+  await mkdir(path.join(other, ".git"));
+  await symlink(path.join(dir, ".git", "objects"), path.join(other, ".git", "objects"), "junction");
+  const oid = await git.resolveRef({ fs: gitFs, dir, ref: "HEAD" });
+  await git.readCommit({ fs: gitFs, dir, oid });
+  const read = spyOn(nodeFs, "readFileSync");
+  try {
+    expect((await git.readCommit({ fs: gitFs, dir: other, oid })).oid).toBe(oid);
+    await git.readCommit({ fs: gitFs, dir, oid });
+    expect(read.mock.calls.map(([file]) => String(file)).filter((file) => file.endsWith(".idx"))).toEqual([]);
+  } finally {
+    read.mockRestore();
+    await rm(other, { recursive: true, force: true });
+  }
 });

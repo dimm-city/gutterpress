@@ -23,9 +23,9 @@ export interface VcsHooks {
    * The open revision, or the versions saved on it, may have changed (a version
    * saved, another revision opened): re-check whether versions are waiting to go
    * online and tell the status bar. Refs only, no network; optional like
-   * {@link pauseTimers}.
+   * {@link pauseTimers}. `draftOpened`: the status on screen is about another draft.
    */
-  refreshOnlineStatus?: (dir: string) => void;
+  refreshOnlineStatus?: (dir: string, draftOpened?: boolean) => void;
   /**
    * View pages on Earlier versions (#408): render version `id` of the open book
    * read-only, from a scratch copy of its files, and return the preview URL

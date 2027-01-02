@@ -1301,7 +1301,7 @@ const vcsHooksImpl: VcsHooks = {
   resumeTimers: (dir) => {
     if (folderWatch.getWatchedDir() === dir) autoSync.schedule(dir);
   },
-  refreshOnlineStatus: (dir) => void autoSync.reportUnsent(dir),
+  refreshOnlineStatus: (dir, draftOpened) => void autoSync.reportUnsent(dir, draftOpened),
 };
 
 // Error sanitization for vcs:* lives in the shared server-bridge/friendly-errors

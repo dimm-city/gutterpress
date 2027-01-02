@@ -74,11 +74,9 @@ export const SYNC_LATE_EDIT_MESSAGE = "Saved the edit you made while backing up"
  * merge-marker check must report it. This file imports nothing, so any of
  * them can depend on it.
  *
- * `art/cover.png` -> `art/cover.online.png`; extensionless `NOTES` -> `NOTES.online`.
+ * `art/cover.png` -> `art/cover.online.png`, or `art/cover.Second-edition.png` for a take that came
+ * from a draft; extensionless `NOTES` -> `NOTES.online`.
  */
-export const onlineSiblingPath = (filepath: string): string => siblingPath(filepath, "online");
-
-/** The same for a take that came from a draft: `art/cover.Second-edition.png`. */
 export function siblingPath(filepath: string, whose: string): string {
   const dot = filepath.lastIndexOf(".");
   const slash = filepath.lastIndexOf("/");
@@ -86,7 +84,7 @@ export function siblingPath(filepath: string, whose: string): string {
   return hasExt ? `${filepath.slice(0, dot)}.${whose}${filepath.slice(dot)}` : `${filepath}.${whose}`;
 }
 
-/** True for a path `onlineSiblingPath` produced — Gutterpress's artifact, not the author's. */
+/** True for a path `siblingPath` produced for the online copy's take — Gutterpress's artifact, not the author's. */
 export function isOnlineSibling(filepath: string): boolean {
   const dot = filepath.lastIndexOf(".");
   const slash = filepath.lastIndexOf("/");

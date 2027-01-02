@@ -6,7 +6,7 @@
  * that read from here. isomorphic-git still checks each object against its id,
  * and looks for itself when this finds nothing.
  */
-import { closeSync, openSync, readdirSync, readFileSync, readSync } from "node:fs";
+import { closeSync, openSync, readdirSync, readFileSync, readSync, realpathSync } from "node:fs";
 import path from "node:path";
 import { deflateSync, inflateSync } from "node:zlib";
 
@@ -19,6 +19,8 @@ const RECENT_BYTES = 32 * 1024 * 1024;
 
 /** The packs of the repository read last. */
 let last: { folder: string; names: string; packs: Packs } | undefined;
+/** Where each objects folder really is: one linked to a book's (version-changes.ts `bookAtVersion`) holds that book's packs. */
+const real = new Map<string, string>();
 
 /** The packs in `folder` now: read again when one came or went. */
 function packsIn(folder: string): Packs {
@@ -128,9 +130,10 @@ function applyDifferences(base: Buffer, differences: Buffer): Buffer {
  */
 export function packedObject(file: string, look: boolean): Buffer | null {
   const objects = path.dirname(path.dirname(file));
-  const folder = path.join(objects, "pack");
   const id = path.relative(objects, file).replace(/[\\/]/, "");
   try {
+    if (!real.has(objects)) real.set(objects, realpathSync(objects));
+    const folder = path.join(real.get(objects)!, "pack");
     const packs = look ? packsIn(folder) : last?.folder === folder ? last.packs : undefined;
     if (!packs?.places.has(id)) return null;
     const { type, data } = find(packs, id);

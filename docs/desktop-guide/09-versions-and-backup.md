@@ -50,7 +50,9 @@ open. With an online copy, a version that isn't in it says **not online yet**.
 Click a version to see its first file beside your book now. When it changed several files they are
 listed under it; click one to see it.
 
-- **View as pages** shows the book as it was then, page by page. Nothing on disk changes.
+- **View as pages** shows the book as it was then, page by page. Nothing on disk changes. If the book
+  uses a stylesheet or plugin kept beside its folder, shared with other books, the pages use it as it
+  is now.
 - **Restore this file** puts the one file back to how it was in that version. The restore icon beside
   a file in the list does the same.
 - **Restore the whole book to this version…**, the restore icon beside the version, puts every file of

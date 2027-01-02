@@ -566,7 +566,7 @@ export async function syncProject(
  * book's files to see what is not in a version yet, unless `countUnversioned`
  * is false): `synced` when the online copy, as last
  * heard from, has every version here; `unsent` when this computer has versions
- * it lacks (`ahead` of them); `behind` when the last
+ * it lacks (`ahead`: how many of them no draft online has); `behind` when the last
  * heard-from online tip holds versions this computer has not got. `null` for a
  * book with no history or no online copy of this revision to compare with
  * (never backed up counts as `unsent`: everything here is unsent). On a draft
@@ -601,7 +601,8 @@ export async function localBackupStatus(
   const { ours, theirs } = await versionsApart(dir, cache, here, there);
   return {
     state: !ours.length && unversioned === 0 ? "synced" : "unsent",
-    ahead: ours.length,
+    // Counted as Send counts them (push.ts `objectsToSend`): a version another draft put online is online.
+    ahead: ours.length && (await versionsApart(dir, cache, here, [...online.values()])).ours.length,
     behind: theirs.length > 0,
     ...unsaved,
     ...main,

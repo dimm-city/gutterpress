@@ -22,7 +22,7 @@ function make(opts: { exportThrows?: boolean } = {}) {
   const deps: VersionPreviewDeps = {
     loadLib: async () =>
       ({
-        exportVersionTree: async (projectDir: string, id: string, dest: string) => {
+        bookAtVersion: async (projectDir: string, id: string, dest: string) => {
           log.exports.push([projectDir, id, dest]);
           if (opts.exportThrows) throw new Error("no such version");
           return { inputDir: `${dest}/book` };

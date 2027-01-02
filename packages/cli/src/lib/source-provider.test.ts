@@ -625,11 +625,20 @@ test("listHistoryPage pages through a history with merges: every version once, n
   try {
     const ids = await writeMergedHistory(dir, 286);
     const provider = providerFor(await detectProjectSource(dir));
-    // The order Version history shows: isomorphic-git's log, newest first,
-    // without the repeats it makes after merges.
-    const logged = (await git.log({ fs, dir })).map((c) => c.oid);
-    expect(logged.length).toBeGreaterThan(ids.length); // the log repeats versions
-    const order = [...new Set(logged)];
+    // The order Version history shows: back from the newest version, always the
+    // one with the newest commit time next (a stable sort), each version once.
+    const versions = new Map(await Promise.all(ids.map(async (oid) => [oid, (await git.readCommit({ fs, dir, oid })).commit] as const)));
+    const order: string[] = [];
+    const queue = [ids.at(-1)!];
+    const queued = new Set(queue);
+    for (let next = queue.pop(); next !== undefined; next = queue.pop()) {
+      order.push(next);
+      for (const p of versions.get(next)!.parent.filter((p) => !queued.has(p))) {
+        queued.add(p);
+        queue.push(p);
+      }
+      queue.sort((a, b) => versions.get(a)!.committer.timestamp - versions.get(b)!.committer.timestamp);
+    }
     expect(order.length).toBe(ids.length);
     expect(new Set(order)).toEqual(new Set(ids));
 

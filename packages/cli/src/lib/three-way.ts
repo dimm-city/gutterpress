@@ -20,6 +20,8 @@ export interface FileDifference {
   base: string | null;
   ours: string | null;
   theirs: string | null;
+  /** The version of `ours`' own that held `base`, where that is not the last version both have. */
+  since?: string;
 }
 
 export interface Differences extends Apart {
@@ -134,8 +136,8 @@ async function workOutDifferences(dir: string, cache: Record<string, unknown>, o
   return { ...apart, files: files.sort((x, y) => x.path.localeCompare(y.path)) };
 }
 
-/** Looks files up in version folders: the id of the file at `filepath` under the folder `tree`, or null. Each folder is read once. */
-export function fileIds(dir: string, cache: Record<string, unknown>) {
+/** Looks folders, and the files in them, up in versions. Each folder is read once. */
+function fileIds(dir: string, cache: Record<string, unknown>) {
   const folders = new Map<string, Promise<Map<string, { oid: string; type: string }>>>();
   const entriesOf = (oid: string) => {
     let entries = folders.get(oid);
@@ -159,15 +161,7 @@ export function fileIds(dir: string, cache: Record<string, unknown>) {
     const entry = folder ? (await entriesOf(folder)).get(name) : undefined;
     return entry?.type === "blob" ? entry.oid : null;
   };
-  return {
-    folderAt,
-    fileIn,
-    at: async (tree: string, filepath: string): Promise<string | null> => {
-      const names = filepath.split("/");
-      const name = names.pop()!;
-      return fileIn(await folderAt(tree, names), name);
-    },
-  };
+  return { folderAt, fileIn };
 }
 
 /** Move each file's `base` on to the newest state both histories have held since they parted. */
@@ -175,16 +169,22 @@ async function useLastSharedStates(dir: string, cache: Record<string, unknown>, 
   if (!files.length || !ours.length || !theirs.length) return;
   const ids = fileIds(dir, cache);
   const byFolder = Map.groupBy(files, (f) => f.path.slice(0, f.path.lastIndexOf("/") + 1));
-  /** The states each file of a folder went through in `trees`, in their order. A version that left the folder alone is passed over. */
+  /**
+   * The states each file of a folder went through in `versions`, in their order, each with the newest version that
+   * held it. A version that left the folder alone is passed over.
+   */
   const statesIn = async (folder: string, versions: ReadCommitResult[]) => {
     const names = folder.split("/").slice(0, -1);
-    const states = new Map<string, Set<string | null>>(byFolder.get(folder)!.map((f) => [f.path, new Set()]));
+    const states = new Map<string, Map<string | null, string>>(byFolder.get(folder)!.map((f) => [f.path, new Map()]));
     let last: string | null | undefined;
-    for (const { commit } of versions) {
+    for (const { oid, commit } of versions) {
       const at = await ids.folderAt(commit.tree, names);
       if (at === last) continue;
       last = at;
-      for (const [file, seen] of states) seen.add(await ids.fileIn(at, file.slice(folder.length)));
+      for (const [file, seen] of states) {
+        const state = await ids.fileIn(at, file.slice(folder.length));
+        if (!seen.has(state)) seen.set(state, oid);
+      }
     }
     return states;
   };
@@ -193,9 +193,9 @@ async function useLastSharedStates(dir: string, cache: Record<string, unknown>, 
     for (const file of inFolder) {
       const there = held.get(file.path)!;
       // The other side never changed it: the last shared version stands.
-      if (![...there].some((state) => state !== file.base)) continue;
-      const shared = [...mine.get(file.path)!].find((state) => state === file.base || there.has(state));
-      if (shared !== undefined) file.base = shared;
+      if (![...there.keys()].some((state) => state !== file.base)) continue;
+      const shared = [...mine.get(file.path)!].find(([state]) => state === file.base || there.has(state));
+      if (shared) [file.base, file.since] = shared;
     }
   }
 }

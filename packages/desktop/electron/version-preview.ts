@@ -2,9 +2,9 @@
  * version-preview.ts — View pages on Earlier versions (#408): a read-only preview of
  * one past version, made only when the author asks for its pages.
  *
- * The version's files are written to a scratch folder (the lib's
- * `exportVersionTree`, the whole repository tree so a book inside a larger
- * repository still finds its shared stylesheets) and the ordinary preview
+ * The book as that version holds it is checked out to a scratch folder (the
+ * lib's `bookAtVersion`; what a book inside a larger repository uses from
+ * beside its folder is linked as it is now) and the ordinary preview
  * pipeline renders that folder through a second `startPreviewServer` with
  * watching off — the same pipeline as the live preview, on a copy that
  * nothing writes to. The live book's downloaded extensions are linked in so
@@ -66,7 +66,7 @@ export class VersionPreviewHost {
     const lib = await this.deps.loadLib();
     const dir = await this.deps.makeExportDir(id);
     try {
-      const { inputDir } = await lib.exportVersionTree(projectDir, id, dir);
+      const { inputDir } = await lib.bookAtVersion(projectDir, id, dir);
       await this.deps.linkExtensions(projectDir, inputDir);
       const handle = await lib.startPreviewServer({
         input: inputDir,

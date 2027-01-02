@@ -677,6 +677,15 @@ test("reportUnsent stays quiet when passes report for themselves, the book canno
   }
 });
 
+test("when another draft is opened its count is said at once, whoever else reports, with no walk of the book's files", async () => {
+  // Backing up is on: passes report for themselves, but the last thing said is about the draft just left.
+  const h = makeHarness({ autoSyncDelayMs: undefined, openRevision: { where: "online", notBackedUp: true } });
+  await h.orch.reportUnsent(DIR, true);
+  expect(h.emitted).toEqual([{ state: "unsent", projectDir: DIR, lastSyncAt: null, source: "local", ahead: 2 }]);
+  // The files of a draft just opened are its newest version's.
+  expect(h.localStatusCalls).toEqual([{ countUnversioned: false }]);
+});
+
 test("reportUnsent waits out a pass in flight, and never throws", async () => {
   const h = makeHarness({ autoSyncDelayMs: null, openRevision: { where: "this-computer", notBackedUp: false } });
   expect(h.orch.acquire(DIR)).toBe(true);

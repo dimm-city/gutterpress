@@ -574,11 +574,9 @@ class LocalFolderSourceProvider implements SourceProvider {
 }
 
 /**
- * A walk back through a repo's history in the order `git.log` lists it (the
- * newest commit time first), visiting each commit once (#472). `git.log` has
- * no visited set: after a merge it lists a commit again, with everything older,
- * and the repeats used up a page. Starting the next page's log at the last id
- * also dropped the side of a merge that id does not descend from.
+ * A walk back through a repo's history, the newest commit time first, visiting
+ * each commit once (#472). `git.log` can't page it: started at the last id of a
+ * page, it drops the side of a merge that id does not descend from.
  */
 interface HistoryWalk {
   /** Commits read but not listed yet, sorted so the newest is last. */
@@ -647,7 +645,7 @@ async function nextInHistory(
     walk.tips.push(walk.readAhead.get(oid) ?? (await git.readCommit({ fs, dir, cache, oid })));
     walk.readAhead.delete(oid);
   }
-  // The order git.log uses: a stable sort by commit time, newest taken first.
+  // Newest first: a stable sort by commit time, the newest taken next.
   walk.tips.sort((a, b) => a.commit.committer.timestamp - b.commit.committer.timestamp);
   return commit;
 }
@@ -765,11 +763,12 @@ class LocalGitSourceProvider implements SourceProvider {
 }
 
 /**
- * Put every file back to version `id`, or only those under `folder` ("" for all, else ending in "/"), overwriting
- * what is there. The open draft and its versions stay as they are. Some files at a time, so a book of pictures is never all in memory.
+ * Put every file back to version `id`, or only `paths` (files, or folders ending in "/"), overwriting what is there:
+ * a file the version lacks goes, a script stays a script, a link a link. The open draft and its versions stay as
+ * they are. Some files at a time, so a book of pictures is never all in memory.
  */
-export const restoreTreeUnlocked = (dir: string, id: string, folder = ""): Promise<void> =>
-  git.checkout({ fs, dir, cache: {}, ref: id, force: true, noUpdateHead: true, nonBlocking: true, batchSize: 10, ...(folder && { filepaths: [folder] }) });
+export const restoreTreeUnlocked = (dir: string, id: string, paths: string[] = []): Promise<void> =>
+  git.checkout({ fs, dir, cache: {}, ref: id, force: true, noUpdateHead: true, nonBlocking: true, batchSize: 10, ...(paths.length && { filepaths: paths }) });
 
 /**
  * Lock-free snapshot of the full working tree (stage everything + commit).
